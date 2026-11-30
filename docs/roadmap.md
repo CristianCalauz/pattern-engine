@@ -4,7 +4,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 ## Current baseline
 
-The local WebGPU lab grows cubic halite and rhombohedral calcite in separate experiments. Each supports a single seed and two pair layouts with a shared dissolved field for that mineral. The cutaway shows depletion, and the growth comparison measures each pair against a matching isolated seed. The native benchmark and browser use the same WGSL growth kernels. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The local WebGPU lab grows cubic halite and rhombohedral calcite separately or together. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The mixed chamber has one seed per mineral and two independently conserved inventories that share the available liquid and solid space. Its cutaway switches between dissolved fields, and an inventory check reads the live GPU volume. The native benchmark and browser use the same WGSL growth kernels. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
 ## First milestone
 
@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Model coexistence.** Define how the halite and calcite solute inventories and saturation conditions interact in a shared solution. Check each inventory before using the model to grow both minerals in one chamber.
+**Tune the mixed chamber.** Compare direct and tiled workgroup shapes now that each voxel carries twice the state and each update evaluates two attachment requests. Use GPU pass times across grid sizes to measure the effect of larger tiles, additional arithmetic, and reuse of face reads. Keep the per-mineral balance and CPU field checks in every measured path.
 
 Deployment is deferred during local development.

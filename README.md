@@ -1,6 +1,6 @@
 # Pattern Engine
 
-Pattern Engine grows halite and calcite in separate 3D chambers. A Rust solver and shared WGSL kernels run through `wgpu` in a native benchmark and a browser lab. The browser view can orbit the crystals, show their idealized structure, and cut through the solution to see dissolved material around the growing surfaces.
+Pattern Engine grows halite and calcite in 3D, alone or in a shared chamber. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
@@ -33,9 +33,11 @@ cargo run --locked --release --bin crystal-bench -- --tune
 cargo run --locked --release --bin crystal-bench -- --competition
 cargo run --locked --release --bin crystal-bench -- --calcite --check
 cargo run --locked --release --bin crystal-bench -- --calcite 64
+cargo run --locked --release --bin crystal-bench -- --mixed --check
+cargo run --locked --release --bin crystal-bench -- --mixed 33 64 96 128
 ```
 
-The CPU tests cover growth in a closed volume, undersaturation, attachment direction, and crystal orientation. The native GPU check compares both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative inventory drift. Use `--calcite` before any native mode to run it on calcite. The browser benchmark uses the selected mineral.
+The CPU tests cover growth in a closed volume, undersaturation, attachment direction, crystal orientation, and competition for solid space and diffusion in the mixed chamber. The native GPU checks compare both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative inventory drift. The mixed benchmark reports the larger of the two per-mineral drift magnitudes. The browser benchmark uses the selected experiment with fixed initial levels and rotation.
 
 The live solver uses 32 × 2 × 2 direct workgroups. The benchmark's tiled path uses 16 × 4 × 4 workgroups and assigns neighboring lanes to neighboring cells across each halo face. The native `--tune` mode compares five shapes across direct reads and three tiled loaders. It uses 11 timed samples per variant, rotates the run order, and validates each result in a separate untimed run. Append grid edges to limit the sweep, for example `--tune 64 128`. The reads column counts requests per voxel in a full workgroup before caching. See the [3D tuning results](docs/development-log.md#3d-workgroup-and-halo-tuning) for the measured trade-offs.
 
@@ -44,6 +46,14 @@ Each voxel stores dissolved and solid amounts in the same normalized units. Exch
 ## Compare crystal growth
 
 Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab runs two fresh 120-step trials at the chosen dissolved level and lattice rotation. Both start with the same left seed in the same position. One trial adds a second seed of the same mineral on the right. The measured gain is the change in solid material in the left half of the volume. Both trials report inventory conservation. The native `--competition` command checks the default level and rotation against the CPU reference and both GPU paths. See the [halite comparison results](docs/development-log.md#neighboring-crystals-in-one-chamber) and the [calcite model notes](docs/development-log.md#calcite-as-a-second-mineral).
+
+## Grow both minerals together
+
+Select **Halite + calcite** for a gold halite seed and a blue calcite seed in one chamber. Set each initial dissolved level independently. In **Cutaway**, switch **Dissolved field** to see where each feedstock is depleted. **Check inventory** reads the active GPU field and reports dissolved amount, solid amount, gain since restart, and relative drift for each mineral at the sampled step.
+
+The mixed stencil stores two dissolved and two solid amounts per voxel. For total solid fraction `s`, it uses a dimensionless effective liquid fraction `p = 1 − 0.92s`. The residual 8% represents unresolved transport in fully occupied voxels. Along each face, the concentration difference `d_neighbor / p_neighbor − d_here / p_here` is weighted by the smaller liquid fraction and a diffusion coefficient of `0.15`. The same exchange enters the two voxels with opposite signs. Each mineral requests attachment from its own excess above the local saturation threshold. If their combined request exceeds `1 − s`, both requests shrink by the same factor. This couples transport and growth through the shared geometry and gives each mineral its own material balance.
+
+The model uses effective dissolved NaCl and CaCO₃ inventories with dimensionless saturation thresholds. Quantitative brine chemistry calls for ion activities, speciation, and an activity model suitable for the salinity. [USGS PHREEQC documentation](https://water.usgs.gov/water-resources/software/PHREEQC/documentation/phreeqc3-html/phreeqc3-2.htm)
 
 ## 2D reaction–diffusion prototype
 

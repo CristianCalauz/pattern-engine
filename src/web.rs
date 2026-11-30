@@ -5,7 +5,8 @@ use web_sys::HtmlCanvasElement;
 
 use crate::{
     benchmark, competition,
-    gpu::{self, Field, Gpu, buffer_binding, entry},
+    gpu::{self, ComputeKernel, Field, Gpu, buffer_binding, entry},
+    mixed::{self, Inventory, MixedCell, MixedModel},
     model::{Mineral, Model, SeedLayout},
 };
 
@@ -45,11 +46,18 @@ pub fn calcite_facet_normals() -> Vec<f32> {
 pub struct Lab {
     surface: wgpu::Surface<'static>,
     gpu: Gpu,
-    field: Field,
-    mineral: Mineral,
+    single: Scene,
+    mixed: Scene,
+    mixed_kernels: [ComputeKernel; 2],
+    mixed_initial: [Inventory; 2],
+    mineral: Option<Mineral>,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
     view: wgpu::Buffer,
+}
+
+struct Scene {
+    field: Field,
     groups: [wgpu::BindGroup; 2],
 }
 
@@ -58,8 +66,9 @@ pub async fn create_lab(
     canvas: HtmlCanvasElement,
     salt: f32,
     rotation: f32,
-    layout: String,
+    layout_name: String,
     mineral: String,
+    calcite_level: f32,
 ) -> Result<Lab, JsValue> {
     let (width, height) = (canvas.width().max(1), canvas.height().max(1));
     let host = gpu::instance();
@@ -67,14 +76,10 @@ pub async fn create_lab(
         .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
         .map_err(js)?;
     let gpu = Gpu::open(&host, Some(&surface)).await.map_err(js)?;
-    let mineral = selected_mineral(&mineral)?;
-    let model = Model::for_mineral(SIZE, rotation, mineral).map_err(js)?;
-    let mut field = Field::new(&gpu, model);
-    field.reset(
-        &gpu,
-        model,
-        &model.seed_layout(salt, seed_layout(&layout)?).map_err(js)?,
-    );
+    let mixed_kernels = gpu.mixed_kernels().await.map_err(js)?;
+    let field = Field::new(&gpu, Model::new(SIZE, rotation).map_err(js)?);
+    let mixed_field =
+        Field::from_model::<MixedCell>(&gpu, SIZE, &MixedModel::new(SIZE, rotation).map_err(js)?);
 
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let config = surface
@@ -104,13 +109,18 @@ pub async fn create_lab(
                 ),
             ],
         });
-    let groups = std::array::from_fn(|i| {
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Current crystal volume"),
-            layout: &layout,
-            entries: &[entry(0, &view), entry(1, &field.buffers[i])],
-        })
-    });
+    let scene = |field: Field| {
+        let groups = std::array::from_fn(|i| {
+            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Current crystal volume"),
+                layout: &layout,
+                entries: &[entry(0, &view), entry(1, &field.buffers[i])],
+            })
+        });
+        Scene { field, groups }
+    };
+    let single = scene(field);
+    let mixed = scene(mixed_field);
     let pipeline_layout = gpu
         .device
         .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -154,16 +164,20 @@ pub async fn create_lab(
     if let Some(error) = scope.pop().await {
         return Err(js(error));
     }
-    Ok(Lab {
+    let mut lab = Lab {
         surface,
         gpu,
-        field,
-        mineral,
+        single,
+        mixed,
+        mixed_kernels,
+        mixed_initial: [Inventory::default(); 2],
+        mineral: None,
         config,
         pipeline,
         view,
-        groups,
-    })
+    };
+    lab.reset(salt, rotation, &layout_name, &mineral, calcite_level)?;
+    Ok(lab)
 }
 
 #[wasm_bindgen]
@@ -186,15 +200,25 @@ impl Lab {
         rotation: f32,
         layout: &str,
         mineral: &str,
+        calcite_level: f32,
     ) -> Result<(), JsValue> {
+        if mineral == "mixed" {
+            let model = MixedModel::new(SIZE, rotation).map_err(js)?;
+            let initial = model.seed([salt, calcite_level]).map_err(js)?;
+            self.mixed_initial = mixed::inventories(&initial);
+            self.mixed.field.set_model(&self.gpu, &model);
+            self.mixed.field.upload(&self.gpu, &initial);
+            self.mineral = None;
+            return Ok(());
+        }
         let mineral = selected_mineral(mineral)?;
         let model = Model::for_mineral(SIZE, rotation, mineral).map_err(js)?;
-        self.field.reset(
+        self.single.field.reset(
             &self.gpu,
             model,
             &model.seed_layout(salt, seed_layout(layout)?).map_err(js)?,
         );
-        self.mineral = mineral;
+        self.mineral = Some(mineral);
         Ok(())
     }
 
@@ -213,7 +237,7 @@ impl Lab {
         yaw: f32,
         pitch: f32,
         distance: f32,
-        cut: bool,
+        cut_mode: u32,
         slice: f32,
     ) -> Result<bool, JsValue> {
         let texture = match self.surface.get_current_texture() {
@@ -239,10 +263,10 @@ impl Lab {
             distance,
             yaw,
             pitch,
-            if cut { 1.0 } else { 0.0 },
+            cut_mode as f32,
             SIZE as f32,
             slice,
-            self.mineral as u32 as f32,
+            self.mineral.map_or(2, |mineral| mineral as u32) as f32,
             0.0,
             0.0,
             0.0,
@@ -250,9 +274,15 @@ impl Lab {
         self.gpu
             .queue
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
-        let mut encoder = self.gpu.encoder("Simulate and present halite");
-        self.field
-            .encode(&mut encoder, &self.gpu.direct, steps.min(128), None);
+        let (scene, kernel) = if self.mineral.is_some() {
+            (&mut self.single, &self.gpu.direct)
+        } else {
+            (&mut self.mixed, &self.mixed_kernels[0])
+        };
+        let mut encoder = self.gpu.encoder("Simulate and present minerals");
+        scene
+            .field
+            .encode(&mut encoder, kernel, steps.min(128), None);
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: &target,
@@ -269,7 +299,7 @@ impl Lab {
                 ..Default::default()
             });
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.groups[self.field.index], &[]);
+            pass.set_bind_group(0, &scene.groups[scene.field.index], &[]);
             pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit([encoder.finish()]);
@@ -283,14 +313,37 @@ impl Lab {
 
     pub async fn benchmark(&self, size: u32, mineral: String) -> Result<js_sys::Array, JsValue> {
         self.gpu.finish().await.map_err(js)?;
-        let report = benchmark::run(&self.gpu, size, selected_mineral(&mineral)?)
-            .await
-            .map_err(js)?;
+        let report = if mineral == "mixed" {
+            benchmark::run_mixed(&self.gpu, size, &self.mixed_kernels).await
+        } else {
+            benchmark::run(&self.gpu, size, selected_mineral(&mineral)?).await
+        }
+        .map_err(js)?;
         let list = js_sys::Array::new();
         for sample in [report.cpu, report.direct, report.tiled] {
             list.push(&WasmMeasurement::from(sample).into());
         }
         Ok(list)
+    }
+
+    pub async fn mixed_inventory(&self) -> Result<Vec<f64>, JsValue> {
+        if self.mineral.is_some() {
+            return Err(js(
+                "Select the halite and calcite chamber to check both inventories.",
+            ));
+        }
+        let field = self.mixed.field.read_as(&self.gpu).await.map_err(js)?;
+        let (current, drift) = mixed::measure(self.mixed_initial, &field).map_err(js)?;
+        Ok((0..2)
+            .flat_map(|i| {
+                [
+                    current[i].dissolved,
+                    current[i].solid,
+                    current[i].solid - self.mixed_initial[i].solid,
+                    drift[i],
+                ]
+            })
+            .collect())
     }
 
     pub async fn compare_growth(

@@ -60,9 +60,10 @@ h1 em { color: var(--amber); }
 .state { display: inline-flex; gap: 7px; align-items: center; color: var(--ink); font-size: 0.82rem; }
 .state i { width: 7px; height: 7px; border-radius: 50%; background: #aab1a8; }
 .state i.live { background: #bdf9bd; box-shadow: 0 0 12px #bdf9bd61; }
-.legend { position: absolute; bottom: 14px; left: 15px; display: flex; align-items: center; gap: 8px; font-size: 0.82rem; pointer-events: none; }
+.legend { position: absolute; bottom: 14px; left: 15px; max-width: calc(100% - 30px); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.82rem; pointer-events: none; }
 .legend-solid, .legend-gradient { display: inline-block; width: 12px; height: 8px; border-radius: 2px; background: var(--amber); }
-.legend-gradient { width: 38px; margin-left: 6px; background: linear-gradient(90deg, #463f73, #56c89a); }
+.legend-gradient { width: 28px; background: linear-gradient(90deg, #463f73, #56c89a); }
+.cool { --amber: #acd9fb; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
 .times { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
 .times output { color: var(--ink); font-weight: 600; min-width: 3ch; }
@@ -116,6 +117,7 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .competition-values > div { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 10px 13px; }
 .competition-values dt { color: var(--muted); font-size: 0.87rem; }
 .competition-values dd { margin: 3px 0 0; color: var(--amber); font: 1.08rem var(--mono); }
+.competition-values small { color: var(--muted); font-size: 0.81rem; }
 details { margin-top: 15px; }
 summary { width: fit-content; cursor: pointer; font-size: 0.88rem; }
 details p { max-width: 76ch; margin-top: 7px; }
@@ -123,7 +125,8 @@ details p { max-width: 76ch; margin-top: 7px; }
 .model-grid { display: grid; grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.15fr); gap: 15px; align-items: stretch; }
 .lattice-panel { display: grid; align-content: center; justify-items: center; }
 .lattice-panel canvas { width: 100%; max-width: 470px; height: auto; }
-.lattice-panel figcaption { display: flex; flex-wrap: wrap; gap: 7px 20px; padding: 8px; justify-content: center; color: var(--muted); font-size: 0.88rem; }
+.lattice-panel figcaption { padding: 8px; color: var(--muted); font-size: 0.88rem; }
+.lattice-panel figcaption > span { display: flex; flex-wrap: wrap; gap: 7px 20px; justify-content: center; }
 .lattice-panel i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; }
 .sodium { background: #efb571; }
 .chloride { background: #79cfae; }

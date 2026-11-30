@@ -1,6 +1,7 @@
 pub mod benchmark;
 pub mod competition;
 pub mod gpu;
+pub mod mixed;
 pub mod model;
 
 #[cfg(target_arch = "wasm32")]

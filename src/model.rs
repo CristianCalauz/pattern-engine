@@ -168,7 +168,12 @@ impl Model {
         }
     }
 
-    fn seed_at(self, dissolved: f32, offsets: &[f32], half: f32) -> Result<Vec<Cell>, String> {
+    pub(crate) fn seed_at(
+        self,
+        dissolved: f32,
+        offsets: &[f32],
+        half: f32,
+    ) -> Result<Vec<Cell>, String> {
         if !(0.0..=0.90).contains(&dissolved) {
             return Err("Initial dissolved level must be between 0 and 0.90.".into());
         }
@@ -210,46 +215,12 @@ impl Model {
     }
 
     pub fn step(self, source: &[Cell], destination: &mut [Cell]) {
-        let n = self.size() as usize;
-        let plane = n * n;
-        assert_eq!(source.len(), self.cell_count());
-        assert_eq!(destination.len(), source.len());
-
-        for z in 0..n {
-            let back = z.saturating_sub(1) * plane;
-            let front = (z + 1).min(n - 1) * plane;
-            for y in 0..n {
-                let row = z * plane + y * n;
-                let below = z * plane + y.saturating_sub(1) * n;
-                let above = z * plane + (y + 1).min(n - 1) * n;
-                for x in 0..n {
-                    let i = row + x;
-                    destination[i] = self.update(
-                        source[i],
-                        source[row + x.saturating_sub(1)],
-                        source[row + (x + 1).min(n - 1)],
-                        source[below + x],
-                        source[above + x],
-                        source[back + y * n + x],
-                        source[front + y * n + x],
-                    );
-                }
-            }
-        }
+        step_cells(self.size(), source, destination, |center, neighbors| {
+            self.update(center, neighbors)
+        });
     }
 
-    fn update(
-        &self,
-        center: Cell,
-        west: Cell,
-        east: Cell,
-        down: Cell,
-        up: Cell,
-        back: Cell,
-        front: Cell,
-    ) -> Cell {
-        let [diffusion, saturation, rate, _] = self.kinetics;
-        let neighbors = [west, east, down, up, back, front];
+    fn update(&self, center: Cell, neighbors: [Cell; 6]) -> Cell {
         let mut flux = 0.0;
         let mut support = center.solid;
         for neighbor in neighbors {
@@ -257,30 +228,52 @@ impl Model {
             flux += mobility * (neighbor.dissolved - center.dissolved);
             support = support.max(neighbor.solid);
         }
-        let dissolved = center.dissolved + diffusion * flux;
-        let available = (dissolved - saturation).max(0.0);
-        let contact = ((support - 0.08) / 0.92).max(0.0);
-        let mut attached = 0.0;
-        if available > 0.0 && contact > 0.0 && center.solid < 1.0 {
-            let normal = [
-                west.solid - east.solid,
-                down.solid - up.solid,
-                back.solid - front.solid,
-            ];
-            let contact = if self.mineral() == Mineral::Calcite {
-                // A tilted face has more backing than a narrow projection.
-                let backing: f32 = neighbors.iter().map(|cell| cell.solid).sum();
-                contact * (backing / 3.0).min(1.0)
-            } else {
-                contact
-            };
-            let requested = rate * available * contact * self.attachment_factor(normal);
-            attached = requested.min(available).min(1.0 - center.solid);
-        }
+        let dissolved = center.dissolved + self.diffusion() * flux;
+        let available = (dissolved - self.saturation()).max(0.0);
+        let attached = self
+            .requested(
+                center.solid,
+                neighbors.map(|cell| cell.solid),
+                available,
+                support,
+            )
+            .min(1.0 - center.solid);
         Cell {
             dissolved: dissolved - attached,
             solid: center.solid + attached,
         }
+    }
+
+    pub(crate) fn diffusion(&self) -> f32 {
+        self.kinetics[0]
+    }
+
+    pub(crate) fn saturation(&self) -> f32 {
+        self.kinetics[1]
+    }
+
+    pub(crate) fn requested(
+        &self,
+        solid: f32,
+        neighbors: [f32; 6],
+        available: f32,
+        support: f32,
+    ) -> f32 {
+        let contact = ((support - 0.08) / 0.92).max(0.0);
+        if available <= 0.0 || contact <= 0.0 || solid >= 1.0 {
+            return 0.0;
+        }
+        let [west, east, down, up, back, front] = neighbors;
+        let normal = [west - east, down - up, back - front];
+        let contact = if self.mineral() == Mineral::Calcite {
+            // A tilted face has more backing than a narrow projection.
+            let backing: f32 = neighbors.into_iter().sum();
+            contact * (backing / 3.0).min(1.0)
+        } else {
+            contact
+        };
+        let requested = self.kinetics[2] * available * contact * self.attachment_factor(normal);
+        requested.min(available)
     }
 
     fn attachment_factor(&self, normal: [f32; 3]) -> f32 {
@@ -296,6 +289,41 @@ impl Model {
 
 fn length([x, y, z]: [f32; 3]) -> f32 {
     (x * x + y * y + z * z).sqrt()
+}
+
+pub(crate) fn step_cells<C: Copy>(
+    size: u32,
+    source: &[C],
+    destination: &mut [C],
+    update: impl Fn(C, [C; 6]) -> C,
+) {
+    let n = size as usize;
+    let plane = n * n;
+    assert_eq!(source.len(), plane * n);
+    assert_eq!(destination.len(), source.len());
+    for z in 0..n {
+        let back = z.saturating_sub(1) * plane;
+        let front = (z + 1).min(n - 1) * plane;
+        for y in 0..n {
+            let row = z * plane + y * n;
+            let below = z * plane + y.saturating_sub(1) * n;
+            let above = z * plane + (y + 1).min(n - 1) * n;
+            for x in 0..n {
+                let i = row + x;
+                destination[i] = update(
+                    source[i],
+                    [
+                        source[row + x.saturating_sub(1)],
+                        source[row + (x + 1).min(n - 1)],
+                        source[below + x],
+                        source[above + x],
+                        source[back + y * n + x],
+                        source[front + y * n + x],
+                    ],
+                );
+            }
+        }
+    }
 }
 
 pub fn advance_cpu(model: Model, source: &mut Vec<Cell>, scratch: &mut Vec<Cell>, steps: u32) {

@@ -13,7 +13,7 @@
 <body>
   <header class="site-bar wrap">
     <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Pattern Engine</a>
-    <nav aria-label="Page sections"><a href="#lab">Lab</a><a href="#competition">Competition</a><a href="#benchmark">Benchmark</a><a href="#model">Model</a></nav>
+    <nav aria-label="Page sections"><a href="#lab">Lab</a><a id="growth-link" href="#competition">Competition</a><a href="#benchmark">Benchmark</a><a href="#model">Model</a></nav>
     <span class="top-meta">Parallel computing</span>
   </header>
 
@@ -23,7 +23,7 @@
         <p class="eyebrow"><span id="mineral-tag" class="mineral-tag">Halite</span> <span aria-hidden="true">·</span> <b id="formula">NaCl</b></p>
         <h1 id="title">Crystal <em>growth</em></h1>
       </div>
-      <p>Grow halite and calcite in three dimensions. Compare their facets, then cut through the solution to see where growing crystals use dissolved material.</p>
+      <p>Grow halite and calcite apart or in one chamber. Compare their facets, then cut through the solution to see where each crystal uses dissolved material.</p>
     </section>
 
     <section id="lab" class="studio" aria-label="Crystal growth lab">
@@ -32,7 +32,11 @@
           <img id="poster" class="still" src="./specimen.jpg" alt="Two halite crystals growing in one chamber">
           <canvas id="scene" tabindex="0" aria-label="Orbitable halite simulation" aria-describedby="view-help" hidden></canvas>
           <div class="viewport-top"><span class="state"><i id="dot" aria-hidden="true"></i><span id="state">Starting WebGPU</span></span><span class="grid-label">64³ volume</span></div>
-          <div id="legend" class="legend" hidden><span class="legend-solid"></span> Solid <span class="legend-gradient"></span> Dissolved material</div>
+          <div id="legend" class="legend" hidden>
+            <span><i class="legend-solid"></i> <span id="legend-material">Solid</span></span>
+            <span id="legend-calcite" hidden><i class="legend-solid cool"></i> Calcite</span>
+            <span id="legend-solute"><i class="legend-gradient"></i> <span id="legend-channel">Dissolved material</span></span>
+          </div>
         </div>
         <figcaption><span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span><span class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span></figcaption>
       </figure>
@@ -46,6 +50,7 @@
             <select id="mineral">
               <option value="halite" selected>Halite · NaCl</option>
               <option value="calcite">Calcite · CaCO₃</option>
+              <option value="mixed">Halite + calcite</option>
             </select>
           </div>
           <div class="control layout-control">
@@ -54,12 +59,17 @@
               <option value="single">Single seed</option>
               <option value="near" selected>Nearby pair</option>
               <option value="wide">Wide pair</option>
+              <option value="mixed" hidden>One seed of each</option>
             </select>
           </div>
           <div class="control">
-            <div class="label-row"><label for="salt">Initial dissolved level</label><output id="salt-value" for="salt">0.64</output></div>
+            <div class="label-row"><label id="salt-label" for="salt">Initial dissolved level</label><output id="salt-value" for="salt">0.64</output></div>
             <input id="salt" type="range" min="0.06" max="0.90" step="0.01" value="0.64">
             <p>Relative amount in the solution at restart.</p>
+          </div>
+          <div id="calcite-control" class="control cool" hidden>
+            <div class="label-row"><label for="calcite-level">Dissolved calcite</label><output id="calcite-value" for="calcite-level">0.64</output></div>
+            <input id="calcite-level" type="range" min="0" max="0.90" step="0.01" value="0.64" disabled>
           </div>
           <div class="control">
             <div class="label-row"><label for="rotation">Lattice rotation</label><output id="rotation-value" for="rotation">18°</output></div>
@@ -78,6 +88,10 @@
               <div class="label-row"><label for="slice">Slice height</label><output id="slice-value" for="slice">0%</output></div>
               <input id="slice" type="range" min="-80" max="80" value="0" step="1">
             </div>
+            <div class="control slice layout-control" id="channel-control" hidden>
+              <label for="channel">Dissolved field</label>
+              <select id="channel"><option value="1">Halite</option><option value="2">Calcite</option></select>
+            </div>
           </div>
         </fieldset>
         <p id="view-error" class="message" role="status" hidden></p>
@@ -88,14 +102,24 @@
     <section id="competition" class="content-section" aria-labelledby="competition-title">
       <div class="section-heading">
         <h2 id="competition-title">Growing together</h2>
-        <p>How much salt does a crystal gain when it has a neighbor? Compare the selected pair with the same left seed growing alone.</p>
+        <p id="growth-description">How much material does a crystal gain when it has a neighbor? Compare the selected pair with the same left seed growing alone.</p>
       </div>
       <div class="panel">
         <div class="benchmark-bar">
-          <div><h3>Competition for solute</h3><p>New solid material in the left half after 120 steps, in model units.</p></div>
+          <div><h3 id="growth-metric">Competition for solute</h3><p id="growth-detail">New solid material in the left half after 120 steps, in model units.</p></div>
           <button type="button" id="compare" class="primary" disabled>Compare growth</button>
         </div>
         <p id="competition-status" class="bench-status" role="status">Both trials start fresh with the current dissolved level and rotation.</p>
+        <div id="inventory-results" hidden>
+          <div class="result-heading"><strong id="inventory-title"></strong><span>Amounts in model units</span></div>
+          <dl class="competition-values">
+            <div><dt>Halite dissolved</dt><dd id="halite-dissolved"></dd></div>
+            <div class="cool"><dt>Calcite dissolved</dt><dd id="calcite-dissolved"></dd></div>
+            <div><dt>Halite solid</dt><dd id="halite-solid"></dd><small id="halite-gain"></small></div>
+            <div class="cool"><dt>Calcite solid</dt><dd id="calcite-solid"></dd><small id="calcite-gain"></small></div>
+          </dl>
+          <p id="inventory-drift" class="validation"></p>
+        </div>
         <div id="competition-results" hidden>
           <div class="result-heading"><strong id="comparison-title"></strong><span id="comparison-layout"></span></div>
           <dl class="competition-values">
@@ -123,7 +147,7 @@
           <div id="rows" class="rows"></div>
           <p id="validation" class="validation"></p>
         </div>
-        <details><summary>How timing works</summary><p>The benchmark starts one seed of the selected mineral. It uses one warm-up and five samples per path. GPU wall time covers submission through completion. GPU pass times are reported when supported. Setup, readback, and rendering are outside the measurement. Both GPU results are checked against the CPU output and the initial inventory.</p></details>
+        <details><summary>How timing works</summary><p>The benchmark starts one seed per selected mineral at fixed dissolved levels and orientation. It uses one warm-up and five samples per path. GPU wall time covers submission through completion. GPU pass times are reported when supported. Setup, readback, and rendering are outside the measurement. Both GPU results are checked against the CPU output and the initial inventory for each mineral.</p></details>
       </div>
     </section>
 
@@ -132,14 +156,17 @@
       <div class="model-grid">
         <figure class="panel lattice-panel">
           <canvas id="lattice" width="470" height="250" role="img" aria-label="A rock-salt unit cell with alternating sodium and chloride ions. Six chloride ions surround the sodium ion at the center."></canvas>
-          <figcaption id="halite-key"><span><i class="sodium"></i> Sodium ion</span><span><i class="chloride"></i> Chloride ion</span></figcaption>
-          <figcaption id="calcite-key" hidden><span><i class="facet"></i> {104} faces</span><span><i class="axis"></i> Threefold axis</span></figcaption>
+          <figcaption>
+            <span id="halite-key"><span><i class="sodium"></i> Sodium ion</span><span><i class="chloride"></i> Chloride ion</span></span>
+            <span id="calcite-key" hidden><span><i class="facet"></i> {104} faces</span><span><i class="axis"></i> Threefold axis</span></span>
+            <span id="mixed-key" hidden><span><i class="sodium"></i> Halite lattice</span><span><i class="facet"></i> Calcite habit</span></span>
+          </figcaption>
         </figure>
         <article class="panel model-notes">
           <h3 id="habit-title">Halite’s cubic habit</h3>
           <p id="habit-text">Three perpendicular pairs of faces make up the cubic seed. The lattice view shows alternating sodium and chloride ions.</p>
           <h3>Diffusion and attachment</h3>
-          <p>Voxels in the grid exchange dissolved material with their six neighbors. The growing surfaces convert some of it into solid. Each experiment uses one mineral and conserves its total inventory in a closed chamber.</p>
+          <p>Voxels in the grid exchange dissolved material with their six neighbors. The growing surfaces convert some of it into solid. The closed chamber conserves each mineral’s total inventory.</p>
           <h3>Shared memory in three dimensions</h3>
           <p>The tiled kernel stages 256 cells plus 288 face neighbors per full workgroup. Adjacent lanes load consecutive cells along the X axis where the faces allow it. The direct kernel requests seven cells per voxel. The benchmark shows the timing with caching and synchronization in play.</p>
           <a id="mineral-study" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/">Read the halite growth study</a>

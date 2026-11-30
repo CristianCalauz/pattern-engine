@@ -76,7 +76,6 @@ pub struct Gpu {
     layout: wgpu::BindGroupLayout,
     #[cfg(not(target_arch = "wasm32"))]
     module: wgpu::ShaderModule,
-    #[cfg(not(target_arch = "wasm32"))]
     pipeline_layout: wgpu::PipelineLayout,
 }
 
@@ -186,8 +185,14 @@ impl Gpu {
             .map_err(|error| error.to_string())?;
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Halite diffusion and attachment"),
-            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("shaders/growth.wgsl"))),
+            label: Some("Single-mineral diffusion and attachment"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
+                include_str!("shaders/attachment.wgsl"),
+                "\n",
+                include_str!("shaders/growth.wgsl"),
+                "\n",
+                include_str!("shaders/growth_dispatch.wgsl")
+            ))),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Growth buffers"),
@@ -240,9 +245,42 @@ impl Gpu {
             tiled,
             #[cfg(not(target_arch = "wasm32"))]
             module,
-            #[cfg(not(target_arch = "wasm32"))]
             pipeline_layout,
         })
+    }
+
+    pub async fn mixed_kernels(&self) -> Result<[ComputeKernel; 2], String> {
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("Shared-chamber diffusion and attachment"),
+                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
+                    include_str!("shaders/attachment.wgsl"),
+                    "\n",
+                    include_str!("shaders/mixed_growth.wgsl"),
+                    "\n",
+                    include_str!("shaders/growth_dispatch.wgsl")
+                ))),
+            });
+        let direct = compile(
+            &self.device,
+            &module,
+            &self.pipeline_layout,
+            Kernel::Direct,
+            DIRECT_WORKGROUP,
+        );
+        let tiled = compile(
+            &self.device,
+            &module,
+            &self.pipeline_layout,
+            Kernel::TiledStriped,
+            TILED_WORKGROUP,
+        );
+        if let Some(error) = scope.pop().await {
+            return Err(format!("Shared-chamber shader validation failed. {error}"));
+        }
+        Ok([direct, tiled])
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -336,7 +374,15 @@ pub struct Field {
 
 impl Field {
     pub fn new(gpu: &Gpu, model: Model) -> Self {
-        let bytes = (model.cell_count() * size_of::<Cell>()) as u64;
+        Self::from_model::<Cell>(gpu, model.size(), &model)
+    }
+
+    pub(crate) fn from_model<C: bytemuck::Pod>(
+        gpu: &Gpu,
+        size: u32,
+        model: &impl bytemuck::Pod,
+    ) -> Self {
+        let bytes = ((size as usize).pow(3) * size_of::<C>()) as u64;
         let usage = wgpu::BufferUsages::STORAGE
             | wgpu::BufferUsages::COPY_SRC
             | wgpu::BufferUsages::COPY_DST;
@@ -346,7 +392,7 @@ impl Field {
         ];
         let uniform = gpu.device.create_buffer_init(&BufferInitDescriptor {
             label: Some("Growth parameters"),
-            contents: bytemuck::bytes_of(&model),
+            contents: bytemuck::bytes_of(model),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let groups = std::array::from_fn(|i| {
@@ -363,7 +409,7 @@ impl Field {
         Self {
             buffers,
             index: 0,
-            size: model.size(),
+            size,
             groups,
             model: uniform,
             bytes,
@@ -372,10 +418,19 @@ impl Field {
 
     pub fn reset(&mut self, gpu: &Gpu, model: Model, initial: &[Cell]) {
         assert_eq!(self.size, model.size());
+        self.set_model(gpu, &model);
+        self.upload(gpu, initial);
+    }
+
+    pub(crate) fn set_model(&mut self, gpu: &Gpu, model: &impl bytemuck::Pod) {
+        assert_eq!(self.model.size(), size_of_val(model) as u64);
+        gpu.queue
+            .write_buffer(&self.model, 0, bytemuck::bytes_of(model));
+    }
+
+    pub(crate) fn upload(&mut self, gpu: &Gpu, initial: &[impl bytemuck::Pod]) {
         assert_eq!(self.bytes as usize, size_of_val(initial));
         self.index = 0;
-        gpu.queue
-            .write_buffer(&self.model, 0, bytemuck::bytes_of(&model));
         gpu.queue
             .write_buffer(&self.buffers[0], 0, bytemuck::cast_slice(initial));
     }
@@ -404,6 +459,14 @@ impl Field {
     }
 
     pub async fn read(&self, gpu: &Gpu) -> Result<Vec<Cell>, String> {
+        self.read_as(gpu).await
+    }
+
+    pub(crate) async fn read_as<C: bytemuck::Pod>(&self, gpu: &Gpu) -> Result<Vec<C>, String> {
+        assert_eq!(
+            self.bytes as usize,
+            (self.size as usize).pow(3) * size_of::<C>()
+        );
         let out = buffer(
             &gpu.device,
             "Volume readback",
@@ -415,7 +478,7 @@ impl Field {
         gpu.queue.submit([encoder.finish()]);
         let bytes = gpu.map_bytes(&out).await?;
         let cells = bytes
-            .chunks_exact(size_of::<Cell>())
+            .chunks_exact(size_of::<C>())
             .map(bytemuck::pod_read_unaligned)
             .collect();
         Ok(cells)

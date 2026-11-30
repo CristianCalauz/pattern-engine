@@ -1,6 +1,7 @@
 use web_time::Instant;
 
 use crate::gpu::{ComputeKernel, Field, Gpu, Timer};
+use crate::mixed::{self, MixedCell, MixedModel};
 use crate::model::{
     Cell, DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, advance_cpu, inventory, max_difference,
 };
@@ -67,36 +68,78 @@ pub async fn run(gpu: &Gpu, size: u32, mineral: Mineral) -> Result<Benchmark, St
     let model = Model::for_mineral(size, DEFAULT_TURN, mineral)?;
     let initial = model.seed(DEFAULT_SALT)?;
     let total = inventory(&initial);
-    let mut reference = initial.clone();
-    let mut scratch = vec![Cell::default(); initial.len()];
+    run_case(
+        gpu,
+        Field::new(gpu, model),
+        &initial,
+        [&gpu.direct, &gpu.tiled],
+        |source, scratch| advance_cpu(model, source, scratch, STEPS),
+        |reference, output| {
+            Ok((
+                max_difference(reference, output),
+                inventory(output) / total - 1.0,
+            ))
+        },
+    )
+    .await
+}
+
+pub async fn run_mixed(
+    gpu: &Gpu,
+    size: u32,
+    kernels: &[ComputeKernel; 2],
+) -> Result<Benchmark, String> {
+    let model = MixedModel::new(size, DEFAULT_TURN)?;
+    let initial = model.seed(mixed::DEFAULT_LEVELS)?;
+    let totals = mixed::inventories(&initial);
+    run_case(
+        gpu,
+        Field::from_model::<MixedCell>(gpu, size, &model),
+        &initial,
+        [&kernels[0], &kernels[1]],
+        |source, scratch| model.advance(source, scratch, STEPS),
+        |reference, output| {
+            let (_, drift) = mixed::measure(totals, output)?;
+            Ok((
+                mixed::max_difference(reference, output),
+                drift[0].abs().max(drift[1].abs()),
+            ))
+        },
+    )
+    .await
+}
+
+async fn run_case<C: bytemuck::Pod + Default>(
+    gpu: &Gpu,
+    field: Field,
+    initial: &[C],
+    kernels: [&ComputeKernel; 2],
+    advance: impl Fn(&mut Vec<C>, &mut Vec<C>),
+    validate: impl Fn(&[C], &[C]) -> Result<(f32, f64), String>,
+) -> Result<Benchmark, String> {
+    let size = field.size;
+    let mut reference = initial.to_vec();
+    let mut scratch = vec![C::default(); initial.len()];
     let mut timings = [0.0; SAMPLES];
-    advance_cpu(model, &mut reference, &mut scratch, STEPS);
+    advance(&mut reference, &mut scratch);
     for ms in &mut timings {
         #[cfg(target_arch = "wasm32")]
         yield_before_cpu_sample().await;
-        reference.copy_from_slice(&initial);
+        reference.copy_from_slice(initial);
         let start = Instant::now();
-        advance_cpu(model, &mut reference, &mut scratch, STEPS);
+        advance(&mut reference, &mut scratch);
         *ms = start.elapsed().as_secs_f64() * 1000.0;
     }
-    let cpu = summarize(
-        &mut timings,
-        &mut [],
-        0.0,
-        inventory(&reference) / total - 1.0,
-    );
+    let (_, drift) = validate(&reference, &reference)?;
+    let cpu = summarize(&mut timings, &mut [], 0.0, drift);
 
-    let [direct, tiled]: [Measurement; 2] = measure_kernels(
-        gpu,
-        model,
-        &initial,
-        &reference,
-        &[&gpu.direct, &gpu.tiled],
-        SAMPLES,
-    )
-    .await?
-    .try_into()
-    .expect("one result per kernel");
+    let [direct, tiled]: [Measurement; 2] =
+        measure_kernels(gpu, field, initial, &kernels, SAMPLES, |output| {
+            validate(&reference, output)
+        })
+        .await?
+        .try_into()
+        .expect("one result per kernel");
     Ok(Benchmark {
         size,
         cpu,
@@ -124,23 +167,36 @@ pub async fn tune(
         &mut vec![Cell::default(); initial.len()],
         STEPS,
     );
-    if (inventory(&reference) / inventory(&initial) - 1.0).abs() > MASS_TOLERANCE {
+    let total = inventory(&initial);
+    if (inventory(&reference) / total - 1.0).abs() > MASS_TOLERANCE {
         return Err(format!(
             "CPU reference failed inventory validation at {size}³."
         ));
     }
-    measure_kernels(gpu, model, &initial, &reference, kernels, TUNING_SAMPLES).await
+    measure_kernels(
+        gpu,
+        Field::new(gpu, model),
+        &initial,
+        kernels,
+        TUNING_SAMPLES,
+        |output| {
+            Ok((
+                max_difference(&reference, output),
+                inventory(output) / total - 1.0,
+            ))
+        },
+    )
+    .await
 }
 
-async fn measure_kernels(
+async fn measure_kernels<C: bytemuck::Pod>(
     gpu: &Gpu,
-    model: Model,
-    initial: &[Cell],
-    reference: &[Cell],
+    mut field: Field,
+    initial: &[C],
     kernels: &[&ComputeKernel],
     sample_count: usize,
+    validate: impl Fn(&[C]) -> Result<(f32, f64), String>,
 ) -> Result<Vec<Measurement>, String> {
-    let mut field = Field::new(gpu, model);
     let timer = Timer::new(gpu);
     let mut timings = vec![Vec::with_capacity(sample_count); kernels.len()];
     let mut gpu_timings = vec![Vec::with_capacity(sample_count); kernels.len()];
@@ -148,7 +204,7 @@ async fn measure_kernels(
         // Rotate the first kernel so each path runs at different points in the round.
         for order in 0..kernels.len() {
             let i = (order + sample) % kernels.len();
-            field.reset(gpu, model, initial);
+            field.upload(gpu, initial);
             gpu.queue.submit([]);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
@@ -174,19 +230,19 @@ async fn measure_kernels(
         }
     }
     // Compare every kernel on a separate run after the timed samples.
-    let total = inventory(initial);
     let mut results = Vec::with_capacity(kernels.len());
     for (i, kernel) in kernels.iter().enumerate() {
-        field.reset(gpu, model, initial);
+        field.upload(gpu, initial);
         let mut encoder = gpu.encoder("Validate timed kernel");
         field.encode(&mut encoder, kernel, STEPS, None);
         gpu.queue.submit([encoder.finish()]);
-        let output = field.read(gpu).await?;
+        let output = field.read_as(gpu).await?;
+        let (error, drift) = validate(&output)?;
         results.push(summarize(
             &mut timings[i],
             &mut gpu_timings[i],
-            max_difference(reference, &output),
-            inventory(&output) / total - 1.0,
+            error,
+            drift,
         ));
     }
     Ok(results)

@@ -87,3 +87,26 @@ The first calcite rule amplified narrow tips. The revised rule uses a smaller di
 The native calcite checks passed on the RTX 5070 Ti with Vulkan. Across four single-seed checks and both 120-step pair comparisons, the maximum CPU–GPU field error was `1.01e-6` and the maximum relative inventory drift was `1.05e-7`. In the default 64³ calcite trials, the nearby pair gained 2.54% less solid in the left half than its isolated control. The wide pair gained 0.01% less. The halite pair checks reproduced their earlier −1.58% and −0.75% results.
 
 The Direct3D 12 checks also passed. Chrome verified both minerals at all three browser benchmark sizes and ran the calcite pair comparison. Switching minerals resets the chamber and restores each mineral’s seed layout for that session.
+
+### Halite and calcite in a shared chamber
+
+Brine measurements from Great Inagua found that calcium carbonate and halite began precipitating at different stages of seawater concentration. We represented each mineral with a separate effective dissolved inventory and let the growing solids interact through the geometry of the shared chamber. The saturation thresholds are dimensionless. Quantitative brine speciation would require ion activities and corrections for solution nonideality. [Great Inagua brine study](https://cris.huji.ac.il/en/publications/the-evaporation-path-of-seawater-and-the-coprecipitation-of-brsup/) · [USGS PHREEQC documentation](https://water.usgs.gov/water-resources/software/PHREEQC/documentation/phreeqc3-html/phreeqc3-2.htm)
+
+Both species diffuse across a face using the smaller of the two voxels’ effective liquid fractions. As the crystals meet, attachment requests divide the remaining solid capacity in proportion to their requested amounts. Each 16-byte mixed voxel stores dissolved and solid values for both minerals. The 8-byte single-mineral fields still use the original transport equation. Both formats share the WGSL dispatch and halo loaders. The viewer colors the surface by local solid composition and displays either dissolved field in its cutaway.
+
+The first browser frame after growth showed the halite front obscuring most of the calcite. The mixed preset now starts with a smaller halite seed, a larger calcite seed, and slightly more space between them so both habits are visible as they approach. The CPU checks cover actual contact, simultaneous attachment into a nearly full voxel, reduced halite transport through a calcite-occupied voxel, and growth with either feedstock absent.
+
+Both native GPU kernels passed five mixed checks on Vulkan and Direct3D 12 with DXC. The cases covered edges 12 through 64, up to 120 steps, and two runs with a dissolved inventory set to zero. Across both backends, the largest CPU–GPU difference in any of the four fields was `9.89e-6`. The largest relative drift in either mineral’s inventory was `1.44e-8`.
+
+The table records median wall times in milliseconds from a five-sample Vulkan run on the RTX 5070 Ti with driver 610.88. Each sample advanced 24 steps. GPU wall time includes submission and completion. GPU pass times measure the commands that execute on the device.
+
+| Grid | Rust scalar CPU | GPU direct wall | GPU tiled wall | GPU direct pass | GPU tiled pass |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 33³ | 16.660 | 0.136 | 0.122 | 0.074 | 0.064 |
+| 64³ | 134.458 | 0.246 | 0.255 | 0.187 | 0.193 |
+| 96³ | 480.607 | 0.635 | 0.690 | 0.549 | 0.601 |
+| 128³ | 1310.551 | 1.784 | 1.976 | 1.682 | 1.875 |
+
+The tiled kernel led at 33³, while the direct kernel led on the larger grids in this run. The mixed stencil doubled the bytes per cell and added concentration and attachment work, so the balance between fewer storage reads and local staging needs its own workgroup sweep.
+
+Chrome validated all three browser benchmark sizes in each experiment. At step 66 of the default mixed run, the inventory readback showed 11,881.38 model units of new solid halite and 3,188.68 of new solid calcite. Relative drifts were `1.13e-9` and `5.15e-10`. Setting dissolved calcite to zero left its seed unchanged while halite continued growing. Browser checks also covered both cutaway channels, switching back to the single-mineral experiments, the mobile layout, and the captured preview fallback.

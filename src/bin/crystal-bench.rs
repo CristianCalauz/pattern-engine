@@ -12,25 +12,31 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 async fn run() -> Result<(), String> {
-    use pattern_engine::{benchmark, gpu, model};
+    use pattern_engine::{benchmark, gpu, mixed, model};
 
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite] [--check | --competition | [--tune] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
         return Ok(());
     }
+    let shared = arguments.first().is_some_and(|arg| arg == "--mixed");
     let (mineral, args) = if arguments.first().is_some_and(|arg| arg == "--calcite") {
         (model::Mineral::Calcite, &arguments[1..])
+    } else if shared {
+        (model::Mineral::Halite, &arguments[1..])
     } else {
         (model::Mineral::Halite, arguments.as_slice())
     };
     let check = args == ["--check"];
     let competition = args == ["--competition"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
+    if shared && (competition || tuning) {
+        return Err("Use --mixed with --check or grid sizes. See --help.".into());
+    }
     let grid_args = if tuning { &args[1..] } else { args };
     let grids = if check || competition || grid_args.is_empty() {
         if tuning {
@@ -59,11 +65,39 @@ async fn run() -> Result<(), String> {
         adapter.driver,
         adapter.driver_info
     );
-    println!("Mineral {}", mineral.name());
+    let mixed_kernels = if shared {
+        println!("Minerals Halite + Calcite");
+        Some(gpu.mixed_kernels().await?)
+    } else {
+        println!("Mineral {}", mineral.name());
+        None
+    };
     if competition {
         return run_competition(&gpu, mineral).await;
     }
     if check {
+        if let Some(kernels) = &mixed_kernels {
+            for (size, angle, steps, levels) in [
+                (12, 0.0, 1, mixed::DEFAULT_LEVELS),
+                (17, 33.0, 13, [0.64, 0.0]),
+                (32, 45.0, 50, [0.0, 0.90]),
+                (33, 18.0, 81, mixed::DEFAULT_LEVELS),
+                (64, 18.0, 120, mixed::DEFAULT_LEVELS),
+            ] {
+                let ([direct, tiled], [halite, calcite]) = mixed::verify(
+                    &gpu,
+                    mixed::MixedModel::new(size, angle)?,
+                    kernels,
+                    levels,
+                    steps,
+                )
+                .await?;
+                println!(
+                    "{size}³ / {angle}° / {steps} steps: direct {direct:.3e}, tiled {tiled:.3e}, halite drift {halite:.3e}, calcite drift {calcite:.3e}"
+                );
+            }
+            return Ok(());
+        }
         for (size, angle, steps) in [(12, 0.0, 1), (17, 33.0, 13), (32, 45.0, 50), (33, 18.0, 81)] {
             let (direct, tiled, drift) =
                 benchmark::verify(&gpu, size, angle, steps, mineral).await?;
@@ -87,7 +121,11 @@ async fn run() -> Result<(), String> {
         gpu.tiled.workgroup_label()
     );
     for grid in grids {
-        let results = benchmark::run(&gpu, grid, mineral).await?;
+        let results = if let Some(kernels) = &mixed_kernels {
+            benchmark::run_mixed(&gpu, grid, kernels).await?
+        } else {
+            benchmark::run(&gpu, grid, mineral).await?
+        };
         println!(
             "\n{}³ · {} voxel updates per sample",
             results.size,
