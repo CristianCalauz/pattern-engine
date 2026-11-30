@@ -99,12 +99,17 @@ button:hover:not(:disabled), select:hover { border-color: var(--mint); }
 h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .benchmark-bar p, .bench-status, .model-notes p, details p { color: var(--muted); }
 .benchmark-bar p { font-size: 0.9rem; margin-top: 3px; }
-.bench-controls { display: flex; align-items: end; gap: 9px; }
+.bench-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 9px; }
 .bench-controls select, .layout-control select { display: block; min-width: 92px; margin-top: 4px; appearance: none; padding-right: 26px; background: linear-gradient(45deg, transparent 50%, var(--muted) 51%) right 14px center/4px 4px no-repeat, linear-gradient(135deg, var(--muted) 50%, transparent 51%) right 10px center/4px 4px no-repeat, var(--raised); }
 .layout-control select { width: 100%; }
 .bench-status { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 15px; }
 .result-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; margin: 14px 0 12px; }
 .result-heading strong { color: var(--mint); }
+.bench-reports { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 405px), 1fr)); gap: 12px; }
+.bench-report { min-width: 0; padding: clamp(12px, 2vw, 18px); background: var(--background); border: 1px solid var(--line); border-radius: 8px; }
+.bench-report header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 13px; }
+.bench-report h4 { margin: 0; font-size: 1rem; }
+.bench-step { font: 0.82rem var(--mono); color: var(--muted); }
 .rows { display: grid; gap: 10px; }
 .row { display: grid; grid-template-columns: 100px minmax(10px, 1fr) 110px; gap: 2px 12px; align-items: center; }
 .row small { grid-column: 2 / -1; color: var(--muted); font-size: 0.82rem; }
@@ -172,5 +177,6 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   .benchmark-bar { display: grid; }
   .row { grid-template-columns: 83px minmax(10px, 1fr) 76px; gap: 3px 7px; font-size: 0.85rem; }
   .row > output { font-size: 0.79rem; }
+  .bench-report .row small { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

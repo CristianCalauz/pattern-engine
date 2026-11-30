@@ -148,15 +148,25 @@
       <div class="panel">
         <div class="benchmark-bar">
           <div><h3>3D stencil benchmark</h3><p id="adapter">Detecting device…</p></div>
-          <div class="bench-controls"><label>Grid edge<select id="bench-size"><option value="33">33³</option><option value="64" selected>64³</option><option value="96">96³</option></select></label><button type="button" id="run" class="primary" disabled>Run benchmark</button></div>
+          <div class="bench-controls">
+            <label>Grid edge<select id="bench-size" disabled><option value="33">33³</option><option value="64" selected>64³</option><option value="96">96³</option></select></label>
+            <label>Starting field<select id="bench-start" disabled><option value="fresh">Fresh seed</option><option value="grown">Pre-grown</option></select></label>
+            <button type="button" id="run" class="primary" disabled>Run benchmark</button>
+          </div>
         </div>
         <p class="bench-status" id="bench-status" role="status">Run the benchmark to compare this device’s results.</p>
         <div id="results" hidden>
-          <div class="result-heading"><strong id="result-title"></strong><span id="workload"></span></div>
-          <div id="rows" class="rows"></div>
-          <p id="validation" class="validation"></p>
+          <div class="result-heading"><strong>Median wall time</strong><span id="workload"></span></div>
+          <div id="bench-reports" class="bench-reports"></div>
         </div>
-        <details><summary>How timing works</summary><p>The benchmark starts one seed per selected mineral at fixed dissolved levels and orientation. It uses one warm-up and five samples per path. GPU wall time covers submission through completion. GPU pass times are reported when supported. Setup, readback, and rendering are outside the measurement. Both GPU results are checked against the CPU output and the initial inventory for each mineral.</p></details>
+        <template id="bench-report-template">
+          <section class="bench-report">
+            <header><h4></h4><span class="bench-step"></span></header>
+            <div class="rows"></div>
+            <p class="validation"></p>
+          </section>
+        </template>
+        <details><summary>How timing works</summary><p>Both starting fields use one seed per mineral with fixed dissolved levels and orientation. Pre-grown uses the CPU field after 96 growth steps. Each path starts from the same snapshot for one warm-up and five samples. GPU wall time covers submission through completion, with separate GPU pass times when available. Preparation, readback, and rendering are outside the measurement. Both GPU results are checked against the CPU output and the original inventory for each mineral.</p></details>
       </div>
     </section>
 

@@ -355,12 +355,24 @@ impl Lab {
         self.gpu.finish().await.map_err(js)
     }
 
-    pub async fn benchmark(&self, size: u32, mineral: String) -> Result<js_sys::Array, JsValue> {
+    pub async fn benchmark(
+        &self,
+        size: u32,
+        mineral: String,
+        grown: Option<bool>,
+    ) -> Result<js_sys::Array, JsValue> {
         self.gpu.finish().await.map_err(js)?;
+        let start = if grown.unwrap_or(false) {
+            benchmark::StartingField::Grown
+        } else {
+            benchmark::StartingField::Fresh
+        };
         let report = match mineral.as_str() {
-            "mixed" => benchmark::run_mixed(&self.gpu, size, &self.mixed_kernels).await,
-            "chamber" => benchmark::run_chamber(&self.gpu, size, &self.chamber_kernels).await,
-            _ => benchmark::run(&self.gpu, size, selected_mineral(&mineral)?).await,
+            "mixed" => benchmark::run_mixed(&self.gpu, size, &self.mixed_kernels, start).await,
+            "chamber" => {
+                benchmark::run_chamber(&self.gpu, size, &self.chamber_kernels, start).await
+            }
+            _ => benchmark::run(&self.gpu, size, selected_mineral(&mineral)?, start).await,
         }
         .map_err(js)?;
         let list = js_sys::Array::new();

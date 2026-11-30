@@ -15,6 +15,8 @@ const mineral = el('mineral');
 const layout = el('layout');
 const slice = el('slice');
 const grid = el('bench-size');
+const startingField = el('bench-start');
+const benchStatus = el('bench-status');
 const format = new Intl.NumberFormat('en');
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
@@ -70,6 +72,7 @@ let activity;
 let reset = false;
 let frameWork;
 let pointer;
+const benchmarkReports = new Map();
 
 function status() {
   if (!lab) return;
@@ -83,7 +86,7 @@ function status() {
 
 function updateControls() {
   const disabled = !lab || Boolean(activity);
-  controls.disabled = run.disabled = grid.disabled = disabled;
+  controls.disabled = run.disabled = grid.disabled = startingField.disabled = disabled;
   compare.disabled = disabled || layout.value === 'single';
 }
 
@@ -192,9 +195,9 @@ mineral.addEventListener('change', () => {
   Object.assign(camera, minerals[mineral.value].camera);
   updateMaterial();
   resetSettings();
-  el('results').hidden = true;
-  el('bench-status').textContent = 'Run the benchmark to compare this device’s results.';
+  showBenchmark();
 });
+grid.addEventListener('change', showBenchmark);
 slice.addEventListener('input', () => { updateLabels(); dirty = true; });
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => { growing = !growing; status(); });
@@ -458,12 +461,29 @@ function updateMaterial() {
 
 const labels = ['CPU scalar', 'GPU direct', 'GPU tiled'];
 const STEPS = 24;
+const benchmarkFields = {
+  fresh: { name: 'Fresh seed', step: 0 },
+  grown: { name: 'Pre-grown', step: 96 },
+};
 
-function renderReport(results, edge, workgroups) {
-  const workload = edge ** 3 * STEPS;
-  const longest = Math.max(...results.map(r => r.median_ms));
-  const list = el('rows');
-  list.replaceChildren();
+function showBenchmark() {
+  const report = benchmarkReports.get(`${mineral.value}/${grid.value}`);
+  if (report) {
+    renderBenchmark(report);
+    benchStatus.textContent = `${minerals[mineral.value].name} · ${report.size}³ grid · ${report.lastMeasured} measured`;
+  } else {
+    el('results').hidden = true;
+    el('bench-reports').replaceChildren();
+    benchStatus.textContent = 'Run the benchmark to compare this device’s results.';
+  }
+}
+
+function reportCard(field, results, workload, longest, workgroups) {
+  const card = el('bench-report-template').content.firstElementChild.cloneNode(true);
+  card.dataset.field = field;
+  card.querySelector('h4').textContent = benchmarkFields[field].name;
+  card.querySelector('.bench-step').textContent = `Step ${benchmarkFields[field].step}`;
+  const list = card.querySelector('.rows');
   for (const [i, result] of results.entries()) {
     const row = document.createElement('div');
     row.className = 'row';
@@ -485,19 +505,23 @@ function renderReport(results, edge, workgroups) {
     row.append(label, track, time, details);
     list.append(row);
   }
-  const fastest = results.reduce((best, next) => next.median_ms < best.median_ms ? next : best);
   const passed = results.every(result => result.valid);
-  const leaders = labels.filter((_, i) => results[i].median_ms.toFixed(2) === fastest.median_ms.toFixed(2));
-  const title = el('result-title');
-  title.textContent = passed
-    ? `${leaders.join(' and ')} ${leaders.length === 1 ? 'had the lowest wall time' : 'tied at the displayed precision'}`
-    : 'Results failed validation';
-  el('workload').textContent = `${format.format(workload)} voxel updates`;
   const error = Math.max(...results.map(result => result.max_error));
   const drift = Math.max(...results.map(result => Math.abs(result.salt_drift)));
-  const validation = el('validation');
+  const validation = card.querySelector('.validation');
   validation.textContent = `${passed ? 'Validation passed' : 'Validation failed'} · max CPU–GPU difference ${error.toExponential(2)} · max relative inventory drift ${drift.toExponential(2)}`;
   validation.classList.toggle('failed', !passed);
+  return card;
+}
+
+function renderBenchmark({ size, fields, workgroups }) {
+  const workload = size ** 3 * STEPS;
+  const longest = Math.max(...Object.values(fields).flatMap(results => results.map(result => result.median_ms)));
+  const cards = Object.keys(benchmarkFields)
+    .filter(field => fields[field])
+    .map(field => reportCard(field, fields[field], workload, longest, workgroups));
+  el('workload').textContent = `${format.format(workload)} voxel updates per sample`;
+  el('bench-reports').replaceChildren(...cards);
   el('results').hidden = false;
 }
 
@@ -522,22 +546,35 @@ run.addEventListener('click', async () => {
   if (run.disabled) return;
   const size = Number(grid.value);
   const selected = mineral.value;
-  const name = minerals[selected].name;
-  const message = el('bench-status');
-  el('results').hidden = true;
-  message.textContent = `Measuring ${name.toLowerCase()} growth on ${size}³ voxels…`;
+  const key = `${selected}/${grid.value}`;
+  const field = startingField.value;
+  const grown = field === 'grown';
+  showBenchmark();
+  benchStatus.textContent = grown
+    ? `Preparing and measuring the pre-grown field on ${size}³ voxels…`
+    : `Measuring the fresh field on ${size}³ voxels…`;
   try {
     await analyze('Measuring solver', async active => {
-      const results = await active.benchmark(size, selected);
+      const results = await active.benchmark(size, selected, grown);
       try {
-        renderReport(results, size, [null, active.direct_workgroup(), active.tiled_workgroup()]);
-        message.textContent = `${name} · median wall time · ${size}³ grid`;
+        const report = benchmarkReports.get(key) ?? {
+          size,
+          fields: {},
+          workgroups: [null, active.direct_workgroup(), active.tiled_workgroup()],
+        };
+        report.fields[field] = results.map(result => {
+          const { median_ms, min_ms, max_ms, pass_ms, max_error, salt_drift, valid } = result;
+          return { median_ms, min_ms, max_ms, pass_ms, max_error, salt_drift, valid };
+        });
+        report.lastMeasured = benchmarkFields[field].name;
+        benchmarkReports.set(key, report);
+        showBenchmark();
       } finally {
         results.forEach(result => result.free());
       }
     });
   } catch (error) {
-    message.textContent = `The benchmark stopped. ${error}`;
+    benchStatus.textContent = `The benchmark stopped. ${error}`;
   }
 });
 

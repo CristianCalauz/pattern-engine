@@ -218,12 +218,13 @@ async fn run() -> Result<(), String> {
         tiled.workgroup_label()
     );
     for grid in grids {
+        let start = benchmark::StartingField::Fresh;
         let results = if let Some(kernels) = &chamber_kernels {
-            benchmark::run_chamber(&gpu, grid, kernels).await?
+            benchmark::run_chamber(&gpu, grid, kernels, start).await?
         } else if let Some(kernels) = &mixed_kernels {
-            benchmark::run_mixed(&gpu, grid, kernels).await?
+            benchmark::run_mixed(&gpu, grid, kernels, start).await?
         } else {
-            benchmark::run(&gpu, grid, mineral).await?
+            benchmark::run(&gpu, grid, mineral, start).await?
         };
         println!(
             "\n{}³ · {} voxel updates per sample",

@@ -9,8 +9,15 @@ use crate::model::{
 
 pub const STEPS: u32 = 24;
 pub const SAMPLES: usize = 5;
+pub const GROWN_STEPS: u32 = 96;
 pub const FIELD_TOLERANCE: f32 = 2e-4;
 pub const MASS_TOLERANCE: f64 = 2e-6;
+
+#[derive(Clone, Copy)]
+pub enum StartingField {
+    Fresh,
+    Grown,
+}
 
 #[derive(Debug)]
 pub struct Benchmark {
@@ -51,7 +58,7 @@ fn summarize(wall: &mut [f64], gpu: &mut [f64], max_error: f32, mass_drift: f64)
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn yield_before_cpu_sample() {
+async fn yield_to_browser() {
     let task = js_sys::Promise::new(&mut |resolve, _reject| {
         if web_sys::window().is_some_and(|window| {
             window
@@ -65,16 +72,22 @@ async fn yield_before_cpu_sample() {
     let _ = wasm_bindgen_futures::JsFuture::from(task).await;
 }
 
-pub async fn run(gpu: &Gpu, size: u32, mineral: Mineral) -> Result<Benchmark, String> {
+pub async fn run(
+    gpu: &Gpu,
+    size: u32,
+    mineral: Mineral,
+    start: StartingField,
+) -> Result<Benchmark, String> {
     let model = Model::for_mineral(size, DEFAULT_TURN, mineral)?;
     let initial = model.seed(DEFAULT_SALT)?;
     let total = inventory(&initial);
     run_case(
         gpu,
         Field::new(gpu, model),
-        &initial,
+        initial,
+        start,
         [&gpu.direct, &gpu.tiled],
-        |source, scratch| advance_cpu(model, source, scratch, STEPS),
+        |source, scratch, steps| advance_cpu(model, source, scratch, steps),
         |reference, output| {
             Ok((
                 max_difference(reference, output),
@@ -89,6 +102,7 @@ pub async fn run_mixed(
     gpu: &Gpu,
     size: u32,
     kernels: &[ComputeKernel; 2],
+    start: StartingField,
 ) -> Result<Benchmark, String> {
     let model = MixedModel::new(size, DEFAULT_TURN)?;
     let initial = model.seed(mixed::DEFAULT_LEVELS)?;
@@ -96,9 +110,10 @@ pub async fn run_mixed(
     run_case(
         gpu,
         Field::from_model::<MixedCell>(gpu, size, &model),
-        &initial,
+        initial,
+        start,
         [&kernels[0], &kernels[1]],
-        |source, scratch| model.advance(source, scratch, STEPS),
+        |source, scratch, steps| model.advance(source, scratch, steps),
         |reference, output| validate_mixed(totals, reference, output),
     )
     .await
@@ -108,6 +123,7 @@ pub async fn run_chamber(
     gpu: &Gpu,
     size: u32,
     kernels: &[ComputeKernel; 2],
+    start: StartingField,
 ) -> Result<Benchmark, String> {
     let model = ChamberModel::new(size, DEFAULT_TURN)?;
     let initial = model.seed(chamber::DEFAULT_LEVELS)?;
@@ -115,9 +131,10 @@ pub async fn run_chamber(
     run_case(
         gpu,
         Field::from_model::<ChamberCell>(gpu, size, &model),
-        &initial,
+        initial,
+        start,
         [&kernels[0], &kernels[1]],
-        |source, scratch| model.advance(source, scratch, STEPS),
+        |source, scratch, steps| model.advance(source, scratch, steps),
         |reference, output| validate_chamber(totals, reference, output),
     )
     .await
@@ -150,22 +167,41 @@ fn validate_mixed(
 async fn run_case<C: bytemuck::Pod + Default>(
     gpu: &Gpu,
     field: Field,
-    initial: &[C],
+    mut initial: Vec<C>,
+    start: StartingField,
     kernels: [&ComputeKernel; 2],
-    advance: impl Fn(&mut Vec<C>, &mut Vec<C>),
+    advance: impl Fn(&mut Vec<C>, &mut Vec<C>, u32),
     validate: impl Fn(&[C], &[C]) -> Result<(f32, f64), String>,
 ) -> Result<Benchmark, String> {
     let size = field.size;
-    let mut reference = initial.to_vec();
     let mut scratch = vec![C::default(); initial.len()];
+    if matches!(start, StartingField::Grown) {
+        // Give the browser a chance to repaint during untimed preparation.
+        const BATCH_STEPS: u32 = 4;
+        for step in (0..GROWN_STEPS).step_by(BATCH_STEPS as usize) {
+            #[cfg(target_arch = "wasm32")]
+            yield_to_browser().await;
+            advance(
+                &mut initial,
+                &mut scratch,
+                (GROWN_STEPS - step).min(BATCH_STEPS),
+            );
+        }
+        let (error, drift) = validate(&initial, &initial)?;
+        if error > FIELD_TOLERANCE || !drift.is_finite() || drift.abs() > MASS_TOLERANCE {
+            return Err("The pre-grown field failed inventory validation.".into());
+        }
+    }
+
+    let mut reference = initial.clone();
     let mut timings = [0.0; SAMPLES];
-    advance(&mut reference, &mut scratch);
+    advance(&mut reference, &mut scratch, STEPS);
     for ms in &mut timings {
         #[cfg(target_arch = "wasm32")]
-        yield_before_cpu_sample().await;
-        reference.copy_from_slice(initial);
+        yield_to_browser().await;
+        reference.copy_from_slice(&initial);
         let start = Instant::now();
-        advance(&mut reference, &mut scratch);
+        advance(&mut reference, &mut scratch, STEPS);
         *ms = start.elapsed().as_secs_f64() * 1000.0;
     }
     let (_, drift) = validate(&reference, &reference)?;
@@ -174,7 +210,7 @@ async fn run_case<C: bytemuck::Pod + Default>(
     let [direct, tiled]: [Measurement; 2] = measure_kernels(
         gpu,
         field,
-        |_| initial,
+        |_| &initial,
         &kernels,
         SAMPLES,
         |_, output| validate(&reference, output),
@@ -192,9 +228,6 @@ async fn run_case<C: bytemuck::Pod + Default>(
 
 #[cfg(not(target_arch = "wasm32"))]
 pub const TUNING_SAMPLES: usize = 11;
-
-#[cfg(not(target_arch = "wasm32"))]
-pub const GROWN_STEPS: u32 = 96;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn tune_chamber(
