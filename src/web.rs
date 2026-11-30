@@ -15,6 +15,7 @@ use crate::{
 const SIZE: u32 = 64;
 const ATTACHMENT_CUT: u32 = 4;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
+const ATTACHMENT_PROBE_BYTES: u64 = std::mem::size_of::<[f32; 12]>() as u64;
 const PROFILE_SAMPLES: usize = 64;
 const PROFILE_BYTES: u64 = std::mem::size_of::<[[f32; 4]; PROFILE_SAMPLES]>() as u64;
 
@@ -123,8 +124,9 @@ pub struct Lab {
     render_layout: wgpu::BindGroupLayout,
     reference_layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
-    probe: TrialSampler,
-    profile: TrialSampler,
+    probe: SliceSampler,
+    attachment_probe: SliceSampler,
+    profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
 }
@@ -140,24 +142,25 @@ struct TrialViews {
     references: Vec<wgpu::BindGroup>,
 }
 
-struct TrialSampler {
+struct SliceSampler {
     pipeline: wgpu::ComputePipeline,
     output: wgpu::Buffer,
     readback: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
 
-impl TrialSampler {
+impl SliceSampler {
     fn new(
         device: &wgpu::Device,
-        [view, isolated]: [&wgpu::BindGroupLayout; 2],
+        inputs: &[&wgpu::BindGroupLayout],
         shader: &wgpu::ShaderModule,
         kernel: &str,
         bytes: u64,
+        output_binding: u32,
         endpoints: Option<&wgpu::Buffer>,
     ) -> Self {
         let mut entries = vec![buffer_binding(
-            0,
+            output_binding,
             wgpu::ShaderStages::COMPUTE,
             wgpu::BufferBindingType::Storage { read_only: false },
         )];
@@ -172,9 +175,11 @@ impl TrialSampler {
             label: Some(kernel),
             entries: &entries,
         });
+        let mut groups: Vec<_> = inputs.iter().copied().map(Some).collect();
+        groups.push(Some(&result_layout));
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(kernel),
-            bind_group_layouts: &[Some(view), Some(isolated), Some(&result_layout)],
+            bind_group_layouts: &groups,
             immediate_size: 0,
         });
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -187,17 +192,17 @@ impl TrialSampler {
         });
         let output = gpu::buffer(
             device,
-            "Trial sample output",
+            "Slice sample output",
             bytes,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
         let readback = gpu::buffer(
             device,
-            "Trial sample readback",
+            "Slice sample readback",
             bytes,
             wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         );
-        let mut buffers = vec![entry(0, &output)];
+        let mut buffers = vec![entry(output_binding, &output)];
         if let Some(endpoints) = endpoints {
             buffers.push(entry(1, endpoints));
         }
@@ -214,22 +219,18 @@ impl TrialSampler {
         }
     }
 
-    async fn sample(
-        &self,
-        gpu: &Gpu,
-        shared: &wgpu::BindGroup,
-        isolated: &wgpu::BindGroup,
-    ) -> Result<Vec<u8>, JsValue> {
-        let mut encoder = gpu.encoder("Sample trial fields");
+    async fn sample(&self, gpu: &Gpu, inputs: &[&wgpu::BindGroup]) -> Result<Vec<u8>, JsValue> {
+        let mut encoder = gpu.encoder("Sample chamber slice");
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("Sample the difference cutaway"),
+                label: Some("Sample the cutaway"),
                 timestamp_writes: None,
             });
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, shared, &[]);
-            pass.set_bind_group(1, isolated, &[]);
-            pass.set_bind_group(2, &self.group, &[]);
+            for (index, &group) in inputs.iter().enumerate() {
+                pass.set_bind_group(index as u32, group, &[]);
+            }
+            pass.set_bind_group(inputs.len() as u32, &self.group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
         }
         encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
@@ -241,11 +242,9 @@ impl TrialSampler {
 fn view_uniforms(
     [width, height]: [u32; 2],
     [yaw, pitch, distance]: [f32; 3],
-    mode: u32,
     channel: u32,
     slice: f32,
-    scale: f32,
-    [x, y]: [f32; 2],
+    material: [f32; 4],
 ) -> [f32; 12] {
     [
         width as f32,
@@ -256,11 +255,23 @@ fn view_uniforms(
         channel as f32,
         SIZE as f32,
         slice,
-        mode as f32,
-        scale,
-        x,
-        y,
+        material[0],
+        material[1],
+        material[2],
+        material[3],
     ]
+}
+
+fn probe_pixel(dimensions: [u32; 2], coordinates: [f32; 2]) -> Option<[f32; 2]> {
+    coordinates
+        .iter()
+        .all(|value| (0.0..=1.0).contains(value))
+        .then(|| {
+            std::array::from_fn(|i| {
+                let size = dimensions[i] as f32;
+                (coordinates[i] * size).floor().min(size - 1.0) + 0.5
+            })
+        })
 }
 
 fn volume_binding(
@@ -412,12 +423,22 @@ pub async fn create_lab(
         config.format,
         "difference",
     );
-    let probe = TrialSampler::new(
+    let probe = SliceSampler::new(
         &gpu.device,
-        [&layout, &reference_layout],
+        &[&layout, &reference_layout],
         &shader,
         "probe_difference",
         PROBE_BYTES,
+        0,
+        None,
+    );
+    let attachment_probe = SliceSampler::new(
+        &gpu.device,
+        &[&layout],
+        &shader,
+        "probe_attachment",
+        ATTACHMENT_PROBE_BYTES,
+        1,
         None,
     );
     let profile_endpoints = gpu::buffer(
@@ -426,12 +447,13 @@ pub async fn create_lab(
         16,
         wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
     );
-    let profile = TrialSampler::new(
+    let profile = SliceSampler::new(
         &gpu.device,
-        [&layout, &reference_layout],
+        &[&layout, &reference_layout],
         &shader,
         "profile_difference",
         PROFILE_BYTES,
+        0,
         Some(&profile_endpoints),
     );
     if let Some(error) = scope.pop().await {
@@ -456,6 +478,7 @@ pub async fn create_lab(
         reference_layout,
         view,
         probe,
+        attachment_probe,
         profile,
         profile_endpoints,
         trials: None,
@@ -599,18 +622,22 @@ impl Lab {
             && trial.is_none()
             && reference.is_none()
             && cut_mode != 0;
+        let [diffusion, saturation] = if attachment {
+            self.halite_transport
+        } else {
+            [0.0; 2]
+        };
         let uniforms = view_uniforms(
             [self.config.width, self.config.height],
             [yaw, pitch, distance],
-            mode,
             if attachment { ATTACHMENT_CUT } else { cut_mode },
             slice,
-            difference_scale.unwrap_or(0.0),
-            if attachment {
-                self.halite_transport
-            } else {
-                [0.0; 2]
-            },
+            [
+                mode as f32,
+                difference_scale.unwrap_or(0.0),
+                diffusion,
+                saturation,
+            ],
         );
         self.gpu
             .queue
@@ -651,6 +678,69 @@ impl Lab {
         self.gpu.finish().await.map_err(js)
     }
 
+    pub async fn probe_attachment(
+        &mut self,
+        x: f32,
+        y: f32,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        slice: f32,
+    ) -> Result<Vec<f32>, JsValue> {
+        if !matches!(self.experiment, Experiment::Single(Mineral::Halite)) {
+            return Err(js("Select the live halite chamber to probe attachment."));
+        }
+        let dimensions = [self.config.width, self.config.height];
+        let Some([pixel_x, pixel_y]) = probe_pixel(dimensions, [x, y]) else {
+            return Ok(Vec::new());
+        };
+        if !(-1.0..=1.0).contains(&slice) {
+            return Ok(Vec::new());
+        }
+        let [diffusion, saturation] = self.halite_transport;
+        let uniforms = view_uniforms(
+            dimensions,
+            [yaw, pitch, distance],
+            ATTACHMENT_CUT,
+            slice,
+            [diffusion, saturation, pixel_x, pixel_y],
+        );
+        self.gpu
+            .queue
+            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        let field = &self.single.groups[self.single.field.index];
+        let bytes = self.attachment_probe.sample(&self.gpu, &[field]).await?;
+        let [
+            dissolved,
+            support,
+            room,
+            hit,
+            x,
+            y,
+            z,
+            eligible,
+            saturation,
+            minimum_support,
+            _,
+            _,
+        ]: [f32; 12] = bytemuck::pod_read_unaligned(&bytes);
+        Ok(if hit == 1.0 {
+            vec![
+                dissolved,
+                support,
+                room,
+                x,
+                y,
+                z,
+                eligible,
+                saturation,
+                minimum_support,
+            ]
+        } else {
+            Vec::new()
+        })
+    }
+
     pub async fn probe_difference(
         &mut self,
         x: f32,
@@ -661,28 +751,22 @@ impl Lab {
         channel: u32,
         slice: f32,
     ) -> Result<Vec<f32>, JsValue> {
-        if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
-            return Ok(Vec::new());
-        }
-        let (mode, shared, isolated) = self.difference_fields(channel)?;
         let dimensions = [self.config.width, self.config.height];
-        let pixel = std::array::from_fn(|i| {
-            let size = dimensions[i] as f32;
-            ([x, y][i] * size).floor().min(size - 1.0) + 0.5
-        });
+        let Some([pixel_x, pixel_y]) = probe_pixel(dimensions, [x, y]) else {
+            return Ok(Vec::new());
+        };
+        let (mode, shared, isolated) = self.difference_fields(channel)?;
         let uniforms = view_uniforms(
             dimensions,
             [yaw, pitch, distance],
-            mode,
             channel,
             slice,
-            0.0,
-            pixel,
+            [mode as f32, 0.0, pixel_x, pixel_y],
         );
         self.gpu
             .queue
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
-        let bytes = self.probe.sample(&self.gpu, shared, isolated).await?;
+        let bytes = self.probe.sample(&self.gpu, &[shared, isolated]).await?;
         let [
             shared,
             alone,
@@ -723,11 +807,9 @@ impl Lab {
         let uniforms = view_uniforms(
             [self.config.width, self.config.height],
             [0.0; 3],
-            mode,
             channel,
             slice,
-            0.0,
-            [0.0; 2],
+            [mode as f32, 0.0, 0.0, 0.0],
         );
         self.gpu
             .queue
@@ -735,7 +817,7 @@ impl Lab {
         self.gpu
             .queue
             .write_buffer(&self.profile_endpoints, 0, bytemuck::cast_slice(&endpoints));
-        let bytes = self.profile.sample(&self.gpu, shared, isolated).await?;
+        let bytes = self.profile.sample(&self.gpu, &[shared, isolated]).await?;
         Ok(bytes
             .chunks_exact(std::mem::size_of::<f32>())
             .map(bytemuck::pod_read_unaligned)

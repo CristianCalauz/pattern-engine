@@ -465,3 +465,13 @@ The fragment shader reads the current storage buffer and its six face neighbors.
 Nine offscreen pixel fixtures cover the support and saturation thresholds, a full solid cell, inward and outward diffusion, reflecting boundaries, and a change to an adjacent slice. The fixtures passed on Vulkan and Direct3D 12 alongside the difference, point probe, and line profile checks.
 
 Chrome verified that the highlighted region changes with slice height and playback, disappears in an undersaturated chamber, and returns after restarting with dissolved supply. The control passed touch checks at 390 and 320 pixels, and switching to calcite restored the dissolved cutaway. All 18 Rust tests, nine file-format tests, native solver checks, 15 Chrome benchmark combinations, and saved-profile replay checks passed.
+
+### Probing a voxel in the attachment view
+
+Click or tap a point on the halite attachment slice to read the nearest voxel. The compute probe and the fragment shader use the same ray, voxel lookup, and attachment conditions. The one-invocation probe reads the current field and transfers 48 bytes with dissolved supply after diffusion, maximum local solid support, free solid capacity, voxel indices, and eligibility. The readout labels each condition and includes the sampled simulation step during playback.
+
+The probe uses the existing point-sampling queue, including keyboard selection and coalescing rapid moves. Switching views, moving the camera, changing slice height, or restarting clears the selection. The GPU clears its output on a miss, and the UI discards a result if the selection changes while the readback is in progress.
+
+The nine offscreen fixtures now check probe values and pixel colors together on Vulkan and Direct3D 12. The largest difference from the scalar values was `1.49e-8`. The checks include a reflecting wall and a miss after a successful read. Chrome sampled an eligible voxel at step 64 with dissolved supply `0.395018`, solid support `44.299%`, and room to grow `81.905%`. The browser checks also covered undersaturation, a sample that kept its step label during growth, rapid keyboard moves, a slice change during a pending read, and touch at 390 and 320 pixels.
+
+All 18 Rust tests, nine file-format tests, native fusion checks on both backends, 15 Chrome benchmark combinations, and the browser line-profile and replay checks passed.

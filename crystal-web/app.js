@@ -88,6 +88,8 @@ const threeMinerals = () => mineral.value === 'chamber';
 const sharedChamber = () => mineral.value === 'mixed' || threeMinerals();
 const sharedPhases = () => threeMinerals() ? ['halite', 'calcite', 'fluorite'] : ['halite', 'calcite'];
 const viewingDifference = () => trialView.value === 'difference';
+const samplingView = () => attachmentView ? 'attachment' : viewingDifference() ? 'difference' : undefined;
+const samplingLine = () => viewingDifference() && lineTool;
 const viewedTrial = () => {
   if (trialView.value === 'live') return undefined;
   return viewingDifference() ? 0 : Number(trialView.value);
@@ -298,8 +300,9 @@ function updateLegend() {
   const trial = viewedTrial();
   const difference = viewingDifference();
   view.classList.toggle('difference-view', difference);
-  el('view-help').textContent = difference
-    ? (lineTool ? 'Pick two points on the slice. Shift + arrows move the cursor, and Enter picks a point.'
+  view.classList.toggle('attachment-view', attachmentView);
+  el('view-help').textContent = samplingView()
+    ? (samplingLine() ? 'Pick two points on the slice. Shift + arrows move the cursor, and Enter picks a point.'
       : 'Click or tap to probe. Enter samples the center. Shift + arrows move the probe.')
     : 'Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.';
   el('slice-tools').hidden = !difference;
@@ -373,7 +376,7 @@ el('download-profile').addEventListener('click', () => {
 
 function probeStatus(message) {
   el('probe-status').textContent = message;
-  el('probe-values').hidden = probeMarker.hidden = true;
+  el('probe-values').hidden = el('attachment-values').hidden = probeMarker.hidden = true;
   probeReadout.hidden = false;
 }
 
@@ -403,6 +406,23 @@ function showProbe(values, selection) {
   el('probe-alone-liquid').textContent = `Liquid ${(aloneLiquid * 100).toFixed(2)}%`;
   positionMarker(probeMarker, selection);
   el('probe-values').hidden = false;
+}
+
+function showAttachmentProbe(values, selection, sampledStep) {
+  if (!values.length) {
+    probeStatus('This point is outside the slice.');
+    return;
+  }
+  const [dissolved, support, room, x, y, z, eligible, saturation, minimumSupport] = values;
+  el('probe-status').textContent = `${eligible ? 'Eligible' : 'Inactive'} · voxel (${x}, ${y}, ${z}) · sampled at step ${format.format(sampledStep)}`;
+  el('attachment-dissolved').textContent = dissolved.toFixed(6);
+  el('attachment-dissolved-rule').textContent = `${dissolved > saturation ? 'Above' : 'At or below'} saturation (${saturation.toFixed(2)})`;
+  el('attachment-support').textContent = `${(100 * support).toFixed(3)}%`;
+  el('attachment-support-rule').textContent = support > minimumSupport ? 'Enough solid support' : `Needs more than ${(100 * minimumSupport).toFixed(0)}% support`;
+  el('attachment-room').textContent = `${(100 * Math.max(room, 0)).toFixed(3)}%`;
+  el('attachment-room-rule').textContent = room > 0 ? 'Space available' : 'Voxel is full';
+  positionMarker(probeMarker, selection);
+  el('attachment-values').hidden = false;
 }
 
 async function placeLinePoint(active, picks, selection, values) {
@@ -459,21 +479,27 @@ function showLineProfile(picks, result) {
 
 async function measureSamples() {
   // Serialize GPU use. Keep every line endpoint in order and coalesce point moves.
-  while (viewingDifference()) {
-    const picks = lineTool ? line : undefined;
+  while (samplingView()) {
+    const mode = samplingView();
+    const picks = samplingLine() ? line : undefined;
     const selection = picks ? picks.pending.shift() : pendingProbe;
     if (!selection) return;
     pendingProbe = undefined;
     const active = lab;
-    const current = () => active && active === lab && viewingDifference() &&
+    const current = () => active && active === lab && mode === samplingView() &&
       (picks ? picks === line : selection === probeSelection);
     await frameWork;
     if (!current()) continue;
     try {
-      const values = await active.probe_difference(selection.x, selection.y, camera.yaw, camera.pitch,
-        camera.distance, Number(channel.value), Number(slice.value) / 100);
+      const ray = [selection.x, selection.y, camera.yaw, camera.pitch, camera.distance];
+      const sliceY = Number(slice.value) / 100;
+      const sampledStep = stepCount;
+      const values = mode === 'attachment'
+        ? await active.probe_attachment(...ray, sliceY)
+        : await active.probe_difference(...ray, Number(channel.value), sliceY);
       if (!current()) continue;
       if (picks) await placeLinePoint(active, picks, selection, values);
+      else if (mode === 'attachment') showAttachmentProbe(values, selection, sampledStep);
       else showProbe(values, selection);
     } catch (error) {
       if (!current()) continue;
@@ -488,9 +514,9 @@ function slicePoint(x, y) {
 }
 
 function selectSample(x, y) {
-  if (!lab || activity || !viewingDifference()) return;
+  if (!lab || activity || !samplingView() || (attachmentView && reset)) return;
   const selection = slicePoint(x, y);
-  if (lineTool) {
+  if (samplingLine()) {
     line.cursor = selection;
     line.pending.push(selection);
     el('profile-cursor').hidden = true;
@@ -521,7 +547,7 @@ canvas.addEventListener('pointerdown', event => {
 });
 canvas.addEventListener('pointermove', event => {
   if (pointer?.id !== event.pointerId) return;
-  if (viewingDifference() && !pointer.moved && Math.hypot(pointer.x - event.clientX, pointer.y - event.clientY) < 5) return;
+  if (samplingView() && !pointer.moved && Math.hypot(pointer.x - event.clientX, pointer.y - event.clientY) < 5) return;
   pointer.moved = true;
   orbit((pointer.x - event.clientX) * 0.009, (event.clientY - pointer.y) * 0.009);
   pointer.x = event.clientX;
@@ -531,7 +557,7 @@ canvas.addEventListener('pointerup', event => {
   if (pointer?.id !== event.pointerId) return;
   const tap = !pointer.moved && Math.hypot(pointer.x - event.clientX, pointer.y - event.clientY) < 5;
   pointer = undefined;
-  if (tap && viewingDifference()) {
+  if (tap && samplingView()) {
     const rect = canvas.getBoundingClientRect();
     selectSample((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
   }
@@ -542,22 +568,22 @@ canvas.addEventListener('wheel', event => {
   zoom(Math.exp(Math.max(-100, Math.min(100, event.deltaY)) * 0.0025));
 }, { passive: false });
 canvas.addEventListener('keydown', event => {
-  if (viewingDifference() && event.key === 'Enter') {
-    const cursor = lineTool ? line.cursor : undefined;
-    if (!lineTool || !event.repeat) selectSample(cursor?.x ?? 0.5, cursor?.y ?? 0.5);
+  if (samplingView() && event.key === 'Enter') {
+    const cursor = samplingLine() ? line.cursor : undefined;
+    if (!samplingLine() || !event.repeat) selectSample(cursor?.x ?? 0.5, cursor?.y ?? 0.5);
     event.preventDefault();
     return;
   }
-  if (viewingDifference() && event.shiftKey) {
+  if (samplingView() && event.shiftKey) {
     const offset = { ArrowLeft: [-0.025, 0], ArrowRight: [0.025, 0], ArrowUp: [0, -0.025], ArrowDown: [0, 0.025] }[event.key];
     if (offset) {
-      const prior = lineTool ? line.cursor : probeSelection;
+      const prior = samplingLine() ? line.cursor : probeSelection;
       const x = (prior?.x ?? 0.5) + offset[0];
       const y = (prior?.y ?? 0.5) + offset[1];
-      if (lineTool && !activity) {
+      if (samplingLine() && !activity) {
         line.cursor = slicePoint(x, y);
         positionMarker(el('profile-cursor'), line.cursor);
-      } else if (!lineTool) selectSample(x, y);
+      } else if (!samplingLine()) selectSample(x, y);
       event.preventDefault();
       return;
     }

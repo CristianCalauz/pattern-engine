@@ -108,6 +108,30 @@ function referenceSample(data, { count, mineral }, [x, y, z]) {
   return [dissolved / liquid, liquid];
 }
 
+function referenceAttachment(voxels, [x, y, z]) {
+  const clamp = (value) => Math.min(2, Math.max(0, value));
+  const voxel = (x, y, z) => {
+    const i = 2 * ((clamp(z) * 3 + clamp(y)) * 3 + clamp(x));
+    return [voxels[i], voxels[i + 1]];
+  };
+  const [dissolved, solid] = voxel(x, y, z);
+  const neighbors = [
+    voxel(x - 1, y, z),
+    voxel(x + 1, y, z),
+    voxel(x, y - 1, z),
+    voxel(x, y + 1, z),
+    voxel(x, y, z - 1),
+    voxel(x, y, z + 1),
+  ];
+  let flux = 0;
+  let support = solid;
+  for (const [supply, occupancy] of neighbors) {
+    flux += (1 - Math.max(solid, occupancy)) * (supply - dissolved);
+    support = Math.max(occupancy, support);
+  }
+  return [dissolved + 0.15 * flux, support, 1 - solid];
+}
+
 const adapter = await navigator.gpu?.requestAdapter();
 if (!adapter) {
   throw new Error('A WebGPU adapter is required for the difference check.');
@@ -452,6 +476,62 @@ try {
       { binding: 1, resource: { buffer: halite } },
     ],
   });
+  const attachmentProbe = await device.createComputePipelineAsync({
+    layout: 'auto',
+    compute: { module, entryPoint: 'probe_attachment' },
+  });
+  const attachmentProbeUniforms = upload(
+    new Float32Array([
+      size,
+      size,
+      distance,
+      0,
+      1.2,
+      4,
+      3,
+      0,
+      0.15,
+      0.13,
+      size / 2,
+      size / 2,
+    ]),
+    GPUBufferUsage.UNIFORM,
+  );
+  const attachmentProbeGroup = device.createBindGroup({
+    layout: attachmentProbe.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: attachmentProbeUniforms } },
+      { binding: 1, resource: { buffer: halite } },
+    ],
+  });
+  const attachmentBytes = 12 * Float32Array.BYTES_PER_ELEMENT;
+  const attachmentOutput = device.createBuffer({
+    size: attachmentBytes,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+  });
+  const attachmentReadback = device.createBuffer({
+    size: attachmentBytes,
+    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+  });
+  const attachmentOutputGroup = device.createBindGroup({
+    layout: attachmentProbe.getBindGroupLayout(1),
+    entries: [{ binding: 1, resource: { buffer: attachmentOutput } }],
+  });
+  const recordAttachment = (encoder) => {
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(attachmentProbe);
+    pass.setBindGroup(0, attachmentProbeGroup);
+    pass.setBindGroup(1, attachmentOutputGroup);
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    encoder.copyBufferToBuffer(
+      attachmentOutput,
+      0,
+      attachmentReadback,
+      0,
+      attachmentBytes,
+    );
+  };
   for (const [name, base, slice, override, expected] of attachmentCases) {
     const voxels = Float32Array.from(
       { length: 3 ** 3 * 2 },
@@ -463,6 +543,11 @@ try {
     }
     device.queue.writeBuffer(halite, 0, voxels);
     device.queue.writeBuffer(attachmentUniforms, 28, new Float32Array([slice]));
+    device.queue.writeBuffer(
+      attachmentProbeUniforms,
+      28,
+      new Float32Array([slice]),
+    );
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }],
@@ -476,14 +561,35 @@ try {
       { buffer: readback, bytesPerRow },
       [size, size],
     );
+    recordAttachment(encoder);
     device.queue.submit([encoder.finish()]);
-    await readback.mapAsync(GPUMapMode.READ);
+    await Promise.all([
+      readback.mapAsync(GPUMapMode.READ),
+      attachmentReadback.mapAsync(GPUMapMode.READ),
+    ]);
     const offset = ((size - 1) / 2) * (bytesPerRow + 4);
     const pixel = new Uint8Array(readback.getMappedRange()).slice(
       offset,
       offset + 4,
     );
     readback.unmap();
+    const result = new Float32Array(attachmentReadback.getMappedRange())
+      .slice();
+    attachmentReadback.unmap();
+    const index = [1, slice > 1 / 3 ? 2 : 1, 1];
+    const values = [
+      ...referenceAttachment(voxels, index),
+      1,
+      ...index,
+      expected === eligible ? 1 : 0,
+      0.13,
+      0.08,
+      0,
+      0,
+    ];
+    const error = Math.max(
+      ...values.map((value, i) => Math.abs(result[i] - value)),
+    );
     if (
       pixel[3] !== 255 ||
       expected.some((value, i) => Math.abs(value - pixel[i]) > 1)
@@ -494,7 +600,32 @@ try {
         } · expected ${expected}`,
       );
     }
-    console.log(`${name} · attachment RGB ${pixel.slice(0, 3)}`);
+    if (!(error <= 1e-6)) {
+      throw new Error(
+        `${name} got attachment probe ${result} · expected ${values}`,
+      );
+    }
+    console.log(
+      `${name} · attachment RGB ${pixel.slice(0, 3)} · probe error ${
+        error.toExponential(2)
+      }`,
+    );
+  }
+  device.queue.writeBuffer(
+    attachmentProbeUniforms,
+    40,
+    new Float32Array([-100, -100]),
+  );
+  const miss = device.createCommandEncoder();
+  recordAttachment(miss);
+  device.queue.submit([miss.finish()]);
+  await attachmentReadback.mapAsync(GPUMapMode.READ);
+  const missed = new Float32Array(attachmentReadback.getMappedRange()).every((
+    value,
+  ) => value === 0);
+  attachmentReadback.unmap();
+  if (!missed) {
+    throw new Error('An attachment miss retained data from its previous hit.');
   }
 } finally {
   device.destroy();

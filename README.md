@@ -83,6 +83,8 @@ Each voxel stores dissolved and solid amounts in the same normalized units. Exch
 
 Select **Attachment** in the halite viewer and move **Slice height** through the chamber. Mint cells meet the attachment conditions after the next diffusion update. Gold marks solid outside the active region, and dark teal marks inactive solution. The display updates as the live field grows and works on a paused field.
 
+Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
+
 ## Compare crystal growth
 
 Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab runs two fresh 120-step trials at the chosen dissolved level and lattice rotation. Both start with the same left seed in the same position. One trial adds a second seed of the same mineral on the right. The measured gain is the change in solid material in the left half of the volume. Both trials report inventory conservation. The native `--competition` command checks the default level and rotation against the CPU reference and both GPU paths. See the [halite comparison results](docs/development-log.md#neighboring-crystals-in-one-chamber) and the [calcite model notes](docs/development-log.md#calcite-as-a-second-mineral).
@@ -105,7 +107,7 @@ Select **Download JSON** to save the completed profile. The versioned file recor
 
 Select **Replay JSON** in **Growth chamber** to open a version 1 export from the 64³, 120-step direct WebGPU trials. The lab applies the saved settings to the chamber, rebuilds the matched trials, and draws the saved line on the difference map. The chart shows the rerun values. Below it, the lab reports the maximum absolute error for distance, shared concentration, isolated concentration, and the signed difference. Run `deno test profile-file.test.js` to check the file format and error calculation.
 
-Run the offscreen shader check with Deno to verify attachment colors, rendered difference pixels, point probes, and complete 64-sample profiles against controlled fixtures.
+Run the offscreen shader check with Deno to verify attachment colors and probe readings, rendered difference pixels, difference probes, and complete 64-sample profiles against controlled fixtures.
 
 ```sh
 deno run --allow-read=src/shaders verify-difference.js

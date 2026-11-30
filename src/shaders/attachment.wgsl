@@ -30,8 +30,10 @@ fn into_crystal(model: Model, normal: vec3f, min_gradient: f32) -> f32 {
     return 1.0 + model.kinetics.w * max(0.0, misalignment);
 }
 
+const ATTACHMENT_MIN_SUPPORT = 0.08;
+
 fn attachment_contact(support: f32) -> f32 {
-    return max(0.0, (support - 0.08) / 0.92);
+    return max(0.0, (support - ATTACHMENT_MIN_SUPPORT) / 0.92);
 }
 
 fn reaches_attachment(solid: f32, available: f32, contact: f32) -> bool {
