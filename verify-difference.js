@@ -703,40 +703,76 @@ try {
   const eligible = [87, 222, 168];
   const inactive = [13, 28, 26];
   const occupied = [179, 110, 61];
+  // All six faces have distinct signed contributions. The +Z value sets the sign of the net exchange.
+  const mixedExchange = (plusZ) => [
+    [0, 1, 1, 0.171, 0.25],
+    [2, 1, 1, 0.101, 0.25],
+    [1, 0, 1, 0.181, 0.25],
+    [1, 2, 1, 0.059, 0.25],
+    [1, 1, 0, 0.192, 0.25],
+    [1, 1, 2, plusZ, 0.25],
+  ];
   const attachmentCases = [
-    ['Unsupported liquid', [0.64, 0], 0, null, inactive],
-    ['Support at threshold', [0.64, 0.08], 0, null, inactive],
-    ['At saturation', [0.13, 0.25], 0, null, inactive],
-    ['Full solid', [0.64, 1], 0, null, occupied],
+    ['Unsupported liquid', [0.64, 0], 0, [], inactive],
+    ['Support at threshold', [0.64, 0.08], 0, [], inactive],
+    ['At saturation', [0.13, 0.25], 0, [], inactive],
+    [
+      'Mixed exchange ends above saturation',
+      [0.13, 0.25],
+      0,
+      mixedExchange(0.07601),
+      eligible,
+    ],
+    [
+      'Mixed exchange ends below saturation',
+      [0.13, 0.25],
+      0,
+      mixedExchange(0.07599),
+      inactive,
+    ],
+    ['Full solid', [0.64, 1], 0, [], occupied],
     [
       'Diffusion supplies an empty voxel',
       [0.64, 0.5],
       0,
-      [1, 1, 1, 0, 0],
+      [[1, 1, 1, 0, 0]],
       eligible,
     ],
     [
       'Diffusion depletes a supported voxel',
       [0, 0],
       0,
-      [1, 1, 1, 0.14, 0.25],
+      [[1, 1, 1, 0.14, 0.25]],
       inactive,
     ],
-    ['Interior voxel loses supply', [0, 0], 0, [1, 1, 1, 0.21, 0.5], occupied],
     [
-      'Reflecting wall preserves supply',
+      'Interior voxel loses supply',
+      [0, 0],
+      0,
+      [[1, 1, 1, 0.21, 0.5]],
+      occupied,
+    ],
+    [
+      'Upper reflecting wall preserves supply',
       [0, 0],
       0.68,
-      [1, 2, 1, 0.21, 0.5],
+      [[1, 2, 1, 0.21, 0.5]],
       eligible,
     ],
-    ['Adjacent slice samples the inactive voxel', [0, 0], 0.30, [
+    ['Lower reflecting wall preserves supply', [0, 0], -0.68, [[
+      1,
+      0,
+      1,
+      0.21,
+      0.5,
+    ]], eligible],
+    ['Adjacent slice samples the inactive voxel', [0, 0], 0.30, [[
       1,
       2,
       1,
       0.21,
       0.5,
-    ], inactive],
+    ]], inactive],
   ];
   const halite = upload(new Float32Array(3 ** 3 * 2), GPUBufferUsage.STORAGE);
   const attachmentUniforms = upload(
@@ -778,7 +814,7 @@ try {
       { binding: 1, resource: { buffer: halite } },
     ],
   });
-  const attachmentBytes = 12 * Float32Array.BYTES_PER_ELEMENT;
+  const attachmentBytes = 20 * Float32Array.BYTES_PER_ELEMENT;
   const attachmentOutput = device.createBuffer({
     size: attachmentBytes,
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
@@ -806,13 +842,12 @@ try {
       attachmentBytes,
     );
   };
-  for (const [name, base, slice, override, expected] of attachmentCases) {
+  for (const [name, base, slice, overrides, expected] of attachmentCases) {
     const voxels = Float32Array.from(
       { length: 3 ** 3 * 2 },
       (_, i) => base[i % 2],
     );
-    if (override) {
-      const [x, y, z, dissolved, solid] = override;
+    for (const [x, y, z, dissolved, solid] of overrides) {
       voxels.set([dissolved, solid], 2 * ((z * 3 + y) * 3 + x));
     }
     device.queue.writeBuffer(halite, 0, voxels);
@@ -850,15 +885,27 @@ try {
     const result = new Float32Array(attachmentReadback.getMappedRange())
       .slice();
     attachmentReadback.unmap();
-    const index = [1, slice > 1 / 3 ? 2 : 1, 1];
+    const index = [1, Math.floor((slice * 0.5 + 0.5) * 3), 1];
+    const [x, y, z] = index;
+    const before = voxels[2 * ((z * 3 + y) * 3 + x)];
+    const faces = [];
+    const wallMask = index.reduce(
+      (mask, coord, axis) =>
+        mask | (Number(coord === 0) << (2 * axis)) |
+        (Number(coord === 2) << (2 * axis + 1)),
+      0,
+    );
     const values = [
-      ...referenceAttachment(voxels, index),
+      ...referenceAttachment(voxels, index, 3, faces),
       1,
       ...index,
       expected === eligible ? 1 : 0,
       0.13,
       0.08,
+      before,
       0,
+      ...faces,
+      wallMask,
       0,
     ];
     const error = Math.max(
@@ -879,9 +926,24 @@ try {
         `${name} got attachment probe ${result} · expected ${values}`,
       );
     }
+    const measuredFaces = result.subarray(12, 18);
+    const net = measuredFaces.reduce((total, value) => total + value, 0);
+    const reconstructionError = Math.abs(result[10] + net - result[0]);
+    if (
+      !(reconstructionError <= 1e-6) ||
+      measuredFaces.some((value, face) =>
+        (wallMask & (1 << face)) && value !== 0
+      )
+    ) {
+      throw new Error(
+        `${name} did not reconstruct supply with zero exchange at the wall · ${result}`,
+      );
+    }
     console.log(
       `${name} · attachment RGB ${pixel.slice(0, 3)} · probe error ${
         error.toExponential(2)
+      } · net ${net.toExponential(2)} · reconstruction error ${
+        reconstructionError.toExponential(2)
       }`,
     );
   }

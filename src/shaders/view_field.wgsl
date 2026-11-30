@@ -20,7 +20,6 @@ fn halite_voxel(index: u32) -> SingleCell {
 }
 
 struct AttachmentVoxel {
-    index: vec3i,
     dissolved: f32,
     support: f32,
     solid: f32,
@@ -50,7 +49,11 @@ fn attachment_neighbors(indices: array<u32, 6>) -> array<SingleCell, 6> {
 fn attachment_voxel(q: vec3i, coefficients: vec2f) -> AttachmentVoxel {
     let center = halite_voxel(cell_index(q));
     let neighbors = attachment_neighbors(attachment_face_indices(q));
+    return classify_attachment(center, neighbors, coefficients);
+}
+
+fn classify_attachment(center: SingleCell, neighbors: array<SingleCell, 6>, coefficients: vec2f) -> AttachmentVoxel {
     let transport = diffuse_and_support(center, neighbors, coefficients.x);
     let eligible = reaches_attachment(center.solid, transport.x > coefficients.y, transport.y);
-    return AttachmentVoxel(q, transport.x, transport.y, center.solid, eligible);
+    return AttachmentVoxel(transport.x, transport.y, center.solid, eligible);
 }

@@ -2,7 +2,7 @@ const PROFILE_SAMPLES = 64u;
 const ATTACHMENT_CUT = 4.0;
 
 @group(1) @binding(0) var<storage, read> isolated_field: array<vec2f>;
-@group(1) @binding(1) var<storage, read_write> attachment_sample: array<vec4f>;
+@group(1) @binding(1) var<storage, read_write> attachment_sample: array<vec4f, 5>;
 @group(2) @binding(0) var<storage, read_write> samples: array<vec4f>;
 @group(2) @binding(1) var<uniform> endpoints: vec4f; // start X/Z, end X/Z
 
@@ -53,13 +53,13 @@ fn grid_point(p: vec3f) -> vec3f {
     return (p * 0.5 + 0.5) * view.angle.z - 0.5;
 }
 
-fn attachment_on_slice(p: vec3f, coefficients: vec2f) -> AttachmentVoxel {
+fn attachment_slice_index(p: vec3f) -> vec3i {
     let xz = clamp(vec2i(floor(grid_point(p).xz + 0.5)), vec2i(0), vec2i(i32(view.angle.z) - 1));
-    return attachment_voxel(vec3i(xz.x, attachment_layer(), xz.y), coefficients);
+    return vec3i(xz.x, attachment_layer(), xz.y);
 }
 
 fn attachment_color(p: vec3f) -> vec3f {
-    let voxel = attachment_on_slice(p, view.material.zw);
+    let voxel = attachment_voxel(attachment_slice_index(p), view.material.zw);
     if (voxel.eligible) {
         return vec3f(0.34, 0.87, 0.66);
     }
@@ -283,15 +283,30 @@ fn probe_attachment() {
     let ray = chamber_ray(view.material.zw);
     let slice = slice_distance(ray);
     if (!hits_slice(ray, slice)) {
-        attachment_sample[0] = vec4f(0.0);
-        attachment_sample[1] = vec4f(0.0);
-        attachment_sample[2] = vec4f(0.0);
+        attachment_sample = array<vec4f, 5>();
         return;
     }
-    let voxel = attachment_on_slice(ray.camera + ray.direction * slice, view.material.xy);
+    let index = attachment_slice_index(ray.camera + ray.direction * slice);
+    let center_index = cell_index(index);
+    let center = halite_voxel(center_index);
+    let face_indices = attachment_face_indices(index);
+    let neighbors = attachment_neighbors(face_indices);
+    let voxel = classify_attachment(center, neighbors, view.material.xy);
+    var exchange: array<f32, 6>;
+    var reflecting = 0u;
+    for (var face = 0u; face < 6u; face++) {
+        exchange[face] = view.material.x * face_flux(center, neighbors[face]);
+        // The clamped neighbor is the center at a reflecting face.
+        if (face_indices[face] == center_index) {
+            reflecting |= 1u << face;
+        }
+    }
     attachment_sample[0] = vec4f(voxel.dissolved, voxel.support, 1.0 - voxel.solid, 1.0);
-    attachment_sample[1] = vec4f(vec3f(voxel.index), select(0.0, 1.0, voxel.eligible));
-    attachment_sample[2] = vec4f(view.material.y, ATTACHMENT_MIN_SUPPORT, 0.0, 0.0);
+    attachment_sample[1] = vec4f(vec3f(index), select(0.0, 1.0, voxel.eligible));
+    attachment_sample[2] = vec4f(view.material.y, ATTACHMENT_MIN_SUPPORT, center.dissolved, 0.0);
+    // Face order follows the transport stencil: −X, +X, −Y, +Y, −Z, +Z.
+    attachment_sample[3] = vec4f(exchange[0], exchange[1], exchange[2], exchange[3]);
+    attachment_sample[4] = vec4f(exchange[4], exchange[5], f32(reflecting), 0.0);
 }
 
 @compute @workgroup_size(1)

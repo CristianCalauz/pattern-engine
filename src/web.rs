@@ -17,7 +17,8 @@ use crate::{
 const SIZE: u32 = 64;
 const ATTACHMENT_CUT: u32 = 4;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
-const ATTACHMENT_PROBE_BYTES: u64 = std::mem::size_of::<[f32; 12]>() as u64;
+const ATTACHMENT_PROBE_FLOATS: usize = 20;
+const ATTACHMENT_PROBE_BYTES: u64 = std::mem::size_of::<[f32; ATTACHMENT_PROBE_FLOATS]>() as u64;
 const PROFILE_SAMPLES: usize = 64;
 const PROFILE_BYTES: u64 = std::mem::size_of::<[[f32; 4]; PROFILE_SAMPLES]>() as u64;
 
@@ -754,9 +755,17 @@ impl Lab {
             eligible,
             saturation,
             minimum_support,
+            initial_dissolved,
             _,
+            west,
+            east,
+            down,
+            up,
+            back,
+            front,
+            reflecting,
             _,
-        ]: [f32; 12] = bytemuck::pod_read_unaligned(&bytes);
+        ]: [f32; ATTACHMENT_PROBE_FLOATS] = bytemuck::pod_read_unaligned(&bytes);
         Ok(if hit == 1.0 {
             vec![
                 dissolved,
@@ -768,6 +777,14 @@ impl Lab {
                 eligible,
                 saturation,
                 minimum_support,
+                initial_dissolved,
+                west,
+                east,
+                down,
+                up,
+                back,
+                front,
+                reflecting,
             ]
         } else {
             Vec::new()

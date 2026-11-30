@@ -1,4 +1,9 @@
-export function referenceAttachment(voxels, [x, y, z], edge = 3) {
+export function referenceAttachment(
+  voxels,
+  [x, y, z],
+  edge = 3,
+  contributions,
+) {
   const clamp = (value) => Math.min(edge - 1, Math.max(0, value));
   const voxel = (x, y, z) => {
     const i = 2 * ((clamp(z) * edge + clamp(y)) * edge + clamp(x));
@@ -16,7 +21,9 @@ export function referenceAttachment(voxels, [x, y, z], edge = 3) {
   let flux = 0;
   let support = solid;
   for (const [supply, occupancy] of neighbors) {
-    flux += (1 - Math.max(solid, occupancy)) * (supply - dissolved);
+    const exchange = (1 - Math.max(solid, occupancy)) * (supply - dissolved);
+    flux += exchange;
+    contributions?.push(0.15 * exchange);
     support = Math.max(occupancy, support);
   }
   return [dissolved + 0.15 * flux, support, 1 - solid];

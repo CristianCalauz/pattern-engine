@@ -701,3 +701,13 @@ All 11 Deno tests and the offscreen verifier passed on Vulkan and Direct3D 12. U
 The worked example gives both kernels the same 32 × 2 tile with five eligible voxels. The workgroup tree writes one sum of five after six workgroup barriers. The direct subgroup kernel adds three and two to the same layer with zero workgroup barriers. The recorded benchmark remains accessible when the viewer falls back to its still image.
 
 Chrome checked all four workloads against the six recorded comparison runs and preserved the pinned live profile while switching fields. Keyboard navigation moved focus from the live chart link to the disclosure. The comparison fit a 360 px viewport and rendered with WebGPU disabled. All 11 Deno tests and 15 solver benchmark combinations passed, along with the live height profile, probe, and playback during readback.
+
+### Breaking down diffusion at a voxel
+
+The attachment probe shows the dissolved amount before diffusion and the signed exchange across each of the six faces. Both the solver and probe use the same WGSL face flux, which multiplies the difference in dissolved amount by the modeled open fraction of the face. The solver applies the diffusion coefficient after summing the fluxes. The probe applies that coefficient to each flux for the displayed contributions. The UI sizes the bars relative to the selected voxel’s largest face exchange.
+
+The shader marks a reflecting face when the clamped neighbor index equals the center index. The probe still dispatches one invocation and copies one readback buffer, which grew from 48 to 80 bytes. A miss clears the entire record.
+
+The offscreen verifier checked each face against the scalar calculation on Vulkan and Direct3D 12. The top and bottom reflecting faces returned exactly zero while the same voxels lost material through their five other faces. Two mixed-sign cases ended about `1.1 × 10⁻⁶` above and below saturation and agreed with the attachment colors and eligibility result. Starting with the GPU’s dissolved amount before diffusion and adding all six GPU contributions reconstructed its reported supply to within `1.5 × 10⁻⁸` in every fixture. The check uses the raw values before display rounding.
+
+Chrome checked a live top wall, the signed values and bar directions, stale probe handling, and keyboard, mouse, and touch sampling. The readout fit at 320 px and 390 px. The Wasm build, 18 Rust tests, 11 Deno tests, both native fusion and attachment checks, and all 15 Chrome solver benchmark combinations passed. Chrome also passed the attachment profile, recorded comparison, and line profile and replay checks.

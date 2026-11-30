@@ -19,6 +19,8 @@ const compareShared = el('compare-shared');
 const trialView = el('trial-view');
 const differenceScale = el('difference-scale');
 const probeReadout = el('probe-readout');
+const attachmentTransport = el('attachment-transport');
+const attachmentFaces = attachmentTransport.querySelectorAll('.attachment-faces > div');
 const probeMarker = el('probe-marker');
 const profileReadout = el('profile-readout');
 const profileResult = el('profile-result');
@@ -475,7 +477,7 @@ el('download-profile').addEventListener('click', () => {
 
 function probeStatus(message) {
   el('probe-status').textContent = message;
-  el('probe-values').hidden = el('attachment-values').hidden = probeMarker.hidden = true;
+  el('probe-values').hidden = el('attachment-values').hidden = attachmentTransport.hidden = probeMarker.hidden = true;
   probeReadout.hidden = false;
 }
 
@@ -512,7 +514,8 @@ function showAttachmentProbe(values, selection, sampledStep) {
     probeStatus('This point is outside the slice.');
     return;
   }
-  const [dissolved, support, room, x, y, z, eligible, saturation, minimumSupport] = values;
+  const [dissolved, support, room, x, y, z, eligible, saturation, minimumSupport, before,
+    west, east, down, up, back, front, walls] = values;
   el('probe-status').textContent = `${eligible ? 'Eligible' : 'Inactive'} · voxel (${x}, ${y}, ${z}) · sampled at step ${format.format(sampledStep)}`;
   el('attachment-dissolved').textContent = dissolved.toFixed(6);
   el('attachment-dissolved-rule').textContent = `${dissolved > saturation ? 'Above' : 'At or below'} saturation (${saturation.toFixed(2)})`;
@@ -522,6 +525,21 @@ function showAttachmentProbe(values, selection, sampledStep) {
   el('attachment-room-rule').textContent = room > 0 ? 'Space available' : 'Voxel is full';
   positionMarker(probeMarker, selection);
   el('attachment-values').hidden = false;
+  showAttachmentTransport(before, [west, east, down, up, back, front], walls);
+}
+
+function showAttachmentTransport(before, faces, walls) {
+  el('attachment-before').textContent = before.toFixed(6);
+  el('attachment-net').textContent = signed(faces.reduce((total, value) => total + value, 0), 6);
+  const peak = Math.max(...faces.map(Math.abs));
+  for (const [index, face] of attachmentFaces.entries()) {
+    const value = faces[index];
+    face.querySelector('strong').textContent = signed(value, 6);
+    face.querySelector('small').hidden = (walls & (1 << index)) === 0;
+    face.dataset.flow = value < 0 ? 'out' : 'in';
+    face.style.setProperty('--reach', (peak === 0 ? 0 : 50 * Math.abs(value) / peak) + '%');
+  }
+  attachmentTransport.hidden = false;
 }
 
 async function placeLinePoint(active, picks, selection, values) {
