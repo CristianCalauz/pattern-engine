@@ -1,4 +1,4 @@
-import { adaptiveBurstBatches, adaptiveBurstPolicy, createAdaptiveGrowth, frameGatedBurstBatch, isAdaptiveBatch } from './adaptive-growth.js';
+import { adaptiveBurstBatches, adaptiveBurstPolicy, createAdaptiveGrowth, frameGatedBurstBatch, isAdaptiveBatch, ordinaryFrameBurstBatch } from './adaptive-growth.js';
 import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
@@ -50,7 +50,7 @@ const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const growthBatch = el('growth-batch');
-for (const batch of [...adaptiveBurstBatches, frameGatedBurstBatch]) {
+for (const batch of [...adaptiveBurstBatches, frameGatedBurstBatch, ordinaryFrameBurstBatch]) {
   el('burst-batch-options').append(new Option(adaptiveBurstPolicy(batch).label, batch));
 }
 const adaptiveGrowthStatus = el('adaptive-growth-status');

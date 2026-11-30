@@ -1,4 +1,4 @@
-import { frameGatedBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
+import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 
@@ -24,7 +24,9 @@ function element(tag, text, className) {
 
 function timingRange(values) {
   const sorted = [...values].sort((a, b) => a - b);
-  return { median: sorted[Math.floor(sorted.length / 2)], min: sorted[0], max: sorted.at(-1) };
+  const lower = sorted[Math.floor((sorted.length - 1) / 2)];
+  const upper = sorted[Math.floor(sorted.length / 2)];
+  return { median: (lower + upper) / 2, min: sorted[0], max: sorted.at(-1) };
 }
 
 function timings(grid, mode, metric) {
@@ -74,6 +76,7 @@ function chartRows(target, rows, options) {
   target.replaceChildren(chartAxis(options));
   for (const { label, boundary, measurements } of rows) {
     const row = element('div', '', 'study-chart-row');
+    row.style.setProperty('--series-count', measurements.length);
     row.append(element('span', label, boundary ? 'study-chart-boundary' : ''));
     for (const [i, measurement] of measurements.entries()) {
       const series = measurement.series ?? (i === 0 ? 'study-separate' : 'study-fused');
@@ -391,17 +394,20 @@ function largerGridRecipes() {
   }
 }
 
-function showBurstStudy(adapters, { prefix, groups, key, labelSuffix, defaultLevel, downloadName, showChartRate }) {
+const burstStudyPolicies = [
+  { id: 'adaptive', label: 'Adaptive', series: 'study-separate' },
+  { id: tunedBurstBatch, label: '1 step, 40 ms', series: 'study-cap' },
+  { id: frameGatedBurstBatch, label: 'Frame-time gate', series: 'study-fused' },
+];
+
+function showBurstStudy(adapters, {
+  prefix, groups, key, labelSuffix, defaultLevel, downloadName, showChartRate, policies = burstStudyPolicies,
+}) {
   const field = suffix => el(`${prefix}-${suffix}`);
   const adapter = field('adapter');
   const levelPicker = field(key);
   const policy = field('policy');
   const repeat = field('repeat');
-  const policies = [
-    { id: 'adaptive', label: 'Adaptive', series: 'study-separate' },
-    { id: tunedBurstBatch, label: '1 step, 40 ms', series: 'study-cap' },
-    { id: frameGatedBurstBatch, label: 'Frame-time gate', series: 'study-fused' },
-  ];
   const results = new Map(adapters.map(({ id, [groups]: levels }) => [id, levels.map(({ [key]: level, captures }) => ({
     level,
     conditions: policies.map(({ id, label, series }) => {
@@ -518,6 +524,14 @@ mountBurstStudy({
 mountBurstStudy({
   prefix: 'burst-cadence', groups: 'intervals', key: 'interval', labelSuffix: ' ms', defaultLevel: 250,
   downloadName: 'cadence-burst', showChartRate: true,
+});
+mountBurstStudy({
+  prefix: 'burst-ordinary-evidence', groups: 'intervals', key: 'interval', labelSuffix: ' ms', defaultLevel: 125,
+  downloadName: 'ordinary-evidence-burst', showChartRate: true,
+  policies: [
+    { id: frameGatedBurstBatch, label: 'Combined evidence', series: 'study-fused' },
+    { id: ordinaryFrameBurstBatch, label: 'Ordinary evidence', series: 'study-separate' },
+  ],
 });
 
 showStudy().catch(() => {

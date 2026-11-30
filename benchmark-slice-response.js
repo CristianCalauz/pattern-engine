@@ -3,6 +3,7 @@ import {
   adaptiveBurstBatch,
   adaptiveBurstBatches,
   frameGatedBurstBatch,
+  ordinaryFrameBurstBatch,
   tunedBurstBatch,
 } from './crystal-web/adaptive-growth.js';
 import {
@@ -23,10 +24,11 @@ const adapter = options.find((value) =>
 const compareBurst = options.includes('--compare-burst-adaptive');
 const sweepBurstCap = options.includes('--sweep-burst-cap');
 const compareBurstGate = options.includes('--compare-burst-gate');
+const compareGateEvidence = options.includes('--compare-gate-evidence');
 const replayBatch = options.includes('--replay-batch');
 const traceFrames = options.includes('--trace-frames');
 const comparisons = Number(compareBurst) + Number(sweepBurstCap) +
-  Number(compareBurstGate) + Number(replayBatch);
+  Number(compareBurstGate) + Number(compareGateEvidence) + Number(replayBatch);
 const count = repeats
   ? Number(repeats.split('=')[1])
   : sweepBurstCap
@@ -41,7 +43,7 @@ if (
       Number(traceFrames)
 ) {
   throw new Error(
-    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--replay-batch | --compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate]',
+    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--replay-batch | --compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate | --compare-gate-evidence]',
   );
 }
 
@@ -66,6 +68,8 @@ const viewport = {
 };
 const batches = replayBatch
   ? [reference.growth_batch]
+  : compareGateEvidence
+  ? [frameGatedBurstBatch, ordinaryFrameBurstBatch]
   : compareBurstGate
   ? ['adaptive', tunedBurstBatch, frameGatedBurstBatch]
   : sweepBurstCap

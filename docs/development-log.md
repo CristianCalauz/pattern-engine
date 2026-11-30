@@ -1490,3 +1490,24 @@ The runner used `--replay-batch --trace-frames --repeats=3` with the gated caden
 Ordinary growth supplied the latest evidence for 103 of Radeon’s 142 caps. The chart share fell from 35% at 125 ms to 19% at 500 ms. Those 142 caps reused 53 distinct evidence frames. GeForce had zero qualifying slow frames or caps in these traces. The counts show which frame the combined policy used. Comparing a policy that only considers ordinary frames would measure how many of those caps depend on chart timing. [Burst gate evidence](../crystal-web/paired-profile-study.html#burst-gate-evidence) · [Raw traces](../crystal-web/burst-gate-evidence-study-data.json)
 
 Chrome checked the source counts against the archive and the timeline’s per-cap rows against their referenced frames. It also checked the version 5 timeline, keyboard navigation at 320 px, both downloads, and a live Radeon replay with version 6 evidence. All 57 Deno tests passed.
+
+### Comparing ordinary and combined burst evidence
+
+**Bursts · ordinary frames** uses slow ordinary growth frames to arm the existing one-step, 40 ms cap. A qualifying frame takes more than 18 ms and supplies evidence for 240 ms. Both presets can cap ordinary and chart growth, and both keep separate learned batch sizes and redraw timing for the two lanes. Version 6 traces validate their frame links against the selected preset’s evidence rule.
+
+An import check could disagree with the scheduler at a timing cutoff after subtracting the capture origin. A regression fixture puts an exactly 18 ms frame just above that value in the relative trace. The importer now accounts for floating-point rounding while checking the recorded evidence and expiry. The Radeon 500 ms block restarted after an earlier import failure. Its first four complete matched repeats are included here.
+
+The comparison used `--compare-gate-evidence --trace-frames --repeats=4` on the same 128³ halite recipe as the cadence study. Each block held the chart at 125 or 500 ms and alternated which preset ran first. The two policies shared the same camera, view, chart pixel sizes, and 72-input burst sequence. The chart shows medians of the four repeats and their full ranges.
+
+The 32 captures issued 2,304 slice requests and completed 1,540. The table gives median p95 in milliseconds, growth steps per second, and the percentage of requests completed.
+
+| Adapter | Chart interval | Combined evidence | Ordinary evidence |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 125 ms | 14.4 / 150.0 / 69.4% | 14.4 / 150.0 / 68.1% |
+| RTX 5070 Ti | 500 ms | 15.1 / 150.0 / 69.4% | 13.6 / 150.0 / 68.8% |
+| Integrated Radeon | 125 ms | 22.1 / 91.8 / 65.3% | 22.4 / 106.0 / 63.2% |
+| Integrated Radeon | 500 ms | 21.3 / 91.2 / 66.7% | 20.4 / 85.7 / 62.5% |
+
+On Radeon, combined evidence supplied 66 caps at 125 ms and 60 at 500 ms. Chart frames supplied 33 and 23 of those decisions. Ordinary evidence supplied 56 and 58 caps in its respective runs. Every one of those 114 cap links pointed to ordinary growth. At 125 ms the ordinary gate’s paired throughput change ranged from −9.8 to +25.5 steps/s. At 500 ms it completed fewer slice requests in every pair, by 1.4–8.3 percentage points. The paired p95 ranges included both gains and losses at both intervals. Both GeForce policies had a median of 150 steps/s. Two caps occurred in one combined GeForce run at 125 ms, both linked to ordinary frames. [Interactive comparison](../crystal-web/paired-profile-study.html#burst-ordinary-evidence-experiment) · [Raw traces](../crystal-web/burst-ordinary-evidence-study-data.json)
+
+Chrome verified the medians and ranges against the archive, the keyboard controls at 320 px, and both downloads. A Radeon replay restored the ordinary preset and kept chart updates active while recording only ordinary evidence. The existing cadence and combined-gate replay checks also passed. All 60 Deno tests passed.

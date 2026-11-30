@@ -1,4 +1,7 @@
-import { sliceBudgetMs, slowFrameHoldMs } from './adaptive-growth.js';
+import { isBurstGateEvidence, slowFrameHoldMs } from './adaptive-growth.js';
+
+// Subtracting the capture origin can round a timestamp at a policy cutoff.
+const clockToleranceMs = 1e-8;
 
 export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
   const animation = [];
@@ -47,7 +50,7 @@ export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
   };
 }
 
-export function validPlaybackFrameTrace(report, validSteps, traceGate) {
+export function validPlaybackFrameTrace(report, validSteps, gatePolicy) {
   const { window_ms: duration, frame_trace: trace, growth_batches: growth } =
     report;
   if (!Array.isArray(trace?.animation_ms) || !Array.isArray(trace.frames)) {
@@ -75,7 +78,7 @@ export function validPlaybackFrameTrace(report, validSteps, traceGate) {
       return false;
     }
     if (ready !== null && !inWindow(ready, submitted)) return false;
-    if (traceGate) {
+    if (gatePolicy) {
       const {
         gate_source: source,
         decision_ms: decision,
@@ -85,17 +88,22 @@ export function validPlaybackFrameTrace(report, validSteps, traceGate) {
         if (
           lastEvidence < 0 || source !== lastEvidence || !inWindow(decision) ||
           decision > start ||
-          decision - trace.frames[source].ready_ms >= slowFrameHoldMs
+          decision - trace.frames[source].ready_ms >
+            slowFrameHoldMs + clockToleranceMs
         ) return false;
       } else if (source !== undefined || decision !== undefined) return false;
 
-      const duration = ready === null ? 0 : ready - start;
-      if (evidence === true) {
-        if (steps < 2 || duration <= sliceBudgetMs) return false;
-        lastEvidence = index;
-      } else if (
-        evidence !== undefined || (steps > 1 && duration > sliceBudgetMs)
-      ) return false;
+      const adjustment = evidence === true
+        ? clockToleranceMs
+        : -clockToleranceMs;
+      const eligible = steps > 1 && ready !== null &&
+        isBurstGateEvidence(
+          gatePolicy,
+          frame.sampled_chart,
+          ready - start + adjustment,
+        );
+      if (eligible ? evidence !== true : evidence !== undefined) return false;
+      if (eligible) lastEvidence = index;
     }
     previousReady = ready ?? Infinity;
     if (submitted !== null) sliceFrames.add(`${submitted}/${ready}`);

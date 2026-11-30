@@ -9,6 +9,7 @@ export const slowFrameHoldMs = 240;
 export const adaptiveBurstBatch = 'adaptive-burst';
 export const tunedBurstBatch = 'adaptive-burst-1-40';
 export const frameGatedBurstBatch = 'adaptive-burst-frame-time';
+export const ordinaryFrameBurstBatch = 'adaptive-burst-ordinary-frames';
 const burstCapPresets = [
   [adaptiveBurstBatch, { steps: 1, holdMs: 80, label: 'Adaptive · bursts' }],
   [tunedBurstBatch, {
@@ -32,8 +33,14 @@ const burstPolicies = new Map([
   [frameGatedBurstBatch, {
     steps: 1,
     holdMs: 40,
-    gateOnFrameTime: true,
+    gateOnFrameTime: 'all',
     label: 'Bursts · slow frames',
+  }],
+  [ordinaryFrameBurstBatch, {
+    steps: 1,
+    holdMs: 40,
+    gateOnFrameTime: 'ordinary',
+    label: 'Bursts · ordinary frames',
   }],
 ]);
 export const adaptiveBurstBatches = burstCapPresets.map(([batch]) => batch);
@@ -44,6 +51,11 @@ export function adaptiveBurstPolicy(batch) {
 
 export function isAdaptiveBatch(batch) {
   return batch === 'adaptive' || burstPolicies.has(batch);
+}
+
+export function isBurstGateEvidence(policy, withChart, elapsed) {
+  return elapsed > sliceBudgetMs && (policy?.gateOnFrameTime === 'all' ||
+    (policy?.gateOnFrameTime === 'ordinary' && !withChart));
 }
 
 export function createAdaptiveGrowth(batch) {
@@ -76,7 +88,7 @@ export function createAdaptiveGrowth(batch) {
       const current = withChart ? chart : plain;
       // A capped frame measures a smaller batch than this lane's learned size.
       if (steps < current.steps) return false;
-      const armed = Boolean(policy?.gateOnFrameTime && elapsed > sliceBudgetMs);
+      const armed = isBurstGateEvidence(policy, withChart, elapsed);
       if (armed) {
         slowFrameUntil = completedAt + slowFrameHoldMs;
       }

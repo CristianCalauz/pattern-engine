@@ -99,6 +99,8 @@ Enable **Trace frames during slice measurements** to add chamber frame preparati
 
 With **Bursts · slow frames** and frame tracing enabled, open **Burst cap decisions** in the timeline. Each capped frame links to the ordinary or chart growth frame that most recently armed the gate. Use `--replay-batch --trace-frames` to record the saved capture’s batch setting by itself. [Burst gate evidence](http://127.0.0.1:8080/paired-profile-study.html#burst-gate-evidence)
 
+Choose **Bursts · ordinary frames** to arm the gate on slow growth frames between chart updates. The cap applies to either kind of growth during a burst. Use `--compare-gate-evidence --trace-frames` to compare it with **Bursts · slow frames**. [Ordinary-frame evidence comparison](http://127.0.0.1:8080/paired-profile-study.html#burst-ordinary-evidence-experiment)
+
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 
 Select a p95 value in the lab’s comparison table to open its capture timeline and zoom to the input that produced it. [Inspecting p95 from the comparison](docs/development-log.md#opening-the-p95-input-from-the-lab-table)

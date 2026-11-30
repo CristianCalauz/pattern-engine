@@ -2,6 +2,7 @@ import {
   adaptiveBurstBatch,
   createAdaptiveGrowth,
   frameGatedBurstBatch,
+  ordinaryFrameBurstBatch,
 } from './crystal-web/adaptive-growth.js';
 
 Deno.test('adaptive growth learns ordinary and chart frames separately', () => {
@@ -171,5 +172,36 @@ Deno.test('the frame-time gate requires recent slow evidence as well as close in
   growth.complete(false, 2, 21, 400);
   if (growth.choose(false, false, 401) !== 2) {
     throw new Error('A slow frame alone should not activate the burst cap');
+  }
+});
+
+Deno.test('the ordinary-frame gate leaves chart learning intact without using chart evidence', () => {
+  const growth = createAdaptiveGrowth(ordinaryFrameBurstBatch);
+  growth.observeSlice(100);
+  growth.observeSlice(112);
+  if (
+    growth.complete(true, 2, 25, 114) ||
+    growth.choose(true, false, 115) !== 2 ||
+    growth.choose(true, true, 115) !== 0
+  ) {
+    throw new Error(
+      'Slow chart work should inform redraw priority without opening the gate',
+    );
+  }
+  if (
+    !growth.complete(false, 2, 21, 120) || growth.choose(true, false, 121) !== 1
+  ) {
+    throw new Error('Ordinary evidence should cap either lane');
+  }
+  growth.observeSlice(335);
+  growth.observeSlice(347);
+  if (
+    growth.complete(true, 2, 30, 353) ||
+    growth.choose(false, false, 359) !== 1 ||
+    growth.choose(false, false, 360) !== 2
+  ) {
+    throw new Error(
+      'A slow chart frame should leave the ordinary evidence to expire',
+    );
   }
 });

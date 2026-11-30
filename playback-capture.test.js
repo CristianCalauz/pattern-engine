@@ -1,4 +1,8 @@
 import {
+  frameGatedBurstBatch,
+  ordinaryFrameBurstBatch,
+} from './crystal-web/adaptive-growth.js';
+import {
   captureSlicePlan,
   captureWindowMs,
   createPlaybackCapture,
@@ -543,9 +547,9 @@ Deno.test('traced imports reject mismatched slice frames, growth samples, and ov
   }
 });
 
-function gateTraceCapture() {
+function gateTraceCapture(growthBatch = frameGatedBurstBatch) {
   const capture = createPlaybackCapture(
-    { ...settings, growth_batch: 'adaptive-burst-frame-time' },
+    { ...settings, growth_batch: growthBatch },
     10000,
     'burst',
     { traceFrames: true },
@@ -560,7 +564,7 @@ function gateTraceCapture() {
   slice.complete(10178);
   capture.growth(10178, 1);
   const chart = capture.trace.submit(10181, 10184, 2, true, 10180);
-  chart(10216, true);
+  chart(10216, growthBatch === frameGatedBurstBatch);
   capture.growth(10216, 2);
   capture.trace.submit(10224, 10225, 1, false, 10220)(16000, false);
   return capture.report();
@@ -599,6 +603,53 @@ Deno.test('a gate trace identifies ordinary and chart evidence even for an unfin
   }
 });
 
+Deno.test('ordinary-frame traces retain the prior ordinary source through slow chart work', () => {
+  const report = parsePlaybackCaptureFile(
+    JSON.stringify(gateTraceCapture(ordinaryFrameBurstBatch)),
+  );
+  const decisions = playbackGateDecisions(report.frame_trace);
+  if (
+    report.schema_version !== 6 ||
+    report.frame_trace.frames[2].gate_evidence !== undefined ||
+    decisions.length !== 2 ||
+    decisions.some(({ frame, source }) =>
+      frame.gate_source !== 0 || source.sampled_chart
+    )
+  ) {
+    throw new Error(
+      'The ordinary gate should preserve the earlier source for both caps',
+    );
+  }
+  const wrongPolicy = {
+    ...gateTraceCapture(),
+    growth_batch: ordinaryFrameBurstBatch,
+  };
+  try {
+    parsePlaybackCaptureFile(JSON.stringify(wrongPolicy));
+  } catch (error) {
+    if (!error.message.includes('frame trace')) throw error;
+    return;
+  }
+  throw new Error('An ordinary-frame capture accepted chart evidence');
+});
+
+Deno.test('gate trace import tolerates rounding when rebasing a frame at the cutoff', () => {
+  const capture = createPlaybackCapture(
+    { ...settings, growth_batch: ordinaryFrameBurstBatch },
+    40.3,
+    'burst',
+    { traceFrames: true },
+  );
+  capture.trace.submit(150.4, 151.4, 2, false, 150.3)(168.4, false);
+  capture.growth(168.4, 2);
+  const report = capture.report();
+  const [frame] = report.frame_trace.frames;
+  if (168.4 - 150.4 !== 18 || frame.ready_ms - frame.start_ms <= 18) {
+    throw new Error('The fixture should cross 18 ms only after rebasing');
+  }
+  parsePlaybackCaptureFile(JSON.stringify(report));
+});
+
 Deno.test('a gate trace rejects missing, stale, and ineligible evidence', () => {
   const report = gateTraceCapture();
   const [first, firstCap, chart, lastCap] = report.frame_trace.frames;
@@ -608,9 +659,9 @@ Deno.test('a gate trace rejects missing, stale, and ineligible evidence', () => 
       [first, firstCap, chart, { ...lastCap, gate_source: null }],
       [first, firstCap, chart, {
         ...lastCap,
-        decision_ms: 456,
-        start_ms: 457,
-        submitted_ms: 458,
+        decision_ms: 457,
+        start_ms: 458,
+        submitted_ms: 459,
       }],
       [first, firstCap, { ...chart, gate_evidence: undefined }, lastCap],
       [first, { ...firstCap, gate_evidence: true }, chart, lastCap],

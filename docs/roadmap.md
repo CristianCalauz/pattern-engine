@@ -88,6 +88,8 @@ The 128³ cadence sweep compares the GPU-resident chart at 125, 250, and 500 ms.
 
 Gate traces link each capped frame to its latest qualifying slow frame. Ordinary growth supplied 103 of 142 capped decisions on Radeon. Chart frames supplied 39, with a larger share at the faster chart interval. [Burst gate evidence](development-log.md#tracing-which-frames-trigger-the-burst-cap)
 
-**Compare ordinary-frame evidence with the combined gate.** Measure how much the chart-backed evidence changes cap frequency, p95, and growth throughput at 125 and 500 ms.
+The ordinary-frame preset uses the same cap and arms it from ordinary growth timing. At 125 ms on Radeon it had a higher throughput median with similar p95, though pairwise throughput changes varied. At 500 ms it completed fewer slice requests in all four matched repeats. [Ordinary-frame comparison](development-log.md#comparing-ordinary-and-combined-burst-evidence)
+
+**Check whether the Radeon trade-off repeats.** Expand the matched comparison at both chart intervals and track paired changes in p95, completed inputs, and throughput.
 
 Deployment is deferred during local development.

@@ -1,8 +1,4 @@
-import {
-  adaptiveBurstPolicy,
-  frameGatedBurstBatch,
-  isAdaptiveBatch,
-} from './adaptive-growth.js';
+import { adaptiveBurstPolicy, isAdaptiveBatch } from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
 import {
   createPlaybackFrameTrace,
@@ -134,7 +130,9 @@ export function createPlaybackCapture(
   const growth = [];
   const charts = [];
   const slices = [];
-  const traceGate = settings.growth_batch === frameGatedBurstBatch;
+  const traceGate = Boolean(
+    adaptiveBurstPolicy(settings.growth_batch)?.gateOnFrameTime,
+  );
   const trace = traceFrames && slicePlan
     ? createPlaybackFrameTrace(startedAt, captureWindowMs, traceGate)
     : undefined;
@@ -361,11 +359,13 @@ export function parsePlaybackCaptureFile(text) {
     }
     expected.slice_response = summarizeSliceInputs(file.slice_inputs, protocol);
   }
-  const traceGate = hasPlaybackGateTrace(file);
+  const gatePolicy = hasPlaybackGateTrace(file)
+    ? adaptiveBurstPolicy(file.growth_batch)
+    : undefined;
   if (
     hasPlaybackFrameTrace(file) &&
-    ((traceGate && file.growth_batch !== frameGatedBurstBatch) ||
-      !validPlaybackFrameTrace(file, validSteps, traceGate))
+    ((hasPlaybackGateTrace(file) && !gatePolicy?.gateOnFrameTime) ||
+      !validPlaybackFrameTrace(file, validSteps, gatePolicy))
   ) {
     throw new Error(
       'The frame trace does not match the recorded playback samples.',

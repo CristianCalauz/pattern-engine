@@ -205,7 +205,7 @@
 }
 
 .study-chart-row > span:first-child {
-  grid-row: span 2;
+  grid-row: span var(--series-count, 2);
 }
 
 .study-chart-row + .study-chart-row {
@@ -272,7 +272,6 @@
 
 .study-burst-chart { --chart-label: 4ch; --chart-value: 13ch; }
 .study-burst-cadence-chart { --chart-label: 6ch; }
-.study-burst-chart .study-chart-row > span:first-child { grid-row: span 3; }
 .study-burst-picker { justify-content: flex-start; margin: 14px 0 0; }
 .study-burst-picker + .study-breakdown-table { margin-top: 5px; }
 

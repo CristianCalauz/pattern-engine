@@ -615,6 +615,45 @@
         </div>
         <a class="study-link study-readback-download" href="./burst-gate-evidence-study-data.json" download>Download all 18 gate traces <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-ordinary-evidence-experiment">
+        <summary>Using only ordinary frames as burst evidence</summary>
+        <p>On Radeon at 125 ms, ordinary evidence raised median throughput from 91.8 to 106.0 steps/s while p95 went from 22.1 to 22.4 ms. At 500 ms, the ordinary gate completed fewer slice requests in all four matched repeats.</p>
+        <p>Four matched traces per policy at 128³ separate the two sources of slow-frame evidence. Bars show medians and whiskers span the repeat range. P95 uses completed slice inputs.</p>
+        <p id="burst-ordinary-evidence-status" role="status" hidden>Loading ordinary-frame gate captures…</p>
+        <div id="burst-ordinary-evidence-results" hidden>
+          <div class="study-chart-controls">
+            <label for="burst-ordinary-evidence-adapter">Graphics adapter <select id="burst-ordinary-evidence-adapter"></select></label>
+            <div class="study-legend">
+              <span class="study-fused">Combined evidence</span>
+              <span class="study-separate">Ordinary evidence</span>
+            </div>
+          </div>
+          <div class="study-charts">
+            <figure class="study-chart study-burst-chart study-burst-cadence-chart">
+              <figcaption><h3>P95 slice response</h3></figcaption>
+              <div id="burst-ordinary-evidence-latency"></div>
+            </figure>
+            <figure class="study-chart study-burst-chart study-burst-cadence-chart">
+              <figcaption><h3>Growth throughput</h3></figcaption>
+              <div id="burst-ordinary-evidence-throughput"></div>
+            </figure>
+          </div>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-ordinary-evidence-interval">Chart interval <select id="burst-ordinary-evidence-interval"></select></label>
+          </div>
+          <table class="study-table study-breakdown-table">
+            <caption class="sr-only">Median slice completion, completed one-step batches, and chart updates per second for the selected interval</caption>
+            <thead><tr><th scope="col">Policy</th><th scope="col">Completed</th><th scope="col">1-step batches</th><th scope="col">Chart Hz</th></tr></thead>
+            <tbody id="burst-ordinary-evidence-rows"></tbody>
+          </table>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-ordinary-evidence-policy">Policy <select id="burst-ordinary-evidence-policy"></select></label>
+            <label for="burst-ordinary-evidence-repeat">Repeat <select id="burst-ordinary-evidence-repeat"></select></label>
+            <button id="burst-ordinary-evidence-download" class="study-link" type="button">Download selected trace <span aria-hidden="true">↓</span></button>
+          </div>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-ordinary-evidence-study-data.json" download>Download all 32 gate comparison traces <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">
