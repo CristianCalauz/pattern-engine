@@ -780,3 +780,24 @@ Chrome 158.0.8127.37 ran on the RTX 5070 Ti through Direct3D 12. Each run altern
 The new order moved the count copy past the final timestamp and shortened the measured span by 1.73–2.14 µs. The standard-browser read and chart timings varied in both directions. The live lab uses both copies after the compute passes.
 
 A separate Chrome playback test held the transport mapping while growth advanced to step 80 with both charts still showing step 64. After releasing the map, both charts caught up to the paused step. The Wasm build, 18 Rust tests, 11 Deno tests, the original Chrome subgroup benchmark, and all 15 Chrome solver benchmark combinations passed.
+
+### Mapping the paired profiles once
+
+The live paired profile copies the 256-byte attachment array to offset 0 and the 260-byte transport array to offset 256 of a single staging buffer. Both copies follow the existing compute passes. One map returns the full 516 bytes, which Rust splits into unsigned counts and signed floating-point transport values. The attachment-only view continues to map its 256-byte buffer. The browser comparison can still exercise the separate staging buffers. [WebGPU buffer mapping](https://www.w3.org/TR/webgpu/#buffer-mapping)
+
+The `--staging-maps` benchmark runs both Wasm paths with the same compute passes and copy order. It checks the copy ranges and observes one actual `mapAsync` call for the packed buffer or one call per separate buffer. The map interval begins at the first request and ends when the final mapping promise resolves. The readback and chart intervals start with the frame call. Readback ends when JavaScript has both typed arrays, and chart timing ends after the paired chart update.
+
+Three runs used standard Chrome 158.0.8127.37 on the RTX 5070 Ti. The benchmark alternated one and two maps, with three warm-ups and 21 measured samples per configuration. Each cell shows the range of run medians in milliseconds, with two maps first. On every 64³ field, the two paths returned identical signed flow values. All 64 counts were exact, the largest flow error against the scalar reference was `2.478e-6`, and both wall totals were exactly zero.
+
+| 64³ field | Map interval, ms two / one | Readback, ms two / one | Chart update, ms two / one |
+| --- | ---: | ---: | ---: |
+| Nearby pair, fresh | 1.4–2.8 / 1.5–2.8 | 1.9–3.7 / 1.9–3.5 | 2.6–4.8 / 2.6–4.9 |
+| Nearby pair, step 96 | 1.2–2.2 / 1.2–2.0 | 1.5–2.8 / 1.5–2.5 | 2.1–3.8 / 2.1–3.5 |
+| Single seed, fresh | 1.1–2.6 / 1.2–2.4 | 1.4–3.5 / 1.5–2.9 | 1.9–4.5 / 2.1–3.9 |
+| Single seed, step 96 | 2.0–3.7 / 1.6–2.2 | 2.7–4.1 / 1.9–2.6 | 3.7–4.6 / 2.6–3.6 |
+
+The pre-grown single seed’s paired chart update was 0.1–2.0 ms faster in the three runs. The other fields showed a mix of smaller gains, ties, and slower updates. The live lab uses one map and returns both arrays in the same Wasm promise.
+
+A Chrome playback test held the actual 516-byte staging buffer mapped while growth advanced to step 82. Both charts stayed on step 64 during the hold and caught up together when the map was released. A second held mapping crossed a restart. The charts waited for the fresh step-0 pair and discarded the older sample. The test also checked the 256-byte attachment-only path and the transport chart on a 360 px viewport.
+
+The Wasm build, 18 Rust tests, 11 Deno tests, native transport benchmarks on Vulkan and Direct3D 12, and all 15 Chrome solver benchmark combinations passed. Both earlier Chrome benchmarks, subgroup and copy order, verified their four workloads.

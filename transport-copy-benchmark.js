@@ -67,6 +67,7 @@ export function captureProfileBuffers() {
     'Attachment profile readback',
     'Layer transport totals',
     'Transport profile readback',
+    'Paired profile readback',
   ];
   const devices = globalThis.profileBuffers = new WeakMap();
   const create = GPUDevice.prototype.createBuffer;
@@ -80,7 +81,12 @@ export function captureProfileBuffers() {
   };
 }
 
-export async function compareCopyOrder(referenceAttachment, detailedTimestamps, page) {
+export async function compareProfileReadback(
+  referenceAttachment,
+  detailedTimestamps,
+  page,
+  compareMaps,
+) {
   const { el, ready, setup, seed, growTo, summary } = page();
   await ready(() => el('scene')?.hidden === false, 'the initial render');
   const { Lab, grownSteps, edge } = await setup();
@@ -91,7 +97,8 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
   const flow = buffers.get('Layer transport totals');
   const countReadback = buffers.get('Attachment profile readback');
   const flowReadback = buffers.get('Transport profile readback');
-  if (!counts || !flow || !countReadback || !flowReadback) {
+  const pairedReadback = buffers.get('Paired profile readback');
+  if (!counts || !flow || !countReadback || !flowReadback || (compareMaps && !pairedReadback)) {
     throw new Error('The paired profile buffers were unavailable');
   }
   const timestamp = detailedTimestamps && device.features.has('timestamp-query');
@@ -161,17 +168,21 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
   };
 
   GPUCommandEncoder.prototype.copyBufferToBuffer = function (...args) {
-    const kind = args[2] === countReadback ? 'count' : args[2] === flowReadback ? 'flow' : null;
+    const kind = args[0] === counts ? 'count' : args[0] === flow ? 'flow' : null;
     if (sample?.encoder === this && kind) {
       const source = kind === 'count' ? counts : flow;
+      const packed = sample.order === 'one-map';
+      const target = packed ? pairedReadback : kind === 'count' ? countReadback : flowReadback;
+      const offset = packed && kind === 'flow' ? counts.size : 0;
       if (
-        source !== args[0] || args[1] !== 0 || args[3] !== 0 ||
+        target !== args[2] || args[1] !== 0 || args[3] !== offset ||
         (args[4] ?? source.size) !== source.size
       ) {
         throw new Error('Unexpected ' + kind + ' staging range');
       }
       sample.original.push(kind + ' copy');
-      return;
+      if (!compareMaps) return;
+      sample.actual.push(kind + ' copy');
     }
     copy.apply(this, args);
   };
@@ -183,9 +194,12 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
       if (original !== liveOrder || !Object.values(sequences).includes(original)) {
         throw new Error('Unexpected live staging sequence: ' + original);
       }
-      if (sample.order === 'copies-last') stage(this, 'count');
-      stage(this, 'flow');
-      if (sample.actual.join(', ') !== sequences[sample.order]) {
+      if (!compareMaps) {
+        if (sample.order === 'copies-last') stage(this, 'count');
+        stage(this, 'flow');
+      }
+      const expected = sequences[compareMaps ? 'copies-last' : sample.order];
+      if (sample.actual.join(', ') !== expected) {
         throw new Error('Unexpected measured staging sequence');
       }
       if (querySet) {
@@ -198,21 +212,45 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
 
   const frame = Lab.prototype.frame;
   Lab.prototype.frame = function (...args) {
-    if (sample && args[9] && args[10]) sample.start = performance.now();
+    if (sample && args[9] && args[10]) {
+      args[11] = sample.order === 'one-map';
+      sample.start = performance.now();
+    }
     return frame.apply(this, args);
   };
-  for (
-    const [name, key] of [['read_attachment_profile', 'counts'], ['read_transport_profile', 'flow']]
-  ) {
-    const read = Lab.prototype[name];
-    Lab.prototype[name] = async function () {
+  const readPaired = Lab.prototype.read_paired_profiles;
+  Lab.prototype.read_paired_profiles = function () {
+    const current = sample;
+    if (!current) return readPaired.call(this);
+    const read = current.order === 'one-map'
+      ? readPaired.call(this)
+      : Promise.all([this.read_attachment_profile(), this.read_transport_profile()]);
+    return read.then(([counts, flow]) => {
+      current.counts = counts;
+      current.flow = flow;
+      current.readbackMs = performance.now() - current.start;
+      return [counts, flow];
+    });
+  };
+  if (compareMaps) {
+    const map = GPUBuffer.prototype.mapAsync;
+    const targets = new Set([countReadback, flowReadback, pairedReadback]);
+    GPUBuffer.prototype.mapAsync = function (...args) {
       const current = sample;
-      const values = await read.call(this);
-      if (current) {
-        current[key] = values;
-        if (current.counts && current.flow) current.readbackMs = performance.now() - current.start;
+      if (!current || !targets.has(this)) return map.apply(this, args);
+      if (
+        args[0] !== GPUMapMode.READ || (args[1] ?? 0) !== 0 || (args[2] ?? this.size) !== this.size
+      ) {
+        throw new Error('Unexpected profile map range');
       }
-      return values;
+      current.firstMap ??= performance.now();
+      current.maps.push(this);
+      const pending = map.apply(this, args);
+      // Observe completion without replacing the promise used by Wasm.
+      pending.then(() => {
+        current.mapMs = performance.now() - current.firstMap;
+      }, () => {});
+      return pending;
     };
   }
   const stepLabel = el('attachment-count-step');
@@ -295,11 +333,19 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
   }
 
   async function measure(order, step) {
-    const current = sample = { order, step, original: [], actual: [] };
+    const current = sample = { order, step, original: [], actual: [], maps: [] };
     el('surface').click();
     el('attachment').click();
     await ready(() => Number.isFinite(current.chartMs), order + ' chart at step ' + step);
     sample = undefined;
+    if (compareMaps) {
+      const expected = order === 'one-map' ? [pairedReadback] : [countReadback, flowReadback];
+      if (
+        current.maps.length !== expected.length ||
+        !expected.every((target) => current.maps.includes(target)) ||
+        !Number.isFinite(current.mapMs)
+      ) throw new Error('Wrong staging maps for ' + order);
+    }
     if (querySet) {
       const [start, end] = await mapped(queryStaging, BigUint64Array);
       if (end > start) current.gpuUs = Number(end - start) / 1000;
@@ -309,7 +355,7 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
 
   const warmups = 3;
   const sampleCount = 21;
-  const orders = ['interleaved', 'copies-last'];
+  const orders = compareMaps ? ['two-maps', 'one-map'] : ['interleaved', 'copies-last'];
   const rows = [];
   el('show-transport').checked = true;
   for (const layout of ['near', 'single']) {
@@ -328,6 +374,9 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
           const order = orders[(round + i) % orders.length];
           const result = await measure(order, step);
           maxError = Math.max(maxError, verify(result, expected));
+          if (compareMaps && result.flow.some((value, i) => !Object.is(value, first.flow[i]))) {
+            throw new Error('The staging paths returned different flow values');
+          }
           if (round >= warmups) samples[order].push(result);
         }
       }
@@ -337,11 +386,17 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
         exactLayers: edge,
         interfaces: edge + 1,
         maxError,
-        paths: Object.fromEntries(orders.map((order) => [order, {
-          gpuUs: summary(samples[order], 'gpuUs'),
-          readbackMs: summary(samples[order], 'readbackMs'),
-          chartMs: summary(samples[order], 'chartMs'),
-        }])),
+        paths: Object.fromEntries(orders.map((order) => {
+          const values = samples[order];
+          const measured = compareMaps
+            ? { maps: values[0].maps.length, mapMs: summary(values, 'mapMs') }
+            : { gpuUs: summary(values, 'gpuUs') };
+          return [order, {
+            ...measured,
+            readbackMs: summary(values, 'readbackMs'),
+            chartMs: summary(values, 'chartMs'),
+          }];
+        })),
       });
     }
   }
@@ -350,6 +405,9 @@ export async function compareCopyOrder(referenceAttachment, detailedTimestamps, 
     adapter: globalThis.attachmentAdapter,
     timestamp,
     gridEdge: edge,
+    initialDissolved: Number(el('salt').value),
+    rotationDegrees: Number(el('rotation').value),
+    copiedBytes: counts.size + flow.size,
     liveOrder,
     warmups,
     sampleCount,

@@ -75,17 +75,18 @@ pub(crate) struct LayerProfile {
     pipeline: wgpu::ComputePipeline,
     output: wgpu::Buffer,
     output_group: wgpu::BindGroup,
+    #[cfg(not(target_arch = "wasm32"))]
     readback: wgpu::Buffer,
+    #[cfg(target_arch = "wasm32")]
+    readback: ProfileReadback,
     groups: [u32; 3],
     clear_output: bool,
     pass_label: &'static str,
-    #[cfg(target_arch = "wasm32")]
-    state: Rc<Cell<Readback>>,
 }
 
 #[cfg(target_arch = "wasm32")]
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Readback {
+enum ReadbackState {
     Idle,
     Submitted,
     Mapping,
@@ -231,12 +232,15 @@ impl LayerProfile {
             layout: &output_layout,
             entries: &[entry(binding, &output)],
         });
+        #[cfg(not(target_arch = "wasm32"))]
         let readback = gpu::buffer(
             device,
             readback_label,
             bytes,
             wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         );
+        #[cfg(target_arch = "wasm32")]
+        let readback = ProfileReadback::new(device, readback_label, bytes);
         Self {
             pipeline,
             output,
@@ -245,8 +249,6 @@ impl LayerProfile {
             groups,
             clear_output: binding == 0,
             pass_label,
-            #[cfg(target_arch = "wasm32")]
-            state: Rc::new(Cell::new(Readback::Idle)),
         }
     }
 
@@ -270,8 +272,13 @@ impl LayerProfile {
         pass.dispatch_workgroups(x, y, z);
     }
 
+    fn copy_to(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::Buffer, offset: u64) {
+        encoder.copy_buffer_to_buffer(&self.output, 0, target, offset, self.output.size());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn encode_copy(&self, encoder: &mut wgpu::CommandEncoder) {
-        encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
+        self.copy_to(encoder, &self.readback, 0);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -283,30 +290,113 @@ impl LayerProfile {
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn available(&self) -> bool {
-        self.state.get() == Readback::Idle
+        self.readback.available()
     }
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn stage_sample(&self, encoder: &mut wgpu::CommandEncoder) {
-        self.encode_copy(encoder);
-        self.state.set(Readback::Submitted);
+        self.copy_to(encoder, &self.readback.buffer, 0);
+        self.readback.mark_submitted();
     }
 
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn read<T: bytemuck::Pod>(
         &self,
     ) -> Result<impl Future<Output = Result<Vec<T>, String>> + use<T>, &'static str> {
-        if self.state.get() != Readback::Submitted {
+        let read = self.readback.read()?;
+        Ok(async move { read.await.map(|bytes| decode(&bytes)) })
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ProfileReadback {
+    buffer: wgpu::Buffer,
+    state: Rc<Cell<ReadbackState>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl ProfileReadback {
+    fn new(device: &wgpu::Device, label: &str, bytes: u64) -> Self {
+        Self {
+            buffer: gpu::buffer(
+                device,
+                label,
+                bytes,
+                wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            ),
+            state: Rc::new(Cell::new(ReadbackState::Idle)),
+        }
+    }
+
+    fn available(&self) -> bool {
+        self.state.get() == ReadbackState::Idle
+    }
+
+    fn mark_submitted(&self) {
+        self.state.set(ReadbackState::Submitted);
+    }
+
+    fn read(&self) -> Result<impl Future<Output = Result<Vec<u8>, String>> + use<>, &'static str> {
+        if self.state.get() != ReadbackState::Submitted {
             return Err("No new layer profile has been submitted.");
         }
         // The map owns its handle so frame submission can keep borrowing the lab mutably.
-        let buffer = self.readback.clone();
+        let buffer = self.buffer.clone();
         let state = Rc::clone(&self.state);
-        state.set(Readback::Mapping);
+        state.set(ReadbackState::Mapping);
         Ok(async move {
             let mapped = gpu::map_readback(&buffer).await;
-            state.set(Readback::Idle);
-            mapped.map(|bytes| decode(&bytes))
+            state.set(ReadbackState::Idle);
+            mapped
+        })
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct PairedProfileReadback {
+    readback: ProfileReadback,
+    count_bytes: u64,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl PairedProfileReadback {
+    pub(crate) fn new(device: &wgpu::Device, counts: &LayerProfile, flow: &LayerProfile) -> Self {
+        let count_bytes = counts.output.size();
+        Self {
+            readback: ProfileReadback::new(
+                device,
+                "Paired profile readback",
+                count_bytes + flow.output.size(),
+            ),
+            count_bytes,
+        }
+    }
+
+    pub(crate) fn available(&self) -> bool {
+        self.readback.available()
+    }
+
+    pub(crate) fn stage_sample(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        counts: &LayerProfile,
+        flow: &LayerProfile,
+    ) {
+        counts.copy_to(encoder, &self.readback.buffer, 0);
+        flow.copy_to(encoder, &self.readback.buffer, self.count_bytes);
+        self.readback.mark_submitted();
+    }
+
+    pub(crate) fn read(
+        &self,
+    ) -> Result<impl Future<Output = Result<(Vec<u32>, Vec<f32>), String>> + use<>, &'static str>
+    {
+        let read = self.readback.read()?;
+        let count_bytes = self.count_bytes as usize;
+        Ok(async move {
+            let bytes = read.await?;
+            let (counts, flow) = bytes.split_at(count_bytes);
+            Ok((decode(counts), decode(flow)))
         })
     }
 }

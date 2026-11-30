@@ -1,7 +1,7 @@
 import { referenceAttachment } from './attachment-reference.js';
 import {
   captureProfileBuffers,
-  compareCopyOrder,
+  compareProfileReadback,
   profilePage,
 } from './transport-copy-benchmark.js';
 
@@ -372,14 +372,19 @@ async function cleanChrome(browser, scratch, profile) {
 }
 
 const [chrome, ...options] = Deno.args;
-if (!chrome || options.some((option) => !['--latency-only', '--copy-order'].includes(option))) {
+const copyOrder = options.includes('--copy-order');
+const stagingMaps = options.includes('--staging-maps');
+if (
+  !chrome || (copyOrder && stagingMaps) ||
+  options.some((option) => !['--latency-only', '--copy-order', '--staging-maps'].includes(option))
+) {
   throw new Error(
-    'Pass the Chrome executable path, with optional --copy-order and --latency-only flags',
+    'Pass the Chrome executable path, optionally --copy-order or --staging-maps, and --latency-only',
   );
 }
-const detailedTimestamps = !options.includes('--latency-only');
-const copyOrder = options.includes('--copy-order');
-const shaders = copyOrder ? [] : await Promise.all([
+const detailedTimestamps = !stagingMaps && !options.includes('--latency-only');
+const comparePaired = copyOrder || stagingMaps;
+const shaders = comparePaired ? [] : await Promise.all([
   'attachment',
   'single_transport',
   'view_field',
@@ -424,9 +429,9 @@ try {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
   const preloads = [captureAttachmentPipeline, captureVolumeGroups];
-  if (copyOrder) preloads.push(captureProfileBuffers);
+  if (comparePaired) preloads.push(captureProfileBuffers);
   await send('Page.addScriptToEvaluateOnNewDocument', {
-    source: '(' + captureAdapter.toString() + ')(' + !copyOrder + ');\n' +
+    source: '(' + captureAdapter.toString() + ')(' + !comparePaired + ');\n' +
       preloads.map((fn) => '(' + fn.toString() + ')();').join('\n'),
   });
   await send('Page.navigate', { url: 'http://127.0.0.1:8080/' });
@@ -440,10 +445,11 @@ try {
     if (Date.now() > deadline) throw new Error('The local lab did not load');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const workload = copyOrder ? compareCopyOrder : runInPage;
+  const workload = comparePaired ? compareProfileReadback : runInPage;
   const argumentsForPage = [referenceAttachment.toString()];
-  if (!copyOrder) argumentsForPage.push(JSON.stringify(source));
+  if (!comparePaired) argumentsForPage.push(JSON.stringify(source));
   argumentsForPage.push(String(detailedTimestamps), profilePage.toString());
+  if (comparePaired) argumentsForPage.push(String(stagingMaps));
   const { result, exceptionDetails } = await send('Runtime.evaluate', {
     expression: '(' + workload.toString() + ')(' + argumentsForPage.join(', ') + ')',
     awaitPromise: true,

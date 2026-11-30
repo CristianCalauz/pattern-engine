@@ -91,7 +91,7 @@ Select **Attachment** in the halite viewer and move **Slice height** through the
 
 Select **Pin current profile** to overlay a dashed reference while growth continues. Both profiles show their sampled steps and selected-layer counts. **Clear reference** removes the overlay, and restarting clears it for the next run. The live profile refreshes about four times per second and catches up to the exact step when you pause. One GPU dispatch fills the profile and reads back 256 bytes while playback continues.
 
-Enable **Show transport by height** to see the net dissolved material exchanged through each horizontal interface on the same sampled step. Each shared face is counted once. Positive flow moves upward and negative flow moves downward. Both reflecting walls are zero. Move the slice or use the attachment chart to read the interfaces above and below the selected layer. The two profiles together read back 516 bytes at 64³.
+Enable **Show transport by height** to see the net dissolved material exchanged through each horizontal interface on the same sampled step. Each shared face is counted once. Positive flow moves upward and negative flow moves downward. Both reflecting walls are zero. Move the slice or use the attachment chart to read the interfaces above and below the selected layer. The two profiles share one 516-byte staging map at 64³.
 
 Select **Compare reductions** to open the recorded attachment benchmark below the viewer. Pick one of four halite fields to see the workgroup tree and direct subgroup GPU pass times, chart update times, and validated layer counts. The 32 × 2 example shows how each kernel turns the same votes into layer totals. The **Attachment reduction benchmark** panel also opens directly below the viewer on devices without live WebGPU.
 
@@ -112,6 +112,8 @@ Pass `--copy-order` to compare the staging schedules for the live attachment and
 ```sh
 deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-attachment-browser.js "/path/to/chrome" --copy-order
 ```
+
+Use `--staging-maps` in the same command to compare one packed map with two separate maps. This mode uses standard Chrome timing settings and verifies both arrays and the chart labels on each sampled field. [Browser staging-map measurements](docs/development-log.md#mapping-the-paired-profiles-once)
 
 Use `--transport-profile` to measure attachment counting, transport, and both profiles in one submission on identical fresh and step-96 fields. The paired runs compare separate dispatches with two staging-copy orders and a fused tile pass that shares field loads. It defaults to 64³ and accepts explicit grid edges. The benchmark checks exact attachment counts and compares signed transfer totals against a double-precision scalar reduction. [Fused profile comparison](docs/development-log.md#sharing-field-loads-between-the-height-profiles)
 

@@ -5,7 +5,7 @@ use wasm_bindgen_futures::future_to_promise;
 use web_sys::HtmlCanvasElement;
 
 use crate::{
-    attachment_profile::{self, LayerProfile, Reduction, VIEW_FIELD_SHADER},
+    attachment_profile::{self, LayerProfile, PairedProfileReadback, Reduction, VIEW_FIELD_SHADER},
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
     competition,
@@ -131,6 +131,7 @@ pub struct Lab {
     attachment_probe: SliceSampler,
     attachment_profile: LayerProfile,
     transport_profile: LayerProfile,
+    paired_readback: PairedProfileReadback,
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
@@ -441,6 +442,8 @@ pub async fn create_lab(
         },
     );
     let transport_profile = LayerProfile::new(&gpu.device, &layout, SIZE, Reduction::Transport);
+    let paired_readback =
+        PairedProfileReadback::new(&gpu.device, &attachment_profile, &transport_profile);
     let profile_endpoints = gpu::buffer(
         &gpu.device,
         "Line profile endpoints",
@@ -481,6 +484,7 @@ pub async fn create_lab(
         attachment_probe,
         attachment_profile,
         transport_profile,
+        paired_readback,
         profile,
         profile_endpoints,
         trials: None,
@@ -575,13 +579,19 @@ impl Lab {
         attachment: Option<bool>,
         measure_attachment: Option<bool>,
         measure_transport: Option<bool>,
+        pack_profiles: Option<bool>,
     ) -> Result<bool, JsValue> {
         let measure_attachment = measure_attachment.unwrap_or(false);
         let measure_transport = measure_transport.unwrap_or(false);
-        if measure_attachment && !self.attachment_profile.available() {
+        let pack_profiles =
+            measure_attachment && measure_transport && pack_profiles.unwrap_or(false);
+        if pack_profiles && !self.paired_readback.available() {
+            return Err(js("The paired profile readback is still in use."));
+        }
+        if !pack_profiles && measure_attachment && !self.attachment_profile.available() {
             return Err(js("The attachment profile readback is still in use."));
         }
-        if measure_transport && !self.transport_profile.available() {
+        if !pack_profiles && measure_transport && !self.transport_profile.available() {
             return Err(js("The transport profile readback is still in use."));
         }
         let texture = match self.surface.get_current_texture() {
@@ -689,11 +699,19 @@ impl Lab {
             if measure_transport {
                 self.transport_profile.encode(&mut encoder, group, None);
             }
-            if measure_attachment {
-                self.attachment_profile.stage_sample(&mut encoder);
-            }
-            if measure_transport {
-                self.transport_profile.stage_sample(&mut encoder);
+            if pack_profiles {
+                self.paired_readback.stage_sample(
+                    &mut encoder,
+                    &self.attachment_profile,
+                    &self.transport_profile,
+                );
+            } else {
+                if measure_attachment {
+                    self.attachment_profile.stage_sample(&mut encoder);
+                }
+                if measure_transport {
+                    self.transport_profile.stage_sample(&mut encoder);
+                }
             }
         }
         self.gpu.queue.submit([encoder.finish()]);
@@ -719,6 +737,17 @@ impl Lab {
         Ok(future_to_promise(async move {
             let flow = read.await.map_err(js)?;
             Ok(js_sys::Float32Array::from(flow.as_slice()).into())
+        }))
+    }
+
+    pub fn read_paired_profiles(&self) -> Result<js_sys::Promise, JsValue> {
+        let read = self.paired_readback.read().map_err(js)?;
+        Ok(future_to_promise(async move {
+            let (counts, flow) = read.await.map_err(js)?;
+            let pair = js_sys::Array::new();
+            pair.push(&js_sys::Uint32Array::from(counts.as_slice()));
+            pair.push(&js_sys::Float32Array::from(flow.as_slice()));
+            Ok(pair.into())
         }))
     }
 

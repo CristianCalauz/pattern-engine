@@ -285,9 +285,10 @@ transportToggle.addEventListener('change', () => {
 });
 
 function readAttachmentProfile(active, profile, step, transport) {
-  const countRead = active.read_attachment_profile();
-  const flowRead = transport ? active.read_transport_profile() : undefined;
-  attachmentWork = Promise.all([countRead, flowRead]).then(([counts, flow]) => {
+  const read = transport
+    ? active.read_paired_profiles()
+    : active.read_attachment_profile().then(counts => [counts]);
+  attachmentWork = read.then(([counts, flow]) => {
     if (active !== lab || profile !== attachmentProfile) return;
     profile.latest = { counts, flow, step };
     showAttachmentProfile();
@@ -320,7 +321,7 @@ function updateFrame(now) {
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
-      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport);
+      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport, transport);
     if (!drawn) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
