@@ -1,5 +1,7 @@
 const size = 33;
 const bytesPerRow = 256;
+const distance = 2.58;
+const probeBytes = 8 * Float32Array.BYTES_PER_ELEMENT;
 const neutral = [37, 53, 48];
 const less = [116, 191, 255];
 const more = [255, 185, 113];
@@ -53,6 +55,15 @@ const cases = [
     alone: [.44, .42],
     scale: .30,
   },
+  {
+    name: 'Off-center probe on the same slice',
+    count: 3,
+    mineral: 1,
+    shared: [.29, .54],
+    alone: [.44, .42],
+    scale: .30,
+    offsetX: 4,
+  },
 ];
 
 function fields({ count, mineral, shared, alone }) {
@@ -75,17 +86,20 @@ function fields({ count, mineral, shared, alone }) {
   return [chamber, control];
 }
 
-function centerConcentration(data, { count, mineral }) {
-  // The center pixel maps to the center of the 2³ field, with equal voxel weights.
+function referenceSample(data, { count, mineral }, x) {
+  // At yaw zero on the middle row, pixel X maps to world X = distance * offset / size.
+  // The 2³ field uses X + 0.5 for the x interpolation weight and 0.5 for y and z.
   let dissolved = 0;
   let solid = 0;
   for (let voxel = 0; voxel < 8; voxel++) {
-    dissolved += data[2 * (voxel * count + mineral)];
+    const weight = (voxel % 2 === 0 ? 0.5 - x : 0.5 + x) / 4;
+    dissolved += weight * data[2 * (voxel * count + mineral)];
     for (let phase = 0; phase < count; phase++) {
-      solid += data[2 * (voxel * count + phase) + 1];
+      solid += weight * data[2 * (voxel * count + phase) + 1];
     }
   }
-  return (dissolved / 8) / (1 - .92 * solid / 8);
+  const liquid = 1 - .92 * solid;
+  return [dissolved / liquid, liquid];
 }
 
 const adapter = await navigator.gpu?.requestAdapter();
@@ -102,6 +116,21 @@ function upload(data, usage) {
   return buffer;
 }
 
+function trialGroups(pipeline, uniforms, chamber, control) {
+  const shared = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: uniforms } },
+      { binding: 1, resource: { buffer: chamber } },
+    ],
+  });
+  const isolated = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(1),
+    entries: [{ binding: 0, resource: { buffer: control } }],
+  });
+  return [shared, isolated];
+}
+
 try {
   const code = await Deno.readTextFile(
     new URL('./src/shaders/view.wgsl', import.meta.url),
@@ -116,6 +145,10 @@ try {
       targets: [{ format: 'rgba8unorm' }],
     },
   });
+  const probePipeline = await device.createComputePipelineAsync({
+    layout: 'auto',
+    compute: { module, entryPoint: 'probe_difference' },
+  });
   const texture = device.createTexture({
     size: [size, size],
     format: 'rgba8unorm',
@@ -126,10 +159,46 @@ try {
     size: bytesPerRow * size,
     usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
   });
+  const sample = device.createBuffer({
+    size: probeBytes,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+  });
+  const sampleReadback = device.createBuffer({
+    size: probeBytes,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  const resultGroup = device.createBindGroup({
+    layout: probePipeline.getBindGroupLayout(2),
+    entries: [{ binding: 0, resource: { buffer: sample } }],
+  });
+  function recordProbe(encoder, [shared, alone]) {
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(probePipeline);
+    pass.setBindGroup(0, shared);
+    pass.setBindGroup(1, alone);
+    pass.setBindGroup(2, resultGroup);
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    encoder.copyBufferToBuffer(sample, 0, sampleReadback, 0, probeBytes);
+  }
+
   for (const test of cases) {
     const input = fields(test);
-    const delta = centerConcentration(input[0], test) -
-      centerConcentration(input[1], test);
+    const offsetX = test.offsetX ?? 0;
+    const worldX = distance * offsetX / size;
+    const [sharedValue, sharedLiquid] = referenceSample(input[0], test, worldX);
+    const [aloneValue, aloneLiquid] = referenceSample(input[1], test, worldX);
+    const delta = sharedValue - aloneValue;
+    const expectedProbe = [
+      sharedValue,
+      aloneValue,
+      delta,
+      1,
+      sharedLiquid,
+      aloneLiquid,
+      worldX,
+      0,
+    ];
     const end = delta < 0 ? less : more;
     const fraction = Math.min(1, Math.abs(delta) / test.scale);
     const expected = neutral.map((channel, i) =>
@@ -142,32 +211,26 @@ try {
       new Float32Array([
         size,
         size,
-        2.58,
-        .10,
+        distance,
+        0,
         .56,
         test.mineral + 1,
         2,
         0,
         test.count + 1,
         test.scale,
-        0,
-        0,
+        size / 2 + offsetX,
+        size / 2,
       ]),
       GPUBufferUsage.UNIFORM,
     );
-    const shared = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: uniforms } },
-        { binding: 1, resource: { buffer: chamber } },
-      ],
-    });
-    const isolated = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(1),
-      entries: [
-        { binding: 0, resource: { buffer: control } },
-      ],
-    });
+    const [shared, isolated] = trialGroups(
+      pipeline,
+      uniforms,
+      chamber,
+      control,
+    );
+    const probeGroups = trialGroups(probePipeline, uniforms, chamber, control);
     const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
@@ -187,18 +250,21 @@ try {
       { buffer: readback, bytesPerRow },
       [size, size],
     );
+    recordProbe(encoder, probeGroups);
     device.queue.submit([encoder.finish()]);
-    await readback.mapAsync(GPUMapMode.READ);
+    await Promise.all([
+      readback.mapAsync(GPUMapMode.READ),
+      sampleReadback.mapAsync(GPUMapMode.READ),
+    ]);
     const center = (size - 1) / 2;
-    const offset = center * bytesPerRow + center * 4;
+    const offset = center * bytesPerRow + (center + offsetX) * 4;
     const pixel = new Uint8Array(readback.getMappedRange()).slice(
       offset,
       offset + 4,
     );
     readback.unmap();
-    uniforms.destroy();
-    chamber.destroy();
-    control.destroy();
+    const point = new Float32Array(sampleReadback.getMappedRange()).slice();
+    sampleReadback.unmap();
     if (
       pixel[3] !== 255 ||
       expected.some((value, i) => Math.abs(value - pixel[i]) > 1)
@@ -207,10 +273,36 @@ try {
         `${test.name} got RGB ${pixel.slice(0, 3)} · expected ${expected}`,
       );
     }
+    const probeError = Math.max(
+      ...expectedProbe.map((value, i) => Math.abs(value - point[i])),
+    );
+    if (!(probeError <= 1e-6)) {
+      throw new Error(
+        `${test.name} got probe ${point} · expected ${expectedProbe}`,
+      );
+    }
+    if (test === cases[0]) {
+      // Reuse the result buffer after a hit. A miss must clear the hit flag and values.
+      device.queue.writeBuffer(uniforms, 40, new Float32Array([0.5, 0.5]));
+      const miss = device.createCommandEncoder();
+      recordProbe(miss, probeGroups);
+      device.queue.submit([miss.finish()]);
+      await sampleReadback.mapAsync(GPUMapMode.READ);
+      const empty = new Float32Array(sampleReadback.getMappedRange()).every(
+        (value) => value === 0,
+      );
+      sampleReadback.unmap();
+      if (!empty) {
+        throw new Error('A point outside the slice returned probe data.');
+      }
+    }
+    uniforms.destroy();
+    chamber.destroy();
+    control.destroy();
     console.log(
       `${test.name} · difference ${delta.toFixed(5)} · RGB ${
         pixel.slice(0, 3)
-      }`,
+      } · probe error ${probeError.toExponential(2)}`,
     );
   }
 } finally {

@@ -53,6 +53,7 @@ h1 em { color: var(--amber); }
 .view { position: relative; isolation: isolate; aspect-ratio: 1.78; overflow: hidden; border-radius: 6px; background: #0b1814; }
 .view canvas, .still { position: absolute; inset: 0; width: 100%; height: 100%; }
 .view canvas { touch-action: pan-y; cursor: grab; }
+.view.difference-view canvas { cursor: crosshair; }
 .view canvas:active { cursor: grabbing; }
 .view canvas:focus-visible { outline-offset: -3px; }
 .still { object-fit: cover; background: radial-gradient(ellipse at center, #25382d, #0b1814 72%); }
@@ -75,6 +76,13 @@ h1 em { color: var(--amber); }
 .difference-ticks span:nth-child(3) { text-align: right; }
 .difference-ticks output { color: var(--ink); font: 0.86rem var(--mono); }
 .difference-ticks small { display: block; font-size: 0.78rem; }
+.probe-marker { position: absolute; z-index: 1; width: 19px; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 1px #0b1814, inset 0 0 0 1px #0b1814; pointer-events: none; }
+.probe-readout { flex: 1 1 100%; min-width: 0; padding: 0 0 9px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.probe-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; }
+.probe-values div { min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--background); }
+.probe-values dt { font-size: 0.79rem; }
+.probe-values dd { margin: 3px 0 0; color: var(--ink); font: clamp(0.77rem, 2.35vw, 0.93rem) var(--mono); }
+.probe-values .probe-liquid { color: var(--muted); font: 0.77rem/1.4 system-ui, sans-serif; }
 .times { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
 .times output { color: var(--ink); font-weight: 600; min-width: 3ch; }
 #trial-view-control { display: flex; align-items: center; gap: 8px; }
@@ -199,5 +207,10 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   .row { grid-template-columns: 83px minmax(10px, 1fr) 76px; gap: 3px 7px; font-size: 0.85rem; }
   .row > output { font-size: 0.79rem; }
   .bench-report .row small { grid-column: 1 / -1; }
+}
+@media (max-width: 380px) {
+  .probe-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .probe-values > div:last-child { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
+  .probe-values > div:last-child dd { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

@@ -13,6 +13,7 @@ use crate::{
 };
 
 const SIZE: u32 = 64;
+const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
 
 fn js(error: impl ToString) -> JsValue {
     JsValue::from_str(&error.to_string())
@@ -69,6 +70,7 @@ pub struct Lab {
     render_layout: wgpu::BindGroupLayout,
     reference_layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
+    probe: DifferenceProbe,
     trials: Option<TrialViews>,
 }
 
@@ -81,6 +83,92 @@ struct TrialViews {
     mode: u32,
     groups: Vec<wgpu::BindGroup>,
     references: Vec<wgpu::BindGroup>,
+}
+
+struct DifferenceProbe {
+    pipeline: wgpu::ComputePipeline,
+    output: wgpu::Buffer,
+    readback: wgpu::Buffer,
+    group: wgpu::BindGroup,
+}
+
+impl DifferenceProbe {
+    fn new(
+        device: &wgpu::Device,
+        view: &wgpu::BindGroupLayout,
+        isolated: &wgpu::BindGroupLayout,
+        shader: &wgpu::ShaderModule,
+    ) -> Self {
+        let result_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Difference probe result"),
+            entries: &[buffer_binding(
+                0,
+                wgpu::ShaderStages::COMPUTE,
+                wgpu::BufferBindingType::Storage { read_only: false },
+            )],
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Difference probe layout"),
+            bind_group_layouts: &[Some(view), Some(isolated), Some(&result_layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("Sample the difference cutaway"),
+            layout: Some(&layout),
+            module: shader,
+            entry_point: Some("probe_difference"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let output = gpu::buffer(
+            device,
+            "Difference probe result",
+            PROBE_BYTES,
+            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        );
+        let readback = gpu::buffer(
+            device,
+            "Difference probe readback",
+            PROBE_BYTES,
+            wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        );
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Difference probe output"),
+            layout: &result_layout,
+            entries: &[entry(0, &output)],
+        });
+        Self {
+            pipeline,
+            output,
+            readback,
+            group,
+        }
+    }
+}
+
+fn view_uniforms(
+    [width, height]: [u32; 2],
+    [yaw, pitch, distance]: [f32; 3],
+    mode: u32,
+    channel: u32,
+    slice: f32,
+    scale: f32,
+    [x, y]: [f32; 2],
+) -> [f32; 12] {
+    [
+        width as f32,
+        height as f32,
+        distance,
+        yaw,
+        pitch,
+        channel as f32,
+        SIZE as f32,
+        slice,
+        mode as f32,
+        scale,
+        x,
+        y,
+    ]
 }
 
 fn volume_binding(
@@ -173,19 +261,16 @@ pub async fn create_lab(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
+    let view_stages = wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE;
     let layout = gpu
         .device
         .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Crystal view buffers"),
             entries: &[
-                buffer_binding(
-                    0,
-                    wgpu::ShaderStages::FRAGMENT,
-                    wgpu::BufferBindingType::Uniform,
-                ),
+                buffer_binding(0, view_stages, wgpu::BufferBindingType::Uniform),
                 buffer_binding(
                     1,
-                    wgpu::ShaderStages::FRAGMENT,
+                    view_stages,
                     wgpu::BufferBindingType::Storage { read_only: true },
                 ),
             ],
@@ -204,7 +289,7 @@ pub async fn create_lab(
             label: Some("Isolated trial field"),
             entries: &[buffer_binding(
                 0,
-                wgpu::ShaderStages::FRAGMENT,
+                view_stages,
                 wgpu::BufferBindingType::Storage { read_only: true },
             )],
         });
@@ -228,6 +313,7 @@ pub async fn create_lab(
         config.format,
         "difference",
     );
+    let probe = DifferenceProbe::new(&gpu.device, &layout, &reference_layout, &shader);
     if let Some(error) = scope.pop().await {
         return Err(js(error));
     }
@@ -248,6 +334,7 @@ pub async fn create_lab(
         render_layout: layout,
         reference_layout,
         view,
+        probe,
         trials: None,
     };
     lab.reset(
@@ -360,14 +447,8 @@ impl Lab {
             if !scale.is_finite() || scale <= 0.0 {
                 return Err(js("The concentration difference scale must be positive."));
             }
-            self.trials
-                .as_ref()
-                .and_then(|trials| {
-                    let index = cut_mode.checked_sub(1)? as usize;
-                    let reference = trials.references.get(index)?;
-                    Some((trials.mode, &trials.groups[0], Some(reference)))
-                })
-                .ok_or_else(|| js("No matching isolated trial is available for this mineral."))?
+            let (mode, group, reference) = self.difference_fields(cut_mode)?;
+            (mode, group, Some(reference))
         } else if let Some(index) = trial {
             self.trials
                 .as_ref()
@@ -389,20 +470,15 @@ impl Lab {
                 .encode(&mut encoder, kernel, steps.min(128), None);
             (mode, &scene.groups[scene.field.index], None)
         };
-        let uniforms = [
-            self.config.width as f32,
-            self.config.height as f32,
-            distance,
-            yaw,
-            pitch,
-            cut_mode as f32,
-            SIZE as f32,
+        let uniforms = view_uniforms(
+            [self.config.width, self.config.height],
+            [yaw, pitch, distance],
+            mode,
+            cut_mode,
             slice,
-            mode as f32,
             difference_scale.unwrap_or(0.0),
-            0.0,
-            0.0,
-        ];
+            [0.0; 2],
+        );
         self.gpu
             .queue
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
@@ -440,6 +516,69 @@ impl Lab {
 
     pub async fn wait_for_frame(&self) -> Result<(), JsValue> {
         self.gpu.finish().await.map_err(js)
+    }
+
+    pub async fn probe_difference(
+        &mut self,
+        x: f32,
+        y: f32,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        channel: u32,
+        slice: f32,
+    ) -> Result<Vec<f32>, JsValue> {
+        if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+            return Ok(Vec::new());
+        }
+        let (mode, shared, isolated) = self.difference_fields(channel)?;
+        let dimensions = [self.config.width, self.config.height];
+        let pixel = std::array::from_fn(|i| {
+            let size = dimensions[i] as f32;
+            ([x, y][i] * size).floor().min(size - 1.0) + 0.5
+        });
+        let uniforms = view_uniforms(
+            dimensions,
+            [yaw, pitch, distance],
+            mode,
+            channel,
+            slice,
+            0.0,
+            pixel,
+        );
+        self.gpu
+            .queue
+            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        let mut encoder = self.gpu.encoder("Probe concentration difference");
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Read one point on the cutaway"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.probe.pipeline);
+            pass.set_bind_group(0, shared, &[]);
+            pass.set_bind_group(1, isolated, &[]);
+            pass.set_bind_group(2, &self.probe.group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+        encoder.copy_buffer_to_buffer(&self.probe.output, 0, &self.probe.readback, 0, PROBE_BYTES);
+        self.gpu.queue.submit([encoder.finish()]);
+        let bytes = self.gpu.map_bytes(&self.probe.readback).await.map_err(js)?;
+        let [
+            shared,
+            alone,
+            difference,
+            hit,
+            shared_liquid,
+            alone_liquid,
+            x,
+            z,
+        ]: [f32; 8] = bytemuck::pod_read_unaligned(&bytes);
+        Ok(if hit == 1.0 {
+            vec![shared, alone, difference, shared_liquid, alone_liquid, x, z]
+        } else {
+            Vec::new()
+        })
     }
 
     pub async fn benchmark(
@@ -551,6 +690,20 @@ impl Lab {
 }
 
 impl Lab {
+    fn difference_fields(
+        &self,
+        channel: u32,
+    ) -> Result<(u32, &wgpu::BindGroup, &wgpu::BindGroup), JsValue> {
+        self.trials
+            .as_ref()
+            .and_then(|trials| {
+                let index = channel.checked_sub(1)? as usize;
+                let reference = trials.references.get(index)?;
+                Some((trials.mode, &trials.groups[0], reference))
+            })
+            .ok_or_else(|| js("No matching isolated trial is available for this mineral."))
+    }
+
     fn install_trials<const N: usize>(
         &mut self,
         mode: u32,

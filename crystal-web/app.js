@@ -8,6 +8,8 @@ const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
 const differenceScale = el('difference-scale');
+const probeReadout = el('probe-readout');
+const probeMarker = el('probe-marker');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const salt = el('salt');
@@ -83,6 +85,8 @@ let activity;
 let reset = false;
 let frameWork;
 let pointer;
+let probeSelection;
+let probeWork;
 const benchmarkReports = new Map();
 
 function status() {
@@ -111,6 +115,7 @@ function updateControls() {
 
 function unavailable(error, message = 'Live WebGPU is unavailable on this device.') {
   lab = undefined;
+  clearProbe();
   el('state').textContent = 'Simulation preview';
   el('dot').classList.remove('live');
   canvas.hidden = true;
@@ -156,7 +161,7 @@ function resetField(active) {
 
 function updateFrame(now) {
   requestAnimationFrame(updateFrame);
-  if (!lab || frameWork || activity || !visible) return;
+  if (!lab || frameWork || probeWork || activity || !visible) return;
   const active = lab;
   try {
     const trial = viewedTrial();
@@ -198,6 +203,7 @@ function updateLabels() {
 
 function resetSettings() {
   reset = true;
+  clearProbe();
   trialView.value = 'live';
   el('trial-view-control').hidden = el('shared-trials').hidden = true;
   sharedTrialStatus.textContent = 'Run matched trials to compare mineral growth.';
@@ -227,11 +233,12 @@ mineral.addEventListener('change', () => {
   showBenchmark();
 });
 grid.addEventListener('change', showBenchmark);
-slice.addEventListener('input', () => { updateLabels(); dirty = true; });
+slice.addEventListener('input', () => { clearProbe(); updateLabels(); dirty = true; });
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => { growing = !growing; status(); });
 
 function setCut(value) {
+  clearProbe();
   cut = value;
   el('cut').setAttribute('aria-pressed', String(cut));
   el('surface').setAttribute('aria-pressed', String(!cut));
@@ -243,6 +250,10 @@ function setCut(value) {
 function updateLegend() {
   const trial = viewedTrial();
   const difference = viewingDifference();
+  view.classList.toggle('difference-view', difference);
+  el('view-help').textContent = difference
+    ? 'Click or tap to probe. Enter samples the center. Shift + arrows move the probe.'
+    : 'Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.';
   el('legend').hidden = difference || (!cut && !sharedChamber());
   el('legend-material').textContent = sharedChamber() ? 'Halite' : 'Solid';
   el('legend-halite').hidden = trial > 1;
@@ -262,6 +273,7 @@ function updateLegend() {
 el('surface').addEventListener('click', () => setCut(false));
 el('cut').addEventListener('click', () => setCut(true));
 channel.addEventListener('change', () => {
+  clearProbe();
   updateLegend();
   dirty = true;
 });
@@ -278,27 +290,101 @@ function showTrial(forceCut = false) {
 }
 trialView.addEventListener('change', () => showTrial());
 
+function clearProbe() {
+  if (!probeSelection) return;
+  probeSelection = undefined;
+  probeReadout.hidden = probeMarker.hidden = true;
+}
+
+function probeStatus(message) {
+  el('probe-status').textContent = message;
+  el('probe-values').hidden = probeMarker.hidden = true;
+  probeReadout.hidden = false;
+}
+
+function signed(value, digits) {
+  const magnitude = Math.abs(value).toFixed(digits);
+  const sign = Number(magnitude) === 0 ? '' : value < 0 ? '−' : '+';
+  return `${sign}${magnitude}`;
+}
+
+function showProbe(values, selection) {
+  if (!values.length) {
+    probeStatus('This point is outside the slice.');
+    return;
+  }
+  const [shared, alone, delta, sharedLiquid, aloneLiquid, x, z] = values;
+  el('probe-status').textContent = `Point probe · X ${signed(x, 3)} · Z ${signed(z, 3)}`;
+  el('probe-shared').textContent = shared.toFixed(6);
+  el('probe-alone').textContent = alone.toFixed(6);
+  el('probe-delta').textContent = signed(delta, 6);
+  el('probe-shared-liquid').textContent = `Liquid ${(sharedLiquid * 100).toFixed(2)}%`;
+  el('probe-alone-liquid').textContent = `Liquid ${(aloneLiquid * 100).toFixed(2)}%`;
+  probeMarker.style.left = `${100 * selection.x}%`;
+  probeMarker.style.top = `${100 * selection.y}%`;
+  el('probe-values').hidden = probeMarker.hidden = false;
+}
+
+async function measureProbes() {
+  let lastSelection;
+  // Keep one readback in flight and sample the latest selection after it finishes.
+  while (probeSelection && probeSelection !== lastSelection) {
+    const selection = probeSelection;
+    const active = lab;
+    lastSelection = selection;
+    await frameWork;
+    if (!active || active !== lab || selection !== probeSelection || !viewingDifference()) continue;
+    try {
+      const values = await active.probe_difference(selection.x, selection.y, camera.yaw, camera.pitch,
+        camera.distance, Number(channel.value), Number(slice.value) / 100);
+      if (active === lab && selection === probeSelection) showProbe(values, selection);
+    } catch (error) {
+      if (active === lab && selection === probeSelection) probeStatus(`The point could not be sampled. ${error}`);
+    }
+  }
+}
+
+function selectProbe(x, y) {
+  if (!lab || activity || !viewingDifference()) return;
+  probeSelection = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+  probeStatus('Sampling the slice…');
+  probeWork ??= measureProbes().finally(() => { probeWork = undefined; });
+}
+
 function orbit(deltaYaw, deltaPitch) {
+  clearProbe();
   camera.yaw = (camera.yaw + deltaYaw) % (2 * Math.PI);
   camera.pitch = Math.max(-1.23, Math.min(1.23, camera.pitch + deltaPitch));
   dirty = true;
 }
 
 function zoom(factor) {
+  clearProbe();
   camera.distance = Math.max(1.78, Math.min(5.0, camera.distance * factor));
   dirty = true;
 }
 
 canvas.addEventListener('pointerdown', event => {
   if (pointer || event.button !== 0) return;
-  pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   canvas.setPointerCapture(event.pointerId);
 });
 canvas.addEventListener('pointermove', event => {
   if (pointer?.id !== event.pointerId) return;
+  if (viewingDifference() && !pointer.moved && Math.hypot(pointer.x - event.clientX, pointer.y - event.clientY) < 5) return;
+  pointer.moved = true;
   orbit((pointer.x - event.clientX) * 0.009, (event.clientY - pointer.y) * 0.009);
   pointer.x = event.clientX;
   pointer.y = event.clientY;
+});
+canvas.addEventListener('pointerup', event => {
+  if (pointer?.id !== event.pointerId) return;
+  const tap = !pointer.moved && Math.hypot(pointer.x - event.clientX, pointer.y - event.clientY) < 5;
+  pointer = undefined;
+  if (tap && viewingDifference()) {
+    const rect = canvas.getBoundingClientRect();
+    selectProbe((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+  }
 });
 canvas.addEventListener('lostpointercapture', event => { if (pointer?.id === event.pointerId) pointer = undefined; });
 canvas.addEventListener('wheel', event => {
@@ -306,6 +392,19 @@ canvas.addEventListener('wheel', event => {
   zoom(Math.exp(Math.max(-100, Math.min(100, event.deltaY)) * 0.0025));
 }, { passive: false });
 canvas.addEventListener('keydown', event => {
+  if (viewingDifference() && event.key === 'Enter') {
+    selectProbe(0.5, 0.5);
+    event.preventDefault();
+    return;
+  }
+  if (viewingDifference() && event.shiftKey) {
+    const offset = { ArrowLeft: [-0.025, 0], ArrowRight: [0.025, 0], ArrowUp: [0, -0.025], ArrowDown: [0, 0.025] }[event.key];
+    if (offset) {
+      selectProbe((probeSelection?.x ?? 0.5) + offset[0], (probeSelection?.y ?? 0.5) + offset[1]);
+      event.preventDefault();
+      return;
+    }
+  }
   switch (event.key) {
     case 'ArrowLeft': orbit(-0.12, 0); break;
     case 'ArrowRight': orbit(0.12, 0); break;
@@ -318,7 +417,7 @@ canvas.addEventListener('keydown', event => {
   event.preventDefault();
 });
 
-new ResizeObserver(() => { dirty = true; }).observe(view);
+new ResizeObserver(() => { clearProbe(); dirty = true; }).observe(view);
 new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(view);
 
 function drawLattice(ctx) {
@@ -588,6 +687,7 @@ async function analyze(label, work) {
   status();
   try {
     await frameWork;
+    await probeWork;
     if (lab !== active) throw new Error('The graphics device disconnected.');
     await new Promise(resolve => setTimeout(resolve, 45));
     await work(active);
@@ -662,6 +762,7 @@ function solidGainChange(alone, shared) {
 }
 
 function renderSharedTrials(results) {
+  clearProbe();
   const cards = sharedPhases().map((phase, i) => {
     const [alone, shared, aloneDrift, sharedDrift] = results.subarray(4 * i, 4 * i + 4);
     const card = el('shared-trial-template').content.firstElementChild.cloneNode(true);

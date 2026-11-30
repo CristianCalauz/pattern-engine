@@ -76,7 +76,9 @@ Select **Compare minerals** in either shared chamber to run one shared trial and
 
 Select **Map difference** to see the shared dissolved concentration minus the isolated concentration on the same slice. Blue marks lower concentration in the shared trial, amber marks higher, and the dark midpoint is zero. The values use the model’s dimensionless concentration units. Choose a color range of ±0.03, ±0.10, or ±0.30. Values beyond the selected range use the end colors. Changing the mineral, slice, or range redraws the map directly from the stored GPU fields.
 
-Run the offscreen shader check with Deno to compare rendered pixels against a scalar calculation for both signs, zero, clipping, and interpolation.
+Click or tap the map to read both concentrations, their signed difference, and each trial’s local effective liquid fraction. The marker shows the sampled pixel and the readout gives its X and Z coordinates on the slice in chamber units from −1 to +1. With keyboard focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Changing the color range preserves the sample. Choose another point after moving the camera, changing the slice, or selecting another mineral.
+
+Run the offscreen shader check with Deno to compare rendered pixels and probe values against a scalar calculation for both signs, zero, clipping, and interpolation.
 
 ```sh
 deno run --allow-read=src/shaders/view.wgsl verify-difference.js

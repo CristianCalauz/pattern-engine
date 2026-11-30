@@ -200,7 +200,7 @@ pub(crate) fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry
     }
 }
 
-fn buffer(
+pub(crate) fn buffer(
     device: &wgpu::Device,
     label: &str,
     size: u64,
@@ -499,7 +499,7 @@ impl Gpu {
             .map_err(|error| error.to_string())
     }
 
-    async fn map_bytes(&self, buffer: &wgpu::Buffer) -> Result<Vec<u8>, String> {
+    pub(crate) async fn map_bytes(&self, buffer: &wgpu::Buffer) -> Result<Vec<u8>, String> {
         let slice = buffer.slice(..);
         let (sender, receiver) = oneshot::channel();
         slice.map_async(wgpu::MapMode::Read, move |result| {

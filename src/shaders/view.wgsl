@@ -1,12 +1,18 @@
 struct View {
     viewport: vec4f, // width, height, orbit distance, yaw
     angle: vec4f,    // pitch, cutaway channel (0 for surface), grid size, slice position
-    material: vec4f, // mineral/chamber mode, difference scale, reserved, reserved
+    material: vec4f, // mineral/chamber mode, difference scale, probe pixel X/Y
+}
+
+struct ProbeResult {
+    concentrations: vec4f, // shared, alone, difference, hit flag
+    location: vec4f,       // shared liquid fraction, alone liquid fraction, X, Z
 }
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> field: array<vec2f>;
 @group(1) @binding(0) var<storage, read> isolated_field: array<vec2f>;
+@group(2) @binding(0) var<storage, read_write> probe: ProbeResult;
 
 @vertex fn triangle(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     let corners = array(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
@@ -46,8 +52,8 @@ fn solid(data: vec4f) -> f32 {
     return data.x + data.y + data.z;
 }
 
-fn dissolved_concentration(amount: f32, occupancy: f32) -> f32 {
-    return amount / (1.0 - 0.92 * occupancy);
+fn liquid_fraction(occupancy: f32) -> f32 {
+    return 1.0 - 0.92 * occupancy;
 }
 
 fn proportions(data: vec4f) -> vec3f {
@@ -93,7 +99,7 @@ fn paired_amounts(q: vec3i) -> vec4f {
     return vec4f(chamber.w, solid(chamber), alone);
 }
 
-fn sample_difference(p: vec3f) -> f32 {
+fn sample_trials(p: vec3f) -> vec4f {
     let cell = grid_point(p);
     let q = vec3i(floor(cell));
     let data = trilinear(array(
@@ -102,7 +108,9 @@ fn sample_difference(p: vec3f) -> f32 {
         paired_amounts(q + vec3i(0, 0, 1)), paired_amounts(q + vec3i(1, 0, 1)),
         paired_amounts(q + vec3i(0, 1, 1)), paired_amounts(q + vec3i(1, 1, 1)),
     ), fract(cell));
-    return dissolved_concentration(data.x, data.y) - dissolved_concentration(data.z, data.w);
+    let shared_liquid = liquid_fraction(data.y);
+    let isolated_liquid = liquid_fraction(data.w);
+    return vec4f(data.x / shared_liquid, data.z / isolated_liquid, shared_liquid, isolated_liquid);
 }
 
 fn capsule(p: vec2f, a: vec2f, b: vec2f) -> f32 {
@@ -168,6 +176,14 @@ fn chamber_ray(pixel: vec2f) -> ChamberRay {
     return ChamberRay(uv, camera, direction, inverse, entry, exit);
 }
 
+fn slice_distance(ray: ChamberRay) -> f32 {
+    return (view.angle.w - ray.camera.y) * ray.inverse.y;
+}
+
+fn hits_slice(ray: ChamberRay, distance: f32) -> bool {
+    return distance > ray.entry && distance < ray.exit;
+}
+
 fn background(pixel: vec2f, uv: vec2f) -> vec3f {
     let mote = fract(sin(dot(floor(pixel), vec2f(12.9898, 78.233))) * 43758.5453);
     let color = mix(vec3f(0.019, 0.047, 0.045), vec3f(0.089, 0.165, 0.138), exp(-4.2 * dot(uv, uv)));
@@ -187,8 +203,8 @@ fn background(pixel: vec2f, uv: vec2f) -> vec3f {
     var start = entry;
     var limit = exit;
     let cut = view.angle.y > 0.5;
-    let cut_at = (view.angle.w - camera.y) * inverse.y;
-    let cut_visible = cut && cut_at > entry && cut_at < exit;
+    let cut_at = slice_distance(ray);
+    let cut_visible = cut && hits_slice(ray, cut_at);
     if (cut) {
         if (direction.y < 0.0) { start = max(start, cut_at); }
         else { limit = min(limit, cut_at); }
@@ -198,7 +214,7 @@ fn background(pixel: vec2f, uv: vec2f) -> vec3f {
         let data = sample_field(p);
         var dissolved = data.w;
         if (view.material.x >= 3.0) {
-            dissolved = dissolved_concentration(dissolved, solid(data));
+            dissolved /= liquid_fraction(solid(data));
         }
         let amount = clamp(dissolved / 0.90, 0.0, 1.0);
         let low = vec3f(0.12, 0.13, 0.32);
@@ -246,16 +262,31 @@ fn background(pixel: vec2f, uv: vec2f) -> vec3f {
 
 @fragment fn difference(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let ray = chamber_ray(pixel.xy);
-    let slice = (view.angle.w - ray.camera.y) * ray.inverse.y;
-    if (slice <= ray.entry || slice >= ray.exit) {
+    let slice = slice_distance(ray);
+    if (!hits_slice(ray, slice)) {
         return vec4f(background(pixel.xy, ray.uv), 1);
     }
     let p = ray.camera + ray.direction * slice;
-    let scaled = clamp(sample_difference(p) / view.material.y, -1.0, 1.0);
+    let values = sample_trials(p);
+    let scaled = clamp((values.x - values.y) / view.material.y, -1.0, 1.0);
     let less = vec3f(116, 191, 255) / 255.0;
     let zero = vec3f(37, 53, 48) / 255.0;
     let more = vec3f(255, 185, 113) / 255.0;
     let color = mix(zero, select(less, more, scaled >= 0.0), abs(scaled));
     let border = smoothstep(0.985, 1.0, max(abs(p.x), abs(p.z)));
     return vec4f(mix(color, vec3f(0.38, 0.48, 0.43), border), 1);
+}
+
+@compute @workgroup_size(1)
+fn probe_difference() {
+    let ray = chamber_ray(view.material.zw);
+    let slice = slice_distance(ray);
+    if (!hits_slice(ray, slice)) {
+        probe = ProbeResult(vec4f(0.0), vec4f(0.0));
+        return;
+    }
+    let point = ray.camera + ray.direction * slice;
+    let values = sample_trials(point);
+    probe.concentrations = vec4f(values.xy, values.x - values.y, 1.0);
+    probe.location = vec4f(values.zw, point.xz);
 }
