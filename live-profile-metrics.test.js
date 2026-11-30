@@ -1,4 +1,7 @@
-import { summarizePlaybackRuns } from './live-profile-metrics.js';
+import {
+  summarizePlaybackPhases,
+  summarizePlaybackRuns,
+} from './live-profile-metrics.js';
 
 Deno.test('playback summary groups intervals and ignores unfinished cutaway frames', () => {
   const window = (interval, renderer, wait) => ({
@@ -78,5 +81,58 @@ Deno.test('playback groups equal intervals by growth batch and counts growth sub
     larger.growth_submissions_per_second.median !== 3
   ) {
     throw new Error('Growth batches were combined or counted incorrectly.');
+  }
+});
+
+Deno.test('phase summary compares window medians and preserves missing work', () => {
+  const frame = (steps, chart, gpu, map = null) => ({
+    steps,
+    chart,
+    gpu_pass_ms: gpu,
+    started_ms: 10,
+    ready_ms: 90,
+    wasm_call_ms: 1,
+    packed_map_ms: map,
+  });
+  const play = (renderer, frames) => ({
+    growth_batch_steps: 8,
+    sample_interval_ms: 250,
+    renderer,
+    frames,
+  });
+  const profile = { growth: 65, cutaway: 3, attachment: 2, transport: 1 };
+  const [packed, resident] = summarizePlaybackPhases([
+    play('readback', [
+      frame(0, null, { cutaway: 2 }),
+      frame(8, null, { cutaway: 3, growth: 64 }),
+      frame(8, 'readback', profile, 80),
+      frame(8, 'readback', { ...profile, attachment: 4 }, 82),
+      frame(8, 'readback', { ...profile, attachment: 3 }, null),
+    ]),
+    play('resident', [
+      frame(8, 'resident', { ...profile, chart_scale: 0.1, chart_draw: 0.4 }),
+    ]),
+    play('readback', [
+      frame(8, 'readback', { ...profile, attachment: 8 }, 90),
+    ]),
+  ]);
+  if (
+    packed.windows !== 2 || packed.slice_only.frames !== 1 ||
+    packed.slice_only.growth_ms !== null ||
+    packed.growth.growth_ms.median !== 64 ||
+    packed.chart_update.frames !== 4 ||
+    packed.chart_update.profile_ms.median !== 4 ||
+    packed.chart_update.profile_ms.max !== 9 ||
+    packed.chart_update.packed_map_ms.min !== 80 ||
+    packed.chart_update.packed_map_ms.max !== 90 ||
+    packed.chart_update.chart_draw_ms !== null ||
+    resident.slice_only.frames !== 0 ||
+    resident.slice_only.completion_ms !== null ||
+    resident.chart_update.chart_draw_ms.median !== 0.5 ||
+    resident.chart_update.completion_ms.median !== 80
+  ) {
+    throw new Error(
+      'Unexpected phase summary: ' + JSON.stringify([packed, resident]),
+    );
   }
 });

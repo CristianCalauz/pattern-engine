@@ -40,6 +40,8 @@ Halite playback supports two, four, and eight steps per submission. The 96³ swe
 
 The larger-grid sweep measures playback at 128³ and 160³ on both GPUs. At eight steps per batch the Radeon cutaway p95 more than doubles by 128³, then submission throughput falls to about 12/s at 160³. [Larger-grid comparison](development-log.md#scaling-playback-to-larger-grids)
 
-**Measure the work inside a slow playback frame.** Compare growth-only, cutaway, and chart work at the largest grid to identify what limits submissions and slice response on Radeon.
+At 160³ on Radeon, an eight-step growth pass takes about 57 ms. The playback trace shows cutaway inputs waiting on an in-flight frame before the lab starts the matching redraw. [Frame timing study](development-log.md#timing-the-work-inside-playback-frames)
+
+**Prototype adaptive Halite growth batches.** Use recent frame completion times to choose a growth batch size. Compare the adaptive setting with fixed batches for throughput and cutaway response on both adapters.
 
 Deployment is deferred during local development.

@@ -1123,3 +1123,26 @@ deno eval "const { cases } = JSON.parse(await Deno.readTextFile('crystal-web/liv
 ```
 
 All four restored fields reproduced their SHA-256 fingerprints on their original adapters. Chrome verified both chart controls by keyboard, matched the chart values to the archives, and loaded the comparison at widths down to 320 px with WebGPU disabled. All 21 Deno tests passed.
+
+### Timing the work inside playback frames
+
+The `--frame-timings` option puts timestamp queries at the start and end of the existing WebGPU passes from the lab’s playback frame. The disposable Chrome session enables WebGPU developer features for timestamp precision. It resolves and maps the queries after each six-second window. The normal playback command and the lab keep their existing scheduling. [WebGPU timestamp queries](https://www.w3.org/TR/webgpu/#timestamp-query) · [Chrome timestamp precision](https://developer.chrome.com/docs/web-platform/webgpu/developer-features#disable_timestamp_queries_quantization)
+
+The Radeon trace restores the 160³ step-96 nearby Halite field before each window. It measures the two-, four-, and eight-step batches with the 250 ms chart interval under both renderers. The 18 instrumented windows captured 2,068 completed frames, 5,123 GPU pass durations, and all 540 slice inputs. Each value below is a median of three window medians. The GPU columns use frames with chart samples. The last two columns time the start of the frame call through its completion callback. [Interactive breakdown](../crystal-web/paired-profile-study.html#playback-phases) · [Raw samples, recipe, and control](../crystal-web/live-profile-phase-data.json)
+
+| Renderer | Steps | Growth GPU (ms) | Cutaway GPU (ms) | Profile GPU (ms) | Chart GPU (ms) | Growth frame (ms) | Growth + chart frame (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Packed readback | 2 | 14.13 | 5.83 | 5.25 | — | 21.2 | 29.0 |
+| Packed readback | 4 | 28.13 | 5.92 | 6.03 | — | 35.3 | 45.3 |
+| Packed readback | 8 | 57.56 | 4.78 | 6.64 | — | 64.5 | 75.0 |
+| GPU-resident | 2 | 14.42 | 3.53 | 8.18 | 0.02 | 21.8 | 31.0 |
+| GPU-resident | 4 | 27.97 | 3.25 | 8.66 | 0.02 | 35.1 | 45.2 |
+| GPU-resident | 8 | 56.84 | 2.62 | 9.34 | 0.02 | 64.6 | 74.9 |
+
+The eight-step growth pass took roughly four times as long as the two-step pass. Profile compute covers the attachment-count and dissolved-flow passes. The resident chart column covers peak reduction and drawing. The packed path separately recorded 191 completed readbacks. Its eight-step median of 74.4 ms ran from the read request to the mapped data promise and overlapped the frame. The GPU pass times and frame completion times measure different intervals.
+
+At two and four steps, some slice inputs drew frames with no growth or chart work. Their median completion took 5.3–5.9 ms. With eight steps, every completed frame advanced growth. Across the six eight-step windows, the input at each window’s p95 waited 57–84 ms for the matching frame to begin. The previous frame accounted for 41–69 ms of that wait, and the matching frame then took 65–80 ms to complete.
+
+A separate standard Chrome control replayed the eight-step setting in three windows per renderer. Its cutaway p95 medians were 144.7 ms for packed readback and 149.2 ms for GPU-resident. The instrumented sweep measured 147.0 ms and 143.3 ms, respectively.
+
+Chrome verified the case-study charts against the archive in all six settings. Both controls worked by keyboard, and the charts and downloads loaded down to 320 px with WebGPU disabled. All 22 Deno tests passed.

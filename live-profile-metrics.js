@@ -85,3 +85,91 @@ export function summarizePlaybackRuns(runs) {
     };
   });
 }
+
+export function summarizePlaybackPhases(runs) {
+  const conditions = new Map();
+  for (
+    const { growth_batch_steps, sample_interval_ms, renderer, frames } of runs
+  ) {
+    const key = growth_batch_steps + '/' + sample_interval_ms + '/' + renderer;
+    const condition = conditions.get(key) ?? {
+      growth_batch_steps,
+      sample_interval_ms,
+      renderer,
+      windows: [],
+    };
+    const cohorts = { slice_only: [], growth: [], chart_update: [] };
+    for (const frame of frames) {
+      const {
+        gpu_pass_ms: gpu,
+        steps,
+        chart,
+        started_ms,
+        ready_ms,
+        wasm_call_ms,
+        packed_map_ms,
+      } = frame;
+      if (
+        !gpu || ![started_ms, ready_ms, wasm_call_ms].every(Number.isFinite) ||
+        started_ms < 0 || wasm_call_ms < 0 || ready_ms < started_ms ||
+        (chart && chart !== renderer) ||
+        (steps && steps !== growth_batch_steps) ||
+        (packed_map_ms !== null &&
+          (chart !== 'readback' || !Number.isFinite(packed_map_ms) ||
+            packed_map_ms < 0))
+      ) {
+        throw new Error('Invalid playback frame timing');
+      }
+      const required = ['cutaway'];
+      if (steps) required.push('growth');
+      if (chart) required.push('attachment', 'transport');
+      if (chart === 'resident') required.push('chart_scale', 'chart_draw');
+      if (
+        Object.keys(gpu).length !== required.length ||
+        required.some((phase) => !Number.isFinite(gpu[phase]) || gpu[phase] < 0)
+      ) {
+        throw new Error('GPU pass timings do not match the playback frame');
+      }
+      const cohort = chart ? 'chart_update' : steps ? 'growth' : 'slice_only';
+      cohorts[cohort].push({
+        cutaway_ms: gpu.cutaway,
+        growth_ms: gpu.growth ?? null,
+        profile_ms: chart ? gpu.attachment + gpu.transport : null,
+        chart_draw_ms: chart === 'resident'
+          ? gpu.chart_scale + gpu.chart_draw
+          : null,
+        completion_ms: ready_ms - started_ms,
+        wasm_call_ms,
+        packed_map_ms,
+      });
+    }
+    condition.windows.push(cohorts);
+    conditions.set(key, condition);
+  }
+
+  const metrics = [
+    'cutaway_ms',
+    'growth_ms',
+    'profile_ms',
+    'chart_draw_ms',
+    'completion_ms',
+    'wasm_call_ms',
+    'packed_map_ms',
+  ];
+  return [...conditions.values()].map(({ windows, ...condition }) => {
+    const result = { ...condition, windows: windows.length };
+    for (const cohort of ['slice_only', 'growth', 'chart_update']) {
+      const groups = windows.map((window) => window[cohort]);
+      const timing = {
+        frames: groups.reduce((sum, group) => sum + group.length, 0),
+      };
+      for (const key of metrics) {
+        timing[key] = range(
+          groups.map((group) => range(group.map((row) => row[key]))?.median),
+        );
+      }
+      result[cohort] = timing;
+    }
+    return result;
+  });
+}

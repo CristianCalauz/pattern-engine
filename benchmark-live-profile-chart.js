@@ -1,6 +1,10 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
 import { parsePairedProfileFile } from './crystal-web/paired-profile-file.js';
-import { summarizePlaybackRuns } from './live-profile-metrics.js';
+import {
+  summarizePlaybackPhases,
+  summarizePlaybackRuns,
+} from './live-profile-metrics.js';
+import { capturePlaybackPhases } from './playback-phases.js';
 import { profilePage } from './transport-copy-benchmark.js';
 
 const durationMs = 6000;
@@ -17,6 +21,7 @@ const selectedBatches = options.filter((value) =>
 );
 const sweepIntervals = options.includes('--sweep-intervals');
 const sweepBatches = options.includes('--sweep-batches');
+const frameTimings = options.includes('--frame-timings');
 if (
   !chrome || !recipe || adapters.length > 1 || repeats.length > 1 ||
   selectedIntervals.length > 1 ||
@@ -24,10 +29,10 @@ if (
   selectedBatches.length > 1 || (sweepBatches && selectedBatches.length) ||
   adapters.length + repeats.length + selectedIntervals.length +
         selectedBatches.length + Number(sweepIntervals) +
-        Number(sweepBatches) !== options.length
+        Number(sweepBatches) + Number(frameTimings) !== options.length
 ) {
   throw new Error(
-    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3] [--interval=125|250|500 or --sweep-intervals] [--batch=2|4|8 or --sweep-batches]',
+    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3] [--interval=125|250|500 or --sweep-intervals] [--batch=2|4|8 or --sweep-batches] [--frame-timings]',
   );
 }
 const path = await Deno.realPath(recipe);
@@ -51,6 +56,7 @@ const flags = adapters.length
     adapters[0].replace('--adapter-luid=', '--use-adapter-luid='),
   ]
   : [];
+if (frameTimings) flags.push('--enable-webgpu-developer-features');
 
 function captureAdapter() {
   const request = GPU.prototype.requestAdapter;
@@ -70,6 +76,7 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
   const { Lab } = await import('/pkg/pattern_engine.js');
   const frame = Lab.prototype.frame;
   const wait = Lab.prototype.wait_for_frame;
+  const phases = globalThis.playbackPhases;
   const chartStep = el('live-paired-step');
   const slice = el('slice');
   const renderer = el('live-paired-renderer');
@@ -83,9 +90,18 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
   const playOn = () => play.getAttribute('aria-pressed') === 'true';
   let active;
   let submitted;
+  let packedSample;
 
   Lab.prototype.frame = function (...args) {
-    const drawn = frame.apply(this, args);
+    const started = phases && active ? performance.now() : undefined;
+    let drawn;
+    let passes;
+    if (started !== undefined) phases.beginFrame();
+    try {
+      drawn = frame.apply(this, args);
+    } finally {
+      if (started !== undefined) passes = phases.endFrame();
+    }
     if (drawn && active) {
       // The optional width argument identifies a chart rendered in this frame.
       const [steps, , , , , height, , , , measure, transport, packed, width] =
@@ -96,7 +112,14 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
       const chartPath = measure && transport
         ? (packed ? 'readback' : width ? 'resident' : 'other')
         : null;
-      submitted = { run: active, steps, input, chartPath };
+      const telemetry = started === undefined ? undefined : {
+        started_ms: started - active.started,
+        wasm_call_ms: performance.now() - started,
+        packed_map_ms: null,
+        passes,
+      };
+      submitted = { run: active, steps, input, chartPath, telemetry };
+      if (telemetry && chartPath === 'readback') packedSample = submitted;
     }
     return drawn;
   };
@@ -112,7 +135,9 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
           ready_ms: time,
           steps: shot.steps,
           chart: shot.chartPath,
+          ...shot.telemetry,
         });
+        if (shot.telemetry) shot.completed = active.frames.at(-1);
         if (shot.input && shot.input.frame_ready_ms === null) {
           shot.input.frame_ready_ms = time;
           shot.input.chart_update = Boolean(shot.chartPath);
@@ -124,6 +149,24 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
     }
     return result;
   };
+  if (phases) {
+    const read = Lab.prototype.read_paired_profiles;
+    Lab.prototype.read_paired_profiles = function () {
+      const shot = packedSample;
+      packedSample = undefined;
+      const started = performance.now();
+      const result = read.call(this);
+      if (shot) {
+        result.then(() => {
+          if (active !== shot.run) return;
+          const ms = performance.now() - started;
+          shot.telemetry.packed_map_ms = ms;
+          if (shot.completed) shot.completed.packed_map_ms = ms;
+        }, () => {});
+      }
+      return result;
+    };
+  }
 
   const chartObserver = new MutationObserver(() => {
     if (!active) return;
@@ -188,6 +231,7 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
       const inputs = [];
       const frames = [];
       const updates = [];
+      phases?.startWindow();
       active = { started: performance.now(), inputs, frames, updates };
       play.click();
       const heights = [-59, 18, -12, 49, 6];
@@ -213,6 +257,7 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
       const windowMs = elapsed();
       play.click();
       active = undefined;
+      packedSample = undefined;
       if (
         renderer.value !== path || Number(intervalControl.value) !== interval ||
         Number(batchControl.value) !== batch ||
@@ -224,6 +269,7 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
       ) {
         throw new Error('Playback did not complete on the selected path');
       }
+      if (phases) await phases.finishWindow(frames);
       reports.push({
         repeat: repeat + 1,
         renderer: path,
@@ -269,7 +315,10 @@ await withBenchmarkChrome(chrome, flags, async (send) => {
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: 'globalThis.profileBenchmarkGridEdge = ' +
       saved.workload.grid_edge +
-      '; if (navigator.gpu) (' + captureAdapter.toString() + ')();',
+      '; if (navigator.gpu) (' + captureAdapter.toString() + ')();' +
+      (frameTimings
+        ? 'if (navigator.gpu) (' + capturePlaybackPhases.toString() + ')();'
+        : ''),
   });
   await send('Page.navigate', { url: 'http://127.0.0.1:8080/' });
   const deadline = Date.now() + 10000;
@@ -306,6 +355,7 @@ await withBenchmarkChrome(chrome, flags, async (send) => {
       chrome_flags: flags,
       starting_workload: saved.workload,
       summary: summarizePlaybackRuns(runs),
+      ...(frameTimings && { phase_summary: summarizePlaybackPhases(runs) }),
       runs,
     },
     null,

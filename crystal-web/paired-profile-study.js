@@ -82,6 +82,17 @@ function chartRows(target, rows, options) {
   }
 }
 
+function timingBars(target, rows, axis) {
+  target.replaceChildren(chartAxis(axis));
+  for (const { label, series, timing } of rows) {
+    const row = element('div', '', 'study-chart-row study-completion-row');
+    const title = element('span', label);
+    title.setAttribute('aria-hidden', 'true');
+    row.append(title, ...chartSeries({ label, ...timing }, series, axis));
+    target.append(row);
+  }
+}
+
 function showRecipes(grids, adapter) {
   const list = el('study-exports');
   list.replaceChildren();
@@ -252,15 +263,8 @@ async function showCompletionControls() {
   const scale = { axisMax: Math.max(4, Math.ceil(longest / 2) * 2), unit: 'ms', digits: 1 };
   const update = () => {
     const rows = compare[adapterSelect.value][gridSelect.value];
-    const target = el('study-completion-chart');
-    target.replaceChildren(chartAxis(scale));
-    for (const { label, series, intervals } of rows) {
-      const row = element('div', '', 'study-chart-row study-completion-row');
-      const title = element('span', label);
-      title.setAttribute('aria-hidden', 'true');
-      row.append(title, ...chartSeries({ label, ...intervals[0] }, series, scale));
-      target.append(row);
-    }
+    timingBars(el('study-completion-chart'),
+      rows.map(({ label, series, intervals }) => ({ label, series, timing: intervals[0] })), scale);
     el('study-completion-table').replaceChildren(readbackPhaseTable(
       'Completion control and profiling timings', 'Submission', rows,
     ));
@@ -326,6 +330,40 @@ function showPlaybackSweep({ name, setting, levels, unitLabel, defaultLevel, met
   update();
 }
 
+function showPlaybackPhases() {
+  const conditions = JSON.parse(el('study-phase-data').textContent);
+  if (!conditions.length) return;
+  const renderer = el('study-phase-renderer');
+  const batch = el('study-phase-batch');
+  const gpuRows = row => [
+    { label: 'Growth', series: 'study-separate', timing: row.chart_update.growth_ms },
+    { label: 'Cutaway', series: 'study-fused', timing: row.chart_update.cutaway_ms },
+    { label: 'Profile compute', series: 'study-control', timing: row.chart_update.profile_ms },
+    { label: 'GPU chart', series: 'study-control', timing: row.chart_update.chart_draw_ms },
+  ].filter(({ timing }) => timing);
+  const wallRows = row => [
+    { label: 'Slice only', series: 'study-fused', timing: row.slice_only.completion_ms },
+    { label: 'Growth', series: 'study-separate', timing: row.growth.completion_ms },
+    { label: 'Growth + chart', series: 'study-separate', timing: row.chart_update.completion_ms },
+  ].filter(({ timing }) => timing);
+  const scale = (rows, digits) => {
+    const max = Math.max(...conditions.flatMap(row => rows(row).map(({ timing }) => timing.max)));
+    return { axisMax: Math.ceil(max / 20) * 20, unit: 'ms', digits };
+  };
+  const gpuAxis = scale(gpuRows, 2);
+  const wallAxis = scale(wallRows, 1);
+  function update() {
+    const row = conditions.find(row => row.renderer === renderer.value &&
+      row.growth_batch_steps === Number(batch.value));
+    timingBars(el('study-phase-gpu'), gpuRows(row), gpuAxis);
+    timingBars(el('study-phase-wall'), wallRows(row), wallAxis);
+    el('study-phase-missing-slices').hidden = row.slice_only.frames > 0;
+  }
+  renderer.addEventListener('change', update);
+  batch.addEventListener('change', update);
+  update();
+}
+
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';
 });
@@ -359,3 +397,4 @@ showPlaybackSweep({
     { id: 'study-grid-cutaway', key: 'slice_p95_ms', unit: 'ms', digits: 1, tick: 10 },
   ],
 });
+showPlaybackPhases();
