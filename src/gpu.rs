@@ -5,21 +5,79 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt};
 
 use crate::model::{Cell, Model};
 
-const WORKGROUP: [u32; 3] = [8, 4, 4];
+pub const BASE_WORKGROUP: [u32; 3] = [8, 4, 4];
+const DIRECT_WORKGROUP: [u32; 3] = [32, 2, 2];
+const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
 
 #[derive(Debug, Clone, Copy)]
 pub enum Kernel {
     Direct,
     Tiled,
+    TiledStriped,
+    #[cfg(not(target_arch = "wasm32"))]
+    TiledBox,
+}
+
+impl Kernel {
+    fn entry(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Tiled => "tiled",
+            Self::TiledStriped => "tiled_striped",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::TiledBox => "tiled_box",
+        }
+    }
+}
+
+pub struct ComputeKernel {
+    pipeline: wgpu::ComputePipeline,
+    workgroup: [u32; 3],
+    #[cfg(not(target_arch = "wasm32"))]
+    kind: Kernel,
+}
+
+impl ComputeKernel {
+    pub fn workgroup_label(&self) -> String {
+        let [x, y, z] = self.workgroup;
+        format!("{x}×{y}×{z}")
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn label(&self) -> String {
+        let loader = match self.kind {
+            Kernel::Direct => "Direct",
+            Kernel::Tiled => "Tiled faces",
+            Kernel::TiledStriped => "Tiled striped",
+            Kernel::TiledBox => "Tiled box",
+        };
+        format!("{loader} {}", self.workgroup_label())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn reads_per_cell(&self) -> f64 {
+        let [x, y, z] = self.workgroup;
+        let cells = x * y * z;
+        let reads = match self.kind {
+            Kernel::Direct => 7 * cells,
+            Kernel::Tiled | Kernel::TiledStriped => cells + 2 * (x * y + x * z + y * z),
+            Kernel::TiledBox => (x + 2) * (y + 2) * (z + 2),
+        };
+        f64::from(reads) / f64::from(cells)
+    }
 }
 
 pub struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub adapter: wgpu::Adapter,
+    pub direct: ComputeKernel,
+    pub tiled: ComputeKernel,
     layout: wgpu::BindGroupLayout,
-    direct: wgpu::ComputePipeline,
-    tiled: wgpu::ComputePipeline,
+    #[cfg(not(target_arch = "wasm32"))]
+    module: wgpu::ShaderModule,
+    #[cfg(not(target_arch = "wasm32"))]
+    pipeline_layout: wgpu::PipelineLayout,
 }
 
 pub fn instance() -> wgpu::Instance {
@@ -66,6 +124,38 @@ fn buffer(
         usage,
         mapped_at_creation: false,
     })
+}
+
+fn compile(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    kind: Kernel,
+    workgroup: [u32; 3],
+) -> ComputeKernel {
+    let [x, y, z] = workgroup;
+    let constants = [
+        ("X", f64::from(x)),
+        ("Y", f64::from(y)),
+        ("Z", f64::from(z)),
+    ];
+    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(kind.entry()),
+        layout: Some(layout),
+        module,
+        entry_point: Some(kind.entry()),
+        compilation_options: wgpu::PipelineCompilationOptions {
+            constants: &constants,
+            ..Default::default()
+        },
+        cache: None,
+    });
+    ComputeKernel {
+        pipeline,
+        workgroup,
+        #[cfg(not(target_arch = "wasm32"))]
+        kind,
+    }
 }
 
 impl Gpu {
@@ -124,17 +214,20 @@ impl Gpu {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let create = |name| {
-            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(name),
-                layout: Some(&pipeline_layout),
-                module: &module,
-                entry_point: Some(name),
-                compilation_options: Default::default(),
-                cache: None,
-            })
-        };
-        let (direct, tiled) = (create("direct"), create("tiled"));
+        let direct = compile(
+            &device,
+            &module,
+            &pipeline_layout,
+            Kernel::Direct,
+            DIRECT_WORKGROUP,
+        );
+        let tiled = compile(
+            &device,
+            &module,
+            &pipeline_layout,
+            Kernel::TiledStriped,
+            TILED_WORKGROUP,
+        );
         if let Some(error) = scope.pop().await {
             return Err(format!("Growth shader validation failed. {error}"));
         }
@@ -145,7 +238,31 @@ impl Gpu {
             layout,
             direct,
             tiled,
+            #[cfg(not(target_arch = "wasm32"))]
+            module,
+            #[cfg(not(target_arch = "wasm32"))]
+            pipeline_layout,
         })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn compile_variant(
+        &self,
+        kind: Kernel,
+        workgroup: [u32; 3],
+    ) -> Result<ComputeKernel, String> {
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let kernel = compile(
+            &self.device,
+            &self.module,
+            &self.pipeline_layout,
+            kind,
+            workgroup,
+        );
+        if let Some(error) = scope.pop().await {
+            return Err(format!("{} could not compile. {error}", kernel.label()));
+        }
+        Ok(kernel)
     }
 
     pub fn label(&self) -> String {
@@ -265,9 +382,8 @@ impl Field {
 
     pub fn encode(
         &mut self,
-        gpu: &Gpu,
         encoder: &mut wgpu::CommandEncoder,
-        kernel: Kernel,
+        kernel: &ComputeKernel,
         steps: u32,
         timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
     ) {
@@ -278,11 +394,8 @@ impl Field {
             label: Some("Grow crystal"),
             timestamp_writes: timestamps,
         });
-        pass.set_pipeline(match kernel {
-            Kernel::Direct => &gpu.direct,
-            Kernel::Tiled => &gpu.tiled,
-        });
-        let [x, y, z] = WORKGROUP.map(|edge| self.size.div_ceil(edge));
+        pass.set_pipeline(&kernel.pipeline);
+        let [x, y, z] = kernel.workgroup.map(|edge| self.size.div_ceil(edge));
         for _ in 0..steps {
             pass.set_bind_group(0, &self.groups[self.index], &[]);
             pass.dispatch_workgroups(x, y, z);

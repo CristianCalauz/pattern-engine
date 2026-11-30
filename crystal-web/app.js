@@ -208,7 +208,7 @@ function drawLattice() {
 const labels = ['CPU scalar', 'GPU direct', 'GPU tiled'];
 const STEPS = 24;
 
-function renderReport(results, edge) {
+function renderReport(results, edge, workgroups) {
   const workload = edge ** 3 * STEPS;
   const longest = Math.max(...results.map(r => r.median_ms));
   const list = el('rows');
@@ -228,7 +228,8 @@ function renderReport(results, edge) {
     time.value = `${result.median_ms.toFixed(2)} ms`;
     const details = document.createElement('small');
     const speed = result.median_ms ? `${(workload / result.median_ms / 1000).toFixed(1)} M voxels/s` : 'Below timer resolution';
-    details.textContent = `${speed} · range ${result.min_ms.toFixed(2)}–${result.max_ms.toFixed(2)} ms` +
+    const workgroup = workgroups[i] ? `${workgroups[i]} group · ` : '';
+    details.textContent = `${workgroup}${speed} · range ${result.min_ms.toFixed(2)}–${result.max_ms.toFixed(2)} ms` +
       (result.pass_ms == null ? '' : ` · GPU pass ${result.pass_ms.toFixed(2)} ms`);
     row.append(label, track, time, details);
     list.append(row);
@@ -264,7 +265,7 @@ run.addEventListener('click', async () => {
     await new Promise(resolve => setTimeout(resolve, 45));
     const results = await active.benchmark(size);
     try {
-      renderReport(results, size);
+      renderReport(results, size, [null, active.direct_workgroup(), active.tiled_workgroup()]);
       message.textContent = `Median wall time · ${size}³ grid`;
     } finally {
       results.forEach(result => result.free());

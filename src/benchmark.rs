@@ -1,6 +1,6 @@
 use web_time::Instant;
 
-use crate::gpu::{Field, Gpu, Kernel, Timer};
+use crate::gpu::{ComputeKernel, Field, Gpu, Timer};
 use crate::model::{
     Cell, DEFAULT_SALT, DEFAULT_TURN, Model, advance_cpu, inventory, max_difference,
 };
@@ -23,6 +23,7 @@ pub struct Measurement {
     pub median_ms: f64,
     pub span_ms: (f64, f64),
     pub gpu_ms: Option<f64>,
+    pub gpu_span_ms: Option<(f64, f64)>,
     pub max_error: f32,
     pub mass_drift: f64,
 }
@@ -36,11 +37,12 @@ impl Measurement {
 fn summarize(wall: &mut [f64], gpu: &mut [f64], max_error: f32, mass_drift: f64) -> Measurement {
     wall.sort_by(f64::total_cmp);
     gpu.sort_by(f64::total_cmp);
-    let gpu_ms = (gpu.len() == wall.len()).then(|| gpu[gpu.len() / 2]);
+    let has_gpu_times = gpu.len() == wall.len();
     Measurement {
         median_ms: wall[wall.len() / 2],
         span_ms: (wall[0], wall[wall.len() - 1]),
-        gpu_ms,
+        gpu_ms: has_gpu_times.then(|| gpu[gpu.len() / 2]),
+        gpu_span_ms: has_gpu_times.then(|| (gpu[0], gpu[gpu.len() - 1])),
         max_error,
         mass_drift,
     }
@@ -84,25 +86,74 @@ pub async fn run(gpu: &Gpu, size: u32) -> Result<Benchmark, String> {
         inventory(&reference) / total - 1.0,
     );
 
+    let [direct, tiled]: [Measurement; 2] = measure_kernels(
+        gpu,
+        model,
+        &initial,
+        &reference,
+        &[&gpu.direct, &gpu.tiled],
+        SAMPLES,
+    )
+    .await?
+    .try_into()
+    .expect("one result per kernel");
+    Ok(Benchmark {
+        size,
+        cpu,
+        direct,
+        tiled,
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub const TUNING_SAMPLES: usize = 11;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn tune(
+    gpu: &Gpu,
+    size: u32,
+    kernels: &[&ComputeKernel],
+) -> Result<Vec<Measurement>, String> {
+    let model = Model::new(size, DEFAULT_TURN)?;
+    let initial = model.seed(DEFAULT_SALT)?;
+    let mut reference = initial.clone();
+    advance_cpu(
+        model,
+        &mut reference,
+        &mut vec![Cell::default(); initial.len()],
+        STEPS,
+    );
+    if (inventory(&reference) / inventory(&initial) - 1.0).abs() > MASS_TOLERANCE {
+        return Err(format!(
+            "CPU reference failed salt-balance validation at {size}³."
+        ));
+    }
+    measure_kernels(gpu, model, &initial, &reference, kernels, TUNING_SAMPLES).await
+}
+
+async fn measure_kernels(
+    gpu: &Gpu,
+    model: Model,
+    initial: &[Cell],
+    reference: &[Cell],
+    kernels: &[&ComputeKernel],
+    sample_count: usize,
+) -> Result<Vec<Measurement>, String> {
     let mut field = Field::new(gpu, model);
     let timer = Timer::new(gpu);
-    let mut timings = [[0.0; SAMPLES]; 2];
-    let mut gpu_timings = [Vec::new(), Vec::new()];
-    let mut differences = [0.0; 2];
-    let mut drifts = [0.0; 2];
-    for sample in 0..=SAMPLES {
-        // Swap kernel order on odd samples to reduce ordering and clock bias.
-        for order in 0..2 {
-            let i = (order + sample) % 2;
-            let kernel = [Kernel::Direct, Kernel::Tiled][i];
-            field.reset(gpu, model, &initial);
+    let mut timings = vec![Vec::with_capacity(sample_count); kernels.len()];
+    let mut gpu_timings = vec![Vec::with_capacity(sample_count); kernels.len()];
+    for sample in 0..=sample_count {
+        // Rotate the first kernel so each path runs at different points in the round.
+        for order in 0..kernels.len() {
+            let i = (order + sample) % kernels.len();
+            field.reset(gpu, model, initial);
             gpu.queue.submit([]);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
             field.encode(
-                gpu,
                 &mut encoder,
-                kernel,
+                kernels[i],
                 STEPS,
                 timer.as_ref().map(Timer::writes),
             );
@@ -112,34 +163,32 @@ pub async fn run(gpu: &Gpu, size: u32) -> Result<Benchmark, String> {
             gpu.finish().await?;
             let elapsed = start.elapsed().as_secs_f64() * 1000.0;
             if sample > 0 {
-                timings[i][sample - 1] = elapsed;
+                timings[i].push(elapsed);
                 if let Some(timer) = &timer
                     && let Some(ms) = timer.read_ms(gpu).await?
                 {
                     gpu_timings[i].push(ms);
                 }
             }
-            if sample == SAMPLES {
-                let result = field.read(gpu).await?;
-                differences[i] = max_difference(&reference, &result);
-                drifts[i] = inventory(&result) / total - 1.0;
-            }
         }
     }
-    let [direct, tiled] = std::array::from_fn(|i| {
-        summarize(
+    // Compare every kernel on a separate run after the timed samples.
+    let total = inventory(initial);
+    let mut results = Vec::with_capacity(kernels.len());
+    for (i, kernel) in kernels.iter().enumerate() {
+        field.reset(gpu, model, initial);
+        let mut encoder = gpu.encoder("Validate timed kernel");
+        field.encode(&mut encoder, kernel, STEPS, None);
+        gpu.queue.submit([encoder.finish()]);
+        let output = field.read(gpu).await?;
+        results.push(summarize(
             &mut timings[i],
             &mut gpu_timings[i],
-            differences[i],
-            drifts[i],
-        )
-    });
-    Ok(Benchmark {
-        size,
-        cpu,
-        direct,
-        tiled,
-    })
+            max_difference(reference, &output),
+            inventory(&output) / total - 1.0,
+        ));
+    }
+    Ok(results)
 }
 
 pub async fn verify(
@@ -161,10 +210,10 @@ pub async fn verify(
     let mut field = Field::new(gpu, model);
     let mut errors = [0.0; 2];
     let mut drift = (inventory(&reference) / total - 1.0).abs();
-    for (index, kernel) in [Kernel::Direct, Kernel::Tiled].into_iter().enumerate() {
+    for (index, kernel) in [&gpu.direct, &gpu.tiled].into_iter().enumerate() {
         field.reset(gpu, model, &initial);
         let mut encoder = gpu.encoder("Verify stencil output");
-        field.encode(gpu, &mut encoder, kernel, steps, None);
+        field.encode(&mut encoder, kernel, steps, None);
         gpu.queue.submit([encoder.finish()]);
         let output = field.read(gpu).await?;
         errors[index] = max_difference(&reference, &output);

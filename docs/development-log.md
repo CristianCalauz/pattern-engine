@@ -42,3 +42,23 @@ One five-sample reference run used 24 steps per sample on the RTX 5070 Ti with V
 The direct kernel led on the larger grids even though tiling reduced the explicit reads in a full workgroup from 896 to 288. The 33³ wall times were close and the lead changed between runs. The next performance question is whether a different tile shape or load pattern can offset the synchronization and staging costs.
 
 Chrome ran the WebAssembly build and validated all three browser benchmark sizes. An illustrative 64³ run gave 92.50 ms on the CPU, 3.00 ms for direct GPU reads, and 4.00 ms for tiling. At 96³, tiling had a lower browser wall time and a higher GPU pass time in the same session. Both measurements are shown so the browser-side wait and the time spent in the compute pass can be interpreted separately. The browser checks also covered orbit controls, growth playback, reset with a rotated seed, cutaway and slice controls, mobile layout, and the captured-frame fallback.
+
+### 3D workgroup and halo tuning
+
+Specialized the same WGSL solver at pipeline creation to compare five workgroup shapes. For each shape the native `--tune` sweep measures direct reads, the original loader with edge lanes loading face neighbors, the new loader that assigns adjacent lanes consecutive face cells, and a loader that stages the whole padded box. The box includes unused edges and corners. Matching shapes isolate the effect of the loader. All 20 variants passed the CPU and salt-balance checks at grid edges 33, 64, 96, 128, and 160. The worst field error across the sweeps was `4.32e-7` and the worst relative salt drift was `1.18e-8`.
+
+Two Vulkan sweeps on the RTX 5070 Ti used 24 steps and 11 measured samples per variant after a warm-up. These are the median GPU pass times from the second sweep in milliseconds.
+
+| Grid | Direct 8 × 4 × 4 | Direct 32 × 2 × 2 | Edge lanes 8 × 4 × 4 | Edge lanes 16 × 4 × 4 | Consecutive face cells 16 × 4 × 4 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 33³ | 0.045 | 0.041 | 0.056 | 0.052 | 0.046 |
+| 64³ | 0.120 | 0.084 | 0.148 | 0.117 | 0.107 |
+| 96³ | 0.340 | 0.210 | 0.421 | 0.312 | 0.275 |
+| 128³ | 0.689 | 0.479 | 0.902 | 0.690 | 0.601 |
+| 160³ | 2.098 | 1.656 | 2.459 | 2.138 | 2.024 |
+
+The 32 × 2 × 2 direct kernel led on Vulkan at 64³ through 160³ in both sweeps. At 128³, changing the halo loader at the same 16 × 4 × 4 shape reduced tiled pass time from 0.690 to 0.601 ms. The full workgroup requests the same 544 cells with either face loader, so the request count alone misses the difference. Direct reads still had the lowest pass time.
+
+A Direct3D 12 sweep with DXC showed a smaller direct-kernel gain at 128³, from 0.816 to 0.806 ms, and a regression at 33³, from 0.041 to 0.047 ms. The new tiled path reduced 128³ pass time from 1.493 to 1.273 ms versus the original tiled default. The legacy Direct3D shader compiler took too long to compile the sweep, so this comparison used DXC from the Windows SDK. These measurements led to the 32 × 2 × 2 direct live kernel and the 16 × 4 × 4 tiled benchmark path.
+
+The shipped defaults passed the native checks on both backends and the Chrome checks at 33³, 64³, and 96³. In the 96³ Chrome sample, both GPU paths had 3.90 ms median wall time at the displayed precision. GPU pass times were 0.20 ms for direct and 0.33 ms for tiled. The browser benchmark now reports each workgroup shape beside its timing.

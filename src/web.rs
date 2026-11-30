@@ -5,7 +5,7 @@ use web_sys::HtmlCanvasElement;
 
 use crate::{
     benchmark,
-    gpu::{self, Field, Gpu, Kernel, buffer_binding, entry},
+    gpu::{self, Field, Gpu, buffer_binding, entry},
     model::Model,
 };
 
@@ -137,6 +137,14 @@ impl Lab {
         self.gpu.label()
     }
 
+    pub fn direct_workgroup(&self) -> String {
+        self.gpu.direct.workgroup_label()
+    }
+
+    pub fn tiled_workgroup(&self) -> String {
+        self.gpu.tiled.workgroup_label()
+    }
+
     pub fn reset(&mut self, salt: f32, rotation: f32) -> Result<(), JsValue> {
         let model = Model::new(SIZE, rotation).map_err(js)?;
         self.field
@@ -193,13 +201,8 @@ impl Lab {
             .queue
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
         let mut encoder = self.gpu.encoder("Simulate and present halite");
-        self.field.encode(
-            &self.gpu,
-            &mut encoder,
-            Kernel::Direct,
-            steps.min(128),
-            None,
-        );
+        self.field
+            .encode(&mut encoder, &self.gpu.direct, steps.min(128), None);
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: &target,

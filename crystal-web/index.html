@@ -101,7 +101,7 @@
           <h3>Diffusion and attachment</h3>
           <p>Each voxel holds dissolved salt and solid salt. Its six neighbors exchange dissolved material, and the growing surface converts some of that material into solid. A closed chamber keeps the total salt inventory constant within numerical error.</p>
           <h3>Shared memory in three dimensions</h3>
-          <p>A full 8 × 4 × 4 workgroup loads 128 cells plus 160 face neighbors into shared memory. The direct kernel requests seven cells per voxel. Cache reuse and the cost of synchronizing the workgroup determine the timing.</p>
+          <p>The tiled kernel stages 256 cells plus 288 face neighbors per full workgroup. Adjacent lanes load consecutive cells along the X axis where the faces allow it. The direct kernel requests seven cells per voxel. The benchmark shows the timing with caching and synchronization in play.</p>
           <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/">Read the halite growth study</a>
         </article>
       </div>
