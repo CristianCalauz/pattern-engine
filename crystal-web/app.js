@@ -1127,6 +1127,9 @@ function showProfileRun(run, layoutName) {
   });
   const { name, backend } = runtime.adapter;
   el('live-profile-field').textContent = `${workload.grid_edge}³ halite · ${layoutName} · Step ${format.format(workload.step)} · ${name ?? 'GPU adapter'} · ${backend}`;
+  const fingerprint = el('live-profile-fingerprint');
+  fingerprint.hidden = run.field_sha256 === null;
+  fingerprint.querySelector('code').textContent = run.field_sha256 ?? '';
   el('live-profile-no-timestamps').hidden = measurements[0].gpu_compute_span_us !== null;
   el('live-profile-status').textContent = `${timing.measured_samples_per_path} timed samples per path. All ${validation.exact_attachment_layers} counts matched exactly and all ${validation.signed_flow_interfaces} flow totals passed scalar validation. Both walls had zero flow.`;
   result.hidden = false;

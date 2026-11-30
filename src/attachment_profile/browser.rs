@@ -32,8 +32,9 @@ impl WasmPairedProfileAdapter {
     }
 }
 
-#[wasm_bindgen]
+#[wasm_bindgen(getter_with_clone)]
 pub struct WasmPairedProfileMeasurement {
+    pub field_sha256: Option<String>,
     pub sample_count: usize,
     pub warmup_count: usize,
     pub packed_readback_bytes: u32,
@@ -44,6 +45,17 @@ pub struct WasmPairedProfileMeasurement {
     pub median_gpu_us: Option<f64>,
     pub max_gpu_us: Option<f64>,
     pub max_flow_error: f64,
+}
+
+pub(crate) async fn field_sha256(cells: &[Cell]) -> Option<String> {
+    let crypto = web_sys::window()?.crypto().ok()?;
+    let digest = crypto
+        .subtle()
+        .digest_with_str_and_u8_array("SHA-256", bytemuck::cast_slice(cells))
+        .ok()?;
+    let digest = wasm_bindgen_futures::JsFuture::from(digest).await.ok()?;
+    let bytes: [u8; 32] = js_sys::Uint8Array::new(&digest).to_vec().try_into().ok()?;
+    Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 #[derive(Default)]
@@ -148,6 +160,7 @@ pub(crate) async fn measure(
             [None; 3]
         };
         WasmPairedProfileMeasurement {
+            field_sha256: None,
             sample_count: SAMPLES,
             warmup_count: WARMUPS,
             packed_readback_bytes: staging.size() as u32,

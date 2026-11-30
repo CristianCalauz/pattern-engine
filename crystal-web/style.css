@@ -166,13 +166,16 @@ h1 em { color: var(--amber); }
 .live-profile-header p, #live-profile-status, #live-profile-field { font-size: 0.875rem; }
 #live-profile-status:empty { display: none; }
 #live-profile-results { display: grid; gap: 6px; }
+#live-profile-fingerprint code { overflow-wrap: anywhere; color: var(--ink); font-family: var(--mono); }
 .live-profile-timings { display: grid; gap: 6px; margin: 7px 0 0; font-size: 0.875rem; }
 .live-profile-timings dd { margin: 0; color: var(--ink); font-family: var(--mono); }
 #paired-profile-file-status { font-size: 0.875rem; color: var(--amber); }
 #paired-profile-comparison { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 #paired-profile-comparison h4, #paired-profile-comparison h5 { margin: 0; color: var(--ink); font-size: 1rem; }
 #paired-profile-comparison h5 { margin-bottom: 7px; }
-.paired-comparison-context, #paired-comparison-status { font-size: 0.875rem; }
+.paired-comparison-context, #paired-comparison-status, #paired-comparison-fingerprint { font-size: 0.875rem; }
+#paired-comparison-fingerprint[data-match='true'] { color: var(--mint); }
+#paired-comparison-fingerprint[data-match='false'] { color: var(--amber); }
 #paired-restore-hint, #paired-restore-status, #paired-restore-work { font-size: 0.875rem; }
 #paired-restore-work { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #paired-restore-progress { flex: 1 1 8rem; min-width: 0; max-width: 20rem; accent-color: var(--mint); }

@@ -104,7 +104,7 @@ function adapterLabel({ name, backend }) {
   return `${name ?? 'GPU adapter'} · ${backend}`;
 }
 
-export function renderPairedProfileComparison(section, saved, local, { problem, rows = [] }) {
+export function renderPairedProfileComparison(section, saved, local, { problem, fieldMatch, rows = [] }) {
   const { workload, runtime } = saved;
   section.querySelector('#paired-comparison-workload').textContent =
     `${workload.grid_edge}³ halite · ${seedNames[workload.seed_layout]} · Step ${stepFormat.format(workload.step)} · Dissolved ${workload.initial_dissolved_level} · ${workload.rotation_degrees}°`;
@@ -117,6 +117,12 @@ export function renderPairedProfileComparison(section, saved, local, { problem, 
   localAdapter.hidden = !local;
   section.querySelector('#paired-comparison-status').textContent =
     problem ?? 'Saved → local medians. Changes are local minus saved.';
+  const fingerprint = section.querySelector('#paired-comparison-fingerprint');
+  fingerprint.hidden = fieldMatch === undefined;
+  fingerprint.dataset.match = fieldMatch === null ? 'unknown' : String(fieldMatch);
+  fingerprint.textContent = fieldMatch === null
+    ? 'Field identity unavailable. A fingerprint from each run is needed.'
+    : fieldMatch ? 'Sampled voxel bytes match.' : 'Sampled voxel bytes differ.';
   section.querySelector('#paired-comparison-paths').replaceChildren(...rows.map(pairedPathCard));
   section.hidden = false;
 }

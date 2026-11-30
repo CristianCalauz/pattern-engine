@@ -45,6 +45,7 @@ export function createPairedProfileFile({
     format,
     schema_version: schemaVersion,
     measured_at: measuredAt,
+    field_sha256: protocol.field_sha256 ?? null,
     runtime: {
       host: 'Rust/WebAssembly',
       gpu_api: 'WebGPU',
@@ -119,6 +120,12 @@ export function parsePairedProfileFile(text) {
   if (file?.format !== format || file.schema_version !== schemaVersion) {
     throw new Error('Choose a Pattern Engine paired profile benchmark with schema version 1.');
   }
+  if (
+    file.field_sha256 != null &&
+    (typeof file.field_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(file.field_sha256))
+  ) {
+    throw new Error('The file has an invalid SHA-256 field fingerprint.');
+  }
   const { runtime, workload, timing, validation, measurements } = file;
   const adapter = runtime?.adapter;
   const edge = workload?.grid_edge;
@@ -171,6 +178,9 @@ export function comparePairedProfileFiles(saved, local) {
     return { problem: 'The saved timing protocol or runtime differs from the local run.' };
   }
   return {
+    fieldMatch: saved.field_sha256 && local.field_sha256
+      ? saved.field_sha256 === local.field_sha256
+      : null,
     rows: pairedProfilePaths.map(({ id, label }) => {
       const prior = saved.measurements.find((row) => row.implementation === id);
       const current = local.measurements.find((row) => row.implementation === id);

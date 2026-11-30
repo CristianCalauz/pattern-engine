@@ -1039,8 +1039,10 @@ impl Lab {
         )
         .await
         .map_err(js)?;
+        let field_sha256 = attachment_profile::browser::field_sha256(&cells).await;
         let result = js_sys::Array::new();
-        for measurement in measurements {
+        for mut measurement in measurements {
+            measurement.field_sha256.clone_from(&field_sha256);
             result.push(&measurement.into());
         }
         Ok(result)
