@@ -1227,3 +1227,20 @@ Playback comparisons include render dimensions because the scene and chart rende
 The page centers each preview and scales it to fit while preserving the render aspect ratio. The chart axes follow the fitted image and the slice probe uses the fitted canvas coordinates. Turning off the setting, replacing or clearing the reference, or leaving Halite restores responsive sizing.
 
 Chrome recorded a six-second run on both the GeForce RTX 5070 Ti and integrated Radeon with an 833 × 468 scene and an 815 × 242 GPU-resident chart. Both reports matched the saved Radeon capture from a different window size and device pixel ratio. Checks also confirmed that the packed readback chart used the saved dimensions and that the mobile layout and keyboard probe worked at widths down to 320 CSS px. All 38 Deno tests passed.
+
+### Measuring slice response in the lab
+
+**Measure slice response** prepares the Halite field at step 96 and runs the same 30 slice positions and target times as the Chrome benchmark. It uses the active Cutaway or Attachment view, chart, and batch settings. Both playback buttons can use render sizes from a saved capture. The lab restores the starting slice and pauses growth when the run ends or is cancelled.
+
+Latency begins when the script applies a slice input and ends at the GPU queue completion callback for the first frame that rendered it. The report keeps the scheduled and actual input times along with each completion time. It records a null completion time for an input that is superseded before submission or misses the six-second deadline. The median and p95 use the nearest ranks of the completed inputs. The completed input count appears alongside both latencies and the growth rate.
+
+Scripted reports use playback capture schema version 2. The loader validates the sequence and recalculates the latency summaries. It can still import and restore a version 1 fixed-view capture. The comparison lists the input protocol as a difference when a fixed-view report is paired with a scripted one. [Shared slice sequence](../crystal-web/slice-playback.js)
+
+One Chrome verification run per adapter used the same 160³ Halite field, eight-step batches, an 833 × 468 scene, and an 815 × 242 GPU-resident chart sampled every 250 ms.
+
+| Adapter | Growth steps/s | Slice inputs completed | Median response | P95 response |
+| --- | ---: | ---: | ---: | ---: |
+| GeForce RTX 5070 Ti | 158.7 | 30 of 30 | 11.8 ms | 19.7 ms |
+| Integrated Radeon | 102.7 | 30 of 30 | 97.2 ms | 140.0 ms |
+
+Independent Chrome traces matched the exported timings to the slice input and its first completed frame. Both adapters passed keyboard start, script cancellation, version 2 reimport and restore, and the 360 px layout check. Adaptive Cutaway completed all 30 inputs without a live chart. The fixed-view browser capture still matched its saved dimensions, and the command-line runner completed the same input sequence on both chart renderers. All 41 Deno tests passed.

@@ -79,6 +79,8 @@ function captureAdapter() {
 async function observePlayback(page, startStep, repeats, duration, settings) {
   const { el, ready } = page();
   const { Lab } = await import('/pkg/pattern_engine.js');
+  const { scriptedSlicePlan } = await import('/slice-playback.js');
+  const slicePlan = scriptedSlicePlan(duration);
   const frame = Lab.prototype.frame;
   const wait = Lab.prototype.wait_for_frame;
   const phases = globalThis.playbackPhases;
@@ -240,13 +242,8 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
       phases?.startWindow();
       active = { started: performance.now(), inputs, frames, updates };
       play.click();
-      const heights = [-59, 18, -12, 49, 6];
-      const gaps = [166, 237, 191, 213, 159];
-      let target = 130;
-      let inputIndex = 0;
-      while (target < duration - 210) {
+      for (const { scheduled_ms: target, slice_percent: value } of slicePlan) {
         await pause(Math.max(0, target - elapsed()));
-        const value = heights[inputIndex % heights.length];
         slice.value = String(value);
         const input = {
           slice: value,
@@ -257,7 +254,6 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
         active.pendingInput = input;
         inputs.push(input);
         slice.dispatchEvent(new Event('input', { bubbles: true }));
-        target += gaps[inputIndex++ % gaps.length];
       }
       await pause(Math.max(0, duration - elapsed()));
       const windowMs = elapsed();

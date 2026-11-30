@@ -73,6 +73,8 @@ Choose **Apply saved settings** to rebuild the Halite grid and seed, restore the
 
 Enable **Use saved render sizes** to match the loaded capture’s canvas and live chart pixel dimensions. The previews fit the available space while the renderer uses the saved dimensions. A capture without a live chart supplies only the canvas size. Uncheck the option, replace the reference, or clear it to return to responsive render sizes. [Matching saved render sizes](docs/development-log.md#matching-saved-playback-render-sizes)
 
+In **Cutaway** or **Attachment**, select **Measure slice response** to run 30 scripted slice inputs during the same six-second growth window. The results show completed inputs, median and p95 response, and growth throughput. Load a scripted capture and use its saved settings and render sizes to reproduce the workload on another adapter or with a different batch setting. [Slice response measurements](docs/development-log.md#measuring-slice-response-in-the-lab)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

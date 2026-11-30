@@ -63,6 +63,7 @@
             <p>Grow from the current seed settings to step 96, then record six seconds with the selected batch and chart.</p>
             <div class="playback-capture-actions">
               <button id="record-playback" type="button" disabled>Record 6 seconds</button>
+              <button id="record-slice-playback" type="button" aria-describedby="slice-playback-help" disabled>Measure slice response</button>
               <button id="load-playback-capture" type="button" disabled>Load saved capture</button>
               <button id="apply-playback-capture" type="button" aria-describedby="apply-playback-help" hidden disabled>Apply saved settings</button>
               <button id="clear-playback-capture" type="button" hidden>Clear saved capture</button>
@@ -70,6 +71,7 @@
               <button id="cancel-playback" type="button" hidden>Cancel recording</button>
               <progress id="playback-capture-progress" aria-label="Recording progress" max="6" value="0" hidden></progress>
             </div>
+            <p id="slice-playback-help">In Cutaway or Attachment, measure 30 scripted slice inputs during growth.</p>
             <p id="apply-playback-help" hidden>Applying replaces the field and pauses it at the saved starting step.</p>
             <label id="playback-size-option" class="playback-size-option" hidden>
               <input id="match-playback-sizes" type="checkbox" aria-describedby="playback-size-status" disabled>

@@ -7,7 +7,7 @@ import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
-import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, parsePlaybackCaptureFile, renderPlaybackCaptures } from './playback-capture.js';
+import { captureFileLimit, captureSlicePlan, captureStartStep, captureWindowMs, createPlaybackCapture, parsePlaybackCaptureFile, renderPlaybackCaptures } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
@@ -57,6 +57,7 @@ const playbackBatchesRate = el('playback-batches-rate');
 const playbackChartsRate = el('playback-charts-rate');
 const capturePanel = el('playback-capture');
 const recordPlayback = el('record-playback');
+const recordSlicePlayback = el('record-slice-playback');
 const loadPlaybackCapture = el('load-playback-capture');
 const applyPlaybackCapture = el('apply-playback-capture');
 const clearPlaybackCapture = el('clear-playback-capture');
@@ -224,6 +225,7 @@ function updateControls() {
   const halite = mineral.value === 'halite';
   capturePanel.hidden = !lab || !halite;
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
+  recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
   loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = disabled || !halite;
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
@@ -409,14 +411,19 @@ document.addEventListener('visibilitychange', () => {
 
 function finishPlaybackCapture(task, message) {
   if (!task || task !== playbackCapture) return;
+  clearTimeout(task.sliceTimer);
   playbackCapture = undefined;
   growing = false;
+  captureStatus.textContent = message;
+  if (task.startSlice !== undefined && slice.value !== task.startSlice) {
+    slice.value = task.startSlice;
+    changeSlice();
+  }
   if (attachmentProfile && attachmentProfile.requestedStep !== stepCount) {
     attachmentProfile.nextAt = -Infinity;
   }
   resetPlaybackRates();
   cancelPlayback.hidden = captureProgress.hidden = true;
-  captureStatus.textContent = message;
   updateControls();
   status();
 }
@@ -428,6 +435,25 @@ function showPlaybackCaptures() {
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
   renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
+}
+
+function scheduleSliceInput(task, index = 0) {
+  const input = captureSlicePlan[index];
+  if (!input) return;
+  const { startedAt } = task.window;
+  task.sliceTimer = setTimeout(() => {
+    if (task !== playbackCapture) return;
+    const at = performance.now();
+    if (at - startedAt < input.scheduled_ms) {
+      scheduleSliceInput(task, index);
+      return;
+    }
+    task.completeSlice = task.window.sliceInput(at);
+    if (!task.completeSlice) return;
+    slice.value = String(input.slice_percent);
+    changeSlice();
+    scheduleSliceInput(task, index + 1);
+  }, Math.ceil(Math.max(0, input.scheduled_ms - (performance.now() - startedAt))));
 }
 
 function updatePlaybackCapture() {
@@ -466,12 +492,13 @@ function updatePlaybackCapture() {
     captureProgress.max = captureWindowMs / 1000;
     captureProgress.value = 0;
     captureProgress.hidden = false;
-    captureStatus.textContent = 'Recording…';
+    captureStatus.textContent = task.scripted ? 'Recording slice response…' : 'Recording…';
     growing = true;
     lastAdvance = -Infinity;
     resetPlaybackHistory();
     status();
-    task.window = createPlaybackCapture(settings, performance.now());
+    task.window = createPlaybackCapture(settings, performance.now(), task.scripted);
+    if (task.scripted) scheduleSliceInput(task);
     return;
   }
   const at = performance.now();
@@ -479,16 +506,18 @@ function updatePlaybackCapture() {
     if (playbackCaptures.length === 2) playbackCaptures.shift();
     playbackCaptures.push(task.window.report());
     showPlaybackCaptures();
-    finishPlaybackCapture(task, 'Recorded six seconds. The chamber is paused.');
+    finishPlaybackCapture(task, task.scripted
+      ? 'Measured slice response. The chamber is paused.'
+      : 'Recorded six seconds. The chamber is paused.');
     return;
   }
   const progress = Math.floor((at - task.window.startedAt) / 250) / 4;
   if (captureProgress.value !== progress) captureProgress.value = progress;
 }
 
-recordPlayback.addEventListener('click', async () => {
-  if (recordPlayback.disabled) return;
-  const task = playbackCapture = { ready: false };
+async function startPlaybackCapture(scripted) {
+  if ((scripted ? recordSlicePlayback : recordPlayback).disabled) return;
+  const task = playbackCapture = { ready: false, scripted, startSlice: scripted ? slice.value : undefined };
   captureFileReadId++;
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
   growing = false;
@@ -509,7 +538,10 @@ recordPlayback.addEventListener('click', async () => {
   } catch (error) {
     finishPlaybackCapture(task, `Recording stopped. ${error}`);
   }
-});
+}
+
+recordPlayback.addEventListener('click', () => startPlaybackCapture(false));
+recordSlicePlayback.addEventListener('click', () => startPlaybackCapture(true));
 
 cancelPlayback.addEventListener('click', () => {
   finishPlaybackCapture(playbackCapture, 'Recording cancelled.');
@@ -798,11 +830,14 @@ function updateFrame(now) {
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const frameStarted = adaptive ? performance.now() : 0;
     const rates = growing && !warmStart && trial === undefined ? playbackRates : undefined;
-    const capture = playbackCapture?.window;
+    const task = playbackCapture;
+    const capture = task?.window;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
       transport && !resident, width, height);
     if (!drawn) return;
+    const completeSlice = task?.completeSlice;
+    if (completeSlice) task.completeSlice = undefined;
     warmStart = false;
     if (steps) lastAdvance = now;
     stepCount += steps;
@@ -812,10 +847,14 @@ function updateFrame(now) {
     // Register the frame completion fence before starting the independent map.
     frameWork = active.wait_for_frame().then(() => {
       if (active !== lab) return;
-      if (steps && rates && rates === playbackRates) rates.growth(performance.now(), steps);
-      if (capture && capture === playbackCapture?.window) capture.growth(performance.now(), steps);
+      const completedAt = performance.now();
+      if (steps && rates && rates === playbackRates) rates.growth(completedAt, steps);
+      if (capture && capture === playbackCapture?.window) {
+        capture.growth(completedAt, steps);
+        completeSlice?.(completedAt);
+      }
       if (adaptive && adaptive === adaptiveGrowth) {
-        adaptive.complete(measure, steps, performance.now() - frameStarted);
+        adaptive.complete(measure, steps, completedAt - frameStarted);
         if (steps) {
           const text = `Last batch · ${steps} steps`;
           if (adaptiveGrowthStatus.textContent !== text) adaptiveGrowthStatus.textContent = text;
@@ -836,6 +875,9 @@ function updateFrame(now) {
     }
   } catch (error) {
     if (String(error).startsWith('Live profile chart:')) {
+      if (playbackCapture?.window) {
+        finishPlaybackCapture(playbackCapture, 'Recording stopped. The GPU chart switched to packed readback.');
+      }
       selectAttachmentChart('readback');
       liveProfileNotice.textContent = 'GPU chart unavailable. Showing packed readback.';
       return;
@@ -934,6 +976,7 @@ function setCut(value, showAttachment = false) {
   clearSampling();
   if (cut !== value || showAttachment !== attachmentView) resetPlaybackHistory();
   cut = value;
+  recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
   const nextAttachmentView = cut && showAttachment && mineral.value === 'halite';
   if (nextAttachmentView !== attachmentView) {
     attachmentView = nextAttachmentView;

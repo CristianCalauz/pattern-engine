@@ -1,4 +1,5 @@
 import {
+  captureSlicePlan,
   captureWindowMs,
   createPlaybackCapture,
   parsePlaybackCaptureFile,
@@ -206,5 +207,86 @@ Deno.test('comparison ignores JSON key order, adapter identity, and the settings
     throw new Error(
       'Comparison failed to match the field and view consistently',
     );
+  }
+});
+
+function sliceCapture() {
+  const started = 10000;
+  const capture = createPlaybackCapture(settings, started, true);
+  capture.sliceInput(started + 129);
+  const first = capture.sliceInput(started + 130);
+  capture.sliceInput(started + 296);
+  first(started + 305);
+  first(started + 320);
+  const third = capture.sliceInput(started + 533);
+  third(started + 545);
+  const unfinished = capture.sliceInput(started + 724);
+  unfinished(started + captureWindowMs);
+  capture.sliceInput(started + captureWindowMs);
+  return capture.report();
+}
+
+Deno.test('version 2 reports slice timings within the window and preserves unfinished inputs', () => {
+  const file = sliceCapture();
+  const [first, second, third, fourth] = file.slice_inputs;
+  const { requested, completed, median_ms, p95_ms } = file.slice_response;
+  if (
+    file.schema_version !== 2 || captureSlicePlan.length !== 30 ||
+    first.slice_percent !== -59 || first.frame_ready_ms !== 305 ||
+    second.frame_ready_ms !== null || third.frame_ready_ms !== 545 ||
+    fourth.frame_ready_ms !== null || requested !== 4 || completed !== 2 ||
+    median_ms !== 12 || p95_ms !== 175 ||
+    JSON.stringify(parsePlaybackCaptureFile(JSON.stringify(file))) !==
+      JSON.stringify(file)
+  ) {
+    throw new Error('Slice timings or unfinished samples changed');
+  }
+  const empty = createPlaybackCapture(settings, 0, true).report();
+  if (
+    empty.slice_response.median_ms !== null ||
+    empty.slice_response.p95_ms !== null
+  ) {
+    throw new Error(
+      'A capture without completed slices received a latency estimate',
+    );
+  }
+});
+
+Deno.test('slice capture import validates the sequence, completion order, and computed latency', () => {
+  const file = sliceCapture();
+  const [first, second, third, fourth] = file.slice_inputs;
+  const withFirst = (
+    changes,
+  ) => [{ ...first, ...changes }, second, third, fourth];
+  for (
+    const changes of [
+      { slice_inputs: withFirst({ slice_percent: 13 }) },
+      { slice_inputs: withFirst({ scheduled_ms: 120 }) },
+      { slice_inputs: withFirst({ input_ms: 129 }) },
+      { slice_inputs: withFirst({ frame_ready_ms: 129 }) },
+      { slice_inputs: withFirst({ frame_ready_ms: captureWindowMs }) },
+      { slice_inputs: withFirst({ frame_ready_ms: 546 }) },
+      { slice_response: { ...file.slice_response, p95_ms: 1 } },
+      { ...savedCapture('off'), schema_version: 2 },
+    ]
+  ) {
+    let accepted = true;
+    try {
+      parsePlaybackCaptureFile(JSON.stringify({ ...file, ...changes }));
+    } catch {
+      accepted = false;
+    }
+    if (accepted) throw new Error('Invalid slice capture accepted');
+  }
+});
+
+Deno.test('playback comparison matches scripted captures and separates fixed-view runs', () => {
+  const original = sliceCapture();
+  const replay = { ...original, growth_batch: 2 };
+  if (
+    !playbackCapturesMatch(original, replay) ||
+    playbackCapturesMatch(original, savedCapture())
+  ) {
+    throw new Error('Comparison used a different slice input protocol');
   }
 });

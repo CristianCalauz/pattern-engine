@@ -56,6 +56,8 @@ The lab applies a loaded capture’s field, camera, batch, and chart settings, t
 
 The lab can use a saved playback capture’s canvas and live chart pixel dimensions while fitting both previews to the responsive layout. [Matching saved render sizes](development-log.md#matching-saved-playback-render-sizes)
 
-**Measure slice response during live playback.** Add a repeatable sequence of slice inputs to the lab and report completed-frame latency alongside growth throughput at matched rendering dimensions.
+The Halite lab runs the same 30-input slice sequence as the Chrome benchmark. It reports median and p95 completion latency beside growth throughput and saves the raw samples for matched comparisons. [Slice response measurements](development-log.md#measuring-slice-response-in-the-lab)
+
+**Add matched slice-response captures to the case study.** Measure fixed and adaptive growth batches on both adapters and chart the tradeoff between growth throughput and slice response.
 
 Deployment is deferred during local development.
