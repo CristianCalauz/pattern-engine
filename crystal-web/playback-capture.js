@@ -1,4 +1,8 @@
-import { adaptiveBurstPolicy, isAdaptiveBatch } from './adaptive-growth.js';
+import {
+  adaptiveBurstPolicy,
+  frameGatedBurstBatch,
+  isAdaptiveBatch,
+} from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
 import {
   createPlaybackFrameTrace,
@@ -22,6 +26,7 @@ const sliceSchemaVersion = 2;
 const sliceSubmissionSchemaVersion = 3;
 const burstSchemaVersion = 4;
 const frameTraceSchemaVersion = 5;
+const gateTraceSchemaVersion = 6;
 const captureBurstPlan = burstSlicePlan(captureWindowMs);
 
 export function isScriptedPlaybackCapture(report) {
@@ -36,7 +41,12 @@ export function hasPlaybackSubmissionTimes(report) {
 }
 
 export function hasPlaybackFrameTrace(report) {
-  return report.schema_version === frameTraceSchemaVersion;
+  return report.schema_version === frameTraceSchemaVersion ||
+    hasPlaybackGateTrace(report);
+}
+
+export function hasPlaybackGateTrace(report) {
+  return report.schema_version === gateTraceSchemaVersion;
 }
 
 export function playbackSliceProtocol(report) {
@@ -124,8 +134,9 @@ export function createPlaybackCapture(
   const growth = [];
   const charts = [];
   const slices = [];
+  const traceGate = settings.growth_batch === frameGatedBurstBatch;
   const trace = traceFrames && slicePlan
-    ? createPlaybackFrameTrace(startedAt, captureWindowMs)
+    ? createPlaybackFrameTrace(startedAt, captureWindowMs, traceGate)
     : undefined;
   const inside = (at) => at >= startedAt && at < endsAt;
   return {
@@ -180,7 +191,7 @@ export function createPlaybackCapture(
       return {
         format: captureFormat,
         schema_version: trace
-          ? frameTraceSchemaVersion
+          ? (traceGate ? gateTraceSchemaVersion : frameTraceSchemaVersion)
           : protocol === 'burst'
           ? burstSchemaVersion
           : slicePlan
@@ -272,7 +283,7 @@ export function parsePlaybackCaptureFile(text) {
       !isScriptedPlaybackCapture(file))
   ) {
     throw new Error(
-      'Choose a Pattern Engine playback capture with schema version 1–5.',
+      'Choose a Pattern Engine playback capture with schema version 1–6.',
     );
   }
   const { runtime, workload, view, chart } = file;
@@ -350,8 +361,11 @@ export function parsePlaybackCaptureFile(text) {
     }
     expected.slice_response = summarizeSliceInputs(file.slice_inputs, protocol);
   }
+  const traceGate = hasPlaybackGateTrace(file);
   if (
-    hasPlaybackFrameTrace(file) && !validPlaybackFrameTrace(file, validSteps)
+    hasPlaybackFrameTrace(file) &&
+    ((traceGate && file.growth_batch !== frameGatedBurstBatch) ||
+      !validPlaybackFrameTrace(file, validSteps, traceGate))
   ) {
     throw new Error(
       'The frame trace does not match the recorded playback samples.',

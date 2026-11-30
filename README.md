@@ -97,6 +97,8 @@ New scripted captures show **Input to submission** and **Submission to completio
 
 Enable **Trace frames during slice measurements** to add chamber frame preparation, submission, and browser completion callbacks to the timeline. For a selected slice, the trace breaks down the time before its frame was submitted. Pass `--trace-frames` to the runner to record the same data on steady or burst captures. [Radeon frame traces](http://127.0.0.1:8080/paired-profile-study.html#burst-frame-trace) · [Trace experiment](docs/development-log.md#tracing-slice-stalls-on-radeon)
 
+With **Bursts · slow frames** and frame tracing enabled, open **Burst cap decisions** in the timeline. Each capped frame links to the ordinary or chart growth frame that most recently armed the gate. Use `--replay-batch --trace-frames` to record the saved capture’s batch setting by itself. [Burst gate evidence](http://127.0.0.1:8080/paired-profile-study.html#burst-gate-evidence)
+
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 
 Select a p95 value in the lab’s comparison table to open its capture timeline and zoom to the input that produced it. [Inspecting p95 from the comparison](docs/development-log.md#opening-the-p95-input-from-the-lab-table)

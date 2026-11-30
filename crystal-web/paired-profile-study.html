@@ -596,6 +596,25 @@
         </div>
         <a class="study-link study-readback-download" href="./burst-cadence-study-data.json" download>Download all 54 chart cadence captures <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-gate-evidence">
+        <summary>Which frames trigger the burst cap</summary>
+        <p>Ordinary growth supplied the latest slow-frame evidence for 103 of 142 capped batches on Radeon. Chart frames supplied the other 39. The nine GeForce traces had zero caps.</p>
+        <p>Each row totals three traces. Several capped batches can use the same evidence frame.</p>
+        <p id="burst-gate-evidence-status" role="status" hidden>Loading burst gate evidence…</p>
+        <div id="burst-gate-evidence-results" hidden>
+          <table class="study-table study-breakdown-table">
+            <caption class="sr-only">Capped batches by the frame that supplied evidence</caption>
+            <thead><tr><th scope="col">Adapter and interval</th><th scope="col">Ordinary</th><th scope="col">Chart</th></tr></thead>
+            <tbody id="burst-gate-evidence-rows"></tbody>
+          </table>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-gate-evidence-run">Capture <select id="burst-gate-evidence-run"></select></label>
+          </div>
+          <div id="burst-gate-evidence-view"></div>
+          <button id="burst-gate-evidence-download" class="study-link" type="button">Download selected trace <span aria-hidden="true">↓</span></button>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-gate-evidence-study-data.json" download>Download all 18 gate traces <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

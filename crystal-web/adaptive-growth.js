@@ -1,11 +1,11 @@
 // Frame times include the browser completion callback before the next frame can submit.
 const growAtMs = 24;
 const shrinkAtMs = 40;
-const sliceBudgetMs = 18;
+export const sliceBudgetMs = 18;
 const fastFrames = 3;
 const retryFrames = 24;
 const burstGapMs = 24;
-const slowFrameHoldMs = 240;
+export const slowFrameHoldMs = 240;
 export const adaptiveBurstBatch = 'adaptive-burst';
 export const tunedBurstBatch = 'adaptive-burst-1-40';
 export const frameGatedBurstBatch = 'adaptive-burst-frame-time';
@@ -75,8 +75,9 @@ export function createAdaptiveGrowth(batch) {
       growthOwed = steps === 0;
       const current = withChart ? chart : plain;
       // A capped frame measures a smaller batch than this lane's learned size.
-      if (steps < current.steps) return;
-      if (policy?.gateOnFrameTime && elapsed > sliceBudgetMs) {
+      if (steps < current.steps) return false;
+      const armed = Boolean(policy?.gateOnFrameTime && elapsed > sliceBudgetMs);
+      if (armed) {
         slowFrameUntil = completedAt + slowFrameHoldMs;
       }
       current.elapsed = elapsed;
@@ -93,6 +94,7 @@ export function createAdaptiveGrowth(batch) {
           current.fast = 0;
         }
       }
+      return armed;
     },
   };
 }

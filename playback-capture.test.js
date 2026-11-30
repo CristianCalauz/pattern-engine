@@ -7,7 +7,10 @@ import {
   playbackSlicePlan,
   playbackSliceProtocol,
 } from './crystal-web/playback-capture.js';
-import { sliceFrameWait } from './crystal-web/playback-frame-trace.js';
+import {
+  playbackGateDecisions,
+  sliceFrameWait,
+} from './crystal-web/playback-frame-trace.js';
 
 const settings = {
   measured_at: '2026-11-30T18:00:00Z',
@@ -537,5 +540,93 @@ Deno.test('traced imports reject mismatched slice frames, growth samples, and ov
       continue;
     }
     throw new Error('Inconsistent frame trace accepted');
+  }
+});
+
+function gateTraceCapture() {
+  const capture = createPlaybackCapture(
+    { ...settings, growth_batch: 'adaptive-burst-frame-time' },
+    10000,
+    'burst',
+    { traceFrames: true },
+  );
+  const ordinary = capture.trace.submit(10090, 10095, 2, false, 10089);
+  ordinary(10120, true);
+  capture.growth(10120, 2);
+  const slice = capture.sliceInput(10130);
+  const firstCap = capture.trace.submit(10160, 10162, 1, false, 10159);
+  firstCap(10178, false);
+  slice.submitted(10162);
+  slice.complete(10178);
+  capture.growth(10178, 1);
+  const chart = capture.trace.submit(10181, 10184, 2, true, 10180);
+  chart(10216, true);
+  capture.growth(10216, 2);
+  capture.trace.submit(10224, 10225, 1, false, 10220)(16000, false);
+  return capture.report();
+}
+
+Deno.test('a gate trace identifies ordinary and chart evidence even for an unfinished cap', () => {
+  const report = parsePlaybackCaptureFile(JSON.stringify(gateTraceCapture()));
+  const [ordinary, chart] = playbackGateDecisions(report.frame_trace);
+  if (
+    report.schema_version !== 6 || ordinary.frame.gate_source !== 0 ||
+    ordinary.source.sampled_chart ||
+    chart.frame.gate_source !== 2 || !chart.source.sampled_chart ||
+    chart.frame.ready_ms !== null
+  ) {
+    throw new Error('The trace lost one of the exact frame links');
+  }
+  const legacy = {
+    ...report,
+    schema_version: 5,
+    frame_trace: {
+      ...report.frame_trace,
+      frames: report.frame_trace.frames.map((
+        { start_ms, submitted_ms, ready_ms, steps, sampled_chart },
+      ) => ({ start_ms, submitted_ms, ready_ms, steps, sampled_chart })),
+    },
+  };
+  if (
+    !playbackCapturesMatch(
+      report,
+      parsePlaybackCaptureFile(JSON.stringify(legacy)),
+    )
+  ) {
+    throw new Error(
+      'Version 5 gated traces should still compare without provenance',
+    );
+  }
+});
+
+Deno.test('a gate trace rejects missing, stale, and ineligible evidence', () => {
+  const report = gateTraceCapture();
+  const [first, firstCap, chart, lastCap] = report.frame_trace.frames;
+  for (
+    const frames of [
+      [first, firstCap, chart, { ...lastCap, gate_source: 0 }],
+      [first, firstCap, chart, { ...lastCap, gate_source: null }],
+      [first, firstCap, chart, {
+        ...lastCap,
+        decision_ms: 456,
+        start_ms: 457,
+        submitted_ms: 458,
+      }],
+      [first, firstCap, { ...chart, gate_evidence: undefined }, lastCap],
+      [first, { ...firstCap, gate_evidence: true }, chart, lastCap],
+    ]
+  ) {
+    try {
+      parsePlaybackCaptureFile(
+        JSON.stringify({
+          ...report,
+          frame_trace: { ...report.frame_trace, frames },
+        }),
+      );
+    } catch (error) {
+      if (!error.message.includes('frame trace')) throw error;
+      continue;
+    }
+    throw new Error('Inconsistent gate evidence was accepted');
   }
 });

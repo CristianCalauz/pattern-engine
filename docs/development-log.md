@@ -1471,3 +1471,22 @@ The 54 captures issued 3,888 requests and completed 2,515. The policy columns gi
 The gate finished all nine GeForce captures at 150 steps/s with zero one-step batches. On Radeon, it improved median p95 by 17.5–19.2 ms and completed 61.1–65.3% of requests, compared with 52.8–54.2% for Adaptive. Against Adaptive, its median growth throughput was 15.8 steps/s lower at 125 ms, 11.8 higher at 250 ms, and 17.8 higher at 500 ms. Throughput ranges overlapped within each interval. The earlier 128³ grid sweep also measured a lower gated median at the same 250 ms setting, at 87.8 steps/s versus 100.5 here. The latency gains repeated across the three cadence settings, while the throughput estimates varied across repeats and sessions. [Interactive cadence comparison](../crystal-web/paired-profile-study.html#burst-cadence-experiment) · [Raw captures](../crystal-web/burst-cadence-study-data.json)
 
 Chrome verified the medians, ranges, shared axes, chart rates, downloads, and keyboard navigation at 320 px. The grid and cadence panels retained independent selections. The lab restored the 125 ms chart interval from a downloaded Radeon capture and replayed the same burst protocol. The earlier grid comparison passed its browser checks again, and all 55 Deno tests passed.
+
+### Tracing which frames trigger the burst cap
+
+Version 6 traces record which completed growth frames armed **Bursts · slow frames** and which source frame each capped batch used. The recorder uses the scheduler’s qualifying completion signal, so it links to the actual latest evidence. A source needs a full learned batch and a measured frame time over 18 ms. The gate can use that evidence for 240 ms when closely spaced slice requests keep the burst cap active. Saved traces retain the decision time and reject stale, missing, or ineligible evidence. The existing trace format still loads and compares in the lab.
+
+The runner used `--replay-batch --trace-frames --repeats=3` with the gated cadence captures. The 18 matched 128³ runs covered both GPUs and all three chart intervals. They issued 1,296 slice requests and completed 865. The table counts capped batches by evidence source across three captures per row.
+
+| Adapter | Chart interval | Ordinary growth | Chart growth |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 125 ms | 0 | 0 |
+| RTX 5070 Ti | 250 ms | 0 | 0 |
+| RTX 5070 Ti | 500 ms | 0 | 0 |
+| Integrated Radeon | 125 ms | 33 | 18 |
+| Integrated Radeon | 250 ms | 32 | 12 |
+| Integrated Radeon | 500 ms | 38 | 9 |
+
+Ordinary growth supplied the latest evidence for 103 of Radeon’s 142 caps. The chart share fell from 35% at 125 ms to 19% at 500 ms. Those 142 caps reused 53 distinct evidence frames. GeForce had zero qualifying slow frames or caps in these traces. The counts show which frame the combined policy used. Comparing a policy that only considers ordinary frames would measure how many of those caps depend on chart timing. [Burst gate evidence](../crystal-web/paired-profile-study.html#burst-gate-evidence) · [Raw traces](../crystal-web/burst-gate-evidence-study-data.json)
+
+Chrome checked the source counts against the archive and the timeline’s per-cap rows against their referenced frames. It also checked the version 5 timeline, keyboard navigation at 320 px, both downloads, and a live Radeon replay with version 6 evidence. All 57 Deno tests passed.

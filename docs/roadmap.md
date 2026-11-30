@@ -86,6 +86,8 @@ The 96³, 128³, and 160³ grid sweep shows where the frame-time gate trades gro
 
 The 128³ cadence sweep compares the GPU-resident chart at 125, 250, and 500 ms. Radeon’s frame-time gate completed a median of 15–17 one-step batches and improved p95 across all three settings. GeForce held 150 steps/s throughout. [Chart cadence results](development-log.md#measuring-how-chart-cadence-affects-the-burst-gate)
 
-**Trace which frames trigger the burst cap.** Use the frame trace to identify whether an ordinary growth frame or a chart frame supplied the slow timing evidence when a burst was capped.
+Gate traces link each capped frame to its latest qualifying slow frame. Ordinary growth supplied 103 of 142 capped decisions on Radeon. Chart frames supplied 39, with a larger share at the faster chart interval. [Burst gate evidence](development-log.md#tracing-which-frames-trigger-the-burst-cap)
+
+**Compare ordinary-frame evidence with the combined gate.** Measure how much the chart-backed evidence changes cap frequency, p95, and growth throughput at 125 and 500 ms.
 
 Deployment is deferred during local development.

@@ -894,7 +894,7 @@ function updateFrame(now) {
       task.pendingSlice = undefined;
       frameSlice.submitted(submittedAt);
     }
-    const completeTrace = trace?.submit(frameStarted, submittedAt, steps, measure);
+    const completeTrace = trace?.submit(frameStarted, submittedAt, steps, measure, now);
     warmStart = false;
     if (steps) lastAdvance = now;
     stepCount += steps;
@@ -906,17 +906,16 @@ function updateFrame(now) {
       if (active !== lab) return;
       const completedAt = performance.now();
       if (steps && rates && rates === playbackRates) rates.growth(completedAt, steps);
+      const currentAdaptive = adaptive && adaptive === adaptiveGrowth;
+      const armedGate = currentAdaptive && adaptive.complete(measure, steps, completedAt - frameStarted, completedAt);
       if (capture && capture === playbackCapture?.window) {
         capture.growth(completedAt, steps);
         frameSlice?.complete(completedAt);
-        completeTrace?.(completedAt);
+        completeTrace?.(completedAt, armedGate);
       }
-      if (adaptive && adaptive === adaptiveGrowth) {
-        adaptive.complete(measure, steps, completedAt - frameStarted, completedAt);
-        if (steps) {
-          const text = `Last batch · ${steps} ${steps === 1 ? 'step' : 'steps'}`;
-          if (adaptiveGrowthStatus.textContent !== text) adaptiveGrowthStatus.textContent = text;
-        }
+      if (currentAdaptive && steps) {
+        const text = `Last batch · ${steps} ${steps === 1 ? 'step' : 'steps'}`;
+        if (adaptiveGrowthStatus.textContent !== text) adaptiveGrowthStatus.textContent = text;
       }
       canvas.hidden = false;
       poster.hidden = true;

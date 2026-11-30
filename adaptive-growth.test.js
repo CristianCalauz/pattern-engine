@@ -141,18 +141,25 @@ Deno.test('the frame-time gate requires recent slow evidence as well as close in
   const growth = createAdaptiveGrowth(frameGatedBurstBatch);
   growth.observeSlice(100);
   growth.observeSlice(112);
-  growth.complete(false, 2, 18, 114);
+  if (growth.complete(false, 2, 18, 114)) {
+    throw new Error('A frame at the threshold should not arm the gate');
+  }
   if (growth.choose(false, false, 115) !== 2) {
     throw new Error('A fast burst should keep its learned batch');
   }
-  growth.complete(true, 2, 21, 118);
+  if (!growth.complete(true, 2, 21, 118)) {
+    throw new Error('The recorder should receive the slow chart frame signal');
+  }
   if (growth.choose(false, false, 119) !== 1) {
     throw new Error('A recent slow chart frame should enable the cap');
   }
   growth.observeSlice(340);
   growth.observeSlice(352);
-  growth.complete(false, 1, 21, 354);
-  growth.complete(false, 0, 21, 355);
+  if (
+    growth.complete(false, 1, 21, 354) || growth.complete(false, 0, 21, 355)
+  ) {
+    throw new Error('Capped frames and redraws should not supply evidence');
+  }
   if (
     growth.choose(false, false, 357) !== 1 ||
     growth.choose(false, false, 358) !== 2

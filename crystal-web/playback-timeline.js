@@ -1,10 +1,14 @@
 import {
   hasPlaybackFrameTrace,
+  hasPlaybackGateTrace,
   hasPlaybackSubmissionTimes,
   isScriptedPlaybackCapture,
   playbackSliceProtocol,
 } from './playback-capture.js';
-import { sliceFrameWait } from './playback-frame-trace.js';
+import {
+  playbackGateDecisions,
+  sliceFrameWait,
+} from './playback-frame-trace.js';
 
 const zoomContextMs = 200;
 const minZoomMs = 500;
@@ -52,6 +56,8 @@ const percentage = (value) => value * 100 + '%';
 const milliseconds = (value) => value.toFixed(1) + ' ms';
 const sliceHeight = (value) => (value > 0 ? '+' : '') + value + '%';
 const count = (value, name) => value + ' ' + name + (value === 1 ? '' : 's');
+const evidenceLane = (frame) =>
+  frame.sampled_chart ? 'Chart growth' : 'Ordinary growth';
 const unfinishedMessages = {
   superseded: 'A newer slice request replaced this input before submission.',
   'awaiting submission': 'The recording ended before the frame was submitted.',
@@ -118,13 +124,61 @@ export function createPlaybackTimeline(target) {
   const phases = element('output', 'capture-timeline-phases');
   const frameWait = element('output', 'capture-timeline-phases');
   frameWait.dataset.frameWait = '';
-  target.append(controls, plot, caption, summary, phases, frameWait);
+  const gateDecisions = element('details', 'capture-gate-decisions');
+  const gateContent = element('div');
+  gateDecisions.append(
+    element('summary', '', 'Burst cap decisions'),
+    gateContent,
+  );
+  target.append(
+    controls,
+    plot,
+    caption,
+    summary,
+    phases,
+    frameWait,
+    gateDecisions,
+  );
 
   let report;
   let inputs = [];
   let visibleInputs = [];
   let shownRange;
   let hasSubmissionTimes = false;
+
+  function showGateDecisions() {
+    gateDecisions.hidden = !hasPlaybackGateTrace(report);
+    if (gateDecisions.hidden) return;
+    const caps = playbackGateDecisions(report.frame_trace);
+    if (!caps.length) {
+      gateContent.replaceChildren(
+        element('p', '', 'No burst caps in this trace.'),
+      );
+      return;
+    }
+    const table = element('table');
+    table.createCaption().textContent =
+      'Age runs from the evidence callback to the capped frame’s start.';
+    const headings = table.createTHead().insertRow();
+    for (const text of ['Batch start', 'Evidence frame', 'Age']) {
+      const heading = element('th', '', text);
+      heading.scope = 'col';
+      headings.append(heading);
+    }
+    const body = table.createTBody();
+    for (const { frame, source } of caps) {
+      const row = body.insertRow();
+      row.insertCell().textContent = milliseconds(frame.start_ms);
+      row.insertCell().textContent = evidenceLane(source) + ' · ' +
+        milliseconds(source.ready_ms - source.start_ms) +
+        ' to complete · ready at ' +
+        milliseconds(source.ready_ms);
+      row.insertCell().textContent = milliseconds(
+        frame.start_ms - source.ready_ms,
+      );
+    }
+    gateContent.replaceChildren(table);
+  }
 
   function draw() {
     const chosenIndex = inputPicker.selectedIndex;
@@ -143,6 +197,7 @@ export function createPlaybackTimeline(target) {
     const trace = hasPlaybackFrameTrace(report)
       ? report.frame_trace
       : undefined;
+    const tracedGate = hasPlaybackGateTrace(report);
     frameLabel.hidden = frameLane.hidden = !trace;
     for (const lane of [sliceLane, growthLane, frameLane, chartLane]) {
       lane.replaceChildren();
@@ -223,6 +278,12 @@ export function createPlaybackTimeline(target) {
         (frame.submitted_ms === null ? '—' : milliseconds(frame.submitted_ms)) +
         ' · Ready ' +
         (frame.ready_ms === null ? '—' : milliseconds(frame.ready_ms));
+      if (tracedGate && Number.isInteger(frame.gate_source)) {
+        const source = trace.frames[frame.gate_source];
+        mark.dataset.capped = '';
+        mark.title += ' · Capped by ' + evidenceLane(source).toLowerCase() +
+          ' ready at ' + milliseconds(source.ready_ms);
+      }
       frameLane.append(mark);
     }
     for (const update of report.chart_updates) {
@@ -250,8 +311,9 @@ export function createPlaybackTimeline(target) {
         : '') +
       'Taller growth ticks mark larger batches.' +
       (trace
-        ? ' Chamber frames show preparation in amber and submitted work in mint. Outlined frames were pending at the deadline.'
-        : '');
+        ? ' Chamber frames show preparation in amber and submitted work in mint. Dashed outlines mark frames pending at the deadline.'
+        : '') +
+      (tracedGate ? ' Violet marks capped growth.' : '');
     const submitted = input?.frame_submitted_ms;
     phases.hidden = submitted == null;
     if (submitted != null) {
@@ -326,6 +388,7 @@ export function createPlaybackTimeline(target) {
       if (report === capture && !inspect) return;
       if (report !== capture) {
         report = capture;
+        showGateDecisions();
         hasSubmissionTimes = hasPlaybackSubmissionTimes(capture);
         const burst = playbackSliceProtocol(capture) === 'burst';
         inputs = isScriptedPlaybackCapture(capture)

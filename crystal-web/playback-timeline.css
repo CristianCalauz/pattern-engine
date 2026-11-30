@@ -142,6 +142,7 @@
 }
 
 .capture-timeline-frame[data-unfinished] { background: transparent; border: 1px dashed var(--muted); }
+.capture-timeline-frame[data-capped] { outline: 1px solid #c5c7ff; outline-offset: 1px; }
 
 .capture-timeline-chart {
   top: 50%;
@@ -159,6 +160,12 @@
 .capture-timeline-caption, .capture-timeline-summary { color: var(--muted); }
 .capture-timeline-summary { display: block; margin-top: 7px; font-size: 0.88rem; }
 .capture-timeline-phases { display: block; margin-top: 6px; color: var(--mint); font: 0.8rem/1.5 var(--mono); }
+
+.capture-gate-decisions { margin: 12px 0; }
+.capture-gate-decisions summary { width: fit-content; cursor: pointer; color: var(--ink); }
+.capture-gate-decisions table { width: 100%; border-collapse: collapse; font: 0.77rem/1.5 var(--mono); }
+.capture-gate-decisions caption { margin: 6px 0; text-align: left; color: var(--muted); }
+.capture-gate-decisions :is(td, th) { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
 
 @media (max-width: 560px) {
   .capture-timeline-plot { grid-template-columns: minmax(60px, 6.6em) minmax(0, 1fr); }

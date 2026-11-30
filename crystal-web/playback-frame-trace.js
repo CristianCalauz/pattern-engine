@@ -1,6 +1,9 @@
-export function createPlaybackFrameTrace(origin, duration) {
+import { sliceBudgetMs, slowFrameHoldMs } from './adaptive-growth.js';
+
+export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
   const animation = [];
   const frames = [];
+  let lastEvidence = null;
   const elapsed = (at) => {
     const time = at - origin;
     return Number.isFinite(at) && time >= 0 && time < duration ? time : null;
@@ -11,7 +14,7 @@ export function createPlaybackFrameTrace(origin, duration) {
       const time = elapsed(at);
       if (time !== null) animation.push(time);
     },
-    submit(startedAt, submittedAt, steps, sampledChart) {
+    submit(startedAt, submittedAt, steps, sampledChart, decisionAt) {
       const start = elapsed(startedAt);
       if (start === null) return;
       const frame = {
@@ -21,9 +24,18 @@ export function createPlaybackFrameTrace(origin, duration) {
         steps,
         sampled_chart: sampledChart,
       };
+      if (traceGate && steps === 1) {
+        frame.gate_source = lastEvidence;
+        frame.decision_ms = elapsed(decisionAt);
+      }
+      const index = frames.length;
       frames.push(frame);
-      return (readyAt) => {
+      return (readyAt, armedGate) => {
         if (frame.submitted_ms !== null) frame.ready_ms = elapsed(readyAt);
+        if (traceGate && armedGate && frame.ready_ms !== null) {
+          frame.gate_evidence = true;
+          lastEvidence = index;
+        }
       };
     },
     report() {
@@ -35,7 +47,7 @@ export function createPlaybackFrameTrace(origin, duration) {
   };
 }
 
-export function validPlaybackFrameTrace(report, validSteps) {
+export function validPlaybackFrameTrace(report, validSteps, traceGate) {
   const { window_ms: duration, frame_trace: trace, growth_batches: growth } =
     report;
   if (!Array.isArray(trace?.animation_ms) || !Array.isArray(trace.frames)) {
@@ -49,8 +61,9 @@ export function validPlaybackFrameTrace(report, validSteps) {
 
   let previousReady = 0;
   let growthIndex = 0;
+  let lastEvidence = -1;
   const sliceFrames = new Set();
-  for (const frame of trace.frames) {
+  for (const [index, frame] of trace.frames.entries()) {
     if (
       !inWindow(frame?.start_ms, previousReady) ||
       typeof frame.sampled_chart !== 'boolean' ||
@@ -62,6 +75,28 @@ export function validPlaybackFrameTrace(report, validSteps) {
       return false;
     }
     if (ready !== null && !inWindow(ready, submitted)) return false;
+    if (traceGate) {
+      const {
+        gate_source: source,
+        decision_ms: decision,
+        gate_evidence: evidence,
+      } = frame;
+      if (steps === 1) {
+        if (
+          lastEvidence < 0 || source !== lastEvidence || !inWindow(decision) ||
+          decision > start ||
+          decision - trace.frames[source].ready_ms >= slowFrameHoldMs
+        ) return false;
+      } else if (source !== undefined || decision !== undefined) return false;
+
+      const duration = ready === null ? 0 : ready - start;
+      if (evidence === true) {
+        if (steps < 2 || duration <= sliceBudgetMs) return false;
+        lastEvidence = index;
+      } else if (
+        evidence !== undefined || (steps > 1 && duration > sliceBudgetMs)
+      ) return false;
+    }
     previousReady = ready ?? Infinity;
     if (submitted !== null) sliceFrames.add(`${submitted}/${ready}`);
     if (steps && ready !== null) {
@@ -97,4 +132,12 @@ export function sliceFrameWait(report, input) {
     animationCallbacks:
       trace.animation_ms.filter((time) => time >= start && time < end).length,
   };
+}
+
+export function playbackGateDecisions(trace) {
+  return trace.frames.filter((frame) => Number.isInteger(frame.gate_source))
+    .map((frame) => ({
+      frame,
+      source: trace.frames[frame.gate_source],
+    }));
 }

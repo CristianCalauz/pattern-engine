@@ -23,9 +23,10 @@ const adapter = options.find((value) =>
 const compareBurst = options.includes('--compare-burst-adaptive');
 const sweepBurstCap = options.includes('--sweep-burst-cap');
 const compareBurstGate = options.includes('--compare-burst-gate');
+const replayBatch = options.includes('--replay-batch');
 const traceFrames = options.includes('--trace-frames');
 const comparisons = Number(compareBurst) + Number(sweepBurstCap) +
-  Number(compareBurstGate);
+  Number(compareBurstGate) + Number(replayBatch);
 const count = repeats
   ? Number(repeats.split('=')[1])
   : sweepBurstCap
@@ -40,7 +41,7 @@ if (
       Number(traceFrames)
 ) {
   throw new Error(
-    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate]',
+    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--replay-batch | --compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate]',
   );
 }
 
@@ -63,7 +64,9 @@ const viewport = {
   deviceScaleFactor: 1.25,
   mobile: false,
 };
-const batches = compareBurstGate
+const batches = replayBatch
+  ? [reference.growth_batch]
+  : compareBurstGate
   ? ['adaptive', tunedBurstBatch, frameGatedBurstBatch]
   : sweepBurstCap
   ? ['adaptive', ...adaptiveBurstBatches]

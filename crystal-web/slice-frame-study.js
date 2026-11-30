@@ -1,5 +1,6 @@
 import { adaptiveBurstPolicy } from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
+import { playbackGateDecisions } from './playback-frame-trace.js';
 import { createPlaybackTimeline } from './playback-timeline.js';
 import { medianP95Phases, p95SlicePhases } from './slice-frame-metrics.js';
 
@@ -197,70 +198,143 @@ const observer = new IntersectionObserver(([entry]) => {
 }, { rootMargin: '350px' });
 observer.observe(el('slice-frame-timing'));
 
-async function showBurstFrameTrace() {
-  const status = el('burst-frame-trace-status');
-  status.hidden = false;
-  try {
-    const response = await fetch(
-      new URL('./burst-frame-trace-study-data.json', import.meta.url),
-    );
-    if (!response.ok) throw new Error('Archive unavailable');
-    const { captures } = await response.json();
-    if (!captures.length) throw new Error('Archive contains no captures');
-    const runs = captures.map(({ repeat, report }) => {
-      let longestWait = -1;
-      let inputIndex;
-      report.slice_inputs.forEach((input, index) => {
-        if (input.frame_ready_ms === null) return;
-        const wait = input.frame_submitted_ms - input.input_ms;
-        if (wait <= longestWait) return;
-        longestWait = wait;
-        inputIndex = index;
-      });
-      return { repeat, report, longestWait, inputIndex };
+function showBurstFrameTrace({ captures }) {
+  if (!captures.length) throw new Error('Archive contains no captures');
+  const runs = captures.map(({ repeat, report }) => {
+    let longestWait = -1;
+    let inputIndex;
+    report.slice_inputs.forEach((input, index) => {
+      if (input.frame_ready_ms === null) return;
+      const wait = input.frame_submitted_ms - input.input_ms;
+      if (wait <= longestWait) return;
+      longestWait = wait;
+      inputIndex = index;
     });
-    const picker = el('burst-frame-trace-run');
-    const timeline = createPlaybackTimeline(el('burst-frame-trace-view'));
-    picker.replaceChildren(...runs.map(({ repeat, report }, index) => {
-      const label = adaptiveBurstPolicy(report.growth_batch)?.label ??
-        'Adaptive';
-      return new Option(`${label} · Repeat ${repeat}`, index);
-    }));
-    picker.selectedIndex = runs.reduce(
-      (worst, { longestWait }, index) =>
-        longestWait > runs[worst].longestWait ? index : worst,
-      0,
+    return { repeat, report, longestWait, inputIndex };
+  });
+  const picker = el('burst-frame-trace-run');
+  const timeline = createPlaybackTimeline(el('burst-frame-trace-view'));
+  picker.replaceChildren(...runs.map(({ repeat, report }, index) => {
+    const label = adaptiveBurstPolicy(report.growth_batch)?.label ??
+      'Adaptive';
+    return new Option(`${label} · Repeat ${repeat}`, index);
+  }));
+  picker.selectedIndex = runs.reduce(
+    (worst, { longestWait }, index) =>
+      longestWait > runs[worst].longestWait ? index : worst,
+    0,
+  );
+  const showRun = () => {
+    const { report, inputIndex } = runs[picker.selectedIndex];
+    timeline.show(report, inputIndex, { inspect: true, focus: false });
+  };
+  picker.addEventListener('change', showRun);
+  el('burst-frame-trace-download').addEventListener('click', () => {
+    const { report, repeat } = runs[picker.selectedIndex];
+    downloadJson(
+      `pattern-engine-frame-trace-${report.growth_batch}-${repeat}.json`,
+      report,
     );
-    const showRun = () => {
-      const { report, inputIndex } = runs[picker.selectedIndex];
-      timeline.show(report, inputIndex, { inspect: true, focus: false });
-    };
-    picker.addEventListener('change', showRun);
-    el('burst-frame-trace-download').addEventListener('click', () => {
-      const { report, repeat } = runs[picker.selectedIndex];
-      downloadJson(
-        `pattern-engine-frame-trace-${report.growth_batch}-${repeat}.json`,
-        report,
-      );
-    });
-    showRun();
-    el('burst-frame-trace-results').hidden = false;
-    status.hidden = true;
-  } catch {
-    status.textContent =
-      'The frame traces could not be loaded. Reopen this panel to retry.';
-  }
+  });
+  showRun();
 }
 
-const tracePanel = el('burst-frame-trace');
-let traceLoading = false;
-async function loadOpenTracePanel() {
-  if (
-    !tracePanel.open || traceLoading || !el('burst-frame-trace-results').hidden
-  ) return;
-  traceLoading = true;
-  await showBurstFrameTrace();
-  traceLoading = false;
+function showGateEvidence({ adapters }) {
+  const rows = el('burst-gate-evidence-rows');
+  const runs = [];
+  for (const { id, intervals } of adapters) {
+    const label = id === 'geforce' ? 'GeForce' : 'Radeon';
+    for (const { interval, captures } of intervals) {
+      let ordinary = 0;
+      let chart = 0;
+      for (const { repeat, report } of captures) {
+        const decisions = playbackGateDecisions(report.frame_trace);
+        const chartCaps = decisions.filter(({ source }) =>
+          source.sampled_chart
+        );
+        chart += chartCaps.length;
+        ordinary += decisions.length - chartCaps.length;
+        const submitted = (chartCaps[0] ?? decisions[0])?.frame.submitted_ms;
+        const inputIndex = Number.isFinite(submitted)
+          ? report.slice_inputs.findIndex((input) =>
+            input.frame_submitted_ms === submitted
+          )
+          : -1;
+        runs.push({
+          id,
+          label,
+          interval,
+          repeat,
+          report,
+          inputIndex,
+          hasChartEvidence: chartCaps.length > 0,
+        });
+      }
+      const row = rows.insertRow();
+      const heading = element('th', '', `${label} · ${interval} ms`);
+      heading.scope = 'row';
+      row.append(heading);
+      row.insertCell().textContent = ordinary;
+      row.insertCell().textContent = chart;
+    }
+  }
+  const picker = el('burst-gate-evidence-run');
+  const timeline = createPlaybackTimeline(el('burst-gate-evidence-view'));
+  picker.replaceChildren(
+    ...runs.map(({ label, interval, repeat }, i) =>
+      new Option(`${label} · ${interval} ms · Repeat ${repeat}`, i)
+    ),
+  );
+  picker.selectedIndex = Math.max(
+    0,
+    runs.findIndex((run) => run.hasChartEvidence),
+  );
+  const showRun = () => {
+    const { report, inputIndex } = runs[picker.selectedIndex];
+    timeline.show(report, inputIndex, {
+      inspect: inputIndex >= 0,
+      focus: false,
+    });
+  };
+  picker.addEventListener('change', showRun);
+  el('burst-gate-evidence-download').addEventListener('click', () => {
+    const { id, interval, repeat, report } = runs[picker.selectedIndex];
+    downloadJson(
+      `pattern-engine-gate-evidence-${id}-${interval}-${repeat}.json`,
+      report,
+    );
+  });
+  showRun();
 }
-tracePanel.addEventListener('toggle', loadOpenTracePanel);
-loadOpenTracePanel();
+
+function mountTracePanel(id, render) {
+  const panel = el(id);
+  const status = el(`${id}-status`);
+  const results = el(`${id}-results`);
+  let loading = false;
+  async function loadOpenPanel() {
+    if (!panel.open || loading || !results.hidden) return;
+    loading = true;
+    status.textContent = 'Loading frame traces…';
+    status.hidden = false;
+    try {
+      const response = await fetch(
+        new URL(`./${id}-study-data.json`, import.meta.url),
+      );
+      if (!response.ok) throw new Error('Archive unavailable');
+      render(await response.json());
+      results.hidden = false;
+      status.hidden = true;
+    } catch {
+      status.textContent =
+        'The frame traces could not be loaded. Reopen this panel to retry.';
+    } finally {
+      loading = false;
+    }
+  }
+  panel.addEventListener('toggle', loadOpenPanel);
+  loadOpenPanel();
+}
+
+mountTracePanel('burst-frame-trace', showBurstFrameTrace);
+mountTracePanel('burst-gate-evidence', showGateEvidence);
