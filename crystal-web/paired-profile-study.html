@@ -516,6 +516,46 @@
         </div>
         <a class="study-link study-readback-download" href="./burst-frame-trace-study-data.json" download>Download all 18 Radeon frame traces <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-grid-experiment">
+        <summary>How the burst gate scales with grid size</summary>
+        <p>The gate kept GeForce at 150 steps/s at every grid. At 128³ on Radeon, it lowered median p95 from 45.7 to 22.0 ms while growth went from 89.7 to 87.8 steps/s.</p>
+        <p>Each bar is the median of three matched captures. The whiskers show the full range. P95 uses completed slice inputs.</p>
+        <p id="burst-grid-status" role="status" hidden>Loading grid captures…</p>
+        <div id="burst-grid-results" hidden>
+          <div class="study-chart-controls">
+            <label for="burst-grid-adapter">Graphics adapter <select id="burst-grid-adapter"></select></label>
+            <div class="study-legend">
+              <span class="study-separate">Adaptive</span>
+              <span class="study-cap">1 step, 40 ms</span>
+              <span class="study-fused">Frame-time gate</span>
+            </div>
+          </div>
+          <div class="study-charts">
+            <figure class="study-chart study-burst-grid-chart">
+              <figcaption><h3>P95 slice response</h3></figcaption>
+              <div id="burst-grid-latency"></div>
+            </figure>
+            <figure class="study-chart study-burst-grid-chart">
+              <figcaption><h3>Growth throughput</h3></figcaption>
+              <div id="burst-grid-throughput"></div>
+            </figure>
+          </div>
+          <div class="study-chart-controls study-burst-grid-picker">
+            <label for="burst-grid-edge">Grid <select id="burst-grid-edge"></select></label>
+          </div>
+          <table class="study-table study-breakdown-table">
+            <caption class="sr-only">Median slice completion and completed one-step batches for the selected adapter and grid</caption>
+            <thead><tr><th scope="col">Policy</th><th scope="col">Completed</th><th scope="col">1-step batches</th></tr></thead>
+            <tbody id="burst-grid-rows"></tbody>
+          </table>
+          <div class="study-chart-controls study-burst-grid-picker">
+            <label for="burst-grid-policy">Policy <select id="burst-grid-policy"></select></label>
+            <label for="burst-grid-repeat">Repeat <select id="burst-grid-repeat"></select></label>
+            <button id="burst-grid-download" class="study-link" type="button">Download selected capture <span aria-hidden="true">↓</span></button>
+          </div>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-grid-study-data.json" download>Download all 54 grid captures <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

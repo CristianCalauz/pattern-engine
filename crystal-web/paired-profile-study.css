@@ -126,6 +126,8 @@
   --series: var(--mint);
 }
 
+.study-cap { --series: #c5c7ff; }
+
 .study-legend span::before {
   display: inline-block;
   width: 12px;
@@ -267,6 +269,11 @@
 .study-experiment { margin-top: 16px; }
 .study-experiment summary { width: fit-content; cursor: pointer; font-weight: 580; }
 .study-experiment p { margin: 10px 0; color: var(--muted); }
+
+.study-burst-grid-chart { --chart-label: 4ch; --chart-value: 13ch; }
+.study-burst-grid-chart .study-chart-row > span:first-child { grid-row: span 3; }
+.study-burst-grid-picker { justify-content: flex-start; margin: 14px 0 0; }
+.study-burst-grid-picker + .study-breakdown-table { margin-top: 5px; }
 
 .study-breakdown-table {
   margin-top: 7px;
@@ -642,4 +649,8 @@
   .study-specimen { width: min(100%, 390px); }
   .study-table { font-size: 0.76rem; }
   .study-corners { gap: 7px 12px; padding: 11px; }
+}
+
+@media (max-width: 420px) {
+  .study-burst-grid-chart .study-ticks span:nth-child(even) { visibility: hidden; }
 }

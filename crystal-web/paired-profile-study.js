@@ -1,3 +1,4 @@
+import { frameGatedBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 
@@ -54,7 +55,7 @@ function chartSeries({ label, median, min, max }, series, { axisMax, unit, digit
   track.style.setProperty('--max', max / axisMax * 100 + '%');
   track.append(element('span', '', 'study-fill'), element('span', '', 'study-range'));
   const value = element('span', '', 'study-value ' + series);
-  value.title = `${label} · run medians ${min.toFixed(digits)}–${max.toFixed(digits)} ${unit}`;
+  value.title = `${label} · range ${min.toFixed(digits)}–${max.toFixed(digits)} ${unit}`;
   value.append(element('span', label + ' ', 'sr-only'), median.toFixed(digits) + ' ' + unit,
     element('span', `, range ${min.toFixed(digits)} to ${max.toFixed(digits)} ${unit}`, 'sr-only'));
   return [track, value];
@@ -75,7 +76,7 @@ function chartRows(target, rows, options) {
     const row = element('div', '', 'study-chart-row');
     row.append(element('span', label, boundary ? 'study-chart-boundary' : ''));
     for (const [i, measurement] of measurements.entries()) {
-      const series = i === 0 ? 'study-separate' : 'study-fused';
+      const series = measurement.series ?? (i === 0 ? 'study-separate' : 'study-fused');
       row.append(...chartSeries(measurement, series, options));
     }
     target.append(row);
@@ -389,6 +390,121 @@ function largerGridRecipes() {
     });
   }
 }
+
+function showBurstGridStudy(adapters) {
+  const adapter = el('burst-grid-adapter');
+  const gridPicker = el('burst-grid-edge');
+  const policy = el('burst-grid-policy');
+  const repeat = el('burst-grid-repeat');
+  const policies = [
+    { id: 'adaptive', label: 'Adaptive', series: 'study-separate' },
+    { id: tunedBurstBatch, label: '1 step, 40 ms', series: 'study-cap' },
+    { id: frameGatedBurstBatch, label: 'Frame-time gate', series: 'study-fused' },
+  ];
+  const results = new Map(adapters.map(({ id, grids }) => [id, grids.map(({ edge, captures }) => ({
+    edge,
+    conditions: policies.map(({ id, label, series }) => {
+      const runs = captures.filter(({ report }) => report.growth_batch === id);
+      const reports = runs.map(({ report }) => report);
+      return {
+        id, label, series,
+        runs,
+        latency: timingRange(reports.map(report => report.slice_response.p95_ms)),
+        throughput: timingRange(reports.map(report => report.rates.growth_steps_per_second)),
+        completion: timingRange(reports.map(({ slice_response: { completed, requested } }) =>
+          completed / requested * 100
+        )),
+        oneStep: timingRange(reports.map(report =>
+          report.growth_batches.filter(batch => batch.steps === 1).length
+        )),
+      };
+    }),
+  }))]));
+  const conditions = [...results.values()].flatMap(grids => grids.flatMap(grid => grid.conditions));
+  const metrics = [
+    { id: 'latency', unit: 'ms', tick: 20 },
+    { id: 'throughput', unit: 'steps/s', tick: 40 },
+  ].map(metric => ({
+    ...metric,
+    digits: 1,
+    axisMax: Math.ceil(Math.max(metric.tick, ...conditions.map(row => row[metric.id].max)) / metric.tick) * metric.tick,
+  }));
+
+  adapter.replaceChildren(...adapters.map(({ label, id }) => new Option(label, id)));
+  if (results.has('radeon')) adapter.value = 'radeon';
+  policy.replaceChildren(...policies.map(({ label, id }) => new Option(label, id)));
+  policy.value = frameGatedBurstBatch;
+  const selectedGrid = () => results.get(adapter.value).find(grid => String(grid.edge) === gridPicker.value);
+  const selectedCondition = () => selectedGrid().conditions.find(row => row.id === policy.value);
+
+  function updatePolicy() {
+    const previous = repeat.value;
+    repeat.replaceChildren(...selectedCondition().runs.map(run => new Option(String(run.repeat), run.repeat)));
+    if ([...repeat.options].some(option => option.value === previous)) repeat.value = previous;
+  }
+
+  function updateGrid() {
+    el('burst-grid-rows').replaceChildren(...selectedGrid().conditions.map(row => {
+      const item = element('tr');
+      const label = element('th', row.label);
+      label.scope = 'row';
+      item.append(label, element('td', row.completion.median.toFixed(1) + '%'), element('td', String(row.oneStep.median)));
+      return item;
+    }));
+    updatePolicy();
+  }
+
+  function updateAdapter() {
+    const grids = results.get(adapter.value);
+    const previous = gridPicker.value;
+    gridPicker.replaceChildren(...grids.map(({ edge }) => new Option(edge + '³', edge)));
+    gridPicker.value = grids.some(grid => String(grid.edge) === previous) ? previous : String(grids.at(-1).edge);
+    for (const metric of metrics) {
+      chartRows(el('burst-grid-' + metric.id), grids.map(({ edge, conditions }) => ({
+        label: edge + '³',
+        measurements: conditions.map(({ label, series, [metric.id]: range }) => ({
+          ...range, label: `${edge}³ · ${label}`, series,
+        })),
+      })), metric);
+    }
+    updateGrid();
+  }
+
+  adapter.addEventListener('change', updateAdapter);
+  gridPicker.addEventListener('change', updateGrid);
+  policy.addEventListener('change', updatePolicy);
+  el('burst-grid-download').addEventListener('click', () => {
+    const run = selectedCondition().runs.find(run => String(run.repeat) === repeat.value);
+    downloadJson(
+      `pattern-engine-grid-burst-${adapter.value}-${gridPicker.value}-${policy.value}-${repeat.value}.json`,
+      run.report,
+    );
+  });
+  updateAdapter();
+}
+
+const burstGridPanel = el('burst-grid-experiment');
+const burstGridResults = el('burst-grid-results');
+let burstGridLoading = false;
+async function loadOpenBurstGridPanel() {
+  if (!burstGridPanel.open || burstGridLoading || !burstGridResults.hidden) return;
+  const status = el('burst-grid-status');
+  burstGridLoading = true;
+  status.textContent = 'Loading grid captures…';
+  status.hidden = false;
+  try {
+    const { adapters } = await loadReports('burst-grid-study-data.json');
+    showBurstGridStudy(adapters);
+    burstGridResults.hidden = false;
+    status.hidden = true;
+  } catch {
+    status.textContent = 'The grid captures could not be loaded. Reopen this panel to retry.';
+  } finally {
+    burstGridLoading = false;
+  }
+}
+burstGridPanel.addEventListener('toggle', loadOpenBurstGridPanel);
+loadOpenBurstGridPanel();
 
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';

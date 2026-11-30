@@ -82,6 +82,8 @@ The lab’s **Bursts · slow frames** preset uses recent frame completion times 
 
 The lab can trace growth and redraw frames through submission and completion. Eighteen matched Radeon captures show how time before submission can accumulate. The earlier 292.6 ms p95 spike did not recur. [Radeon stall traces](development-log.md#tracing-slice-stalls-on-radeon)
 
-**Compare the burst gate across grid sizes.** Use matched 96³, 128³, and 160³ workloads to find where the frame-time threshold trades growth throughput for faster slice response.
+The 96³, 128³, and 160³ grid sweep shows where the frame-time gate trades growth throughput for faster slice response. It retained GeForce throughput at all three grids and reduced Radeon p95 most at 128³. [Grid sweep results](development-log.md#comparing-the-burst-gate-across-grid-sizes)
+
+**Measure how chart cadence affects the burst gate.** Compare the GPU-resident chart at 125, 250, and 500 ms on the same grid to see how sampling frequency changes gate activation and slice response.
 
 Deployment is deferred during local development.

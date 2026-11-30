@@ -1429,3 +1429,24 @@ The runner repeated the same 160³ burst workload with `--compare-burst-gate --t
 The longest input-to-submission wait among completed requests was 37.9 ms in Adaptive repeat 4, input 60. It included 22.8 ms awaiting earlier frame callbacks, 14.6 ms between frame calls, and 0.5 ms preparing the frame. The response completed 9.2 ms after submission. Across all traced runs, the slowest end-to-end response was 50.7 ms. The 292.6 ms p95 spike from the earlier gate experiment did not recur, so its cause remains open. [Interactive traces](../crystal-web/paired-profile-study.html#burst-frame-trace) · [Raw captures](../crystal-web/burst-frame-trace-study-data.json)
 
 Chrome verified the case-study timeline without WebGPU, keyboard selection at 320 px, and both downloads. The selected trace restored and reran in the Radeon lab with matching settings. All 55 Deno tests passed.
+
+### Comparing the burst gate across grid sizes
+
+The grid sweep rebuilt the same halite recipe at 96³, 128³, and 160³ on the RTX 5070 Ti and integrated Radeon. Each capture started at step 96 with nearby seeds, dissolved level 0.64, and an 18° rotation. The camera, 833 × 468 attachment view, and 815 × 242 GPU-resident chart at 250 ms were held fixed. Each six-second capture issued 72 requests in the same six bursts.
+
+The runner used `--compare-burst-gate --repeats=3` at each grid. Adaptive, the one-step 40 ms preset, and the frame-time gate rotated through every run position within each adapter and grid block. The six blocks alternated adapters. The archive records the block order, adapter metadata, and all 54 captures. Bars show the median of three per-capture results and whiskers show the full range. P95 uses completed slice requests. Throughput counts whole-grid growth steps per second.
+
+Each cell gives median p95 in milliseconds and median growth steps per second. The 54 captures issued 3,888 slice requests and completed 2,540.
+
+| Adapter | Grid | Adaptive | 1 step, 40 ms | Frame-time gate |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 96³ | 14.9 / 150.0 | 13.7 / 122.0 | 14.0 / 150.0 |
+| RTX 5070 Ti | 128³ | 14.5 / 150.0 | 14.8 / 122.0 | 14.8 / 150.0 |
+| RTX 5070 Ti | 160³ | 16.0 / 150.0 | 16.7 / 122.0 | 15.7 / 150.0 |
+| Integrated Radeon | 96³ | 29.2 / 148.7 | 17.5 / 126.3 | 25.1 / 133.7 |
+| Integrated Radeon | 128³ | 45.7 / 89.7 | 20.0 / 98.8 | 22.0 / 87.8 |
+| Integrated Radeon | 160³ | 41.3 / 43.3 | 27.3 / 49.7 | 30.1 / 43.7 |
+
+The gate completed zero one-step batches in all nine GeForce captures and sustained 150 steps/s in every repeat. Its Radeon median rose from 13 one-step batches at 96³ to 15 at 128³ and 17 at 160³. At 96³, the gate traded 15.0 steps/s for 4.1 ms lower p95 compared with Adaptive. The gain was larger at 128³ and 160³, with median throughput within 2 steps/s of Adaptive. The fixed cap had the lowest median Radeon p95 at all three grids and higher median throughput than the gate at 128³ and 160³. Three repeats per condition leave substantial uncertainty about the throughput ordering. For example, 128³ Radeon Adaptive ranged from 80.0 to 136.7 steps/s. [Interactive grid comparison](../crystal-web/paired-profile-study.html#burst-grid-experiment) · [Raw captures](../crystal-web/burst-grid-study-data.json)
+
+Chrome checked the medians and ranges against the archive on shared axes, verified keyboard controls and readable axes at 320 px, and replayed a downloaded 128³ capture on Radeon. All 55 Deno tests passed.
