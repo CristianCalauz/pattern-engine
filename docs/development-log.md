@@ -1344,3 +1344,24 @@ One matched 160³ run per GPU used eight-step batches and the GPU-resident chart
 | Integrated Radeon | 17 of 72 | 55 | 0 | 110.7 | 134.2 ms |
 
 Chrome traced submission and completion for the exported requests on both GPUs. The checks covered keyboard selection, cancellation, restoring the burst sequence, and the 320 px timeline. The command-line runner replayed a downloaded burst at all four batch settings. The steady comparison and case-study checks passed, and all 48 Deno tests passed.
+
+### Comparing batch settings under bursts
+
+The burst study restores the 160³ nearby-pair Halite field at step 96. Each repeat uses the same camera and slice, 833 × 468 scene, and 815 × 242 GPU-resident chart at 250 ms. Chrome 158.0.8127.37 ran four repeats per batch setting on each GPU and rotated the batch order between repeats. The 32 six-second captures issued all 2,304 planned requests. Of those, 1,255 reached frame completion and 1,049 were superseded before submission. [Case study](../crystal-web/paired-profile-study.html#slice-bursts) · [Raw burst captures](../crystal-web/burst-study-data.json)
+
+The chart plots median completion rate against median growth throughput. Whiskers show the ranges across repeats. The table includes the median of each repeat’s p95 among completed requests. Selecting a repeat exposes its exact completion and supersession counts and each request’s outcome on the timeline.
+
+| Adapter | Batch | Completed | Growth steps/s | P95 of completed inputs |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 2 steps | 67.4% | 40.0 | 14.9 ms |
+| RTX 5070 Ti | 4 steps | 70.8% | 80.0 | 14.8 ms |
+| RTX 5070 Ti | 8 steps | 68.1% | 160.0 | 15.2 ms |
+| RTX 5070 Ti | Adaptive | 69.4% | 150.0 | 14.5 ms |
+| Integrated Radeon | 2 steps | 47.9% | 40.0 | 41.3 ms |
+| Integrated Radeon | 4 steps | 39.6% | 78.7 | 77.8 ms |
+| Integrated Radeon | 8 steps | 22.9% | 107.3 | 138.0 ms |
+| Integrated Radeon | Adaptive | 50.0% | 49.5 | 46.4 ms |
+
+On Radeon, the median completed count was 36 of 72 with Adaptive and 16.5 of 72 with eight-step batches. Adaptive p95 ranged from 43.4 to 52.3 ms, and eight-step p95 ranged from 99.4 to 152.6 ms. On GeForce, fixed eight-step batches reached 160 steps/s across all four repeats. The median completion rates for all GeForce settings fell between 67.4% and 70.8%.
+
+Chrome checked the chart against the raw samples without WebGPU, including its shared scales, keyboard controls, timeline outcomes, downloads, and 320 px layout. The downloaded burst capture replayed on Radeon across all four batch settings. The steady chart checks passed, and all 48 Deno tests passed.

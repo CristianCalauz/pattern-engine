@@ -362,6 +362,7 @@
         <a class="study-link" href="./slice-response-study-data.json" download>Download all 32 captures <span aria-hidden="true">↓</span></a>
         <a class="study-link" href="./#lab">Open the playback lab <span aria-hidden="true">↗</span></a>
         <a class="study-link" href="#slice-frame-timing">Break down p95 response <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="#slice-bursts">Compare burst playback <span aria-hidden="true">↓</span></a>
       </div>
     </section>
 
@@ -401,6 +402,55 @@
       <p class="study-chart-note">Each repeat contributes the completed input at p95 by total response. The bars average both intervals from the two middle repeats ordered by that total. Completion is the WebGPU queue callback.</p>
       <div class="study-actions">
         <a class="study-link" href="./slice-frame-study-data.json" download>Download all 32 timed captures <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="./#lab">Open the playback lab <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+
+    <section class="study-section" id="slice-bursts" aria-labelledby="slice-bursts-title">
+      <div class="study-section-heading">
+        <h2 id="slice-bursts-title">When slice inputs arrive in bursts</h2>
+        <p>On Radeon, Adaptive completed 50.0% of slice requests at 49.5 steps/s. Eight-step batches reached 107.3 steps/s and completed 22.9% of requests.</p>
+      </div>
+      <div class="study-chart-controls" id="burst-study-controls" hidden>
+        <label for="burst-study-adapter">Graphics adapter <select id="burst-study-adapter"></select></label>
+      </div>
+      <p class="study-chart-note" id="burst-study-status" role="status" hidden>Loading the burst captures…</p>
+      <div class="study-charts" id="burst-study-results" hidden>
+        <figure class="study-chart">
+          <figcaption>
+            <h3>Throughput and input completion</h3>
+            <p>Points show medians across four captures. Whiskers span their range. A marks Adaptive.</p>
+          </figcaption>
+          <div class="slice-study-plot" aria-hidden="true">
+            <p class="slice-study-y-label">Slice inputs completed (%)</p>
+            <div id="burst-study-y-ticks" class="slice-study-y-ticks"></div>
+            <div id="burst-study-plot" class="slice-study-plot-area"></div>
+            <div id="burst-study-x-ticks" class="slice-study-x-ticks"></div>
+            <p class="slice-study-x-label">Growth throughput (steps/s)</p>
+          </div>
+        </figure>
+        <div class="study-chart slice-study-details">
+          <h3>Recorded results</h3>
+          <table class="study-table slice-study-table">
+            <caption class="sr-only">Median across captures for the selected adapter</caption>
+            <thead><tr><th scope="col">Batch</th><th scope="col">Steps/s</th><th scope="col">P95 slice</th><th scope="col">Completed</th></tr></thead>
+            <tbody id="burst-study-rows"></tbody>
+          </table>
+          <div class="study-chart-controls slice-study-pickers">
+            <label for="burst-study-batch">Batch <select id="burst-study-batch"></select></label>
+            <label for="burst-study-repeat">Repeat <select id="burst-study-repeat"></select></label>
+          </div>
+          <output id="burst-study-run" class="study-chart-note" for="burst-study-adapter burst-study-batch burst-study-repeat"></output>
+          <button id="burst-study-download" class="study-link" type="button">Download burst capture JSON <span aria-hidden="true">↓</span></button>
+        </div>
+      </div>
+      <details class="study-chart capture-timeline-panel" id="burst-study-timeline" hidden>
+        <summary>Inspect selected burst timeline</summary>
+        <div id="burst-study-timeline-view"></div>
+      </details>
+      <p class="study-chart-note">Each six-second repeat sends six groups of 12 slice requests. Requests within a group are scheduled 12 ms apart. P95 uses the requests that reached a completed frame.</p>
+      <div class="study-actions">
+        <a class="study-link" href="./burst-study-data.json" download>Download all 32 burst captures <span aria-hidden="true">↓</span></a>
         <a class="study-link" href="./#lab">Open the playback lab <span aria-hidden="true">↗</span></a>
       </div>
     </section>

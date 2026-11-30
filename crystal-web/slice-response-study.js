@@ -2,10 +2,21 @@ import { downloadJson } from './download-json.js';
 import { createPlaybackTimeline } from './playback-timeline.js';
 
 const el = (id) => document.getElementById(id);
-const archiveFile = new URL(
-  './slice-response-study-data.json',
-  import.meta.url,
-);
+const studies = [
+  {
+    section: 'slice-response',
+    prefix: 'slice-study',
+    timeline: 'study-capture-timeline',
+    file: 'slice-response-study-data.json',
+  },
+  {
+    section: 'slice-bursts',
+    prefix: 'burst-study',
+    timeline: 'burst-study-timeline',
+    file: 'burst-study-data.json',
+    burst: true,
+  },
+];
 const batches = [
   { id: 2, label: '2 steps', mark: '2' },
   { id: 4, label: '4 steps', mark: '4' },
@@ -13,7 +24,7 @@ const batches = [
   { id: 'adaptive', label: 'Adaptive', mark: 'A' },
 ];
 
-function timingRange(values) {
+function medianRange(values) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
   if (!sorted.length) return null;
   const lower = Math.floor((sorted.length - 1) / 2);
@@ -33,11 +44,16 @@ function summarize(captures) {
     return {
       ...batch,
       runs,
-      throughput: timingRange(
+      throughput: medianRange(
         runs.map(({ report }) => report.rates.growth_steps_per_second),
       ),
-      latency: timingRange(
+      latency: medianRange(
         runs.map(({ report }) => report.slice_response.p95_ms),
+      ),
+      completion: medianRange(
+        runs.map(({ report: { slice_response: { completed, requested } } }) =>
+          requested ? completed / requested * 100 : null
+        ),
       ),
       completed: runs.reduce(
         (sum, { report }) => sum + report.slice_response.completed,
@@ -54,11 +70,16 @@ function summarize(captures) {
 const metric = (value, unit) =>
   Number.isFinite(value) ? value.toFixed(1) + ' ' + unit : '—';
 
-function renderPlot(conditions, { xMax, yMax }) {
-  const plot = el('slice-study-plot');
+const percent = (value) =>
+  Number.isFinite(value) ? value.toFixed(1) + '%' : '—';
+
+function renderPlot(plot, conditions, { xMax, yMax }, burst) {
   plot.replaceChildren();
-  for (const { id, label, mark, throughput, latency } of conditions) {
-    if (!throughput || !latency) continue;
+  for (
+    const { id, label, mark, throughput, latency, completion } of conditions
+  ) {
+    const vertical = burst ? completion : latency;
+    if (!throughput || !vertical) continue;
     const point = document.createElement('div');
     point.className = 'slice-study-point';
     point.dataset.batch = id;
@@ -66,15 +87,17 @@ function renderPlot(conditions, { xMax, yMax }) {
     point.title = [
       label,
       metric(throughput.median, 'steps/s'),
-      metric(latency.median, 'ms p95'),
+      burst
+        ? percent(vertical.median) + ' completed'
+        : metric(vertical.median, 'ms p95'),
     ].join(' · ');
     const variables = {
       '--x': throughput.median / xMax,
-      '--y': 1 - latency.median / yMax,
+      '--y': 1 - vertical.median / yMax,
       '--x-min': throughput.min / xMax,
       '--x-span': (throughput.max - throughput.min) / xMax,
-      '--y-top': 1 - latency.max / yMax,
-      '--y-span': (latency.max - latency.min) / yMax,
+      '--y-top': 1 - vertical.max / yMax,
+      '--y-span': (vertical.max - vertical.min) / yMax,
     };
     for (const [name, position] of Object.entries(variables)) {
       point.style.setProperty(name, position * 100 + '%');
@@ -89,11 +112,11 @@ function renderPlot(conditions, { xMax, yMax }) {
   }
 }
 
-function renderTable(conditions) {
-  const body = el('slice-study-rows');
+function renderTable(body, conditions, burst) {
   body.replaceChildren();
   for (
-    const { id, label, throughput, latency, completed, requested } of conditions
+    const { id, label, throughput, latency, completion, completed, requested }
+      of conditions
   ) {
     const row = body.insertRow();
     row.dataset.batch = id;
@@ -103,16 +126,20 @@ function renderTable(conditions) {
     row.append(heading);
     row.insertCell().textContent = metric(throughput?.median, 'steps/s');
     row.insertCell().textContent = metric(latency?.median, 'ms');
-    row.insertCell().textContent = completed + '/' + requested;
+    row.insertCell().textContent = burst
+      ? percent(completion?.median)
+      : completed + '/' + requested;
   }
 }
 
-function showStudy(adapters) {
-  const adapter = el('slice-study-adapter');
-  const batch = el('slice-study-batch');
-  const repeat = el('slice-study-repeat');
-  const selectedRun = el('slice-study-run');
-  const timelinePanel = el('study-capture-timeline');
+function showStudy(adapters, { prefix, timeline: timelineId, burst }) {
+  const field = (suffix) => el(prefix + '-' + suffix);
+  const adapter = field('adapter');
+  const batch = field('batch');
+  const repeat = field('repeat');
+  const selectedRun = field('run');
+  const results = field('results');
+  const timelinePanel = el(timelineId);
   let timeline;
   const adapterResults = new Map(
     adapters.map(({ id, captures }) => [id, summarize(captures)]),
@@ -122,18 +149,20 @@ function showStudy(adapters) {
     Math.ceil((Math.max(0, ...values) + 17) / 40) * 40;
   const axis = {
     xMax: paddedMax(conditions.map(({ throughput }) => throughput?.max ?? 0)),
-    yMax: paddedMax(conditions.map(({ latency }) => latency?.max ?? 0)),
+    yMax: burst
+      ? 100
+      : paddedMax(conditions.map(({ latency }) => latency?.max ?? 0)),
   };
   for (let i = 0; i <= 4; i++) {
     for (
       const [id, value] of [
-        ['slice-study-x-ticks', i * axis.xMax / 4],
-        ['slice-study-y-ticks', (4 - i) * axis.yMax / 4],
+        ['x-ticks', i * axis.xMax / 4],
+        ['y-ticks', (4 - i) * axis.yMax / 4],
       ]
     ) {
       const tick = document.createElement('span');
       tick.textContent = value;
-      el(id).append(tick);
+      field(id).append(tick);
     }
   }
   adapter.replaceChildren(
@@ -152,17 +181,25 @@ function showStudy(adapters) {
 
   function updateTimeline() {
     if (!timelinePanel.open) return;
-    timeline ??= createPlaybackTimeline(el('study-capture-timeline-view'));
+    timeline ??= createPlaybackTimeline(el(timelineId + '-view'));
     timeline.show(report());
   }
 
   function updateRun() {
     const { rates, slice_response: response } = report();
-    selectedRun.textContent = [
+    const metrics = [
       metric(rates.growth_steps_per_second, 'steps/s'),
       metric(response.p95_ms, 'ms p95'),
-      response.completed + '/' + response.requested + ' inputs',
-    ].join(' · ');
+      response.completed + '/' + response.requested +
+      (burst ? ' completed' : ' inputs'),
+    ];
+    if (burst) {
+      metrics.push(response.superseded + ' superseded');
+      const unfinished = response.unsubmitted_at_deadline +
+        response.submitted_without_completion;
+      if (unfinished) metrics.push(unfinished + ' unfinished at deadline');
+    }
+    selectedRun.textContent = metrics.join(' · ');
     updateTimeline();
   }
 
@@ -175,9 +212,7 @@ function showStudy(adapters) {
       repeat.value = previous;
     }
     for (
-      const node of document.querySelectorAll(
-        '#slice-study-results [data-batch]',
-      )
+      const node of results.querySelectorAll('[data-batch]')
     ) {
       node.toggleAttribute('data-selected', node.dataset.batch === batch.value);
     }
@@ -186,8 +221,8 @@ function showStudy(adapters) {
 
   function updateAdapter() {
     const conditions = adapterResults.get(adapter.value);
-    renderPlot(conditions, axis);
-    renderTable(conditions);
+    renderPlot(field('plot'), conditions, axis, burst);
+    renderTable(field('rows'), conditions, burst);
     updateBatch();
   }
 
@@ -195,35 +230,38 @@ function showStudy(adapters) {
   batch.addEventListener('change', updateBatch);
   repeat.addEventListener('change', updateRun);
   timelinePanel.addEventListener('toggle', updateTimeline);
-  el('slice-study-download').addEventListener('click', () => {
+  field('download').addEventListener('click', () => {
     downloadJson(
-      'pattern-engine-slice-response-' + adapter.value + '-' + batch.value +
+      'pattern-engine-slice-' + (burst ? 'burst-' : 'response-') +
+        adapter.value + '-' + batch.value +
         '-repeat-' + repeat.value + '.json',
       report(),
     );
   });
   updateAdapter();
-  el('slice-study-controls').hidden = el('slice-study-results').hidden = false;
+  field('controls').hidden = results.hidden = false;
   timelinePanel.hidden = false;
 }
 
-async function loadStudy() {
-  const status = el('slice-study-status');
+async function loadStudy(study) {
+  const status = el(study.prefix + '-status');
   status.hidden = false;
   try {
-    const response = await fetch(archiveFile);
+    const response = await fetch(new URL(study.file, import.meta.url));
     if (!response.ok) throw new Error('Capture archive unavailable.');
     const { adapters } = await response.json();
-    showStudy(adapters);
+    showStudy(adapters, study);
     status.hidden = true;
   } catch {
     status.textContent = 'Could not load the capture charts.';
   }
 }
 
-const observer = new IntersectionObserver(([entry]) => {
-  if (!entry.isIntersecting) return;
-  observer.disconnect();
-  loadStudy();
-}, { rootMargin: '350px' });
-observer.observe(el('slice-response'));
+for (const study of studies) {
+  const observer = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    loadStudy(study);
+  }, { rootMargin: '350px' });
+  observer.observe(el(study.section));
+}

@@ -72,6 +72,8 @@ The lab’s p95 values open the exact recorded input in the corresponding captur
 
 The lab records 72-input bursts and reports which requests reached a completed frame, were superseded, or were pending at the deadline. Saved burst captures restore the same sequence. [Burst measurements](development-log.md#measuring-rapid-slice-input)
 
-**Compare batch settings under bursts.** Measure completion rate, response time, and growth throughput across fixed and adaptive batches on both adapters.
+The case study compares completion rate, response time, and growth throughput across fixed and adaptive batches on both adapters. All 32 burst captures can be inspected and replayed. [Matched burst results](development-log.md#comparing-batch-settings-under-bursts)
+
+**Test a burst-aware scheduling policy.** Compare Adaptive with a variant that adjusts batch size when slice requests arrive close together.
 
 Deployment is deferred during local development.
