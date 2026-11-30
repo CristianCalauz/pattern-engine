@@ -1,4 +1,7 @@
-import { createAdaptiveGrowth } from './crystal-web/adaptive-growth.js';
+import {
+  adaptiveBurstBatch,
+  createAdaptiveGrowth,
+} from './crystal-web/adaptive-growth.js';
 
 Deno.test('adaptive growth learns ordinary and chart frames separately', () => {
   const growth = createAdaptiveGrowth();
@@ -47,7 +50,7 @@ Deno.test('slow slice changes get one redraw before growth resumes', () => {
 });
 
 Deno.test('burst scheduling caps growth after close inputs and restores the learned size', () => {
-  const growth = createAdaptiveGrowth(true);
+  const growth = createAdaptiveGrowth(adaptiveBurstBatch);
   for (let i = 0; i < 6; i++) {
     growth.complete(false, growth.choose(false, false), 14);
   }
@@ -76,7 +79,7 @@ Deno.test('burst scheduling caps growth after close inputs and restores the lear
 });
 
 Deno.test('burst priority still gives growth a turn and leaves ordinary Adaptive unchanged', () => {
-  const burst = createAdaptiveGrowth(true);
+  const burst = createAdaptiveGrowth(adaptiveBurstBatch);
   const ordinary = createAdaptiveGrowth();
   for (const growth of [burst, ordinary]) {
     growth.complete(false, 2, 25);
@@ -92,5 +95,43 @@ Deno.test('burst priority still gives growth a turn and leaves ordinary Adaptive
     ordinary.choose(false, true, 120) !== 2
   ) {
     throw new Error('The redraw should be followed by growth');
+  }
+});
+
+Deno.test('burst tuning presets apply their own cap and expiry without training on reduced work', () => {
+  for (
+    const [preset, cap, hold] of [
+      ['adaptive-burst-1-40', 1, 40],
+      ['adaptive-burst-2-80', 2, 80],
+      ['adaptive-burst-2-40', 2, 40],
+    ]
+  ) {
+    const growth = createAdaptiveGrowth(preset);
+    for (let i = 0; i < 6; i++) {
+      growth.complete(false, growth.choose(false, false), 14);
+    }
+    growth.observeSlice(100);
+    growth.observeSlice(112);
+    growth.complete(false, growth.choose(false, false, 120), 80);
+    if (
+      growth.choose(false, false, 111 + hold) !== cap ||
+      growth.choose(false, false, 112 + hold) !== 8
+    ) {
+      throw new Error(
+        'Burst cap, hold time, or learned batch was lost for ' + preset,
+      );
+    }
+  }
+  const growth = createAdaptiveGrowth('adaptive-burst-2-40');
+  growth.observeSlice(100);
+  growth.observeSlice(112);
+  for (const at of [113, 127, 141]) {
+    growth.complete(false, growth.choose(false, false, at), 14);
+  }
+  if (
+    growth.choose(false, false, 151) !== 2 ||
+    growth.choose(false, false, 152) !== 4
+  ) {
+    throw new Error('A matching two-step frame should train the learned batch');
   }
 });

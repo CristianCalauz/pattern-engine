@@ -468,6 +468,22 @@
         </table>
         <a class="study-link study-readback-download" href="./adaptive-burst-study-data.json" download>Download all 16 Adaptive experiment captures <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-cap-experiment">
+        <summary>Tuning the burst cap on Radeon</summary>
+        <p>The 40 ms one-step preset recovered 9.3 steps/s over the original 80 ms preset while completing more requests. Each row shows the median of five matched captures. P95 uses completed requests.</p>
+        <table class="study-table study-breakdown-table">
+          <caption class="sr-only">Radeon burst cap and hold time sweep</caption>
+          <thead><tr><th scope="col">Cap and hold</th><th scope="col">Completed</th><th scope="col">P95</th><th scope="col">Steps/s</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Adaptive</th><td>51.4%</td><td>43.2 ms</td><td>51.0</td></tr>
+            <tr><th scope="row">1 step · 80 ms</th><td>58.3%</td><td>26.9 ms</td><td>42.5</td></tr>
+            <tr><th scope="row">1 step · 40 ms</th><td>62.5%</td><td>25.2 ms</td><td>51.8</td></tr>
+            <tr><th scope="row">2 steps · 80 ms</th><td>55.6%</td><td>36.3 ms</td><td>53.0</td></tr>
+            <tr><th scope="row">2 steps · 40 ms</th><td>54.2%</td><td>35.2 ms</td><td>48.7</td></tr>
+          </tbody>
+        </table>
+        <a class="study-link study-readback-download" href="./burst-cap-study-data.json" download>Download all 25 tuning captures <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

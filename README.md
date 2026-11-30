@@ -81,6 +81,8 @@ The burst study compares input completion, p95 response, and growth throughput a
 
 Choose **Adaptive · bursts** under **Steps per submission** to use smaller growth batches during closely spaced slice requests. Pass `--compare-burst-adaptive` to the slice-response runner to compare the two Adaptive policies on the same saved workload. [Adaptive burst experiment](docs/development-log.md#testing-one-step-growth-during-bursts)
 
+Under **Adaptive bursts**, the lab also offers one- and two-step caps with 40 or 80 ms hold windows. The original **Adaptive · bursts** preset uses one step and 80 ms. Pass `--sweep-burst-cap --repeats=5` to compare all four presets and uncapped Adaptive in a rotated sweep. [Radeon tuning results](docs/development-log.md#tuning-the-burst-cap-on-radeon)
+
 The case study compares fixed and adaptive batches in 32 matched 160³ lab captures. Switch adapters to see throughput and p95 on shared axes, then download any repeat for replay in the lab. [Matched playback charts](http://127.0.0.1:8080/paired-profile-study.html#slice-response)
 
 Open **Inspect selected capture timeline** in the case study, or **Capture timeline** below the lab’s recorded results. The three tracks show slice response intervals, completed growth batches, and chart updates. Select an input and choose **Around selected input** to see its timing and the work that completed during the response. [Playback timeline](docs/development-log.md#inspecting-individual-playback-captures)

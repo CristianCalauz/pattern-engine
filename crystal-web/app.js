@@ -1,4 +1,4 @@
-import { adaptiveBurstBatch, createAdaptiveGrowth, isAdaptiveBatch } from './adaptive-growth.js';
+import { adaptiveBurstBatches, adaptiveBurstPolicy, createAdaptiveGrowth, isAdaptiveBatch } from './adaptive-growth.js';
 import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
@@ -50,6 +50,9 @@ const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const growthBatch = el('growth-batch');
+for (const batch of adaptiveBurstBatches) {
+  el('burst-batch-options').append(new Option(adaptiveBurstPolicy(batch).label, batch));
+}
 const adaptiveGrowthStatus = el('adaptive-growth-status');
 const playbackMeter = el('playback-meter');
 const playbackMeterState = el('playback-meter-state');
@@ -404,7 +407,7 @@ function resetPlaybackRates() {
 
 function resetPlaybackHistory() {
   resetPlaybackRates();
-  adaptiveGrowth = createAdaptiveGrowth(growthBatch.value === adaptiveBurstBatch);
+  adaptiveGrowth = createAdaptiveGrowth(growthBatch.value);
   adaptiveGrowthStatus.hidden = !isAdaptiveBatch(growthBatch.value);
   adaptiveGrowthStatus.textContent = 'Starts at 2 steps';
 }
@@ -845,9 +848,10 @@ function updateFrame(now) {
     const trial = viewedTrial();
     const advance = trial === undefined && growing && now - lastAdvance >= 40;
     const batch = mineral.value === 'halite' ? growthBatch.value : '2';
-    const adaptive = advance && isAdaptiveBatch(batch) && !reset && !warmStart
+    const adaptiveAdvance = advance && isAdaptiveBatch(batch);
+    const adaptive = adaptiveAdvance && !reset && !warmStart
       ? adaptiveGrowth : undefined;
-    let steps = advance ? (isAdaptiveBatch(batch) ? 2 : Number(batch)) : 0;
+    let steps = advance ? (adaptiveAdvance ? 2 : Number(batch)) : 0;
     if (reset) {
       resetField(active);
       steps = 0;
@@ -1004,7 +1008,7 @@ liveGrid.addEventListener('change', async () => {
 grid.addEventListener('change', showBenchmark);
 startingField.addEventListener('change', showBenchmark);
 function changeSlice() {
-  if (growing && cut && growthBatch.value === adaptiveBurstBatch) adaptiveGrowth.observeSlice(performance.now());
+  if (growing && cut && adaptiveBurstPolicy(growthBatch.value)) adaptiveGrowth.observeSlice(performance.now());
   clearSampling();
   updateLabels();
   if (attachmentProfile) showAttachmentProfile();

@@ -1,4 +1,4 @@
-import { adaptiveBurstBatch, isAdaptiveBatch } from './adaptive-growth.js';
+import { adaptiveBurstPolicy, isAdaptiveBatch } from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
 import {
@@ -296,10 +296,11 @@ export function parsePlaybackCaptureFile(text) {
     ? growthBatches
     : [file.growth_batch];
   const { growth_batches: growth, chart_updates: charts } = file;
+  const allowsOneStep = adaptiveBurstPolicy(file.growth_batch)?.steps === 1;
   if (
     !validEvents(growth, (event) =>
       batches.includes(event.steps) ||
-      (file.growth_batch === adaptiveBurstBatch && event.steps === 1)) ||
+      (allowsOneStep && event.steps === 1)) ||
     !validEvents(
       charts,
       (event, i) =>
@@ -468,11 +469,10 @@ export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
     [
       'Batch',
       (report) =>
-        report.growth_batch === adaptiveBurstBatch
-          ? 'Adaptive · bursts'
-          : report.growth_batch === 'adaptive'
-          ? 'Adaptive'
-          : report.growth_batch + ' steps',
+        adaptiveBurstPolicy(report.growth_batch)?.label ??
+          (report.growth_batch === 'adaptive'
+            ? 'Adaptive'
+            : report.growth_batch + ' steps'),
     ],
     ['Chart', ({ chart }) =>
       chartLabels[chart.renderer] +

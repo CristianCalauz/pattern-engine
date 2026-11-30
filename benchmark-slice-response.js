@@ -1,5 +1,8 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
-import { adaptiveBurstBatch } from './crystal-web/adaptive-growth.js';
+import {
+  adaptiveBurstBatch,
+  adaptiveBurstBatches,
+} from './crystal-web/adaptive-growth.js';
 import {
   isScriptedPlaybackCapture,
   parsePlaybackCaptureFile,
@@ -14,15 +17,17 @@ const repeats = options.find((value) => /^--repeats=[1-9]\d*$/.test(value));
 const adapter = options.find((value) =>
   /^--adapter-luid=-?\d+,\d+$/.test(value)
 );
-const count = repeats ? Number(repeats.split('=')[1]) : 4;
 const compareBurst = options.includes('--compare-burst-adaptive');
+const sweepBurstCap = options.includes('--sweep-burst-cap');
+const count = repeats ? Number(repeats.split('=')[1]) : sweepBurstCap ? 5 : 4;
 if (
   !chrome || !file || !Number.isSafeInteger(count) ||
-  options.length !==
-    Number(Boolean(repeats)) + Number(Boolean(adapter)) + Number(compareBurst)
+  (compareBurst && sweepBurstCap) || options.length !==
+    Number(Boolean(repeats)) + Number(Boolean(adapter)) + Number(compareBurst) +
+      Number(sweepBurstCap)
 ) {
   throw new Error(
-    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=4] [--compare-burst-adaptive]',
+    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--compare-burst-adaptive or --sweep-burst-cap]',
   );
 }
 
@@ -45,7 +50,9 @@ const viewport = {
   deviceScaleFactor: 1.25,
   mobile: false,
 };
-const batches = compareBurst
+const batches = sweepBurstCap
+  ? ['adaptive', ...adaptiveBurstBatches]
+  : compareBurst
   ? ['adaptive', adaptiveBurstBatch]
   : [2, 4, 8, 'adaptive'];
 

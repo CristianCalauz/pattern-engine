@@ -5,15 +5,37 @@ const sliceBudgetMs = 18;
 const fastFrames = 3;
 const retryFrames = 24;
 const burstGapMs = 24;
-const burstHoldMs = 80;
-
 export const adaptiveBurstBatch = 'adaptive-burst';
+const burstPolicies = new Map([
+  [adaptiveBurstBatch, { steps: 1, holdMs: 80, label: 'Adaptive · bursts' }],
+  ['adaptive-burst-1-40', {
+    steps: 1,
+    holdMs: 40,
+    label: 'Bursts · 1 step, 40 ms',
+  }],
+  ['adaptive-burst-2-80', {
+    steps: 2,
+    holdMs: 80,
+    label: 'Bursts · 2 steps, 80 ms',
+  }],
+  ['adaptive-burst-2-40', {
+    steps: 2,
+    holdMs: 40,
+    label: 'Bursts · 2 steps, 40 ms',
+  }],
+]);
+export const adaptiveBurstBatches = [...burstPolicies.keys()];
 
-export function isAdaptiveBatch(batch) {
-  return batch === 'adaptive' || batch === adaptiveBurstBatch;
+export function adaptiveBurstPolicy(batch) {
+  return burstPolicies.get(batch);
 }
 
-export function createAdaptiveGrowth(burstAware = false) {
+export function isAdaptiveBatch(batch) {
+  return batch === 'adaptive' || burstPolicies.has(batch);
+}
+
+export function createAdaptiveGrowth(batch) {
+  const policy = adaptiveBurstPolicy(batch);
   const lane = () => ({ steps: 2, elapsed: 0, fast: 0, cooldown: 0 });
   const plain = lane();
   const chart = lane();
@@ -23,21 +45,23 @@ export function createAdaptiveGrowth(burstAware = false) {
 
   return {
     observeSlice(at) {
-      if (!burstAware) return;
-      if (at - lastSlice <= burstGapMs) burstUntil = at + burstHoldMs;
+      if (!policy) return;
+      if (at - lastSlice <= burstGapMs) burstUntil = at + policy.holdMs;
       lastSlice = at;
     },
     choose(withChart, pendingSlice, now = Infinity) {
       const current = withChart ? chart : plain;
       const expected = current.elapsed || plain.elapsed;
       if (pendingSlice && !growthOwed && expected > sliceBudgetMs) return 0;
-      return now < burstUntil ? 1 : current.steps;
+      return policy && now < burstUntil
+        ? Math.min(policy.steps, current.steps)
+        : current.steps;
     },
     complete(withChart, steps, elapsed) {
       growthOwed = steps === 0;
-      // One-step burst frames do not train the ordinary batch sizes.
-      if (steps < 2) return;
       const current = withChart ? chart : plain;
+      // A capped frame measures a smaller batch than this lane's learned size.
+      if (steps < current.steps) return;
       current.elapsed = elapsed;
       if (elapsed > shrinkAtMs) {
         current.steps = Math.max(2, current.steps / 2);

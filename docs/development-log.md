@@ -1382,3 +1382,21 @@ The two policies ran four times each on both GPUs with their order alternating e
 The Radeon variant completed 43 to 46 requests per run, up from 35 to 38 with Adaptive. Its p95 fell to 25.2–32.9 ms from 34.6–47.7 ms. The GeForce variant submitted 24 one-step batches per repeat, and throughput fell by 28 steps/s while its completion rates and p95 ranges overlapped the Adaptive runs.
 
 Chrome restored the archived scheduler and slice sequence, displayed one-step and eight-step batches, and exported a matching replay. The case-study table matched its archive at 320 px and worked with WebGPU unavailable. All 51 Deno tests passed.
+
+### Tuning the burst cap on Radeon
+
+The sweep varies the burst cap between one and two growth steps and the hold window between 40 and 80 ms. The detector recognizes consecutive slice requests within 24 ms. A reduced submission leaves the learned batch size available for the next frame after the hold expires. A frame that uses its learned size can contribute a timing sample during the hold.
+
+The runner measured uncapped Adaptive and all four cap and hold combinations on integrated Radeon. Each setting had five six-second captures, with the order rotated so every setting ran once in each position. The captures used the same 160³ step-96 field, 72 slice requests, 833 × 468 scene, and 815 × 242 GPU-resident chart at 250 ms.
+
+| Burst cap and hold | Completed | P95 of completed inputs | Growth steps/s |
+| --- | ---: | ---: | ---: |
+| Adaptive | 51.4% | 43.2 ms | 51.0 |
+| 1 step, 80 ms | 58.3% | 26.9 ms | 42.5 |
+| 1 step, 40 ms | 62.5% | 25.2 ms | 51.8 |
+| 2 steps, 80 ms | 55.6% | 36.3 ms | 53.0 |
+| 2 steps, 40 ms | 54.2% | 35.2 ms | 48.7 |
+
+The one-step, 40 ms preset submitted 16–17 one-step batches per capture, down from 20–22 with the 80 ms hold. Its median growth throughput rose by 9.3 steps/s. It completed 44–49 requests per run, and its p95 ranged from 22.0 to 32.3 ms. The two-step, 80 ms preset reached the highest median growth throughput in the sweep at 53.0 steps/s, with 55.6% completion and a 36.3 ms p95. [Case study](../crystal-web/paired-profile-study.html#burst-cap-experiment) · [Raw tuning captures](../crystal-web/burst-cap-study-data.json)
+
+The lab restored the archived one-step, 40 ms preset on GeForce and exported a matching burst capture with one-step and learned batches. Chrome verified the case-study medians against the archive and checked the download and 320 px layout with WebGPU unavailable. All 52 Deno tests passed.

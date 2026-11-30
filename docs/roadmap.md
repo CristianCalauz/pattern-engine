@@ -76,6 +76,8 @@ The case study compares completion rate, response time, and growth throughput ac
 
 The lab offers **Adaptive · bursts**, which limits growth to one step during closely spaced inputs. Matched runs on both GPUs measure its effect on completion, latency, and throughput. [Adaptive burst experiment](development-log.md#testing-one-step-growth-during-bursts)
 
-**Tune the burst cap.** Compare shorter hold windows or larger burst batches to measure how much growth throughput can be recovered on Radeon.
+The Radeon sweep compares four burst caps and hold windows with uncapped Adaptive. The one-step, 40 ms preset recovered growth throughput while improving completion and p95 in the sweep. [Radeon tuning results](development-log.md#tuning-the-burst-cap-on-radeon)
+
+**Test when the burst cap should engage.** Use recent frame completion times to limit batch size during slow playback, then check whether a faster GPU can retain throughput during bursts.
 
 Deployment is deferred during local development.

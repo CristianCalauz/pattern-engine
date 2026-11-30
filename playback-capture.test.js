@@ -442,4 +442,23 @@ Deno.test('the burst-aware Adaptive preset can replay single-step growth', () =>
   if (accepted) {
     throw new Error('Ordinary Adaptive accepted reserved one-step batches');
   }
+  parsePlaybackCaptureFile(
+    JSON.stringify({ ...report, growth_batch: 'adaptive-burst-1-40' }),
+  );
+  const capped = createPlaybackCapture(
+    { ...settings, growth_batch: 'adaptive-burst-2-40' },
+    0,
+    'burst',
+  );
+  capped.growth(150, 2);
+  parsePlaybackCaptureFile(JSON.stringify(capped.report()));
+  accepted = true;
+  try {
+    parsePlaybackCaptureFile(
+      JSON.stringify({ ...report, growth_batch: 'adaptive-burst-2-80' }),
+    );
+  } catch {
+    accepted = false;
+  }
+  if (accepted) throw new Error('Two-step burst cap accepted a one-step batch');
 });
