@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111a18">
+  <meta name="description" content="A matched WebGPU benchmark of two ways to profile a growing halite field.">
+  <title>Profiling halite growth · Pattern Engine</title>
+  <link rel="icon" href="./specimen.jpg" type="image/jpeg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./paired-profile-study.css">
+  <script type="module" src="./paired-profile-study.js"></script>
+</head>
+<body class="study">
+  <header class="site-bar wrap">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Pattern Engine</a>
+    <nav aria-label="Page sections">
+      <a href="#results">Results</a>
+      <a href="#method">Method</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="study-hero" aria-labelledby="study-title">
+      <div class="study-intro">
+        <p class="eyebrow">Halite · WebGPU case study</p>
+        <h1 id="study-title">Profiling<br><em>halite growth</em></h1>
+        <p>Two GPU algorithms measure where crystals can grow and how dissolved salt moves. This experiment follows the cost of those profiles from the compute passes to the browser.</p>
+        <a class="study-link" href="#results">Explore the measurements <span aria-hidden="true">↓</span></a>
+      </div>
+      <figure class="study-specimen">
+        <img src="./paired-profile-halite.jpg" alt="A rendered cluster of halite crystals with gold facets and deep grooves" width="468" height="468" fetchpriority="high">
+        <figcaption>Halite chamber <span>65³ grid · step 96</span></figcaption>
+      </figure>
+    </section>
+
+    <section class="study-section" id="results" aria-labelledby="results-title">
+      <div class="study-section-heading">
+        <h2 id="results-title">Compute and readback</h2>
+        <p id="study-finding" aria-live="polite"></p>
+      </div>
+      <p id="study-loading" role="status">Loading recorded measurements…</p>
+      <div id="study-results" hidden>
+        <div class="study-legend">
+          <span class="study-separate">Separate passes</span>
+          <span class="study-fused">Fused tile + merge</span>
+        </div>
+        <div class="study-charts">
+          <figure class="study-chart">
+            <figcaption><h3>GPU compute span</h3><p>First pass start through second pass end</p></figcaption>
+            <div id="study-compute"></div>
+          </figure>
+          <figure class="study-chart">
+            <figcaption><h3>Submit to readback</h3><p>Queue submission through the packed staging map</p></figcaption>
+            <div id="study-readback"></div>
+          </figure>
+        </div>
+        <p class="study-chart-note">Bars show the median of five run medians. Whiskers span the lowest to highest run median. GPU spans use detailed Chrome timestamps. Readback uses standard Chrome settings.</p>
+      </div>
+    </section>
+
+    <section class="study-section study-tiles" aria-labelledby="tiles-title">
+      <div class="study-section-heading">
+        <h2 id="tiles-title">One voxel past the tile boundary</h2>
+        <p>The profile kernels cover each horizontal layer with 32 × 2 workgroups. Going from 64³ to 65³ adds a column and a row of tiles to every layer. The far corner tile has one voxel in bounds. The fused compute span rose from 9.12 to 12.06 µs across those grids.</p>
+      </div>
+      <figure class="study-corners">
+        <div>
+          <h3>64³ <span>64 lanes in bounds</span></h3>
+          <div class="study-lanes study-lanes-full" aria-hidden="true"></div>
+        </div>
+        <div>
+          <h3>65³ <span>1 lane in bounds</span></h3>
+          <div class="study-lanes study-lanes-partial" aria-hidden="true"></div>
+        </div>
+        <figcaption>The bottom-right 32 × 2 tile of a single layer</figcaption>
+      </figure>
+      <table class="study-table">
+        <caption class="sr-only">Workgroup coverage and readback size by grid</caption>
+        <thead><tr><th scope="col">Grid</th><th scope="col">Tiles per layer</th><th scope="col">In-bounds lanes</th><th scope="col">Readback bytes</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">33³</th><td>34</td><td>50.0%</td><td>268</td></tr>
+          <tr><th scope="row">64³</th><td>64</td><td>100%</td><td>516</td></tr>
+          <tr><th scope="row">65³</th><td>99</td><td>66.7%</td><td>524</td></tr>
+          <tr><th scope="row">96³</th><td>144</td><td>100%</td><td>772</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="study-section study-method" id="method" aria-labelledby="method-title">
+      <div class="study-section-heading">
+        <h2 id="method-title">How the runs were matched</h2>
+        <p id="study-environment">Rust/Wasm · WebGPU</p>
+      </div>
+      <div class="study-method-notes">
+        <p>The saved workload uses two nearby halite seeds, a 0.64 dissolved level, and an 18° rotation. Each repeat restored the field to step 96 and checked the SHA-256 of the voxel bytes against the saved run for that grid.</p>
+        <p>Each path had three warm-ups and 21 timed samples per run. Every timed sample matched all attachment counts and passed scalar signed-flow validation. The fused version reuses field loads. Both paths pack the same layer counts and interface totals into one mapped buffer.</p>
+      </div>
+      <div class="study-actions">
+        <a class="study-link" href="./paired-profile-study-data.json" download>Download all reports <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="./#paired-profile-benchmark-title">Open the lab benchmark <span aria-hidden="true">↗</span></a>
+      </div>
+      <details id="study-recipes" hidden>
+        <summary>Saved runs and fingerprints</summary>
+        <ul id="study-exports"></ul>
+      </details>
+    </section>
+  </main>
+
+  <footer class="wrap study-footer">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Pattern Engine</a>
+    <a class="study-link" href="./#lab">Crystal Growth Lab <span aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>

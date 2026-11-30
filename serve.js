@@ -3,6 +3,7 @@ const types = {
   html: 'text/html; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
   jpg: 'image/jpeg',
+  json: 'application/json; charset=utf-8',
   png: 'image/png',
   wasm: 'application/wasm',
 };

@@ -12,6 +12,8 @@ The Chrome paired-profile runner measures separate and fused passes at custom gr
 
 The paired-profile panel can also benchmark both paths on the current adapter using the same paused halite field and packed readback. Each sample is checked against a scalar reference before the timings are shown. Completed runs can be downloaded with the measured field settings, timing ranges, validation, and a SHA-256 fingerprint of the sampled voxels. A saved run can be compared with a matching live run, with both adapters and the field identity result visible. The lab can recreate that workload at the saved growth step on a matching grid. [Live profile benchmark](development-log.md#running-the-paired-profile-comparison-on-the-current-gpu) · [Paired profile export](development-log.md#exporting-a-live-paired-profile-run) · [Saved run comparison](development-log.md#comparing-saved-paired-profile-runs) · [Saved field restoration](development-log.md#restoring-a-saved-halite-workload) · [Field fingerprints](development-log.md#fingerprinting-the-sampled-halite-field)
 
+The portfolio case study compares five matched repeats per grid in each of two Chrome timing modes. Its charts show how the GPU span and readback vary across full and partial tiles. Visitors can download the matching halite recipes and the 40 measured reports. [Matched measurements](development-log.md#measuring-matched-fields-for-the-portfolio-case-study)
+
 ## First milestone
 
 Grow a single halite crystal from a seed in a 3D volume of salt solution. A qualitative model will track diffusion in the liquid and direction-dependent attachment at the crystal surface. The viewer should let visitors orbit the crystal, inspect a cutaway of dissolved salt, and connect its cubic growth habit to a view of the ion lattice. [Experimental halite growth](https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/)
@@ -24,6 +26,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Collect matched runs for a portfolio case study.** Use saved recipes and field fingerprints to compare repeated local runs. Show how the compute and readback measurements vary with field size and partial tiles.
+**Repeat the paired-profile study on a second WebGPU adapter.** Restore the same workloads, check the voxel fingerprints and scalar results, and report the compute and readback ranges for that adapter.
 
 Deployment is deferred during local development.

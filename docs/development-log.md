@@ -911,3 +911,22 @@ The live benchmark hashes the voxel data already copied from the GPU for scalar 
 The results panel shows the fingerprint and the version 1 export stores it as `field_sha256`, a 64-character lowercase hexadecimal string. An unavailable digest is recorded as `null`, and older exports can omit the field. A comparison with matching seed settings and timing protocol still shows both timing paths. It reports sampled bytes as matching, different, or unavailable separately.
 
 Chrome matched the displayed and exported fingerprint against a separate SHA-256 calculation of the raw 65³ GPU readback. Restoring the same seed reproduced the fingerprint. Advancing the GPU field in the test while keeping the report recipe fixed produced a different fingerprint and the comparison flagged it. The test also confirmed one volume read, hashing after the last profile sample, compatibility with old exports, and a null fingerprint when Web Crypto rejected the digest. The Wasm build, all 18 Deno tests, and the existing Chrome export, comparison, restoration, and live validation checks passed.
+
+### Measuring matched fields for the portfolio case study
+
+The local case-study page pairs a rendered 65³ halite field with compute and readback charts, a 32 × 2 corner tile diagram, and downloadable reports. The archive includes four setup runs used as restore recipes and 40 measured repeats. Each grid used two nearby halite seeds, a 0.64 dissolved level, an 18° rotation, and 96 growth steps. Every repeat restored the saved recipe, passed exact layer count and scalar signed-flow checks, and reproduced the saved SHA-256 of the voxel bytes. [Case study](../crystal-web/paired-profile-study.html) · [Report archive](../crystal-web/paired-profile-study-data.json)
+
+Runs used headless Chrome 158.0.8127.37 on Windows and a GeForce RTX 5070 Ti. Each grid had five runs in standard Chrome and five runs with `--enable-webgpu-developer-features`. The compute chart uses the detailed sessions and the readback chart uses the standard sessions. Each path had three warm-ups and 21 timed samples per run. The ranges below are over the five run medians. The archive preserves the original within-run sample ranges and the collection order.
+
+| Grid | Separate GPU span (µs) | Fused GPU span (µs) | Separate readback (ms) | Fused readback (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 33³ | 6.336 [6.208–6.656] | 5.088 [4.896–6.944] | 3.0 [3.0–3.1] | 3.0 [3.0–3.0] |
+| 64³ | 13.120 [12.160–13.184] | 9.120 [9.088–9.600] | 3.0 [3.0–3.1] | 3.0 [2.9–3.0] |
+| 65³ | 15.040 [12.416–17.696] | 12.064 [12.000–12.352] | 3.0 [2.9–3.0] | 3.0 [2.5–3.0] |
+| 96³ | 24.160 [23.744–24.384] | 22.112 [21.696–22.208] | 3.0 [2.9–3.1] | 3.0 [2.9–3.1] |
+
+At 64³, the median paired GPU reduction was 30.5%, with 22.9–31.1% across repeats. Fusion shortened the compute median in 19 of 20 detailed runs. The grid edge increase from 64 to 65 grows the dispatch from 64 to 99 tiles per layer, while in-bounds lane share drops to 66.7%. The fused median rises 32.3%, and the packed readback grows from 516 to 524 bytes. Standard Chrome reported 3.0 ms as the median of run medians for both paths at every grid size. These measurements cover two profiling passes on one adapter and browser. The readback interval includes submission, compute, copies, and mapping.
+
+To repeat the case on the default 64³ live grid, download its saved run from the case study. In the lab choose **Load saved run**, **Restore saved field**, and **Run profile benchmark**. Confirm that the comparison reports matching sampled voxel bytes. For custom grids, use the local dev harness hook `globalThis.profileBenchmarkGridEdge` before app startup, as the existing Chrome runner does with `Page.addScriptToEvaluateOnNewDocument`. Use the saved run for that edge and record which Chrome timing mode you measured. [Chrome benchmark runner](../benchmark-attachment-browser.js)
+
+The local preview verified chart values against the archive, layout at 1280, 768, 360, and 320 px, keyboard access to the saved runs, and both JSON download formats. The links between the lab and case study worked with WebGPU disabled. All 18 Deno tests passed.
