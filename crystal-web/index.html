@@ -72,7 +72,13 @@
               <button id="cancel-playback" type="button" hidden>Cancel recording</button>
               <progress id="playback-capture-progress" aria-label="Recording progress" max="6" value="0" hidden></progress>
             </div>
-            <p id="slice-playback-help">In Cutaway or Attachment, measure 30 scripted slice inputs during growth.</p>
+            <p id="slice-playback-help">In Cutaway or Attachment, choose a slice sequence to measure during growth.</p>
+            <label class="playback-slice-sequence" for="slice-playback-sequence">Slice sequence
+              <select id="slice-playback-sequence" disabled>
+                <option value="steady">Steady · 30 inputs</option>
+                <option value="burst">Bursts · 72 inputs</option>
+              </select>
+            </label>
             <p id="apply-playback-help" hidden>Applying replaces the field and pauses it at the saved starting step.</p>
             <label id="playback-size-option" class="playback-size-option" hidden>
               <input id="match-playback-sizes" type="checkbox" aria-describedby="playback-size-status" disabled>

@@ -12,6 +12,21 @@ export function scriptedSlicePlan(duration) {
   return inputs;
 }
 
+export function burstSlicePlan(duration) {
+  const inputs = [];
+  for (let start = 130; start < duration - 210; start += 1000) {
+    for (let index = 0; index < 12; index++) {
+      const at = start + index * 12;
+      if (at >= duration - 210) break;
+      inputs.push({
+        scheduled_ms: at,
+        slice_percent: heights[inputs.length % heights.length],
+      });
+    }
+  }
+  return inputs;
+}
+
 export function rankedSliceResponses(inputs) {
   const responses = [];
   for (const [index, input] of inputs.entries()) {

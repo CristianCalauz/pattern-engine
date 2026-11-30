@@ -1327,3 +1327,20 @@ The total p95 value and both submission intervals open the timeline for the capt
 Version 2 captures can open their total response on the timeline. Timed captures also link both submission intervals to the same input. Captures with no completed slice inputs show a dash. The saved Radeon example opens input 23, which took 142.4 ms from the slice request to frame completion.
 
 Chrome verified keyboard and pointer navigation for saved and locally recorded captures, including the earlier local result selected for matching settings. It checked focus, repeated selection, the 320 px layout, and downloads. The case-study timeline still selected its p95 input, and all 46 Deno tests passed.
+
+### Measuring rapid slice input
+
+The **Slice sequence** picker adds **Bursts** to **Measure slice response**. A six-second burst capture schedules six groups of 12 requests, with 12 ms between requests and one second between group starts. Each request uses the same cycle of slice heights as the steady sequence. The growth scheduler takes the most recent pending request when it submits a frame.
+
+The exported report counts how many of the 72 planned requests were issued, submitted, and completed. A request replaced by a newer one before submission is superseded. The report also records requests still awaiting submission or frame completion at the deadline. The lab exposes the outcome for each request in the capture timeline. The p95 uses the requests with a recorded frame completion.
+
+Burst captures use schema version 4. The loader checks the planned sequence and recalculates the outcome counts from the timestamps. A saved burst restores the burst sequence, and the comparison checks the input protocol before calculating differences. Steady captures use a 30-request cadence.
+
+One matched 160³ run per GPU used eight-step batches and the GPU-resident chart at 250 ms. Both submitted the 833 × 468 scene and 815 × 242 chart used in the previous studies.
+
+| Adapter | Completed | Superseded | Unfinished at deadline | Growth steps/s | P95 of completed inputs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 48 of 72 | 24 | 0 | 158.7 | 15.1 ms |
+| Integrated Radeon | 17 of 72 | 55 | 0 | 110.7 | 134.2 ms |
+
+Chrome traced submission and completion for the exported requests on both GPUs. The checks covered keyboard selection, cancellation, restoring the burst sequence, and the 320 px timeline. The command-line runner replayed a downloaded burst at all four batch settings. The steady comparison and case-study checks passed, and all 48 Deno tests passed.

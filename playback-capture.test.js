@@ -4,6 +4,7 @@ import {
   createPlaybackCapture,
   parsePlaybackCaptureFile,
   playbackCapturesMatch,
+  playbackSlicePlan,
 } from './crystal-web/playback-capture.js';
 
 const settings = {
@@ -212,7 +213,7 @@ Deno.test('comparison ignores JSON key order, adapter identity, and the settings
 
 function sliceCapture() {
   const started = 10000;
-  const capture = createPlaybackCapture(settings, started, true);
+  const capture = createPlaybackCapture(settings, started, 'steady');
   capture.sliceInput(started + 129);
   const first = capture.sliceInput(started + 130);
   capture.sliceInput(started + 296);
@@ -250,7 +251,7 @@ Deno.test('version 3 reports submission timings and retains both kinds of unfini
   ) {
     throw new Error('Slice timings or unfinished samples changed');
   }
-  const empty = createPlaybackCapture(settings, 0, true).report();
+  const empty = createPlaybackCapture(settings, 0, 'steady').report();
   if (
     empty.slice_response.median_ms !== null ||
     empty.slice_response.p95_ms !== null
@@ -333,5 +334,82 @@ Deno.test('version 2 captures still parse and compare with version 3 captures', 
     throw new Error(
       'Version 2 playback should match while retaining its original timing information',
     );
+  }
+});
+
+function burstCapture() {
+  const started = 5000;
+  const capture = createPlaybackCapture(settings, started, 'burst');
+  const inputs = capture.slicePlan.slice(0, 5).map(({ scheduled_ms }, index) =>
+    capture.sliceInput(started + (index === 4 ? 5998 : scheduled_ms))
+  );
+  inputs[1].submitted(started + 150);
+  inputs[1].complete(started + 200);
+  inputs[3].submitted(started + 5995);
+  inputs[3].complete(started + captureWindowMs);
+  return capture.report();
+}
+
+Deno.test('burst captures keep the schedule and distinguish superseded and unfinished requests', () => {
+  const burst = burstCapture();
+  const plan = playbackSlicePlan('burst');
+  const expected = {
+    requested: 5,
+    completed: 1,
+    median_ms: 58,
+    p95_ms: 58,
+    planned: 72,
+    submitted: 2,
+    superseded: 2,
+    unsubmitted_at_deadline: 1,
+    submitted_without_completion: 1,
+  };
+  if (
+    burst.schema_version !== 4 || burst.slice_protocol !== 'burst' ||
+    plan.length !== 72 || plan[11].scheduled_ms !== 262 ||
+    plan[12].scheduled_ms !== 1130 ||
+    plan.at(-1).scheduled_ms !== 5262 ||
+    JSON.stringify(burst.slice_response) !== JSON.stringify(expected) ||
+    JSON.stringify(parsePlaybackCaptureFile(JSON.stringify(burst))) !==
+      JSON.stringify(burst)
+  ) {
+    throw new Error('Burst schedule or outcome counts changed');
+  }
+});
+
+Deno.test('burst imports reject a different plan and compare within the burst protocol', () => {
+  const burst = burstCapture();
+  for (
+    const changes of [
+      { slice_protocol: undefined },
+      { slice_protocol: 'steady' },
+      {
+        slice_inputs: [
+          { ...burst.slice_inputs[0], scheduled_ms: 131 },
+          ...burst.slice_inputs.slice(1),
+        ],
+      },
+      { slice_response: { ...burst.slice_response, superseded: 1 } },
+      {
+        slice_inputs: [...burst.slice_inputs.slice(0, 4), {
+          ...burst.slice_inputs[4],
+          input_ms: 178,
+        }],
+      },
+    ]
+  ) {
+    let accepted = true;
+    try {
+      parsePlaybackCaptureFile(JSON.stringify({ ...burst, ...changes }));
+    } catch {
+      accepted = false;
+    }
+    if (accepted) throw new Error('Invalid burst capture accepted');
+  }
+  if (
+    playbackCapturesMatch(burst, sliceCapture()) ||
+    !playbackCapturesMatch(burst, { ...burst, growth_batch: 8 })
+  ) {
+    throw new Error('Burst comparison used the wrong input protocol');
   }
 });

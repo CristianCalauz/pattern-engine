@@ -70,6 +70,8 @@ The lab shows both p95 intervals side by side and reports signed changes for mat
 
 The lab’s p95 values open the exact recorded input in the corresponding capture timeline. [P95 timeline navigation](development-log.md#opening-the-p95-input-from-the-lab-table)
 
-**Measure response to rapid slice input.** Add a burst sequence and track which requests reach a completed frame under higher interaction load.
+The lab records 72-input bursts and reports which requests reached a completed frame, were superseded, or were pending at the deadline. Saved burst captures restore the same sequence. [Burst measurements](development-log.md#measuring-rapid-slice-input)
+
+**Compare batch settings under bursts.** Measure completion rate, response time, and growth throughput across fixed and adaptive batches on both adapters.
 
 Deployment is deferred during local development.

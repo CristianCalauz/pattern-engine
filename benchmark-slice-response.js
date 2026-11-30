@@ -1,9 +1,10 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
 import {
-  captureSlicePlan,
   isScriptedPlaybackCapture,
   parsePlaybackCaptureFile,
   playbackCapturesMatch,
+  playbackSlicePlan,
+  playbackSliceProtocol,
 } from './crystal-web/playback-capture.js';
 import { profilePage } from './transport-copy-benchmark.js';
 
@@ -27,6 +28,8 @@ const reference = parsePlaybackCaptureFile(await Deno.readTextFile(path));
 if (!isScriptedPlaybackCapture(reference)) {
   throw new Error('Choose a capture from Measure slice response.');
 }
+const expectedInputs =
+  playbackSlicePlan(playbackSliceProtocol(reference)).length;
 const flags = adapter
   ? [
     '--use-angle=d3d11',
@@ -196,7 +199,7 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
         !['renderer', 'sample_interval_ms', 'transport'].every(
           (key) => report.chart[key] === reference.chart[key],
         ) ||
-        report.slice_response.requested !== captureSlicePlan.length
+        report.slice_response.requested !== expectedInputs
       ) {
         throw new Error(
           'The playback capture did not reproduce the saved workload.',

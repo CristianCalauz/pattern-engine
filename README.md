@@ -75,6 +75,8 @@ Enable **Use saved render sizes** to match the loaded capture’s canvas and liv
 
 In **Cutaway** or **Attachment**, select **Measure slice response** to run 30 scripted slice inputs during the same six-second growth window. The results show completed inputs, median and p95 response, and growth throughput. Load a scripted capture and use its saved settings and render sizes to reproduce the workload on another adapter or with a different batch setting. [Slice response measurements](docs/development-log.md#measuring-slice-response-in-the-lab)
 
+Choose **Bursts · 72 inputs** under **Slice sequence** to run six groups of 12 requests with 12 ms between requests in each group. The table counts completed and superseded inputs, and the timeline shows what happened to individual requests. Applying a saved burst capture restores its sequence. [Burst measurements](docs/development-log.md#measuring-rapid-slice-input)
+
 The case study compares fixed and adaptive batches in 32 matched 160³ lab captures. Switch adapters to see throughput and p95 on shared axes, then download any repeat for replay in the lab. [Matched playback charts](http://127.0.0.1:8080/paired-profile-study.html#slice-response)
 
 Open **Inspect selected capture timeline** in the case study, or **Capture timeline** below the lab’s recorded results. The three tracks show slice response intervals, completed growth batches, and chart updates. Select an input and choose **Around selected input** to see its timing and the work that completed during the response. [Playback timeline](docs/development-log.md#inspecting-individual-playback-captures)
@@ -87,7 +89,7 @@ Select a p95 value in the lab’s comparison table to open its capture timeline 
 
 The case study uses a second set of 32 matched captures to compare both intervals at p95 across batch settings. You can inspect the exact input from any repeat or download its timed capture. [P95 frame timing comparison](http://127.0.0.1:8080/paired-profile-study.html#slice-frame-timing) · [Measurement method](docs/development-log.md#comparing-frame-timing-across-batch-modes)
 
-With the local server running, pass an individual scripted capture to the runner to repeat the batch comparison. It opens a disposable Chrome session, applies the saved settings and render sizes, and exports the completed captures. The runner accepts `--repeats=N` and `--adapter-luid=HIGH,LOW` on Windows.
+With the local server running, pass an individual scripted capture to the runner to repeat the batch comparison. It opens a disposable Chrome session, applies the saved settings and render sizes, and repeats the capture’s slice sequence. The runner accepts `--repeats=N` and `--adapter-luid=HIGH,LOW` on Windows.
 
 ```sh
 deno run --allow-net=127.0.0.1 --allow-read="target,/path/to/capture.json" --allow-write=target --allow-run="/path/to/chrome" benchmark-slice-response.js "/path/to/chrome" "/path/to/capture.json"

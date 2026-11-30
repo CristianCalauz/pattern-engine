@@ -1,6 +1,7 @@
 import { downloadJson } from './download-json.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
 import {
+  burstSlicePlan,
   nearestRank,
   rankedSliceResponses,
   scriptedSlicePlan,
@@ -13,11 +14,28 @@ export const captureSlicePlan = scriptedSlicePlan(captureWindowMs);
 const captureFormat = 'pattern-engine-playback-capture';
 const fixedSchemaVersion = 1;
 const sliceSchemaVersion = 2;
-export const sliceSubmissionSchemaVersion = 3;
+const sliceSubmissionSchemaVersion = 3;
+const burstSchemaVersion = 4;
+const captureBurstPlan = burstSlicePlan(captureWindowMs);
 
 export function isScriptedPlaybackCapture(report) {
   return report.schema_version === sliceSchemaVersion ||
-    report.schema_version === sliceSubmissionSchemaVersion;
+    hasPlaybackSubmissionTimes(report);
+}
+
+export function hasPlaybackSubmissionTimes(report) {
+  return report.schema_version === sliceSubmissionSchemaVersion ||
+    report.schema_version === burstSchemaVersion;
+}
+
+export function playbackSliceProtocol(report) {
+  if (report.schema_version === burstSchemaVersion) return 'burst';
+  return isScriptedPlaybackCapture(report) ? 'steady' : 'fixed';
+}
+
+export function playbackSlicePlan(protocol) {
+  if (protocol === 'burst') return captureBurstPlan;
+  if (protocol === 'steady') return captureSlicePlan;
 }
 
 const chartLabels = {
@@ -59,17 +77,32 @@ function summarizeCapture({ workload, chart }, growth, charts) {
   };
 }
 
-function summarizeSliceInputs(inputs) {
+function summarizeSliceInputs(inputs, protocol) {
   const responses = rankedSliceResponses(inputs);
-  return {
+  const summary = {
     requested: inputs.length,
     completed: responses.length,
     median_ms: nearestRank(responses, 0.5)?.total ?? null,
     p95_ms: nearestRank(responses, 0.95)?.total ?? null,
   };
+  if (protocol !== 'burst') return summary;
+  const submitted =
+    inputs.filter((input) => input.frame_submitted_ms !== null).length;
+  const unsubmittedAtDeadline = Number(
+    inputs.at(-1)?.frame_submitted_ms === null,
+  );
+  return {
+    ...summary,
+    planned: captureBurstPlan.length,
+    submitted,
+    superseded: inputs.length - submitted - unsubmittedAtDeadline,
+    unsubmitted_at_deadline: unsubmittedAtDeadline,
+    submitted_without_completion: submitted - responses.length,
+  };
 }
 
-export function createPlaybackCapture(settings, startedAt, withSlices = false) {
+export function createPlaybackCapture(settings, startedAt, protocol = 'fixed') {
+  const slicePlan = playbackSlicePlan(protocol);
   const endsAt = startedAt + captureWindowMs;
   const growth = [];
   const charts = [];
@@ -78,6 +111,7 @@ export function createPlaybackCapture(settings, startedAt, withSlices = false) {
   return {
     startedAt,
     endsAt,
+    slicePlan,
     growth(at, steps) {
       if (steps > 0 && inside(at)) {
         growth.push({ ready_ms: at - startedAt, steps });
@@ -87,10 +121,10 @@ export function createPlaybackCapture(settings, startedAt, withSlices = false) {
       if (inside(at)) charts.push({ ready_ms: at - startedAt, step });
     },
     sliceInput(at) {
-      const planned = captureSlicePlan[slices.length];
+      const planned = slicePlan?.[slices.length];
       const elapsed = at - startedAt;
       if (
-        !withSlices || !planned || !inside(at) || elapsed < planned.scheduled_ms
+        !planned || !inside(at) || elapsed < planned.scheduled_ms
       ) {
         return;
       }
@@ -124,17 +158,20 @@ export function createPlaybackCapture(settings, startedAt, withSlices = false) {
     report() {
       return {
         format: captureFormat,
-        schema_version: withSlices
+        schema_version: protocol === 'burst'
+          ? burstSchemaVersion
+          : slicePlan
           ? sliceSubmissionSchemaVersion
           : fixedSchemaVersion,
         ...settings,
+        ...(protocol === 'burst' && { slice_protocol: protocol }),
         window_ms: captureWindowMs,
         ...summarizeCapture(settings, growth, charts),
         growth_batches: growth.slice(),
         chart_updates: charts.slice(),
-        ...(withSlices && {
+        ...(slicePlan && {
           slice_inputs: slices.map((input) => ({ ...input })),
-          slice_response: summarizeSliceInputs(slices),
+          slice_response: summarizeSliceInputs(slices, protocol),
         }),
       };
     },
@@ -160,11 +197,13 @@ function validEvents(events, check) {
     );
 }
 
-function validSliceInputs(inputs, withSubmissionTimes) {
+function validSliceInputs(inputs, protocol, withSubmissionTimes) {
+  const plan = playbackSlicePlan(protocol);
+  const burst = protocol === 'burst';
   let last = -Infinity;
-  return Array.isArray(inputs) && inputs.length <= captureSlicePlan.length &&
+  return Array.isArray(inputs) && inputs.length <= plan.length &&
     inputs.every((input, index) => {
-      const planned = captureSlicePlan[index];
+      const planned = plan[index];
       if (
         input?.slice_percent !== planned.slice_percent ||
         input.scheduled_ms !== planned.scheduled_ms ||
@@ -180,9 +219,10 @@ function validSliceInputs(inputs, withSubmissionTimes) {
         if (
           !Number.isFinite(submitted) ||
           submitted < Math.max(input.input_ms, last) ||
-          submitted >= captureWindowMs
+          submitted >= captureWindowMs ||
+          (burst && submitted > (inputs[index + 1]?.input_ms ?? Infinity))
         ) return false;
-        last = submitted;
+        last = burst && ready === null ? Infinity : submitted;
       }
       if (ready === null) return true;
       if (
@@ -208,7 +248,7 @@ export function parsePlaybackCaptureFile(text) {
       !isScriptedPlaybackCapture(file))
   ) {
     throw new Error(
-      'Choose a Pattern Engine playback capture with schema version 1, 2, or 3.',
+      'Choose a Pattern Engine playback capture with schema version 1, 2, 3, or 4.',
     );
   }
   const { runtime, workload, view, chart } = file;
@@ -268,15 +308,19 @@ export function parsePlaybackCaptureFile(text) {
   }
   const expected = summarizeCapture(file, growth, charts);
   if (isScriptedPlaybackCapture(file)) {
-    const withSubmissionTimes =
-      file.schema_version === sliceSubmissionSchemaVersion;
+    const protocol = playbackSliceProtocol(file);
     if (
       view.mode === 'surface' ||
-      !validSliceInputs(file.slice_inputs, withSubmissionTimes)
+      (protocol === 'burst' && file.slice_protocol !== 'burst') ||
+      !validSliceInputs(
+        file.slice_inputs,
+        protocol,
+        hasPlaybackSubmissionTimes(file),
+      )
     ) {
       throw new Error('The capture has invalid scripted slice samples.');
     }
-    expected.slice_response = summarizeSliceInputs(file.slice_inputs);
+    expected.slice_response = summarizeSliceInputs(file.slice_inputs, protocol);
   }
   if (
     Object.entries(expected).some(([group, values]) =>
@@ -316,7 +360,7 @@ function captureDifferences(previous, latest) {
     differences.push('recording duration');
   }
   if (
-    isScriptedPlaybackCapture(previous) !== isScriptedPlaybackCapture(latest)
+    playbackSliceProtocol(previous) !== playbackSliceProtocol(latest)
   ) {
     differences.push('slice input protocol');
   }
@@ -373,7 +417,7 @@ export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
   if (!columns.length) return columns;
   const timings = columns.map(({ report }) => {
     if (!isScriptedPlaybackCapture(report)) return {};
-    const phases = report.schema_version === sliceSubmissionSchemaVersion
+    const phases = hasPlaybackSubmissionTimes(report)
       ? p95SlicePhases(report)
       : null;
     const response = phases ??
@@ -396,6 +440,9 @@ export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
     heading.append(cell);
   }
   const body = table.createTBody();
+  const includesBurst = columns.some(({ report }) =>
+    playbackSliceProtocol(report) === 'burst'
+  );
   const metrics = [
     [
       'Adapter',
@@ -434,14 +481,23 @@ export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
       (report) => rate(report.rates.chart_updates_per_second),
     ],
   ];
+  if (includesBurst) {
+    const labels = { fixed: 'Fixed view', steady: 'Steady', burst: 'Bursts' };
+    metrics.push([
+      'Slice sequence',
+      (report) => labels[playbackSliceProtocol(report)],
+    ]);
+  }
   if (columns.some(({ report }) => isScriptedPlaybackCapture(report))) {
     metrics.push(
       [
         'Slice inputs',
-        (report) =>
-          isScriptedPlaybackCapture(report)
-            ? `${report.slice_response.completed} of ${report.slice_response.requested} completed`
-            : 'Fixed view',
+        (report) => {
+          if (!isScriptedPlaybackCapture(report)) return 'Fixed view';
+          const { completed, requested, planned } = report.slice_response;
+          return `${completed} of ${requested} completed` +
+            (planned > requested ? ` · ${planned} planned` : '');
+        },
       ],
       ['Median slice response', (report) =>
         milliseconds(
@@ -450,6 +506,27 @@ export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
             : null,
         )],
       ['P95 slice response', (_, timing) => timing.response?.total, true],
+    );
+  }
+  if (includesBurst) {
+    metrics.push(
+      [
+        'Superseded inputs',
+        (report) =>
+          playbackSliceProtocol(report) === 'burst'
+            ? String(report.slice_response.superseded)
+            : '—',
+      ],
+      [
+        'Unfinished at deadline',
+        (report) =>
+          playbackSliceProtocol(report) === 'burst'
+            ? String(
+              report.slice_response.unsubmitted_at_deadline +
+                report.slice_response.submitted_without_completion,
+            )
+            : '—',
+      ],
     );
   }
   if (timings.some(({ phases }) => phases)) {

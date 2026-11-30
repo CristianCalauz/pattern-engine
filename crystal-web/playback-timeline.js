@@ -1,6 +1,7 @@
 import {
+  hasPlaybackSubmissionTimes,
   isScriptedPlaybackCapture,
-  sliceSubmissionSchemaVersion,
+  playbackSliceProtocol,
 } from './playback-capture.js';
 
 const zoomContextMs = 200;
@@ -49,11 +50,23 @@ const percentage = (value) => value * 100 + '%';
 const milliseconds = (value) => value.toFixed(1) + ' ms';
 const sliceHeight = (value) => (value > 0 ? '+' : '') + value + '%';
 const count = (value, name) => value + ' ' + name + (value === 1 ? '' : 's');
+const unfinishedMessages = {
+  superseded: 'A newer slice request replaced this input before submission.',
+  'awaiting submission': 'The recording ended before the frame was submitted.',
+  'awaiting completion':
+    'The recording ended before the submitted frame completed.',
+};
+
+function burstOutcome(input, index, length) {
+  if (input.frame_ready_ms !== null) return;
+  if (input.frame_submitted_ms !== null) return 'awaiting completion';
+  return index < length - 1 ? 'superseded' : 'awaiting submission';
+}
 
 function inputLabel(input, index) {
   const ready = input.frame_ready_ms;
   const response = ready === null
-    ? 'unfinished'
+    ? input.outcome ?? 'unfinished'
     : milliseconds(ready - input.input_ms);
   return [index + 1, sliceHeight(input.slice_percent), response].join(' · ');
 }
@@ -219,7 +232,7 @@ export function createPlaybackTimeline(target) {
       summary.textContent = [
         requested,
         submission,
-        'No frame completion recorded.',
+        unfinishedMessages[input.outcome] ?? 'No frame completion recorded.',
       ].filter(Boolean).join(' ');
       return;
     }
@@ -258,14 +271,17 @@ export function createPlaybackTimeline(target) {
       if (report === capture && !inspect) return;
       if (report !== capture) {
         report = capture;
-        hasSubmissionTimes =
-          capture.schema_version === sliceSubmissionSchemaVersion;
+        hasSubmissionTimes = hasPlaybackSubmissionTimes(capture);
+        const burst = playbackSliceProtocol(capture) === 'burst';
         inputs = isScriptedPlaybackCapture(capture)
-          ? capture.slice_inputs.map((input) => ({
+          ? capture.slice_inputs.map((input, index, list) => ({
             ...input,
             frame_submitted_ms: hasSubmissionTimes
               ? input.frame_submitted_ms
               : null,
+            outcome: burst
+              ? burstOutcome(input, index, list.length)
+              : undefined,
           }))
           : [];
         let longest = -Infinity;

@@ -7,7 +7,7 @@ import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
-import { captureFileLimit, captureSlicePlan, captureStartStep, captureWindowMs, createPlaybackCapture, parsePlaybackCaptureFile, renderPlaybackCaptures } from './playback-capture.js';
+import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, parsePlaybackCaptureFile, playbackSliceProtocol, renderPlaybackCaptures } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { createPlaybackTimeline } from './playback-timeline.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
@@ -59,6 +59,7 @@ const playbackChartsRate = el('playback-charts-rate');
 const capturePanel = el('playback-capture');
 const recordPlayback = el('record-playback');
 const recordSlicePlayback = el('record-slice-playback');
+const slicePlaybackSequence = el('slice-playback-sequence');
 const loadPlaybackCapture = el('load-playback-capture');
 const applyPlaybackCapture = el('apply-playback-capture');
 const clearPlaybackCapture = el('clear-playback-capture');
@@ -230,7 +231,7 @@ function updateControls() {
   const halite = mineral.value === 'halite';
   capturePanel.hidden = !lab || !halite;
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
-  recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
+  slicePlaybackSequence.disabled = recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
   loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = disabled || !halite;
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
@@ -469,7 +470,7 @@ playbackTimelinePanel.addEventListener('toggle', () => showPlaybackTimeline());
 playbackTimelineChoice.addEventListener('change', () => showPlaybackTimeline());
 
 function scheduleSliceInput(task, index = 0) {
-  const input = captureSlicePlan[index];
+  const input = task.window.slicePlan[index];
   if (!input) return;
   const { startedAt } = task.window;
   task.sliceTimer = setTimeout(() => {
@@ -528,7 +529,7 @@ function updatePlaybackCapture() {
     lastAdvance = -Infinity;
     resetPlaybackHistory();
     status();
-    task.window = createPlaybackCapture(settings, performance.now(), task.scripted);
+    task.window = createPlaybackCapture(settings, performance.now(), task.sliceProtocol);
     if (task.scripted) scheduleSliceInput(task);
     return;
   }
@@ -552,7 +553,11 @@ async function startPlaybackCapture(scripted) {
     captureStatus.textContent = 'Rebuild the WebAssembly package to record frame submission times.';
     return;
   }
-  const task = playbackCapture = { ready: false, scripted, startSlice: scripted ? slice.value : undefined };
+  const task = playbackCapture = {
+    ready: false, scripted,
+    sliceProtocol: scripted ? slicePlaybackSequence.value : 'fixed',
+    startSlice: scripted ? slice.value : undefined,
+  };
   captureFileReadId++;
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
   growing = false;
@@ -644,6 +649,8 @@ applyPlaybackCapture.addEventListener('click', async () => {
       await seedSavedHalite(active, workload);
       await advanceHalite(active, workload.start_step);
       growthBatch.value = String(report.growth_batch);
+      const protocol = playbackSliceProtocol(report);
+      if (protocol !== 'fixed') slicePlaybackSequence.value = protocol;
       Object.assign(camera, { yaw, pitch, distance });
       setCut(savedView.mode !== 'surface', savedView.mode === 'attachment');
       if (savedView.slice_percent !== null) slice.value = String(savedView.slice_percent);
@@ -1019,7 +1026,7 @@ function setCut(value, showAttachment = false) {
   clearSampling();
   if (cut !== value || showAttachment !== attachmentView) resetPlaybackHistory();
   cut = value;
-  recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
+  slicePlaybackSequence.disabled = recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
   const nextAttachmentView = cut && showAttachment && mineral.value === 'halite';
   if (nextAttachmentView !== attachmentView) {
     attachmentView = nextAttachmentView;
