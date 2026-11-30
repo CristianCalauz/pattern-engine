@@ -79,6 +79,8 @@ The case study compares fixed and adaptive batches in 32 matched 160³ lab captu
 
 Open **Inspect selected capture timeline** in the case study, or **Capture timeline** below the lab’s recorded results. The three tracks show slice response intervals, completed growth batches, and chart updates. Select an input and choose **Around selected input** to see its timing and the work that completed during the response. [Playback timeline](docs/development-log.md#inspecting-individual-playback-captures)
 
+New scripted captures show **Input to submission** and **Submission to completion** for the selected slice. The timeline draws the first interval as a dashed line and the second as a solid line. [Frame submission timing](docs/development-log.md#separating-slice-response-at-frame-submission)
+
 With the local server running, pass an individual scripted capture to the runner to repeat the batch comparison. It opens a disposable Chrome session, applies the saved settings and render sizes, and exports the completed captures. The runner accepts `--repeats=N` and `--adapter-luid=HIGH,LOW` on Windows.
 
 ```sh

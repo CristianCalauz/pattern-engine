@@ -10,6 +10,10 @@ Deno.test('playback timeline zoom contains the selected response and stays insid
     [{ input_ms: 5940, frame_ready_ms: 5970 }, [5500, 6000]],
     [{ input_ms: 900, frame_ready_ms: 1500 }, [800, 1600]],
     [{ input_ms: 2500, frame_ready_ms: null }, [2250, 2750]],
+    [{ input_ms: 5400, frame_submitted_ms: 5990, frame_ready_ms: null }, [
+      5210,
+      6000,
+    ]],
   ];
   for (const [input, expected] of cases) {
     if (playbackTimelineRange(6000, input).join() !== expected.join()) {

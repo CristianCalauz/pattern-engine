@@ -8,7 +8,12 @@ export const captureSlicePlan = scriptedSlicePlan(captureWindowMs);
 const captureFormat = 'pattern-engine-playback-capture';
 const fixedSchemaVersion = 1;
 const sliceSchemaVersion = 2;
-const scripted = (report) => report.schema_version === sliceSchemaVersion;
+export const sliceSubmissionSchemaVersion = 3;
+
+export function isScriptedPlaybackCapture(report) {
+  return report.schema_version === sliceSchemaVersion ||
+    report.schema_version === sliceSubmissionSchemaVersion;
+}
 
 const chartLabels = {
   off: 'Off',
@@ -86,18 +91,39 @@ export function createPlaybackCapture(settings, startedAt, withSlices = false) {
       ) {
         return;
       }
-      const input = { ...planned, input_ms: elapsed, frame_ready_ms: null };
+      const input = {
+        ...planned,
+        input_ms: elapsed,
+        frame_submitted_ms: null,
+        frame_ready_ms: null,
+      };
       slices.push(input);
-      return (readyAt) => {
-        if (inside(readyAt) && readyAt >= at && input.frame_ready_ms === null) {
-          input.frame_ready_ms = readyAt - startedAt;
-        }
+      return {
+        submitted(submittedAt) {
+          if (
+            inside(submittedAt) && submittedAt >= at &&
+            input.frame_submitted_ms === null
+          ) {
+            input.frame_submitted_ms = submittedAt - startedAt;
+          }
+        },
+        complete(readyAt) {
+          const elapsed = readyAt - startedAt;
+          if (
+            input.frame_submitted_ms !== null && inside(readyAt) &&
+            elapsed >= input.frame_submitted_ms && input.frame_ready_ms === null
+          ) {
+            input.frame_ready_ms = elapsed;
+          }
+        },
       };
     },
     report() {
       return {
         format: captureFormat,
-        schema_version: withSlices ? sliceSchemaVersion : fixedSchemaVersion,
+        schema_version: withSlices
+          ? sliceSubmissionSchemaVersion
+          : fixedSchemaVersion,
         ...settings,
         window_ms: captureWindowMs,
         ...summarizeCapture(settings, growth, charts),
@@ -131,8 +157,8 @@ function validEvents(events, check) {
     );
 }
 
-function validSliceInputs(inputs) {
-  let lastReady = -Infinity;
+function validSliceInputs(inputs, withSubmissionTimes) {
+  let last = -Infinity;
   return Array.isArray(inputs) && inputs.length <= captureSlicePlan.length &&
     inputs.every((input, index) => {
       const planned = captureSlicePlan[index];
@@ -145,13 +171,23 @@ function validSliceInputs(inputs) {
         input.input_ms < (inputs[index - 1]?.input_ms ?? 0)
       ) return false;
       const ready = input.frame_ready_ms;
+      if (withSubmissionTimes) {
+        const submitted = input.frame_submitted_ms;
+        if (submitted === null) return ready === null;
+        if (
+          !Number.isFinite(submitted) ||
+          submitted < Math.max(input.input_ms, last) ||
+          submitted >= captureWindowMs
+        ) return false;
+        last = submitted;
+      }
       if (ready === null) return true;
       if (
         !Number.isFinite(ready) ||
-        ready < Math.max(input.input_ms, lastReady) ||
+        ready < Math.max(input.input_ms, last) ||
         ready >= captureWindowMs
       ) return false;
-      lastReady = ready;
+      last = ready;
       return true;
     });
 }
@@ -165,10 +201,11 @@ export function parsePlaybackCaptureFile(text) {
   }
   if (
     file?.format !== captureFormat ||
-    (file.schema_version !== fixedSchemaVersion && !scripted(file))
+    (file.schema_version !== fixedSchemaVersion &&
+      !isScriptedPlaybackCapture(file))
   ) {
     throw new Error(
-      'Choose a Pattern Engine playback capture with schema version 1 or 2.',
+      'Choose a Pattern Engine playback capture with schema version 1, 2, or 3.',
     );
   }
   const { runtime, workload, view, chart } = file;
@@ -227,8 +264,13 @@ export function parsePlaybackCaptureFile(text) {
     throw new Error('The capture has invalid completion samples.');
   }
   const expected = summarizeCapture(file, growth, charts);
-  if (scripted(file)) {
-    if (view.mode === 'surface' || !validSliceInputs(file.slice_inputs)) {
+  if (isScriptedPlaybackCapture(file)) {
+    const withSubmissionTimes =
+      file.schema_version === sliceSubmissionSchemaVersion;
+    if (
+      view.mode === 'surface' ||
+      !validSliceInputs(file.slice_inputs, withSubmissionTimes)
+    ) {
       throw new Error('The capture has invalid scripted slice samples.');
     }
     expected.slice_response = summarizeSliceInputs(file.slice_inputs);
@@ -270,7 +312,9 @@ function captureDifferences(previous, latest) {
   if (previous.window_ms !== latest.window_ms) {
     differences.push('recording duration');
   }
-  if (scripted(previous) !== scripted(latest)) {
+  if (
+    isScriptedPlaybackCapture(previous) !== isScriptedPlaybackCapture(latest)
+  ) {
     differences.push('slice input protocol');
   }
   if (left.mode !== right.mode) differences.push('view mode');
@@ -293,7 +337,9 @@ export function playbackCapturesMatch(previous, latest) {
 
 const rate = (value) => value === null ? '—' : value.toFixed(1);
 const latency = (report, key) => {
-  const value = scripted(report) ? report.slice_response[key] : null;
+  const value = isScriptedPlaybackCapture(report)
+    ? report.slice_response[key]
+    : null;
   return value === null ? '—' : value.toFixed(1) + ' ms';
 };
 
@@ -376,12 +422,12 @@ export function renderPlaybackCaptures(target, reports, saved) {
       (report) => rate(report.rates.chart_updates_per_second),
     ],
   ];
-  if (columns.some(({ report }) => scripted(report))) {
+  if (columns.some(({ report }) => isScriptedPlaybackCapture(report))) {
     metrics.push(
       [
         'Slice inputs',
         (report) =>
-          scripted(report)
+          isScriptedPlaybackCapture(report)
             ? `${report.slice_response.completed} of ${report.slice_response.requested} completed`
             : 'Fixed view',
       ],

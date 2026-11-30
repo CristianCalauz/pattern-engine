@@ -62,6 +62,8 @@ The case study compares throughput and slice response across four batch settings
 
 The lab and case study can inspect individual playback captures on a timeline. Visitors can select a slice input and zoom in on its response alongside growth and chart completions. [Playback timeline](development-log.md#inspecting-individual-playback-captures)
 
-**Measure where slice response time goes.** Record when the matching frame is submitted so the timeline can show the time before submission and the time from submission to completion.
+New scripted captures record the matching frame’s submission time. The timeline shows input-to-submission and submission-to-completion intervals for each recorded slice response. [Frame submission timing](development-log.md#separating-slice-response-at-frame-submission)
+
+**Compare frame timing across batch modes.** Add timed captures to the case study and compare which interval accounts for the longest slice responses on each adapter.
 
 Deployment is deferred during local development.

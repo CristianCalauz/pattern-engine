@@ -216,25 +216,34 @@ function sliceCapture() {
   capture.sliceInput(started + 129);
   const first = capture.sliceInput(started + 130);
   capture.sliceInput(started + 296);
-  first(started + 305);
-  first(started + 320);
+  first.complete(started + 200);
+  first.submitted(started + 129);
+  first.submitted(started + 270);
+  first.complete(started + 269);
+  first.complete(started + 305);
+  first.complete(started + 320);
   const third = capture.sliceInput(started + 533);
-  third(started + 545);
+  third.submitted(started + 540);
+  third.complete(started + 545);
   const unfinished = capture.sliceInput(started + 724);
-  unfinished(started + captureWindowMs);
+  unfinished.submitted(started + 5990);
+  unfinished.complete(started + captureWindowMs);
   capture.sliceInput(started + captureWindowMs);
   return capture.report();
 }
 
-Deno.test('version 2 reports slice timings within the window and preserves unfinished inputs', () => {
+Deno.test('version 3 reports submission timings and retains both kinds of unfinished input', () => {
   const file = sliceCapture();
   const [first, second, third, fourth] = file.slice_inputs;
   const { requested, completed, median_ms, p95_ms } = file.slice_response;
   if (
-    file.schema_version !== 2 || captureSlicePlan.length !== 30 ||
-    first.slice_percent !== -59 || first.frame_ready_ms !== 305 ||
-    second.frame_ready_ms !== null || third.frame_ready_ms !== 545 ||
-    fourth.frame_ready_ms !== null || requested !== 4 || completed !== 2 ||
+    file.schema_version !== 3 || captureSlicePlan.length !== 30 ||
+    first.slice_percent !== -59 || first.frame_submitted_ms !== 270 ||
+    first.frame_ready_ms !== 305 ||
+    second.frame_submitted_ms !== null || second.frame_ready_ms !== null ||
+    third.frame_submitted_ms !== 540 || third.frame_ready_ms !== 545 ||
+    fourth.frame_submitted_ms !== 5990 || fourth.frame_ready_ms !== null ||
+    requested !== 4 || completed !== 2 ||
     median_ms !== 12 || p95_ms !== 175 ||
     JSON.stringify(parsePlaybackCaptureFile(JSON.stringify(file))) !==
       JSON.stringify(file)
@@ -263,6 +272,22 @@ Deno.test('slice capture import validates the sequence, completion order, and co
       { slice_inputs: withFirst({ slice_percent: 13 }) },
       { slice_inputs: withFirst({ scheduled_ms: 120 }) },
       { slice_inputs: withFirst({ input_ms: 129 }) },
+      { slice_inputs: withFirst({ frame_submitted_ms: 129 }) },
+      { slice_inputs: withFirst({ frame_submitted_ms: null }) },
+      { slice_inputs: withFirst({ frame_submitted_ms: undefined }) },
+      {
+        slice_inputs: withFirst({
+          frame_submitted_ms: captureWindowMs,
+          frame_ready_ms: null,
+        }),
+      },
+      {
+        slice_inputs: [first, second, {
+          ...third,
+          frame_submitted_ms: 542,
+          frame_ready_ms: 541,
+        }, fourth],
+      },
       { slice_inputs: withFirst({ frame_ready_ms: 129 }) },
       { slice_inputs: withFirst({ frame_ready_ms: captureWindowMs }) },
       { slice_inputs: withFirst({ frame_ready_ms: 546 }) },
@@ -288,5 +313,25 @@ Deno.test('playback comparison matches scripted captures and separates fixed-vie
     playbackCapturesMatch(original, savedCapture())
   ) {
     throw new Error('Comparison used a different slice input protocol');
+  }
+});
+
+Deno.test('version 2 captures still parse and compare with version 3 captures', () => {
+  const timed = sliceCapture();
+  const legacy = {
+    ...timed,
+    schema_version: 2,
+    slice_inputs: timed.slice_inputs.map((
+      { scheduled_ms, input_ms, slice_percent, frame_ready_ms },
+    ) => ({ scheduled_ms, input_ms, slice_percent, frame_ready_ms })),
+  };
+  const imported = parsePlaybackCaptureFile(JSON.stringify(legacy));
+  if (
+    !playbackCapturesMatch(timed, imported) ||
+    Object.hasOwn(imported.slice_inputs[0], 'frame_submitted_ms')
+  ) {
+    throw new Error(
+      'Version 2 playback should match while retaining its original timing information',
+    );
   }
 });

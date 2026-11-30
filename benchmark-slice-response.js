@@ -1,6 +1,7 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
 import {
   captureSlicePlan,
+  isScriptedPlaybackCapture,
   parsePlaybackCaptureFile,
   playbackCapturesMatch,
 } from './crystal-web/playback-capture.js';
@@ -23,7 +24,7 @@ if (
 
 const path = await Deno.realPath(file);
 const reference = parsePlaybackCaptureFile(await Deno.readTextFile(path));
-if (reference.schema_version !== 2) {
+if (!isScriptedPlaybackCapture(reference)) {
   throw new Error('Choose a capture from Measure slice response.');
 }
 const flags = adapter

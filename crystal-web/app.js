@@ -439,7 +439,7 @@ function showPlaybackCaptures() {
   el('playback-size-option').hidden = !savedPlaybackCapture;
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
-  const selected = playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
+  const selected = playbackTimeline && playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
   playbackTimelineChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
   playbackTimelinePanel.hidden = playbackTimelineChoices.length === 0;
   el('playback-timeline-controls').hidden = playbackTimelineChoices.length < 2;
@@ -470,8 +470,8 @@ function scheduleSliceInput(task, index = 0) {
       scheduleSliceInput(task, index);
       return;
     }
-    task.completeSlice = task.window.sliceInput(at);
-    if (!task.completeSlice) return;
+    task.pendingSlice = task.window.sliceInput(at);
+    if (!task.pendingSlice) return;
     slice.value = String(input.slice_percent);
     changeSlice();
     scheduleSliceInput(task, index + 1);
@@ -539,6 +539,10 @@ function updatePlaybackCapture() {
 
 async function startPlaybackCapture(scripted) {
   if ((scripted ? recordSlicePlayback : recordPlayback).disabled) return;
+  if (scripted && typeof lab.frame_submitted_ms !== 'function') {
+    captureStatus.textContent = 'Rebuild the WebAssembly package to record frame submission times.';
+    return;
+  }
   const task = playbackCapture = { ready: false, scripted, startSlice: scripted ? slice.value : undefined };
   captureFileReadId++;
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
@@ -854,12 +858,17 @@ function updateFrame(now) {
     const rates = growing && !warmStart && trial === undefined ? playbackRates : undefined;
     const task = playbackCapture;
     const capture = task?.window;
+    const frameSlice = task?.pendingSlice;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
-      transport && !resident, width, height);
+      transport && !resident, width, height, Boolean(frameSlice));
     if (!drawn) return;
-    const completeSlice = task?.completeSlice;
-    if (completeSlice) task.completeSlice = undefined;
+    let submittedAt;
+    if (frameSlice) {
+      task.pendingSlice = undefined;
+      submittedAt = active.frame_submitted_ms();
+      frameSlice.submitted(submittedAt);
+    }
     warmStart = false;
     if (steps) lastAdvance = now;
     stepCount += steps;
@@ -873,7 +882,7 @@ function updateFrame(now) {
       if (steps && rates && rates === playbackRates) rates.growth(completedAt, steps);
       if (capture && capture === playbackCapture?.window) {
         capture.growth(completedAt, steps);
-        completeSlice?.(completedAt);
+        frameSlice?.complete(completedAt);
       }
       if (adaptive && adaptive === adaptiveGrowth) {
         adaptive.complete(measure, steps, completedAt - frameStarted);
@@ -894,6 +903,9 @@ function updateFrame(now) {
       profile.requestedStep = sampledStep;
       profile.nextAt = now + profile.intervalMs;
       if (!resident) readAttachmentProfile(active, profile, sampledStep, transport, rates, capture);
+    }
+    if (frameSlice && !Number.isFinite(submittedAt)) {
+      finishPlaybackCapture(task, 'Recording stopped. Frame submission timing was unavailable.');
     }
   } catch (error) {
     if (String(error).startsWith('Live profile chart:')) {

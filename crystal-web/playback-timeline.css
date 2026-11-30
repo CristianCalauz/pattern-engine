@@ -109,6 +109,23 @@
 
 .capture-timeline-slice[data-selected] { --slice-color: var(--mint); z-index: 1; }
 .capture-timeline-slice[data-unfinished]::before { background: var(--background); }
+.capture-timeline-slice[data-timed] { border-bottom-color: transparent; }
+
+.capture-timeline-before, .capture-timeline-after, .capture-timeline-submission {
+  position: absolute;
+}
+
+.capture-timeline-before, .capture-timeline-after { bottom: -2px; }
+.capture-timeline-before { left: 0; width: var(--submission); border-bottom: 2px dashed currentColor; }
+.capture-timeline-after { left: var(--submission); right: 0; border-bottom: 2px solid currentColor; }
+.capture-timeline-submission {
+  left: var(--submission);
+  bottom: -3px;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  transform: translateX(-50%) rotate(45deg);
+}
 
 .capture-timeline-batch {
   bottom: 3px;
@@ -131,6 +148,7 @@
 
 .capture-timeline-caption, .capture-timeline-summary { color: var(--muted); }
 .capture-timeline-summary { display: block; margin-top: 7px; font-size: 0.88rem; }
+.capture-timeline-phases { display: block; margin-top: 6px; color: var(--mint); font: 0.8rem/1.5 var(--mono); }
 
 @media (max-width: 560px) {
   .capture-timeline-plot { grid-template-columns: minmax(60px, 6.6em) minmax(0, 1fr); }

@@ -1,9 +1,16 @@
+import {
+  isScriptedPlaybackCapture,
+  sliceSubmissionSchemaVersion,
+} from './playback-capture.js';
+
 const zoomContextMs = 200;
 const minZoomMs = 500;
+const lastTime = (input) =>
+  input.frame_ready_ms ?? input.frame_submitted_ms ?? input.input_ms;
 
 export function playbackTimelineRange(duration, input) {
   if (!input) return [0, duration];
-  const latency = (input.frame_ready_ms ?? input.input_ms) - input.input_ms;
+  const latency = lastTime(input) - input.input_ms;
   const span = Math.min(duration, Math.max(minZoomMs, latency + zoomContextMs));
   const start = Math.max(
     0,
@@ -85,12 +92,14 @@ export function createPlaybackTimeline(target) {
   );
   const caption = element('small', 'capture-timeline-caption');
   const summary = element('output', 'capture-timeline-summary');
-  target.append(controls, plot, caption, summary);
+  const phases = element('output', 'capture-timeline-phases');
+  target.append(controls, plot, caption, summary, phases);
 
   let report;
   let inputs = [];
   let visibleInputs = [];
   let shownRange;
+  let hasSubmissionTimes = false;
 
   function draw() {
     const chosenIndex = inputPicker.selectedIndex;
@@ -104,9 +113,8 @@ export function createPlaybackTimeline(target) {
     const found = (time) => time >= start && time <= end;
     const pin = (time) => percentage((time - start) / span);
     const width = (from, to) => percentage((to - from) / span);
-    const range = input?.frame_ready_ms == null
-      ? null
-      : [Math.max(start, input.input_ms), Math.min(end, input.frame_ready_ms)];
+    const range = input &&
+      [Math.max(start, input.input_ms), Math.min(end, lastTime(input))];
     for (const lane of [sliceLane, growthLane, chartLane]) {
       lane.replaceChildren();
       if (range && range[1] > range[0]) {
@@ -118,12 +126,12 @@ export function createPlaybackTimeline(target) {
     }
     visibleInputs = [];
     inputs.forEach((sample, index) => {
-      const ready = sample.frame_ready_ms ?? sample.input_ms;
-      if (sample.input_ms > end || ready < start) return;
+      const last = lastTime(sample);
+      if (sample.input_ms > end || last < start) return;
       visibleInputs.push(index);
       const marker = element('span', 'capture-timeline-slice');
       const from = Math.max(start, sample.input_ms);
-      const to = Math.min(end, ready);
+      const to = Math.min(end, last);
       marker.style.left = pin(from);
       marker.style.width = width(from, to);
       marker.dataset.input = index;
@@ -132,8 +140,23 @@ export function createPlaybackTimeline(target) {
       marker.toggleAttribute('data-start-visible', found(sample.input_ms));
       marker.toggleAttribute(
         'data-end-visible',
-        sample.frame_ready_ms !== null && found(ready),
+        sample.frame_ready_ms !== null && found(sample.frame_ready_ms),
       );
+      if (sample.frame_submitted_ms !== null) {
+        marker.dataset.timed = '';
+        const submitted = sample.frame_submitted_ms;
+        const split = to === from
+          ? 0
+          : (Math.max(from, Math.min(to, submitted)) - from) / (to - from);
+        marker.style.setProperty('--submission', percentage(split));
+        marker.append(element('span', 'capture-timeline-before'));
+        if (sample.frame_ready_ms !== null) {
+          marker.append(element('span', 'capture-timeline-after'));
+        }
+        if (found(submitted)) {
+          marker.append(element('span', 'capture-timeline-submission'));
+        }
+      }
       marker.title = inputLabel(sample, index);
       sliceLane.append(marker);
     });
@@ -162,12 +185,26 @@ export function createPlaybackTimeline(target) {
           element('span', '', ((start + span * i / 4) / 1000).toFixed(digits)),
       ),
     );
+    const sliceLegend = hasSubmissionTimes
+      ? 'Dashed up to submission, solid through completion. '
+      : 'Bars span slice input to frame completion. ';
     caption.textContent =
       (inputs.length
-        ? 'Bars span slice input to frame completion. Hollow dots mark unfinished inputs. '
-        : '') + 'Taller growth ticks mark larger batches.';
+        ? sliceLegend + 'Hollow dots mark unfinished inputs. '
+        : '') +
+      'Taller growth ticks mark larger batches.';
+    const submitted = input?.frame_submitted_ms;
+    phases.hidden = submitted == null;
+    if (submitted != null) {
+      const after = input.frame_ready_ms === null
+        ? '—'
+        : milliseconds(input.frame_ready_ms - submitted);
+      phases.textContent = 'Input to submission ' +
+        milliseconds(submitted - input.input_ms) +
+        ' · Submission to completion ' + after;
+    }
     if (!input) {
-      summary.textContent = report.schema_version === 2
+      summary.textContent = isScriptedPlaybackCapture(report)
         ? 'No slice inputs were recorded.'
         : 'This capture used a fixed view.';
       return;
@@ -175,18 +212,26 @@ export function createPlaybackTimeline(target) {
     const detail = playbackSliceDetails(report, input);
     const requested = 'Slice ' + sliceHeight(input.slice_percent) +
       ' requested at ' + milliseconds(input.input_ms) + '.';
+    const submission = submitted == null
+      ? ''
+      : 'Frame submitted at ' + milliseconds(submitted) + '.';
     if (!detail) {
-      summary.textContent = requested + ' No frame completion recorded.';
+      summary.textContent = [
+        requested,
+        submission,
+        'No frame completion recorded.',
+      ].filter(Boolean).join(' ');
       return;
     }
     summary.textContent = [
       requested,
+      submission,
       'Frame completed at ' + milliseconds(input.frame_ready_ms) + ' after ' +
       milliseconds(detail.latency) + '.',
       'During the response, ' + count(detail.batches, 'growth batch') + ' (' +
       count(detail.steps, 'step') + ') and ' +
       count(detail.charts, 'chart update') + ' completed.',
-    ].join(' ');
+    ].filter(Boolean).join(' ');
   }
 
   inputPicker.addEventListener('change', draw);
@@ -212,7 +257,16 @@ export function createPlaybackTimeline(target) {
     show(capture) {
       if (report === capture) return;
       report = capture;
-      inputs = capture.schema_version === 2 ? capture.slice_inputs : [];
+      hasSubmissionTimes =
+        capture.schema_version === sliceSubmissionSchemaVersion;
+      inputs = isScriptedPlaybackCapture(capture)
+        ? capture.slice_inputs.map((input) => ({
+          ...input,
+          frame_submitted_ms: hasSubmissionTimes
+            ? input.frame_submitted_ms
+            : null,
+        }))
+        : [];
       let longest = -Infinity;
       let selected = 0;
       inputPicker.replaceChildren(...inputs.map((input, index) => {

@@ -1,4 +1,4 @@
-// Version 2 playback captures use this sequence and timing.
+// Scripted playback captures use this sequence and timing.
 const heights = [-59, 18, -12, 49, 6];
 const gaps = [166, 237, 191, 213, 159];
 

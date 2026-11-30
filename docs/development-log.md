@@ -1271,3 +1271,20 @@ The inspector starts on the slowest completed input. Visitors can use the slice 
 In the second Radeon eight-step capture, the slowest input requested a +49% slice at 729.8 ms and completed at 876.2 ms. Two growth batches completed during that 146.4 ms interval, for 16 steps and zero chart updates.
 
 Chrome checked the study timeline against its saved events with WebGPU unavailable. It also verified keyboard and pointer selection, zoom, and the 320 px layout. The live lab inspected a fresh fixed-view capture and an imported scripted capture with an unfinished input. The study’s capture downloads still worked, and all 43 Deno tests passed.
+
+### Separating slice response at frame submission
+
+When a frame handles a pending scripted input, the Rust browser renderer reads the page’s performance clock immediately after submitting the frame’s command buffer and before presenting its surfaces. The app pairs that timestamp with the input and its existing queue completion callback. Input to submission includes waiting for an eligible frame and preparing its commands. Submission to completion includes the queued GPU work and delivery of the completion callback.
+
+The timeline marks submission with a diamond. The dashed segment shows input to submission, and the solid segment shows submission to completion. A response can retain its submission time when the frame misses the six-second recording deadline. The inspector then shows the first interval and keeps completion unavailable.
+
+New scripted reports use schema version 3 and store each submission in `frame_submitted_ms`. The loader validates the timestamp sequence and still accepts version 1 and 2 files. Scripted reports from versions 2 and 3 can be compared on the same total-response protocol. The older case-study captures show their original recorded intervals.
+
+Chrome checked 30 submissions and completions on each GPU against independent WebGPU queue traces. The verification used one 160³ run per GPU with eight-step batches and matched render sizes. The slowest completed response in each run broke down as follows.
+
+| Adapter | Input to submission | Submission to completion | Total response |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 20.1 ms | 3.4 ms | 23.5 ms |
+| Integrated Radeon | 99.4 ms | 69.3 ms | 168.7 ms |
+
+The rebuilt WebAssembly package passed the two GPU checks, including partially completed imports and the mobile timeline. The original case-study timeline still worked with WebGPU unavailable. The command-line runner restored a version 2 archive capture and exported a version 3 capture for each of the four batch settings. All 44 Deno tests passed.

@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
-use web_sys::HtmlCanvasElement;
+use web_sys::{HtmlCanvasElement, Performance};
 
 use crate::{
     attachment_profile::browser::WasmPairedProfileAdapter,
@@ -142,6 +142,8 @@ pub struct Lab {
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
+    performance: Option<Performance>,
+    frame_submitted_ms: Option<f64>,
 }
 
 struct Scene {
@@ -519,6 +521,8 @@ pub async fn create_lab(
         profile,
         profile_endpoints,
         trials: None,
+        performance: web_sys::window().and_then(|window| window.performance()),
+        frame_submitted_ms: None,
     };
     lab.reset(
         salt,
@@ -721,7 +725,9 @@ impl Lab {
         pack_profiles: Option<bool>,
         chart_width: Option<u32>,
         chart_height: Option<u32>,
+        track_submission: Option<bool>,
     ) -> Result<bool, JsValue> {
+        self.frame_submitted_ms = None;
         let measure_attachment = measure_attachment.unwrap_or(false);
         let measure_transport = measure_transport.unwrap_or(false);
         let pack_profiles =
@@ -901,11 +907,18 @@ impl Lab {
             }
         }
         self.gpu.queue.submit([encoder.finish()]);
+        if track_submission.unwrap_or(false) {
+            self.frame_submitted_ms = self.performance.as_ref().map(Performance::now);
+        }
         self.gpu.queue.present(texture);
         if let Some(target) = chart_target {
             self.gpu.queue.present(target);
         }
         Ok(true)
+    }
+
+    pub fn frame_submitted_ms(&self) -> Option<f64> {
+        self.frame_submitted_ms
     }
 
     pub fn wait_for_frame(&self) -> js_sys::Promise {
