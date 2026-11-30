@@ -1044,3 +1044,28 @@ Each adapter and grid used three windows per path in standard headless Chrome 15
 Both paths reached about 40 growth steps per second and similar chart update rates at the current sampling interval. The cutaway p95 ranges overlapped for all four cases. On the 96³ Radeon workload, the cutaway median moved from 20.1 to 19.5 ms, and its p95 moved from 27.0 to 28.6 ms. The live benchmark measures the shared growth and cutaway workload as well as completion of the chart work. [Case-study playback results](../crystal-web/paired-profile-study.html#profile-playback)
 
 Live Chrome tests on both GPUs checked the packed copies and map, the resident draw in the frame submission, movement of the slice, and the final step after pausing. The live chart fit a 360 px viewport. The case-study table and archive worked down to 320 px with WebGPU disabled. The release WebAssembly build, all 18 Deno tests, the legacy staging-map benchmark, and the paused chart comparison passed.
+
+### Varying the live chart sample interval
+
+The two live chart modes now offer 125, 250, and 500 ms sample intervals. A change recalculates the next chart deadline from the last requested sample. The 250 ms setting remains the default. Changing the interval while paused keeps the displayed sample.
+
+The playback runner accepts `--interval=125|250|500` for a single interval and `--sweep-intervals` for all three. Across six-second windows, it rotates the interval order between repeats and alternates which renderer goes first. Each window begins with a fully drawn chart on the saved 96³ halite field at step 96. The viewport and scripted sequence of 30 slice inputs are the same as in the earlier playback experiment. Each input record also marks whether its completed frame included a chart sample. [Playback runner](../benchmark-live-profile-chart.js) · [Statistics](../live-profile-metrics.js)
+
+The sweep ran three windows per interval and renderer on each GPU, for 36 windows and 1,080 slice inputs. Values show packed readback followed by GPU-resident. Update rates are medians of the windows. Cutaway latency uses the nearest-rank 95th percentile of completed inputs per window. The table reports the median and range of those window percentiles. [Interval comparison](../crystal-web/paired-profile-study.html#profile-intervals) · [Recorded samples](../crystal-web/live-profile-interval-data.json)
+
+| Adapter | Interval | Updates/s | Cutaway p95 (ms) | Completed inputs |
+| --- | ---: | ---: | ---: | ---: |
+| GeForce RTX 5070 Ti | 125 ms | 6.67 / 6.67 | 20.2 [19.7–22.0] / 20.8 [19.8–22.2] | 90 / 90 |
+| GeForce RTX 5070 Ti | 250 ms | 3.50 / 3.67 | 20.8 [20.6–21.2] / 20.0 [19.3–22.4] | 90 / 90 |
+| GeForce RTX 5070 Ti | 500 ms | 1.83 / 1.83 | 22.2 [19.4–23.3] / 19.1 [18.5–21.9] | 90 / 90 |
+| Integrated Radeon | 125 ms | 6.67 / 6.67 | 27.8 [26.0–32.5] / 26.1 [24.5–27.2] | 90 / 90 |
+| Integrated Radeon | 250 ms | 3.67 / 3.67 | 26.5 [24.9–27.9] / 25.0 [24.4–28.8] | 90 / 90 |
+| Integrated Radeon | 500 ms | 1.83 / 1.83 | 27.4 [27.4–151.0] / 26.0 [25.6–27.2] | 81 / 90 |
+
+Median growth was about 40 steps/s at each interval on both renderers. At 125 ms, both rendered about 40 charts per six-second window. The scheduler samples on eligible growth frames. The 125 ms setting completed 6.67 updates/s against its nominal rate of eight per second.
+
+The third Radeon packed-readback window at 500 ms completed eight charts and about 23.65 growth steps/s. Its longest gap between completed frames was 1.72 s, and nine slice inputs had no matching completed frame. Slice inputs continued during that gap. The frame clock includes queue work and delivery of the completion callback.
+
+The separate Radeon 500 ms repeat added three windows per renderer. All 180 slice inputs completed, and the largest gap between completed frames was 70 ms. Its cutaway p95 medians were 31.3 ms for packed readback and 27.9 ms for GPU-resident, with ranges of 27.6–37.8 ms and 25.8–29.4 ms. The download contains both batches, including the original stalled window.
+
+Chrome verified interval changes during playback on both renderers, keyboard selection, the paused chart, and the transition back to the interactive chart. The live controls fit a 360 px viewport. The case-study charts and complete archive worked at desktop and mobile widths down to 320 px with WebGPU disabled. The default runner still measured both renderers at 250 ms, and all 20 Deno tests passed.

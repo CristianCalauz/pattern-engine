@@ -286,6 +286,10 @@
   --chart-value: 7ch;
 }
 
+.study-interval-chart {
+  --chart-label: 6ch;
+}
+
 .study-completion-row > span:first-child {
   grid-row: auto;
 }

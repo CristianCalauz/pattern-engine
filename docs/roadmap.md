@@ -34,6 +34,8 @@ The lab draws a paused halite profile chart directly from the GPU buffers and co
 
 The Halite cutaway can draw both live profile paths during growth. The playback benchmark repeats the saved workloads and measures chart update rate, growth throughput, and latency from a slice input to the completed frame. [Playback comparison](development-log.md#comparing-live-profile-charts-during-growth)
 
-**Measure the cost of changing the chart sample interval.** Compare 125, 250, and 500 ms intervals on both live chart paths to test the effect on update rate and cutaway response.
+The live charts support 125, 250, and 500 ms sampling. The 96³ sweep measured the completed chart rate and cutaway latency on both GPUs, including a separate repeat of the stalled Radeon condition. [Interval sweep](development-log.md#varying-the-live-chart-sample-interval)
+
+**Compare growth batch sizes during playback.** Measure how two, four, and eight steps per submission affect growth throughput and cutaway latency with live charts active.
 
 Deployment is deferred during local development.

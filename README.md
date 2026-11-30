@@ -51,6 +51,8 @@ deno run --allow-net=127.0.0.1 --allow-read="target,/path/to/saved-run.json" --a
 
 The playback runner accepts `--adapter-luid=HIGH,LOW` on Windows and `--repeats=N` to set the number of windows per renderer.
 
+**Sample interval** sets the live chart period to 125, 250, or 500 ms. The default is 250 ms. Append `--interval=125` to measure one setting or `--sweep-intervals` to measure all three. The report includes chart and growth rates and the cutaway latency percentiles. [Interval sweep results](docs/development-log.md#varying-the-live-chart-sample-interval)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

@@ -56,6 +56,7 @@ const slice = el('slice');
 const attachment = el('attachment');
 const attachmentSummary = el('attachment-summary');
 const liveProfileRenderer = el('live-paired-renderer');
+const liveProfileInterval = el('live-paired-interval');
 const liveProfilePanel = el('live-paired-profile');
 const liveProfilePreview = el('live-paired-preview');
 const liveProfileChart = createProfileChartView(liveProfilePreview);
@@ -185,7 +186,7 @@ function updateControls() {
   const halite = mineral.value === 'halite';
   runProfileBenchmark.disabled = disabled || !halite;
   runResidentChart.disabled = disabled || !halite;
-  liveProfileRenderer.disabled = disabled || !halite;
+  liveProfileRenderer.disabled = liveProfileInterval.disabled = disabled || !halite;
   updateRestoreControls();
   el('live-profile-hint').textContent = !lab
     ? 'A WebGPU adapter is required to run this comparison.'
@@ -302,11 +303,12 @@ function showTransportProfile(sample, layer) {
 }
 
 function resetAttachmentProfile() {
+  const interactive = attachmentChartMode === 'interactive';
   attachmentProfile = lab && attachmentView
-    ? { nextAt: -Infinity, mode: attachmentChartMode }
+    ? { nextAt: -Infinity, mode: attachmentChartMode, intervalMs: interactive ? 250 : Number(liveProfileInterval.value) }
     : undefined;
   attachmentSummary.hidden = !attachmentProfile;
-  const interactive = attachmentChartMode === 'interactive';
+  el('live-paired-interval-control').hidden = interactive;
   el('interactive-attachment-profile').hidden = !interactive;
   liveProfilePanel.hidden = !attachmentProfile || interactive;
   liveProfilePreview.dataset.ready = 'false';
@@ -334,6 +336,15 @@ liveProfileRenderer.addEventListener('change', async () => {
     }
   }
   selectAttachmentChart(mode);
+});
+
+liveProfileInterval.addEventListener('change', () => {
+  const profile = attachmentProfile;
+  if (!profile || profile.mode === 'interactive') return;
+  const nextInterval = Number(liveProfileInterval.value);
+  // Recalculate the deadline from the most recent sample. A forced refresh remains due immediately.
+  profile.nextAt += nextInterval - profile.intervalMs;
+  profile.intervalMs = nextInterval;
 });
 
 function showLiveProfileStep(step) {
@@ -425,7 +436,7 @@ function updateFrame(now) {
       .finally(() => { frameWork = undefined; });
     if (measure) {
       profile.requestedStep = sampledStep;
-      profile.nextAt = now + 250;
+      profile.nextAt = now + profile.intervalMs;
       if (!resident) readAttachmentProfile(active, profile, sampledStep, transport);
     }
   } catch (error) {

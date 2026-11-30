@@ -1,5 +1,6 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
 import { parsePairedProfileFile } from './crystal-web/paired-profile-file.js';
+import { summarizePlaybackRuns } from './live-profile-metrics.js';
 import { profilePage } from './transport-copy-benchmark.js';
 
 const durationMs = 6000;
@@ -8,16 +9,25 @@ const adapters = options.filter((value) =>
   /^--adapter-luid=-?\d+,\d+$/.test(value)
 );
 const repeats = options.filter((value) => /^--repeats=[1-9]\d*$/.test(value));
+const selectedIntervals = options.filter((value) =>
+  /^--interval=(125|250|500)$/.test(value)
+);
+const sweep = options.includes('--sweep-intervals');
 if (
   !chrome || !recipe || adapters.length > 1 || repeats.length > 1 ||
-  adapters.length + repeats.length !== options.length
+  selectedIntervals.length > 1 || (sweep && selectedIntervals.length) ||
+  adapters.length + repeats.length + selectedIntervals.length +
+        Number(sweep) !== options.length
 ) {
   throw new Error(
-    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3]',
+    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3] [--interval=125|250|500 or --sweep-intervals]',
   );
 }
 const path = await Deno.realPath(recipe);
 const saved = parsePairedProfileFile(await Deno.readTextFile(path));
+const intervals = sweep
+  ? [125, 250, 500]
+  : [Number(selectedIntervals[0]?.split('=')[1] ?? 250)];
 const count = repeats.length ? Number(repeats[0].split('=')[1]) : 3;
 if (!Number.isSafeInteger(count)) {
   throw new Error('Pass a safe integer to --repeats.');
@@ -42,7 +52,7 @@ function captureAdapter() {
 }
 
 // The lab still owns scheduling, rendering, and reading its chart samples.
-async function observePlayback(page, startStep, repeats, duration) {
+async function observePlayback(page, startStep, repeats, duration, intervals) {
   const { el, ready } = page();
   const { Lab } = await import('/pkg/pattern_engine.js');
   const frame = Lab.prototype.frame;
@@ -50,6 +60,7 @@ async function observePlayback(page, startStep, repeats, duration) {
   const chartStep = el('live-paired-step');
   const slice = el('slice');
   const renderer = el('live-paired-renderer');
+  const intervalControl = el('live-paired-interval');
   const play = el('play');
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const nextFrame = () =>
@@ -90,6 +101,7 @@ async function observePlayback(page, startStep, repeats, duration) {
         });
         if (shot.input && shot.input.frame_ready_ms === null) {
           shot.input.frame_ready_ms = time;
+          shot.input.chart_update = Boolean(shot.chartPath);
           if (active.pendingInput === shot.input) {
             active.pendingInput = undefined;
           }
@@ -116,7 +128,12 @@ async function observePlayback(page, startStep, repeats, duration) {
     const paths = repeat % 2
       ? ['resident', 'readback']
       : ['readback', 'resident'];
-    for (const path of paths) {
+    const first = repeat % intervals.length;
+    const ordered = [...intervals.slice(first), ...intervals.slice(0, first)];
+    const conditions = ordered.flatMap((interval) =>
+      paths.map((path) => ({ interval, path }))
+    );
+    for (const { interval, path } of conditions) {
       await ready(
         () => !el('restore-paired-profile').disabled,
         'the saved workload',
@@ -134,6 +151,8 @@ async function observePlayback(page, startStep, repeats, duration) {
       if (el('attachment').getAttribute('aria-pressed') !== 'true') {
         el('attachment').click();
       }
+      intervalControl.value = String(interval);
+      intervalControl.dispatchEvent(new Event('change', { bubbles: true }));
       renderer.value = path;
       renderer.dispatchEvent(new Event('change', { bubbles: true }));
       slice.value = '0';
@@ -168,6 +187,7 @@ async function observePlayback(page, startStep, repeats, duration) {
           slice: value,
           input_ms: elapsed(),
           frame_ready_ms: null,
+          chart_update: null,
         };
         active.pendingInput = input;
         inputs.push(input);
@@ -179,9 +199,8 @@ async function observePlayback(page, startStep, repeats, duration) {
       play.click();
       active = undefined;
       if (
-        renderer.value !== path || frames.some((shot) =>
-          shot.chart && shot.chart !== path
-        ) ||
+        renderer.value !== path || Number(intervalControl.value) !== interval ||
+        frames.some((shot) => shot.chart && shot.chart !== path) ||
         !frames.length || !updates.length || el('view-error').hidden === false
       ) {
         throw new Error('Playback did not complete on the selected path');
@@ -189,6 +208,7 @@ async function observePlayback(page, startStep, repeats, duration) {
       reports.push({
         repeat: repeat + 1,
         renderer: path,
+        sample_interval_ms: interval,
         viewport,
         window_ms: windowMs,
         frames,
@@ -253,6 +273,7 @@ await withBenchmarkChrome(chrome, flags, async (send) => {
       saved.workload.step,
       count,
       durationMs,
+      JSON.stringify(intervals),
     ].join(', ') + ')',
   );
   const { product } = await send('Browser.getVersion');
@@ -264,6 +285,7 @@ await withBenchmarkChrome(chrome, flags, async (send) => {
       adapter: await evaluate('globalThis.playbackAdapter'),
       chrome_flags: flags,
       starting_workload: saved.workload,
+      summary: summarizePlaybackRuns(runs),
       runs,
     },
     null,

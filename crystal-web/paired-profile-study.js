@@ -62,12 +62,19 @@ function chartSeries({ label, median, min, max }, series, { axisMax, unit, digit
 
 function chart(target, grids, options) {
   const { mode, metric } = options;
-  target.replaceChildren(chartAxis(options));
-  for (const grid of grids) {
+  const rows = grids.map(grid => {
     const edge = savedRun(grid).workload.grid_edge;
+    return { label: edge + '³', boundary: edge === 65, measurements: timings(grid, mode, metric) };
+  });
+  chartRows(target, rows, options);
+}
+
+function chartRows(target, rows, options) {
+  target.replaceChildren(chartAxis(options));
+  for (const { label, boundary, measurements } of rows) {
     const row = element('div', '', 'study-chart-row');
-    row.append(element('span', edge + '³', edge === 65 ? 'study-chart-boundary' : ''));
-    for (const [i, measurement] of timings(grid, mode, metric).entries()) {
+    row.append(element('span', label, boundary ? 'study-chart-boundary' : ''));
+    for (const [i, measurement] of measurements.entries()) {
       const series = i === 0 ? 'study-separate' : 'study-fused';
       row.append(...chartSeries(measurement, series, options));
     }
@@ -287,6 +294,34 @@ async function showResidentTimings() {
   el('study-resident-detail').hidden = false;
 }
 
+function showIntervalTimings() {
+  const cases = JSON.parse(el('study-interval-data').textContent);
+  if (!cases.length) return;
+  const selector = el('study-interval-adapter');
+  for (const adapter of adapters) selector.add(new Option(adapter.label, adapter.id));
+  const metrics = [
+    { id: 'study-interval-updates', key: 'chart_updates_per_second', unit: 'Hz', digits: 2, tick: 2 },
+    { id: 'study-interval-cutaway', key: 'slice_p95_ms', unit: 'ms', digits: 1, tick: 10 },
+  ];
+  function update() {
+    const conditions = cases.find(row => row.id === selector.value).conditions;
+    for (const { id, key, unit, digits, tick } of metrics) {
+      const maximum = Math.max(...cases.flatMap(row => row.conditions.map(condition => condition[key].max)));
+      const rows = [125, 250, 500].map(interval => ({
+        label: interval + ' ms',
+        boundary: interval === 250,
+        measurements: ['readback', 'resident'].map((path, i) => ({
+          label: i === 0 ? 'Packed readback' : 'GPU-resident',
+          ...conditions.find(condition => condition.sample_interval_ms === interval && condition.renderer === path)[key],
+        })),
+      }));
+      chartRows(el(id), rows, { axisMax: Math.ceil(maximum / (4 * tick)) * 4 * tick, unit, digits });
+    }
+  }
+  selector.addEventListener('change', update);
+  update();
+}
+
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';
 });
@@ -299,3 +334,4 @@ showCompletionControls().catch(() => {
 showResidentTimings().catch(() => {
   el('study-resident-loading').textContent = 'The chart renderer samples could not be loaded. Try reloading this page.';
 });
+showIntervalTimings();

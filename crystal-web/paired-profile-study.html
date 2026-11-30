@@ -152,6 +152,34 @@
       </div>
     </section>
 
+    <section class="study-section" id="profile-intervals" aria-labelledby="profile-intervals-title">
+      <div class="study-section-heading">
+        <h2 id="profile-intervals-title">Sampling faster during growth</h2>
+        <p>At 96³, both renderers delivered 6.67 updates/s at 125 ms. Median growth stayed at about 40 steps/s at all three intervals on both GPUs.</p>
+      </div>
+      <div class="study-chart-controls">
+        <label for="study-interval-adapter">Graphics adapter <select id="study-interval-adapter"></select></label>
+        <div class="study-legend">
+          <span class="study-separate">Packed readback</span>
+          <span class="study-fused">GPU-resident</span>
+        </div>
+      </div>
+      <div class="study-charts">
+        <figure class="study-chart study-interval-chart">
+          <figcaption><h3>Chart updates per second</h3><p>Completed chart updates during playback</p></figcaption>
+          <div id="study-interval-updates"></div>
+        </figure>
+        <figure class="study-chart study-interval-chart">
+          <figcaption><h3>Cutaway latency at p95</h3><p>Slice input to the first matching completed frame</p></figcaption>
+          <div id="study-interval-cutaway"></div>
+        </figure>
+      </div>
+      <p class="study-chart-note">Bars show medians of three six-second windows. Whiskers show the range across windows. The cutaway chart uses the 95th percentile of completed inputs within each window.</p>
+      <p class="study-chart-note">One Radeon packed-readback window at 500 ms reached a p95 of 151 ms and left nine slice inputs without a matching completed frame. All 180 inputs completed in a separate repeat of the Radeon 500 ms condition.</p>
+      <a class="study-link study-readback-download" href="./live-profile-interval-data.json" download>Download interval samples <span aria-hidden="true">↓</span></a>
+      <script type="application/json" id="study-interval-data">[{"id":"geforce","conditions":[{"sample_interval_ms":125,"renderer":"readback","chart_updates_per_second":{"median":6.666,"min":6.666,"max":6.666},"slice_p95_ms":{"median":20.2,"min":19.7,"max":22}},{"sample_interval_ms":125,"renderer":"resident","chart_updates_per_second":{"median":6.666,"min":6.665,"max":6.666},"slice_p95_ms":{"median":20.8,"min":19.8,"max":22.2}},{"sample_interval_ms":250,"renderer":"readback","chart_updates_per_second":{"median":3.5,"min":3.5,"max":3.667},"slice_p95_ms":{"median":20.8,"min":20.6,"max":21.2}},{"sample_interval_ms":250,"renderer":"resident","chart_updates_per_second":{"median":3.666,"min":3.5,"max":3.667},"slice_p95_ms":{"median":20,"min":19.3,"max":22.4}},{"sample_interval_ms":500,"renderer":"readback","chart_updates_per_second":{"median":1.833,"min":1.833,"max":1.833},"slice_p95_ms":{"median":22.2,"min":19.4,"max":23.3}},{"sample_interval_ms":500,"renderer":"resident","chart_updates_per_second":{"median":1.833,"min":1.833,"max":1.833},"slice_p95_ms":{"median":19.1,"min":18.5,"max":21.9}}]},{"id":"radeon","conditions":[{"sample_interval_ms":125,"renderer":"readback","chart_updates_per_second":{"median":6.667,"min":6.666,"max":6.667},"slice_p95_ms":{"median":27.8,"min":26,"max":32.5}},{"sample_interval_ms":125,"renderer":"resident","chart_updates_per_second":{"median":6.667,"min":6.667,"max":6.667},"slice_p95_ms":{"median":26.1,"min":24.5,"max":27.2}},{"sample_interval_ms":250,"renderer":"readback","chart_updates_per_second":{"median":3.667,"min":3.666,"max":3.667},"slice_p95_ms":{"median":26.5,"min":24.9,"max":27.9}},{"sample_interval_ms":250,"renderer":"resident","chart_updates_per_second":{"median":3.666,"min":3.497,"max":3.833},"slice_p95_ms":{"median":25,"min":24.4,"max":28.8}},{"sample_interval_ms":500,"renderer":"readback","chart_updates_per_second":{"median":1.833,"min":1.332,"max":1.833},"slice_p95_ms":{"median":27.4,"min":27.4,"max":151}},{"sample_interval_ms":500,"renderer":"resident","chart_updates_per_second":{"median":1.833,"min":1.833,"max":1.833},"slice_p95_ms":{"median":26,"min":25.6,"max":27.2}}]}]</script>
+    </section>
+
     <section class="study-section study-tiles" aria-labelledby="tiles-title">
       <div class="study-section-heading">
         <h2 id="tiles-title">One voxel past the tile boundary</h2>
