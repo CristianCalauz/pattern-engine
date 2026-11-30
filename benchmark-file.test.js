@@ -1,4 +1,8 @@
-import { createBenchmarkFile } from './crystal-web/benchmark-file.js';
+import {
+  compareBenchmarkFiles,
+  createBenchmarkFile,
+  parseBenchmarkFile,
+} from './crystal-web/benchmark-file.js';
 
 const measuredAt = '2026-11-30T09:42:18.000Z';
 const wallMedian = 12.123456789;
@@ -14,7 +18,7 @@ const common = {
 const input = {
   experiment: 'chamber',
   field: 'grown',
-  levels: { halite: 0.64, calcite: 0.64, fluorite: 0 },
+  values: [0.64, 0.64, 0],
   adapter: 'Test adapter',
   protocol: {
     steps: 24,
@@ -43,6 +47,27 @@ const input = {
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
+}
+
+function benchmark() {
+  const grid = input.grids[1];
+  return createBenchmarkFile({
+    ...input,
+    grids: [input.grids[0], {
+      ...grid,
+      results: [grid.results[0], grid.results[1], common],
+    }, input.grids[2]],
+  });
+}
+
+function expectBadFile(text, message) {
+  try {
+    parseBenchmarkFile(text);
+  } catch (error) {
+    assert(error.message.includes(message), error.message);
+    return;
+  }
+  throw new Error(`Expected a rejection containing ${message}`);
 }
 
 Deno.test('benchmark files keep the selected workload and explicit grid coverage', () => {
@@ -103,5 +128,103 @@ Deno.test('benchmark files preserve timing precision and distinguish missing sam
       tiled.gpu_pass_time_ms === null &&
       tiled.validation.max_absolute_relative_inventory_drift === 1.5e-9,
     'Failed validation or missing timestamps were lost',
+  );
+});
+
+Deno.test('benchmark import accepts the saved schema and validates ranges, grids, and status', () => {
+  const valid = createBenchmarkFile(input);
+  const parsed = parseBenchmarkFile(JSON.stringify(valid));
+  assert(
+    parsed.grids[0].measurements[1].gpu_pass_time_ms.median === passMedian,
+    'Import changed precision',
+  );
+  expectBadFile('{broken', 'valid JSON');
+  expectBadFile(
+    JSON.stringify({ ...valid, schema_version: 2 }),
+    'schema version 1',
+  );
+  expectBadFile(
+    JSON.stringify({ ...valid, grids: [...valid.grids, ...valid.grids] }),
+    'grid measurements',
+  );
+
+  const inverted = structuredClone(valid);
+  inverted.grids[0].measurements[0].wall_time_ms.min = 1;
+  expectBadFile(JSON.stringify(inverted), 'invalid timing ranges');
+  const inconsistent = structuredClone(valid);
+  inconsistent.grids[0].measurements[0].validation.max_absolute_field_error = 1;
+  expectBadFile(JSON.stringify(inconsistent), 'grid measurements');
+  delete valid.workload.initial_dissolved_levels.fluorite;
+  expectBadFile(JSON.stringify(valid), 'benchmark settings');
+});
+
+Deno.test('comparison uses unrounded signed medians and requires timestamps on both runs', () => {
+  const saved = benchmark();
+  const local = benchmark();
+  local.runtime.adapter = 'Other device';
+  local.grids[0].measurements[1].wall_time_ms.median = 12.02;
+  local.grids[0].measurements[1].gpu_pass_time_ms.median = 0.15;
+  local.grids[0].measurements[2].gpu_pass_time_ms = {
+    min: 0.05,
+    median: 0.1,
+    max: 0.15,
+  };
+  const [cpu, direct, tiled] =
+    compareBenchmarkFiles(saved, local).grids[0].rows;
+  assert(
+    cpu.wall.change === 0 && direct.wall.change === 12.02 - wallMedian,
+    'Incorrect wall-time difference',
+  );
+  assert(
+    direct.pass.change === 0.15 - passMedian && tiled.pass === null,
+    'Incorrect compute-pass difference',
+  );
+});
+
+Deno.test('comparison excludes different settings, missing grids, failed validation, and other workgroups', () => {
+  const saved = benchmark();
+  const local = benchmark();
+  local.workload.initial_dissolved_levels.fluorite = 0.5;
+  assert(
+    compareBenchmarkFiles(saved, local).problem.includes('workload settings'),
+    'Accepted another seed supply',
+  );
+  local.workload.initial_dissolved_levels.fluorite = 0;
+  local.timing.measured_samples = 6;
+  assert(
+    compareBenchmarkFiles(saved, local).problem.includes(
+      'timing or validation',
+    ),
+    'Accepted another sample protocol',
+  );
+  local.timing.measured_samples = 5;
+  local.grids[0].measurements[1].workgroup = '16×4×2';
+  const rows = compareBenchmarkFiles(saved, local).grids[0].rows;
+  assert(
+    rows[1].problem.includes('Workgroup') && rows[2].wall,
+    'Workgroup mismatch hid other paths',
+  );
+  local.grids[0].validation_passed = false;
+  assert(
+    compareBenchmarkFiles(saved, local).grids[0].problem ===
+      'Local run failed validation.',
+    'Used a failed local grid',
+  );
+  local.grids = [];
+  assert(
+    compareBenchmarkFiles(saved, local).grids[0].problem ===
+      'Awaiting local benchmark.',
+    'Missing run was not identified',
+  );
+  local.supported_grid_edges = [33, 96];
+  assert(
+    compareBenchmarkFiles(saved, local).grids[0].problem ===
+      'Grid unavailable in this lab.',
+    'Unsupported grid was not identified',
+  );
+  assert(
+    compareBenchmarkFiles(createBenchmarkFile(input), local).grids[0]
+      .problem === 'Saved run failed validation.',
+    'Used a failed saved grid',
   );
 });

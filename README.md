@@ -58,6 +58,8 @@ The scaling chart’s bars show median elapsed time and its whiskers show the mi
 
 Choose **Download benchmark JSON** in the scaling chart to save the grid sizes measured for the selected experiment and starting field. The version 1 file includes the benchmark’s seed settings, timing method, measurement times, raw median and range values, and validation per solver. Unmeasured sizes stay out of the results, and a missing compute-pass timing is recorded as `null`. Each grid carries its own measurement time, since a partial sweep can contain results from different runs.
 
+Choose **Compare saved JSON** to open a version 1 export. The comparison finds cached local results for the saved experiment and starting field. Use **Run benchmark** or **Run scaling sweep** for that workload to fill missing grid sizes. Each matched solver shows its saved and current medians and the signed change in milliseconds. The comparison requires matching settings, timing method, workgroup size, and validated grids. GPU pass differences require timestamps from both runs.
+
 Run `deno test benchmark-file.test.js` to check the benchmark file format.
 
 The live solver uses 32 × 2 × 2 direct workgroups. The benchmark's tiled path uses 16 × 4 × 4 workgroups and assigns neighboring lanes to neighboring cells across each halo face. The native `--tune` mode compares five shapes across direct reads and three tiled loaders. It uses 11 timed samples per variant, rotates the run order, and validates each result in a separate untimed run. Append grid edges to limit the sweep, for example `--tune 64 128`. The reads column counts requests per voxel in a full workgroup before caching. See the [3D tuning results](docs/development-log.md#3d-workgroup-and-halo-tuning) for the measured trade-offs.

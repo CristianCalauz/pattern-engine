@@ -186,6 +186,16 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .scaling-range::before { left: 0; }
 .scaling-range::after { right: 0; }
 .scaling-series small { color: var(--muted); font: 0.76rem var(--mono); }
+#benchmark-comparison { scroll-margin-top: 16px; overflow-wrap: anywhere; }
+.comparison-grid h5 { margin: 12px 0 5px; font-size: 0.85rem; }
+.comparison-timings { display: grid; gap: 6px; margin: 0; }
+.comparison-timings > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+.comparison-timings dt, .comparison-unavailable { color: var(--muted); font-size: 0.78rem; }
+.comparison-timings dd { justify-self: end; margin: 0; text-align: right; font: 0.8rem var(--mono); }
+.comparison-timings dd.comparison-unavailable { font-family: system-ui, sans-serif; }
+.comparison-delta { grid-column: 2; color: var(--muted); }
+.comparison-delta[data-direction='faster'] { color: var(--mint); }
+.comparison-delta[data-direction='slower'] { color: var(--amber); }
 .competition-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: 9px; }
 .competition-values > div { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 10px 13px; }
 .competition-values dt { color: var(--muted); font-size: 0.87rem; }

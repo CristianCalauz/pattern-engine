@@ -341,3 +341,13 @@ The WebAssembly bridge supplies the seed levels, rotation, step counts, sample c
 Chrome downloaded a full fresh halite sweep on desktop and a partial pre-grown three-mineral report by touch at 320 pixels. Every stored timing and validation value matched the corresponding WebAssembly result. Changing the selected grid or timing view produced a byte-identical export. With adapter timestamps disabled, the download stored `null` for GPU pass time while preserving wall time.
 
 All 15 single-grid browser benchmark combinations, the scaling sweep and profile download regressions, 16 Rust tests, and six file-format tests passed.
+
+### Comparing saved and local benchmarks
+
+**Compare saved JSON** reads a version 1 export and checks its recipe, timing ranges, validation flags, and grid metadata. The saved recipe looks up the corresponding local cache, independently of the current lab selection. Each new benchmark result can update the comparison. Missing grids stay marked until they are measured, and clearing the comparison keeps the benchmark cache.
+
+The comparison checks seed settings, sample protocol, runtime method, and validation limits before pairing grids. Both grid runs must have passed validation, and each solver must use the same workgroup size in both runs. The displayed change subtracts the saved median from the local median using the stored precision. GPU pass rows report the difference when both runs have usable timestamps. A malformed file leaves the previous comparison available.
+
+Chrome opened the previously downloaded halite file with calcite selected, then compared one grid after a local single run and all three after a sweep. All nine wall-time comparisons and four timestamp pairs matched the stored medians and local WebAssembly results. Edited files exercised a different sample count, a different workgroup size, a failed grid, and a missing timestamp. The 320-pixel layout fit the viewport, and clearing the comparison preserved the local chart data.
+
+All 15 single-grid browser benchmark combinations, the export and sweep regressions, 16 Rust tests, and nine file-format and comparison tests passed.

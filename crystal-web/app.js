@@ -1,4 +1,5 @@
-import { benchmarkPaths, createBenchmarkFile } from './benchmark-file.js';
+import { renderBenchmarkComparison } from './benchmark-comparison.js';
+import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
@@ -37,6 +38,11 @@ const grid = el('bench-size');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');
 const downloadBenchmark = el('download-benchmark');
+const loadBenchmark = el('load-benchmark');
+const benchmarkFileInput = el('benchmark-file');
+const benchmarkFileStatus = el('benchmark-file-status');
+const benchmarkComparison = el('benchmark-comparison');
+const clearBenchmark = el('clear-benchmark');
 const format = new Intl.NumberFormat('en');
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
@@ -93,6 +99,7 @@ let trialSteps;
 let profileSampleCount;
 let benchmarkProtocol;
 let benchmarkSeedLevels;
+let savedBenchmark;
 let trialSettings;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
@@ -126,6 +133,7 @@ function status() {
 function updateControls() {
   const disabled = !lab || Boolean(activity);
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
+  loadBenchmark.disabled = clearBenchmark.disabled = disabled;
   updateBenchmarkDownload();
   compare.disabled = disabled || layout.value === 'single';
   compareShared.disabled = disabled || !sharedChamber();
@@ -159,6 +167,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('view-error').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
   el('bench-scaling').hidden = true;
+  benchmarkComparison.hidden = true;
   el('competition-status').textContent = 'A WebGPU adapter is required for the growth comparison.';
   sharedTrialStatus.textContent = 'A WebGPU adapter is required for the mineral trials.';
   if (error) console.info('Pattern Engine', error);
@@ -890,6 +899,7 @@ function cacheBenchmark(active, size, experiment, field, samples) {
   report.fields[field] = { samples, measuredAt: new Date().toISOString() };
   report.lastMeasured = benchmarkFields[field];
   benchmarkReports.set(key, report);
+  showSavedBenchmark();
 }
 
 run.addEventListener('click', async () => {
@@ -949,20 +959,62 @@ runSweep.addEventListener('click', async () => {
   benchStatus.textContent = `${workload} · ${outcome} ${validated} of ${sizes.length} grids validated.${validation}${reason}`;
 });
 
-downloadBenchmark.addEventListener('click', () => {
-  if (downloadBenchmark.disabled) return;
-  const experiment = mineral.value;
-  const field = startingField.value;
-  const names = sharedChamber() ? sharedPhases() : [experiment];
+function currentBenchmarkFile(experiment, field) {
   const values = benchmarkSeedLevels(experiment);
-  const levels = Object.fromEntries(names.map((name, i) => [name, values[i]]));
-  const data = createBenchmarkFile({
-    experiment, field, levels,
+  return createBenchmarkFile({
+    experiment, field, values,
     adapter: lab.adapter(),
     protocol: benchmarkProtocol,
     grids: benchmarkGrids(experiment, field),
   });
-  downloadJson(`pattern-engine-${experiment}-${field}-benchmark.json`, data);
+}
+
+function showSavedBenchmark() {
+  if (!savedBenchmark || !lab) {
+    benchmarkComparison.hidden = true;
+    return;
+  }
+  const { experiment, starting_field: field } = savedBenchmark.workload;
+  const workload = `${minerals[experiment].name} · ${benchmarkFields[field]}`;
+  const comparison = compareBenchmarkFiles(savedBenchmark, currentBenchmarkFile(experiment, field));
+  renderBenchmarkComparison(benchmarkComparison, savedBenchmark, workload, comparison);
+}
+
+downloadBenchmark.addEventListener('click', () => {
+  if (downloadBenchmark.disabled) return;
+  const experiment = mineral.value;
+  const field = startingField.value;
+  downloadJson(`pattern-engine-${experiment}-${field}-benchmark.json`, currentBenchmarkFile(experiment, field));
+});
+
+function showBenchmarkFileStatus(message) {
+  benchmarkFileStatus.hidden = !message;
+  benchmarkFileStatus.textContent = message;
+}
+
+loadBenchmark.addEventListener('click', () => benchmarkFileInput.click());
+benchmarkFileInput.addEventListener('change', async () => {
+  const [file] = benchmarkFileInput.files;
+  benchmarkFileInput.value = '';
+  if (!file || loadBenchmark.disabled) return;
+  try {
+    await analyze('Reading benchmark file', async () => {
+      if (file.size > 1024 * 1024) throw new Error('Benchmark files must be 1 MiB or smaller.');
+      savedBenchmark = parseBenchmarkFile(await file.text());
+      showBenchmarkFileStatus('');
+      showSavedBenchmark();
+      benchmarkComparison.scrollIntoView({ block: 'start' });
+    });
+  } catch (error) {
+    showBenchmarkFileStatus(error instanceof Error ? error.message : String(error));
+  }
+});
+
+clearBenchmark.addEventListener('click', () => {
+  savedBenchmark = undefined;
+  showSavedBenchmark();
+  showBenchmarkFileStatus('');
+  loadBenchmark.focus();
 });
 
 function renderComparison(result, name) {

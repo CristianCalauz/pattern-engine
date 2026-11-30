@@ -266,8 +266,11 @@
                 <button type="button" id="scaling-pass" aria-pressed="false" disabled>GPU pass</button>
               </div>
               <button type="button" id="download-benchmark" disabled>Download benchmark JSON</button>
+              <button type="button" id="load-benchmark" disabled>Compare saved JSON</button>
+              <input type="file" id="benchmark-file" accept=".json,application/json" hidden>
             </div>
           </div>
+          <p class="scaling-note" id="benchmark-file-status" role="status" hidden></p>
           <p class="scaling-note" id="scaling-note"></p>
           <div class="scaling-grids" id="scaling-grids"></div>
           <template id="scaling-grid-template">
@@ -286,6 +289,16 @@
               <small></small>
             </li>
           </template>
+        </section>
+        <section class="bench-scaling" id="benchmark-comparison" aria-labelledby="comparison-benchmark-title" hidden>
+          <div class="scaling-heading">
+            <div><h3 id="comparison-benchmark-title">Saved benchmark comparison</h3><p id="comparison-workload"></p></div>
+            <button type="button" id="clear-benchmark" disabled>Clear comparison</button>
+          </div>
+          <p class="scaling-note" id="comparison-adapter"></p>
+          <p class="scaling-note" id="comparison-coverage" role="status"></p>
+          <p class="scaling-note" id="comparison-legend" hidden>Median saved → this device. Signed change is this device minus saved.</p>
+          <div class="scaling-grids" id="comparison-grids"></div>
         </section>
         <details><summary>How timing works</summary><p>Both starting fields use one seed per mineral with fixed dissolved levels and orientation. Pre-grown uses the CPU field after 96 growth steps. Each path starts from the same snapshot for one warm-up and five samples. GPU wall time covers submission through completion, with separate GPU pass times when available. Preparation, readback, and rendering are outside the measurement. Both GPU results are checked against the CPU output and the original inventory for each mineral.</p></details>
       </div>
