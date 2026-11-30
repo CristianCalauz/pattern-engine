@@ -35,6 +35,7 @@ const mineral = el('mineral');
 const layout = el('layout');
 const slice = el('slice');
 const attachment = el('attachment');
+const attachmentSummary = el('attachment-summary');
 const grid = el('bench-size');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');
@@ -107,6 +108,7 @@ let trialSettings;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
 let attachmentView = false;
+let attachmentCount;
 let stepCount = 0;
 let lastAdvance = -Infinity;
 let dirty = true;
@@ -156,6 +158,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   lab = undefined;
   trialSettings = undefined;
   clearSampling();
+  resetAttachmentCount();
   el('state').textContent = 'Simulation preview';
   el('dot').classList.remove('live');
   canvas.hidden = true;
@@ -203,6 +206,13 @@ function resetField(active) {
   reset = false;
 }
 
+function resetAttachmentCount() {
+  attachmentCount = lab && attachmentView ? { nextAt: -Infinity } : undefined;
+  attachmentSummary.hidden = !attachmentCount;
+  el('attachment-count').textContent = 'Counting…';
+  el('attachment-count-step').textContent = '';
+}
+
 function updateFrame(now) {
   requestAnimationFrame(updateFrame);
   if (!lab || frameWork || sampleWork || activity || !visible) return;
@@ -220,15 +230,28 @@ function updateFrame(now) {
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
+    const countState = attachmentCount;
+    const measure = Boolean(countState && now >= countState.nextAt &&
+      (steps || countState.nextAt === -Infinity));
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
-      cutMode, Number(slice.value) / 100, trial, scale, attachmentView);
+      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure);
     if (!drawn) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
+    const sampledStep = stepCount;
+    if (measure) {
+      countState.step = sampledStep;
+      countState.nextAt = now + 250;
+    }
     dirty = false;
-    frameWork = active.wait_for_frame().then(() => {
+    frameWork = (measure ? active.read_attachment_count() : active.wait_for_frame()).then(count => {
       canvas.hidden = false;
       poster.hidden = true;
+      if (count && countState === attachmentCount && active === lab) {
+        const [eligible, total] = count;
+        el('attachment-count').textContent = `${format.format(eligible)} / ${format.format(total)} (${(100 * eligible / total).toFixed(2)}%)`;
+        el('attachment-count-step').textContent = `Step ${format.format(sampledStep)}`;
+      }
       status();
     }).catch(error => unavailable(error, 'The graphics device disconnected. Reload to retry.'))
       .finally(() => { frameWork = undefined; });
@@ -250,6 +273,7 @@ function resetSettings() {
   trialSettings = undefined;
   showReplayStatus('');
   clearSampling();
+  resetAttachmentCount();
   trialView.value = 'live';
   el('trial-view-control').hidden = el('shared-trials').hidden = true;
   sharedTrialStatus.textContent = 'Run matched trials to compare mineral growth.';
@@ -280,14 +304,27 @@ mineral.addEventListener('change', () => {
 });
 grid.addEventListener('change', showBenchmark);
 startingField.addEventListener('change', showBenchmark);
-slice.addEventListener('input', () => { clearSampling(); updateLabels(); dirty = true; });
+slice.addEventListener('input', () => {
+  clearSampling();
+  resetAttachmentCount();
+  updateLabels();
+  dirty = true;
+});
 el('reset').addEventListener('click', resetSettings);
-play.addEventListener('click', () => { growing = !growing; status(); });
+play.addEventListener('click', () => {
+  growing = !growing;
+  if (!growing && attachmentCount && attachmentCount.step !== stepCount) {
+    attachmentCount.nextAt = -Infinity;
+    dirty = true;
+  }
+  status();
+});
 
 function setCut(value, showAttachment = false) {
   clearSampling();
   cut = value;
   attachmentView = cut && showAttachment && mineral.value === 'halite';
+  resetAttachmentCount();
   el('cut').setAttribute('aria-pressed', String(cut && !attachmentView));
   el('surface').setAttribute('aria-pressed', String(!cut));
   attachment.setAttribute('aria-pressed', String(attachmentView));

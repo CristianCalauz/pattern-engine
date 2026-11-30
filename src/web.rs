@@ -14,6 +14,8 @@ use crate::{
 
 const SIZE: u32 = 64;
 const ATTACHMENT_CUT: u32 = 4;
+const ATTACHMENT_COUNT_LANES: u32 = 64;
+const ATTACHMENT_COUNT_BYTES: u64 = std::mem::size_of::<u32>() as u64;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
 const ATTACHMENT_PROBE_BYTES: u64 = std::mem::size_of::<[f32; 12]>() as u64;
 const PROFILE_SAMPLES: usize = 64;
@@ -126,6 +128,7 @@ pub struct Lab {
     view: wgpu::Buffer,
     probe: SliceSampler,
     attachment_probe: SliceSampler,
+    attachment_count: SliceSampler,
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
@@ -194,7 +197,9 @@ impl SliceSampler {
             device,
             "Slice sample output",
             bytes,
-            wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC
+                | wgpu::BufferUsages::COPY_DST,
         );
         let readback = gpu::buffer(
             device,
@@ -219,8 +224,12 @@ impl SliceSampler {
         }
     }
 
-    async fn sample(&self, gpu: &Gpu, inputs: &[&wgpu::BindGroup]) -> Result<Vec<u8>, JsValue> {
-        let mut encoder = gpu.encoder("Sample chamber slice");
+    fn encode(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        inputs: &[&wgpu::BindGroup],
+        workgroups: u32,
+    ) {
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("Sample the cutaway"),
@@ -231,9 +240,14 @@ impl SliceSampler {
                 pass.set_bind_group(index as u32, group, &[]);
             }
             pass.set_bind_group(inputs.len() as u32, &self.group, &[]);
-            pass.dispatch_workgroups(1, 1, 1);
+            pass.dispatch_workgroups(workgroups, 1, 1);
         }
         encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
+    }
+
+    async fn sample(&self, gpu: &Gpu, inputs: &[&wgpu::BindGroup]) -> Result<Vec<u8>, JsValue> {
+        let mut encoder = gpu.encoder("Sample chamber slice");
+        self.encode(&mut encoder, inputs, 1);
         gpu.queue.submit([encoder.finish()]);
         gpu.map_bytes(&self.readback).await.map_err(js)
     }
@@ -397,18 +411,25 @@ pub async fn create_lab(
                 wgpu::BufferBindingType::Storage { read_only: true },
             )],
         });
-    let shader = gpu
-        .device
-        .create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Crystal ray marcher"),
-            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
-                include_str!("shaders/attachment.wgsl"),
-                "\n",
-                include_str!("shaders/single_transport.wgsl"),
-                "\n",
-                include_str!("shaders/view.wgsl")
-            ))),
-        });
+    let view_field = concat!(
+        include_str!("shaders/attachment.wgsl"),
+        "\n",
+        include_str!("shaders/single_transport.wgsl"),
+        "\n",
+        include_str!("shaders/view_field.wgsl")
+    );
+    let view_shader = |label, source| {
+        gpu.device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!("{view_field}\n{source}"))),
+            })
+    };
+    let shader = view_shader("Crystal ray marcher", include_str!("shaders/view.wgsl"));
+    let attachment_count_shader = view_shader(
+        "Attachment slice reduction",
+        include_str!("shaders/attachment_count.wgsl"),
+    );
     let pipeline = view_pipeline(
         &gpu.device,
         &[Some(&layout)],
@@ -439,6 +460,15 @@ pub async fn create_lab(
         "probe_attachment",
         ATTACHMENT_PROBE_BYTES,
         1,
+        None,
+    );
+    let attachment_count = SliceSampler::new(
+        &gpu.device,
+        &[&layout],
+        &attachment_count_shader,
+        "count_attachment",
+        ATTACHMENT_COUNT_BYTES,
+        0,
         None,
     );
     let profile_endpoints = gpu::buffer(
@@ -479,6 +509,7 @@ pub async fn create_lab(
         view,
         probe,
         attachment_probe,
+        attachment_count,
         profile,
         profile_endpoints,
         trials: None,
@@ -571,6 +602,7 @@ impl Lab {
         trial: Option<u32>,
         difference_scale: Option<f32>,
         attachment: Option<bool>,
+        measure_attachment: Option<bool>,
     ) -> Result<bool, JsValue> {
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
@@ -669,6 +701,14 @@ impl Lab {
             }
             pass.draw(0..3, 0..1);
         }
+        if attachment && measure_attachment.unwrap_or(false) {
+            encoder.clear_buffer(&self.attachment_count.output, 0, None);
+            self.attachment_count.encode(
+                &mut encoder,
+                &[group],
+                (SIZE * SIZE).div_ceil(ATTACHMENT_COUNT_LANES),
+            );
+        }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(texture);
         Ok(true)
@@ -676,6 +716,15 @@ impl Lab {
 
     pub async fn wait_for_frame(&self) -> Result<(), JsValue> {
         self.gpu.finish().await.map_err(js)
+    }
+
+    pub async fn read_attachment_count(&self) -> Result<Vec<u32>, JsValue> {
+        let bytes = self
+            .gpu
+            .map_bytes(&self.attachment_count.readback)
+            .await
+            .map_err(js)?;
+        Ok(vec![bytemuck::pod_read_unaligned(&bytes), SIZE * SIZE])
     }
 
     pub async fn probe_attachment(

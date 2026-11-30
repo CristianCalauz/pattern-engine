@@ -108,10 +108,10 @@ function referenceSample(data, { count, mineral }, [x, y, z]) {
   return [dissolved / liquid, liquid];
 }
 
-function referenceAttachment(voxels, [x, y, z]) {
-  const clamp = (value) => Math.min(2, Math.max(0, value));
+function referenceAttachment(voxels, [x, y, z], edge = 3) {
+  const clamp = (value) => Math.min(edge - 1, Math.max(0, value));
   const voxel = (x, y, z) => {
-    const i = 2 * ((clamp(z) * 3 + clamp(y)) * 3 + clamp(x));
+    const i = 2 * ((clamp(z) * edge + clamp(y)) * edge + clamp(x));
     return [voxels[i], voxels[i + 1]];
   };
   const [dissolved, solid] = voxel(x, y, z);
@@ -161,11 +161,198 @@ function trialGroups(pipeline, uniforms, chamber, control) {
   return [shared, isolated];
 }
 
-try {
-  const sources = await Promise.all(
-    ['attachment.wgsl', 'single_transport.wgsl', 'view.wgsl'].map((file) =>
+async function checkAttachmentCounts(viewSources) {
+  const reduction = await Deno.readTextFile(
+    new URL('./src/shaders/attachment_count.wgsl', import.meta.url),
+  );
+  const count = await device.createComputePipelineAsync({
+    layout: 'auto',
+    compute: {
+      module: device.createShaderModule({
+        code: [...viewSources, reduction].join('\n'),
+      }),
+      entryPoint: 'count_attachment',
+    },
+  });
+  const growthSources = await Promise.all(
+    ['growth.wgsl', 'growth_dispatch.wgsl'].map((file) =>
       Deno.readTextFile(new URL(`./src/shaders/${file}`, import.meta.url))
     ),
+  );
+  const growth = await device.createComputePipelineAsync({
+    layout: 'auto',
+    compute: {
+      module: device.createShaderModule({
+        code: [...viewSources.slice(0, 2), ...growthSources].join('\n'),
+      }),
+      entryPoint: 'direct',
+    },
+  });
+  const uniforms = upload(
+    new Float32Array([1, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0.15, 0.13]),
+    GPUBufferUsage.UNIFORM,
+  );
+  const counter = device.createBuffer({
+    size: 4,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC |
+      GPUBufferUsage.COPY_DST,
+  });
+  const readback = device.createBuffer({
+    size: 4,
+    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+  });
+  const countOutput = device.createBindGroup({
+    layout: count.getBindGroupLayout(1),
+    entries: [{ binding: 0, resource: { buffer: counter } }],
+  });
+  for (const edge of [64, 33]) {
+    const voxels = new Float32Array(edge ** 3 * 2);
+    const fields = Array.from(
+      { length: 2 },
+      () => upload(voxels, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC),
+    );
+    const fieldReadback = device.createBuffer({
+      size: voxels.byteLength,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+    const model = new ArrayBuffer(96);
+    new Uint32Array(model)[0] = edge;
+    new Float32Array(model).set([0.15, 0.13, 0.30, 2.7, 1], 4);
+    const modelBuffer = upload(new Uint8Array(model), GPUBufferUsage.UNIFORM);
+    const growGroups = fields.map((field, i) =>
+      device.createBindGroup({
+        layout: growth.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: modelBuffer } },
+          { binding: 1, resource: { buffer: field } },
+          { binding: 2, resource: { buffer: fields[1 - i] } },
+        ],
+      })
+    );
+    const countGroups = fields.map((field) =>
+      device.createBindGroup({
+        layout: count.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: uniforms } },
+          { binding: 1, resource: { buffer: field } },
+        ],
+      })
+    );
+    let current = 0;
+    const verify = async (height, stage) => {
+      device.queue.writeBuffer(uniforms, 24, new Float32Array([edge, height]));
+      const encoder = device.createCommandEncoder();
+      encoder.clearBuffer(counter);
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(count);
+      pass.setBindGroup(0, countGroups[current]);
+      pass.setBindGroup(1, countOutput);
+      pass.dispatchWorkgroups(Math.ceil(edge ** 2 / 64));
+      pass.end();
+      encoder.copyBufferToBuffer(counter, 0, readback, 0, 4);
+      device.queue.submit([encoder.finish()]);
+      await readback.mapAsync(GPUMapMode.READ);
+      const actual = new Uint32Array(readback.getMappedRange())[0];
+      readback.unmap();
+      const layer = Math.min(edge - 1, Math.floor((height + 1) * edge / 2));
+      let expected = 0;
+      for (let z = 0; z < edge; z++) {
+        for (let x = 0; x < edge; x++) {
+          const [supply, support, room] = referenceAttachment(voxels, [
+            x,
+            layer,
+            z,
+          ], edge);
+          expected += Number(
+            Math.fround(supply) > Math.fround(0.13) &&
+              support > Math.fround(0.08) && room > 0,
+          );
+        }
+      }
+      if (actual !== expected) {
+        throw new Error(
+          `${edge}³ ${stage}, layer ${layer} counted ${actual} · expected ${expected}`,
+        );
+      }
+      return actual;
+    };
+    for (let i = 0; i < voxels.length; i += 2) voxels.set([0.64, 0.5], i);
+    device.queue.writeBuffer(fields[current], 0, voxels);
+    const full = await verify(0, 'all eligible');
+    for (let i = 0; i < voxels.length; i += 2) voxels[i] = 0.06;
+    device.queue.writeBuffer(fields[current], 0, voxels);
+    const empty = await verify(0, 'undersaturated');
+    if (full !== edge ** 2 || empty !== 0) {
+      throw new Error(
+        `${edge}³ full and empty counts were ${full} and ${empty}`,
+      );
+    }
+    console.log(
+      `${edge}³ · all eligible then undersaturated · ${full}, ${empty}`,
+    );
+
+    const center = (edge - 1) / 2;
+    for (let i = 0; i < edge ** 3; i++) {
+      const x = i % edge - center;
+      const y = Math.floor(i / edge) % edge - center - 0.7;
+      const z = Math.floor(i / edge ** 2) - center;
+      const solid = Math.max(
+        0,
+        Math.min(
+          1,
+          edge / 6 + 0.5 - Math.max(Math.abs(x), Math.abs(y), Math.abs(z)),
+        ),
+      );
+      voxels.set([0.64 * (1 - solid), solid], 2 * i);
+    }
+    device.queue.writeBuffer(fields[current], 0, voxels);
+    let previous = 0;
+    const heights = [-1, -0.34, 0, 0.34, 1];
+    for (const step of [0, 24, 65]) {
+      if (step > previous) {
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(growth);
+        for (let tick = previous; tick < step; tick++) {
+          pass.setBindGroup(0, growGroups[current]);
+          pass.dispatchWorkgroups(
+            Math.ceil(edge / 8),
+            Math.ceil(edge / 4),
+            Math.ceil(edge / 4),
+          );
+          current = 1 - current;
+        }
+        pass.end();
+        encoder.copyBufferToBuffer(
+          fields[current],
+          0,
+          fieldReadback,
+          0,
+          voxels.byteLength,
+        );
+        device.queue.submit([encoder.finish()]);
+        await fieldReadback.mapAsync(GPUMapMode.READ);
+        voxels.set(new Float32Array(fieldReadback.getMappedRange()));
+        fieldReadback.unmap();
+      }
+      previous = step;
+      const counts = [];
+      for (const height of heights) {
+        counts.push(await verify(height, `step ${step}`));
+      }
+      console.log(
+        `${edge}³ · step ${step} · slice counts ${counts.join(', ')}`,
+      );
+    }
+  }
+}
+
+try {
+  const sources = await Promise.all(
+    ['attachment.wgsl', 'single_transport.wgsl', 'view_field.wgsl', 'view.wgsl']
+      .map((file) =>
+        Deno.readTextFile(new URL(`./src/shaders/${file}`, import.meta.url))
+      ),
   );
   const module = device.createShaderModule({ code: sources.join('\n') });
   const pipeline = await device.createRenderPipelineAsync({
@@ -627,6 +814,7 @@ try {
   if (!missed) {
     throw new Error('An attachment miss retained data from its previous hit.');
   }
+  await checkAttachmentCounts(sources.slice(0, -1));
 } finally {
   device.destroy();
 }

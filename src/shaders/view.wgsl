@@ -1,14 +1,6 @@
-struct View {
-    viewport: vec4f, // width, height, orbit distance, yaw
-    angle: vec4f,    // pitch, cutaway channel (0 for surface), grid size, slice position
-    material: vec4f, // mode and scale, or probe diffusion and saturation. Last pair holds pixel or transport data.
-}
-
 const PROFILE_SAMPLES = 64u;
 const ATTACHMENT_CUT = 4.0;
 
-@group(0) @binding(0) var<uniform> view: View;
-@group(0) @binding(1) var<storage, read> field: array<vec2f>;
 @group(1) @binding(0) var<storage, read> isolated_field: array<vec2f>;
 @group(1) @binding(1) var<storage, read_write> attachment_sample: array<vec4f>;
 @group(2) @binding(0) var<storage, read_write> samples: array<vec4f>;
@@ -17,13 +9,6 @@ const ATTACHMENT_CUT = 4.0;
 @vertex fn triangle(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     let corners = array(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
     return vec4f(corners[index], 0, 1);
-}
-
-fn cell_index(q: vec3i) -> u32 {
-    let size = i32(view.angle.z);
-    let p = vec3u(clamp(q, vec3i(0), vec3i(size - 1)));
-    let n = u32(size);
-    return (p.z * n + p.y) * n + p.x;
 }
 
 fn field_cell(index: u32) -> vec4f {
@@ -68,34 +53,13 @@ fn grid_point(p: vec3f) -> vec3f {
     return (p * 0.5 + 0.5) * view.angle.z - 0.5;
 }
 
-fn halite_voxel(q: vec3i) -> SingleCell {
-    let data = field[cell_index(q)];
-    return SingleCell(data.x, data.y);
-}
-
-struct AttachmentVoxel {
-    index: vec3i,
-    dissolved: f32,
-    support: f32,
-    solid: f32,
-    eligible: bool,
-}
-
-fn attachment_at(p: vec3f, coefficients: vec2f) -> AttachmentVoxel {
-    let q = clamp(vec3i(floor(grid_point(p) + 0.5)), vec3i(0), vec3i(i32(view.angle.z) - 1));
-    let center = halite_voxel(q);
-    let transport = diffuse_and_support(center, array(
-        halite_voxel(q - vec3i(1, 0, 0)), halite_voxel(q + vec3i(1, 0, 0)),
-        halite_voxel(q - vec3i(0, 1, 0)), halite_voxel(q + vec3i(0, 1, 0)),
-        halite_voxel(q - vec3i(0, 0, 1)), halite_voxel(q + vec3i(0, 0, 1)),
-    ), coefficients.x);
-    let available = max(transport.x - coefficients.y, 0.0);
-    let eligible = reaches_attachment(center.solid, available, attachment_contact(transport.y));
-    return AttachmentVoxel(q, transport.x, transport.y, center.solid, eligible);
+fn attachment_on_slice(p: vec3f, coefficients: vec2f) -> AttachmentVoxel {
+    let xz = clamp(vec2i(floor(grid_point(p).xz + 0.5)), vec2i(0), vec2i(i32(view.angle.z) - 1));
+    return attachment_voxel(vec3i(xz.x, attachment_layer(), xz.y), coefficients);
 }
 
 fn attachment_color(p: vec3f) -> vec3f {
-    let voxel = attachment_at(p, view.material.zw);
+    let voxel = attachment_on_slice(p, view.material.zw);
     if (voxel.eligible) {
         return vec3f(0.34, 0.87, 0.66);
     }
@@ -324,7 +288,7 @@ fn probe_attachment() {
         attachment_sample[2] = vec4f(0.0);
         return;
     }
-    let voxel = attachment_at(ray.camera + ray.direction * slice, view.material.xy);
+    let voxel = attachment_on_slice(ray.camera + ray.direction * slice, view.material.xy);
     attachment_sample[0] = vec4f(voxel.dissolved, voxel.support, 1.0 - voxel.solid, 1.0);
     attachment_sample[1] = vec4f(vec3f(voxel.index), select(0.0, 1.0, voxel.eligible));
     attachment_sample[2] = vec4f(view.material.y, ATTACHMENT_MIN_SUPPORT, 0.0, 0.0);
