@@ -58,6 +58,8 @@ The lab can use a saved playback capture’s canvas and live chart pixel dimensi
 
 The Halite lab runs the same 30-input slice sequence as the Chrome benchmark. It reports median and p95 completion latency beside growth throughput and saves the raw samples for matched comparisons. [Slice response measurements](development-log.md#measuring-slice-response-in-the-lab)
 
-**Add matched slice-response captures to the case study.** Measure fixed and adaptive growth batches on both adapters and chart the tradeoff between growth throughput and slice response.
+The case study compares throughput and slice response across four batch settings on both GPUs. Its 32 matched lab captures are available individually and as an archive. [Matched slice-response study](development-log.md#comparing-matched-slice-response-captures)
+
+**Inspect individual playback captures.** Show each slice input and its frame completion alongside growth batches and chart updates, so visitors can see where long response times occurred during a run.
 
 Deployment is deferred during local development.

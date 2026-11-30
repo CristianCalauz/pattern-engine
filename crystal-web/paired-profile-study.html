@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./paired-profile-study.css">
   <script type="module" src="./paired-profile-study.js"></script>
+  <script type="module" src="./slice-response-study.js"></script>
 </head>
 <body class="study">
   <header class="site-bar wrap">
@@ -19,6 +20,7 @@
       <a href="#readback">Readback</a>
       <a href="#completion">Controls</a>
       <a href="#large-grids">Playback</a>
+      <a href="#slice-response">Slice response</a>
       <a href="#method">Method</a>
     </nav>
   </header>
@@ -309,6 +311,51 @@
       <p class="study-chart-note">Bars show medians of three six-second windows at 160³. Whiskers span the window range. Adaptive playback times chart and ordinary frames separately, and can draw a pending slice before advancing growth.</p>
       <a class="study-link study-readback-download" href="./live-profile-adaptive-data.json" download>Download adaptive playback samples and recipes <span aria-hidden="true">↓</span></a>
       <script type="application/json" id="study-adaptive-data">[{"id":"geforce","conditions":[{"batch_label":"2 steps","renderer":"readback","growth_steps_per_second":{"median":39.94740258655468,"min":39.92879365120302,"max":39.99000249937516},"slice_p95_ms":{"median":19.900000005960464,"min":19,"max":21.69999998807907}},{"batch_label":"2 steps","renderer":"resident","growth_steps_per_second":{"median":39.998666711189095,"min":39.9966669444213,"max":39.998666711189095},"slice_p95_ms":{"median":20,"min":19.299999982118607,"max":20.099999994039536}},{"batch_label":"4 steps","renderer":"readback","growth_steps_per_second":{"median":79.9840031991218,"min":79.87885040989426,"max":79.99733342198085},"slice_p95_ms":{"median":22.099999994039536,"min":21.400000005960464,"max":22.299999982118607}},{"batch_label":"4 steps","renderer":"resident","growth_steps_per_second":{"median":80.00133335547645,"min":80.00133335547645,"max":80.00133335587383},"slice_p95_ms":{"median":21.900000005960464,"min":20.69999998807907,"max":22.5}},{"batch_label":"8 steps","renderer":"readback","growth_steps_per_second":{"median":160,"min":159.9920004004568,"max":160.00533351079912},"slice_p95_ms":{"median":22.200000017881393,"min":22.099999994039536,"max":23.200000017881393}},{"batch_label":"8 steps","renderer":"resident","growth_steps_per_second":{"median":159.9920004004568,"min":159.9866677776852,"max":160.01333444453704},"slice_p95_ms":{"median":22.299999982118607,"min":21.30000001192093,"max":22.400000005960464}},{"batch_label":"Adaptive","renderer":"readback","growth_steps_per_second":{"median":149.99250037468326,"min":149.98250204172646,"max":149.997500041815},"slice_p95_ms":{"median":22.599999994039536,"min":22.399999976158142,"max":24}},{"batch_label":"Adaptive","renderer":"resident","growth_steps_per_second":{"median":149.98250204172646,"min":149.85014985014985,"max":150.00750037531682},"slice_p95_ms":{"median":22.5,"min":22.30000001192093,"max":24.30000001192093}}]},{"id":"radeon","conditions":[{"batch_label":"2 steps","renderer":"readback","growth_steps_per_second":{"median":39.99000249937516,"min":39.66137848279016,"max":40.00266684449604},"slice_p95_ms":{"median":48.20000001788139,"min":44.099999994039536,"max":61.400000005960464}},{"batch_label":"2 steps","renderer":"resident","growth_steps_per_second":{"median":39.994000899825295,"min":39.6580740838697,"max":40},"slice_p95_ms":{"median":41.19999998807907,"min":40.599999994039536,"max":41.900000005960464}},{"batch_label":"4 steps","renderer":"readback","growth_steps_per_second":{"median":78.65748995966099,"min":77.30112453144523,"max":78.65880078666613},"slice_p95_ms":{"median":88.7000000178814,"min":83.80000001192093,"max":89.90000000596046}},{"batch_label":"4 steps","renderer":"resident","growth_steps_per_second":{"median":77.99220077999948,"min":77.99090106169776,"max":79.31879155496038},"slice_p95_ms":{"median":86.69999998807907,"min":84.59999999403954,"max":90.5}},{"batch_label":"8 steps","renderer":"readback","growth_steps_per_second":{"median":99.9533551007544,"min":97.28469098783941,"max":102.66495558417559},"slice_p95_ms":{"median":138.90000000596046,"min":132.10000002384186,"max":139.59999999403954}},{"batch_label":"8 steps","renderer":"resident","growth_steps_per_second":{"median":99.99000099999932,"min":98.6354321130662,"max":103.98613518176916},"slice_p95_ms":{"median":146.69999998807907,"min":140.09999999403954,"max":148.09999999403954}},{"batch_label":"Adaptive","renderer":"readback","growth_steps_per_second":{"median":41.330577961428176,"min":40.33266112235469,"max":42.658845878086176},"slice_p95_ms":{"median":41.80000001192093,"min":41.400000005960464,"max":42.099999994039536}},{"batch_label":"Adaptive","renderer":"resident","growth_steps_per_second":{"median":48.32769510209406,"min":42.66240042666638,"max":49.6658389024876},"slice_p95_ms":{"median":42.5,"min":42.099999994039536,"max":56.5}}]}]</script>
+    </section>
+
+    <section class="study-section" id="slice-response" aria-labelledby="slice-response-title">
+      <div class="study-section-heading">
+        <h2 id="slice-response-title">Slice response during growth</h2>
+        <p>At 160³, Adaptive cut Radeon p95 from 143.5 ms to 39.5 ms compared with eight-step batches. On GeForce, fixed eight-step batches reached 160 steps/s with a 19.9 ms p95.</p>
+      </div>
+      <div class="study-chart-controls" id="slice-study-controls" hidden>
+        <label for="slice-study-adapter">Graphics adapter <select id="slice-study-adapter"></select></label>
+      </div>
+      <p class="study-chart-note" id="slice-study-status" role="status" hidden>Loading the recorded captures…</p>
+      <div class="study-charts" id="slice-study-results" hidden>
+        <figure class="study-chart">
+          <figcaption>
+            <h3>Throughput and p95 response</h3>
+            <p>Points show medians across four captures. Whiskers span their range. A marks Adaptive.</p>
+          </figcaption>
+          <div class="slice-study-plot" aria-hidden="true">
+            <p class="slice-study-y-label">P95 slice response (ms)</p>
+            <div id="slice-study-y-ticks" class="slice-study-y-ticks"></div>
+            <div id="slice-study-plot" class="slice-study-plot-area"></div>
+            <div id="slice-study-x-ticks" class="slice-study-x-ticks"></div>
+            <p class="slice-study-x-label">Growth throughput (steps/s)</p>
+          </div>
+        </figure>
+        <div class="study-chart slice-study-details">
+          <h3>Recorded results</h3>
+          <table class="study-table slice-study-table">
+            <caption class="sr-only">Median across captures for the selected adapter</caption>
+            <thead><tr><th scope="col">Batch</th><th scope="col">Steps/s</th><th scope="col">P95 slice</th><th scope="col">Inputs</th></tr></thead>
+            <tbody id="slice-study-rows"></tbody>
+          </table>
+          <div class="study-chart-controls slice-study-pickers">
+            <label for="slice-study-batch">Batch <select id="slice-study-batch"></select></label>
+            <label for="slice-study-repeat">Repeat <select id="slice-study-repeat"></select></label>
+          </div>
+          <output id="slice-study-run" class="study-chart-note" for="slice-study-adapter slice-study-batch slice-study-repeat"></output>
+          <button id="slice-study-download" class="study-link" type="button">Download capture JSON <span aria-hidden="true">↓</span></button>
+        </div>
+      </div>
+      <p class="study-chart-note">Each six-second window applies 30 slice inputs, starting with an 833 × 468 scene and an 815 × 242 GPU-resident chart at a 250 ms interval. Load any individual capture in the lab to restore the starting settings and render sizes.</p>
+      <div class="study-actions">
+        <a class="study-link" href="./slice-response-study-data.json" download>Download all 32 captures <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="./#lab">Open the playback lab <span aria-hidden="true">↗</span></a>
+      </div>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

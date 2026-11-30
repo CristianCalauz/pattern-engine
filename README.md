@@ -75,6 +75,14 @@ Enable **Use saved render sizes** to match the loaded capture’s canvas and liv
 
 In **Cutaway** or **Attachment**, select **Measure slice response** to run 30 scripted slice inputs during the same six-second growth window. The results show completed inputs, median and p95 response, and growth throughput. Load a scripted capture and use its saved settings and render sizes to reproduce the workload on another adapter or with a different batch setting. [Slice response measurements](docs/development-log.md#measuring-slice-response-in-the-lab)
 
+The case study compares fixed and adaptive batches in 32 matched 160³ lab captures. Switch adapters to see throughput and p95 on shared axes, then download any repeat for replay in the lab. [Matched playback charts](http://127.0.0.1:8080/paired-profile-study.html#slice-response)
+
+With the local server running, pass an individual scripted capture to the runner to repeat the batch comparison. It opens a disposable Chrome session, applies the saved settings and render sizes, and exports the completed captures. The runner accepts `--repeats=N` and `--adapter-luid=HIGH,LOW` on Windows.
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read="target,/path/to/capture.json" --allow-write=target --allow-run="/path/to/chrome" benchmark-slice-response.js "/path/to/chrome" "/path/to/capture.json"
+```
+
 ## Verify and benchmark the 3D solver
 
 ```sh

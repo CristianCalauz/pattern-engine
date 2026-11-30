@@ -302,6 +302,70 @@
   --chart-label: 9ch;
 }
 
+.slice-study-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto clamp(210px, 24vw, 304px) auto auto;
+  gap: 8px;
+  font: 0.78rem/1.2 var(--mono);
+  color: var(--muted);
+}
+
+.slice-study-y-label, .slice-study-x-label { grid-column: 2; }
+.slice-study-x-label { text-align: center; }
+.slice-study-y-ticks, .slice-study-x-ticks { display: flex; justify-content: space-between; }
+.slice-study-y-ticks { flex-direction: column; align-items: end; margin-block: -0.55em; }
+.slice-study-x-ticks { grid-column: 2; margin-inline: -0.55ch; }
+
+.slice-study-plot-area {
+  position: relative;
+  margin-right: 0.55ch;
+  border: 1px solid var(--line);
+  background-image: linear-gradient(to right, transparent calc(100% - 1px), var(--line) 0),
+    linear-gradient(to top, transparent calc(100% - 1px), var(--line) 0);
+  background-size: 25% 25%;
+}
+
+.slice-study-point { --point-color: var(--amber); }
+.slice-study-point[data-adaptive] { --point-color: var(--mint); }
+.slice-study-range-x, .slice-study-range-y, .slice-study-marker, .slice-study-label {
+  position: absolute;
+  color: var(--point-color);
+}
+.slice-study-range-x {
+  inset: var(--y) auto auto var(--x-min);
+  width: var(--x-span);
+  border-top: 1px solid currentColor;
+}
+.slice-study-range-y {
+  inset: var(--y-top) auto auto var(--x);
+  height: var(--y-span);
+  border-left: 1px solid currentColor;
+}
+.slice-study-marker, .slice-study-label { inset: var(--y) auto auto var(--x); }
+.slice-study-marker {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+.slice-study-label {
+  padding-inline: 0.2em;
+  background: var(--panel);
+  font-weight: 650;
+  transform: translate(-50%, calc(-100% - 7px));
+}
+.slice-study-point[data-adaptive] .slice-study-marker { border-radius: 0; transform: translate(-50%, -50%) rotate(45deg); }
+.slice-study-point[data-adaptive] .slice-study-label { transform: translate(7px, calc(-100% - 15px)); }
+.slice-study-point[data-selected] .slice-study-marker { outline: 1px solid currentColor; outline-offset: 3px; }
+
+.slice-study-details .slice-study-table { margin: 10px 0 16px; }
+.slice-study-table tbody tr[data-selected] { background: #b8f4cb12; }
+.slice-study-table td, .slice-study-table th { padding-inline: 5px; }
+.slice-study-details .slice-study-pickers { justify-content: flex-start; margin-bottom: 7px; }
+.slice-study-details output { display: block; margin: 8px 0; }
+
 .study-batch-throughput {
   --chart-value: 11ch;
 }

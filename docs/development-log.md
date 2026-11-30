@@ -1244,3 +1244,20 @@ One Chrome verification run per adapter used the same 160³ Halite field, eight-
 | Integrated Radeon | 102.7 | 30 of 30 | 97.2 ms | 140.0 ms |
 
 Independent Chrome traces matched the exported timings to the slice input and its first completed frame. Both adapters passed keyboard start, script cancellation, version 2 reimport and restore, and the 360 px layout check. Adaptive Cutaway completed all 30 inputs without a live chart. The fixed-view browser capture still matched its saved dimensions, and the command-line runner completed the same input sequence on both chart renderers. All 41 Deno tests passed.
+
+### Comparing matched slice-response captures
+
+The batch comparison starts each capture with the same 160³ nearby-pair Halite recipe at step 96. It keeps the camera and attachment slice settings, the 833 × 468 scene, and the 815 × 242 GPU-resident chart at a 250 ms interval. The runner changes the batch control through the lab, records six seconds with 30 slice inputs, and reads the resulting JSON from the lab’s download. Each adapter ran four repeats of 2, 4, 8, and Adaptive, with one rotation of the batch order on each repeat. [Reproduction runner](../benchmark-slice-response.js)
+
+The case study plots completed steps/s against p95 input-to-frame response on shared axes across adapters. Each point uses the median of four captures for both metrics. The whiskers show the minimum and maximum capture values. The complete archive includes the Chrome version and launch flags, and each individual download can be imported in the lab. [Case study](../crystal-web/paired-profile-study.html#slice-response) · [Raw captures](../crystal-web/slice-response-study-data.json)
+
+| Batch | GeForce steps/s | GeForce p95 | Radeon steps/s | Radeon p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 2 steps | 40.0 | 18.3 ms | 40.0 | 45.1 ms |
+| 4 steps | 80.0 | 19.3 ms | 78.7 | 85.3 ms |
+| 8 steps | 160.0 | 19.9 ms | 104.7 | 143.5 ms |
+| Adaptive | 150.0 | 20.3 ms | 45.0 | 39.5 ms |
+
+All 960 slice inputs reached a completed frame. GeForce sustained 160 steps/s with eight-step batches, with p95 between 17.5 and 21.1 ms across the four repeats. Radeon Adaptive delivered 45.0 steps/s, with a median p95 72% below the eight-step setting. The Radeon Adaptive p95 ranged from 37.3 to 53.2 ms across repeats.
+
+Chrome verified the chart, keyboard controls, and both downloads with WebGPU unavailable, including the 320 px layout. The runner then loaded the same downloaded capture on both GPUs, confirmed the adapter vendors, and repeated all four batch settings. All 41 Deno tests passed.
