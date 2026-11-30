@@ -67,6 +67,8 @@ While Halite is growing, **Playback rates** below the chamber shows completed st
 
 Open **Record playback** below the meter and select **Record 6 seconds** to rebuild the current seed settings at step 96 and time a six-second window. The chamber pauses at the end. The lab shows the two latest captures side by side and offers a JSON download for each, including the field recipe, view, playback settings, and completion samples. [Playback capture protocol](docs/development-log.md#recording-playback-runs-in-the-lab)
 
+Choose **Load saved capture** in the same panel to compare a downloaded playback JSON with a capture from this session. The panel identifies both recorded adapters and selects the most recent local run with a matching field and view. When the settings differ, it shows both sets of rates and identifies the differences. **Clear saved capture** returns to the two local results. [Saved capture comparison](docs/development-log.md#comparing-saved-playback-captures)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

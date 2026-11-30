@@ -50,6 +50,8 @@ The live Halite meter reports rolling growth steps, batches, and chart updates p
 
 The lab records six-second Halite playback runs from step 96. It shows the two latest captures together and exports their settings and completion samples as JSON. [Playback capture protocol](development-log.md#recording-playback-runs-in-the-lab)
 
-**Compare saved playback captures.** Load a capture from another session or adapter and show its results alongside a matching local run.
+The lab validates saved playback captures and compares them with a matching local run. It identifies differences in the starting field and view when the local settings differ. [Saved capture comparison](development-log.md#comparing-saved-playback-captures)
+
+**Apply saved playback settings in the lab.** Use a loaded capture to set the Halite field, camera, batch, and chart controls for a new comparison run.
 
 Deployment is deferred during local development.

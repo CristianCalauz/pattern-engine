@@ -88,7 +88,8 @@ h1 em { color: var(--amber); }
 .playback-capture table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--ink); }
 .playback-capture th, .playback-capture td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
 .playback-capture td { font-variant-numeric: tabular-nums; }
-#playback-capture-status:empty { display: none; }
+#playback-capture-status:empty, #playback-capture-file-status:empty { display: none; }
+#playback-capture-file-status { overflow-wrap: anywhere; }
 .attachment-summary { flex: 1 1 100%; min-width: 0; display: grid; gap: 7px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
 .interactive-attachment-profile, .live-paired-profile { display: grid; gap: 7px; min-width: 0; }
 .live-paired-controls { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; }

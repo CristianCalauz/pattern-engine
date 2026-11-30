@@ -2,6 +2,9 @@ import { downloadJson } from './download-json.js';
 
 export const captureWindowMs = 6000;
 export const captureStartStep = 96;
+export const captureFileLimit = 1024 * 1024;
+const captureFormat = 'pattern-engine-playback-capture';
+const schemaVersion = 1;
 
 const chartLabels = {
   off: 'Off',
@@ -9,6 +12,38 @@ const chartLabels = {
   readback: 'Packed readback',
   resident: 'GPU-resident',
 };
+
+const seedLabels = {
+  single: 'Single seed',
+  near: 'Nearby pair',
+  wide: 'Wide pair',
+};
+const viewLabels = {
+  surface: 'Surface',
+  cutaway: 'Cutaway',
+  attachment: 'Attachment',
+};
+const growthBatches = [2, 4, 8];
+
+function summarizeCapture({ workload, chart }, growth, charts) {
+  const steps = growth.reduce((sum, batch) => sum + batch.steps, 0);
+  const seconds = captureWindowMs / 1000;
+  return {
+    completed: {
+      growth_steps: steps,
+      growth_batches: growth.length,
+      last_growth_step: workload.start_step + steps,
+      chart_updates: charts.length,
+    },
+    rates: {
+      growth_steps_per_second: steps / seconds,
+      growth_batches_per_second: growth.length / seconds,
+      chart_updates_per_second: chart.sample_interval_ms === null
+        ? null
+        : charts.length / seconds,
+    },
+  };
+}
 
 export function createPlaybackCapture(settings, startedAt) {
   const endsAt = startedAt + captureWindowMs;
@@ -27,26 +62,12 @@ export function createPlaybackCapture(settings, startedAt) {
       if (inside(at)) charts.push({ ready_ms: at - startedAt, step });
     },
     report() {
-      const steps = growth.reduce((sum, batch) => sum + batch.steps, 0);
-      const seconds = captureWindowMs / 1000;
       return {
-        format: 'pattern-engine-playback-capture',
-        schema_version: 1,
+        format: captureFormat,
+        schema_version: schemaVersion,
         ...settings,
         window_ms: captureWindowMs,
-        completed: {
-          growth_steps: steps,
-          growth_batches: growth.length,
-          last_growth_step: settings.workload.start_step + steps,
-          chart_updates: charts.length,
-        },
-        rates: {
-          growth_steps_per_second: steps / seconds,
-          growth_batches_per_second: growth.length / seconds,
-          chart_updates_per_second: settings.chart.sample_interval_ms === null
-            ? null
-            : charts.length / seconds,
-        },
+        ...summarizeCapture(settings, growth, charts),
         growth_batches: growth.slice(),
         chart_updates: charts.slice(),
       };
@@ -54,23 +75,185 @@ export function createPlaybackCapture(settings, startedAt) {
   };
 }
 
+const present = (value) => typeof value === 'string' && value.trim().length > 0;
+const named = (labels, key) =>
+  typeof key === 'string' && Object.hasOwn(labels, key);
+const within = (value, min, max) =>
+  Number.isFinite(value) && value >= min && value <= max;
+const size = (value) =>
+  Array.isArray(value) && value.length === 2 &&
+  value.every((part) => Number.isSafeInteger(part) && part > 0);
+const cameraKeys = ['yaw', 'pitch', 'distance'];
+
+function validEvents(events, check) {
+  return Array.isArray(events) &&
+    events.every((event, i) =>
+      Number.isFinite(event?.ready_ms) &&
+      event.ready_ms >= 0 && event.ready_ms < captureWindowMs &&
+      (!i || event.ready_ms >= events[i - 1].ready_ms) && check(event, i)
+    );
+}
+
+export function parsePlaybackCaptureFile(text) {
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new Error('Choose a valid JSON playback capture.');
+  }
+  if (file?.format !== captureFormat || file.schema_version !== schemaVersion) {
+    throw new Error(
+      'Choose a Pattern Engine playback capture with schema version 1.',
+    );
+  }
+  const { runtime, workload, view, chart } = file;
+  const edge = workload?.grid_edge;
+  if (
+    file.window_ms !== captureWindowMs || !present(file.measured_at) ||
+    !Number.isFinite(Date.parse(file.measured_at)) ||
+    !present(runtime?.adapter) ||
+    !present(runtime?.browser) || workload?.experiment !== 'halite' ||
+    workload.start_step !== captureStartStep || !Number.isInteger(edge) ||
+    !within(edge, 12, 160) ||
+    !named(seedLabels, workload.seed_layout) ||
+    !within(workload.initial_dissolved_level, 0, 0.9) ||
+    !within(workload.rotation_degrees, 0, 45) ||
+    !(file.growth_batch === 'adaptive' ||
+      growthBatches.includes(file.growth_batch))
+  ) {
+    throw new Error(
+      'The capture has invalid field, timing, or adapter settings.',
+    );
+  }
+  const liveChart = chart?.renderer === 'readback' ||
+    chart?.renderer === 'resident';
+  const sliceLimit = view?.mode === 'attachment' ? 99 : 80;
+  if (
+    !named(viewLabels, view?.mode) || !size(view.viewport_px) ||
+    !cameraKeys.every((key) => Number.isFinite(view.camera?.[key])) ||
+    !(view.mode === 'surface'
+      ? view.slice_percent === null
+      : Number.isInteger(view.slice_percent) &&
+        within(view.slice_percent, -sliceLimit, sliceLimit)) ||
+    !named(chartLabels, chart?.renderer) ||
+    typeof chart.transport !== 'boolean' ||
+    (chart.renderer === 'off') !== (view.mode !== 'attachment') ||
+    (chart.transport && chart.renderer !== 'interactive') ||
+    !(liveChart
+      ? [125, 250, 500].includes(chart.sample_interval_ms) &&
+        size(chart.viewport_px)
+      : chart.sample_interval_ms === null && chart.viewport_px === null)
+  ) {
+    throw new Error('The capture has invalid view or chart settings.');
+  }
+  const batches = file.growth_batch === 'adaptive'
+    ? growthBatches
+    : [file.growth_batch];
+  const { growth_batches: growth, chart_updates: charts } = file;
+  if (
+    !validEvents(growth, (event) => batches.includes(event.steps)) ||
+    !validEvents(
+      charts,
+      (event, i) =>
+        liveChart && Number.isSafeInteger(event.step) &&
+        event.step > (charts[i - 1]?.step ?? workload.start_step),
+    )
+  ) {
+    throw new Error('The capture has invalid completion samples.');
+  }
+  const expected = summarizeCapture(file, growth, charts);
+  if (
+    Object.entries(expected).some(([group, values]) =>
+      Object.entries(values).some(([key, value]) =>
+        file[group]?.[key] !== value
+      )
+    )
+  ) {
+    throw new Error(
+      'The reported rates or totals differ from the completion samples.',
+    );
+  }
+  return file;
+}
+
+function captureDifferences(previous, latest) {
+  const same = (keys, left, right) =>
+    keys.every((key) => left[key] === right[key]);
+  const sameSize = (left, right) =>
+    left[0] === right[0] && left[1] === right[1];
+  const left = previous.view;
+  const right = latest.view;
+  const firstChart = previous.chart.viewport_px;
+  const secondChart = latest.chart.viewport_px;
+  const fieldLabels = {
+    experiment: 'experiment',
+    grid_edge: 'grid size',
+    start_step: 'starting step',
+    seed_layout: 'seed layout',
+    initial_dissolved_level: 'dissolved level',
+    rotation_degrees: 'rotation',
+  };
+  const differences = Object.entries(fieldLabels)
+    .filter(([key]) => previous.workload[key] !== latest.workload[key])
+    .map(([, label]) => label);
+  if (previous.window_ms !== latest.window_ms) {
+    differences.push('recording duration');
+  }
+  if (left.mode !== right.mode) differences.push('view mode');
+  if (left.slice_percent !== right.slice_percent) {
+    differences.push('slice height');
+  }
+  if (!same(cameraKeys, left.camera, right.camera)) differences.push('camera');
+  if (!sameSize(left.viewport_px, right.viewport_px)) {
+    differences.push('canvas size');
+  }
+  if (firstChart && secondChart && !sameSize(firstChart, secondChart)) {
+    differences.push('chart size');
+  }
+  return differences;
+}
+
 export function playbackCapturesMatch(previous, latest) {
-  const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-  return equal(previous.workload, latest.workload) &&
-    equal(previous.view, latest.view) &&
-    (!previous.chart.viewport_px || !latest.chart.viewport_px ||
-      equal(previous.chart.viewport_px, latest.chart.viewport_px));
+  return captureDifferences(previous, latest).length === 0;
 }
 
 const rate = (value) => value === null ? '—' : value.toFixed(1);
 
-export function renderPlaybackCaptures(target, reports) {
+function playbackCaptureColumns(reports, saved) {
+  if (!saved) {
+    return reports.map((report, index) => ({
+      report,
+      label: index < reports.length - 1 ? 'Previous' : 'Latest',
+    }));
+  }
+  const latest = reports.at(-1);
+  const local =
+    reports.findLast((report) => playbackCapturesMatch(saved, report)) ??
+      latest;
+  const columns = [{ report: saved, label: 'Saved' }];
+  if (local) {
+    columns.push({
+      report: local,
+      label: local === latest ? 'Latest local' : 'Earlier local',
+    });
+  }
+  return columns;
+}
+
+export function renderPlaybackCaptures(target, reports, saved) {
+  const columns = playbackCaptureColumns(reports, saved);
+  target.replaceChildren();
+  if (!columns.length) return;
   const table = document.createElement('table');
   table.createCaption().append('Recorded playback');
   table.caption.className = 'sr-only';
   const heading = table.createTHead().insertRow();
-  const labels = reports.length === 2 ? ['Previous', 'Latest'] : ['Latest'];
-  for (const label of ['Setting or rate', ...labels]) {
+  for (
+    const label of [
+      'Setting or rate',
+      ...columns.map((column) => column.label),
+    ]
+  ) {
     const cell = document.createElement('th');
     cell.scope = 'col';
     cell.textContent = label;
@@ -78,7 +261,24 @@ export function renderPlaybackCaptures(target, reports) {
   }
   const body = table.createTBody();
   const metrics = [
+    [
+      'Adapter',
+      (report) => report.runtime.adapter.replace(/ · BrowserWebGpu$/, ''),
+    ],
     ['Grid', (report) => report.workload.grid_edge + '³'],
+    [
+      'Seed',
+      ({ workload }) =>
+        [
+          seedLabels[workload.seed_layout],
+          workload.initial_dissolved_level,
+          workload.rotation_degrees + '°',
+        ].join(' · '),
+    ],
+    ['View', ({ view }) =>
+      viewLabels[view.mode] +
+      (view.slice_percent === null ? '' : ' · ' + view.slice_percent + '%') +
+      ' · ' + view.viewport_px.join('×')],
     [
       'Batch',
       (report) =>
@@ -104,14 +304,17 @@ export function renderPlaybackCaptures(target, reports) {
     cell.scope = 'row';
     cell.textContent = label;
     row.append(cell);
-    for (const report of reports) row.insertCell().textContent = value(report);
+    for (const { report } of columns) {
+      row.insertCell().textContent = value(report);
+    }
   }
   const downloads = document.createElement('div');
   downloads.className = 'playback-capture-actions';
-  for (const [index, report] of reports.entries()) {
+  for (const { report, label } of columns) {
+    if (report === saved) continue;
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = 'Download ' + labels[index].toLowerCase() + ' JSON';
+    button.textContent = 'Download ' + label.toLowerCase() + ' JSON';
     button.addEventListener('click', () => {
       const time = report.measured_at.replaceAll(':', '-');
       downloadJson(
@@ -122,20 +325,27 @@ export function renderPlaybackCaptures(target, reports) {
     });
     downloads.append(button);
   }
-  target.replaceChildren(table);
-  if (reports.length === 2) {
-    const [previous, latest] = reports;
+  target.append(table);
+  if (columns.length === 2) {
+    const [previous, latest] = columns.map((column) => column.report);
     const note = document.createElement('p');
-    if (playbackCapturesMatch(previous, latest)) {
+    const differences = captureDifferences(previous, latest);
+    if (!differences.length) {
       const delta = latest.rates.growth_steps_per_second -
         previous.rates.growth_steps_per_second;
       note.textContent = 'Change in growth throughput ' +
         (delta > 0 ? '+' : '') + rate(delta) + ' steps/s';
     } else {
-      note.textContent =
-        'The starting field, camera, or viewport differs between these runs.';
+      note.textContent = 'The runs differ in ' +
+        new Intl.ListFormat('en').format(differences) + '.';
     }
     target.append(note);
   }
-  target.append(downloads);
+  if (saved && !reports.length) {
+    const note = document.createElement('p');
+    note.textContent =
+      'Record a local capture to compare with the saved results.';
+    target.append(note);
+  }
+  if (downloads.childElementCount) target.append(downloads);
 }

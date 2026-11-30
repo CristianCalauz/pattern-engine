@@ -63,10 +63,14 @@
             <p>Grow from the current seed settings to step 96, then record six seconds with the selected batch and chart.</p>
             <div class="playback-capture-actions">
               <button id="record-playback" type="button" disabled>Record 6 seconds</button>
+              <button id="load-playback-capture" type="button" disabled>Load saved capture</button>
+              <button id="clear-playback-capture" type="button" hidden>Clear saved capture</button>
+              <input id="playback-capture-file" type="file" accept=".json,application/json" hidden>
               <button id="cancel-playback" type="button" hidden>Cancel recording</button>
               <progress id="playback-capture-progress" aria-label="Recording progress" max="6" value="0" hidden></progress>
             </div>
             <p role="status" id="playback-capture-status"></p>
+            <p role="status" id="playback-capture-file-status"></p>
             <div id="playback-capture-results"></div>
           </details>
           <div id="attachment-summary" class="attachment-summary" hidden>

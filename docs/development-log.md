@@ -1201,3 +1201,13 @@ The JSON contains the six-second window, the field and playback settings, the ca
 The lab keeps the two most recent completed captures in the current session. It shows the change in steps per second for matching starting fields and views. The settings and rates of captures with different starting conditions remain visible in the table.
 
 Chrome checked the downloaded timestamps and totals against independent completion traces on GeForce RTX 5070 Ti and integrated Radeon. Example 160³ captures with the GPU-resident chart and eight-step batches recorded 160.0 steps/s on GeForce and 102.7 steps/s on Radeon. Chrome also verified keyboard start, cancellation during preparation and recording, offscreen and resize handling, and the comparison layout down to 320 px. The fallback view hides the control when WebGPU is unavailable. All 31 Deno tests passed.
+
+### Comparing saved playback captures
+
+**Load saved capture** accepts version 1 playback JSON from another session. The loader validates the six-second protocol, field and view settings, event order, and batch sizes. It recalculates the completed counts and rates from the event lists before accepting the report. A failed or superseded file read leaves the current comparison intact.
+
+The panel displays the saved and local adapter labels, settings, and rates. It selects the newest compatible local capture from the two retained runs. The match covers the starting field, camera, slice, and canvas dimensions. It also checks chart dimensions when both reports used live charts. Adapter, batch, renderer, and sample interval can vary so the same starting workload can be compared across those settings.
+
+When no stored local capture matches, the latest local values remain visible and the panel names the differing settings. Clearing the saved reference returns to the previous and latest local runs. Loading or clearing a reference leaves the active chamber field and controls as they were.
+
+All five previously exported version 1 files passed validation. In Chrome, the saved 160³ Radeon capture at 102.7 steps/s matched a new GeForce capture at 160.0 steps/s. The comparison kept the earlier matching capture after a newer run at 96³, reported differences for an unmatched view, and restored both local columns when cleared. Browser checks covered keyboard access, invalid and oversized files, concurrent reads, and widths down to 320 px. All 35 Deno tests passed.

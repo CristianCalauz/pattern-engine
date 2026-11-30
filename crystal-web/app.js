@@ -7,7 +7,7 @@ import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
-import { captureStartStep, captureWindowMs, createPlaybackCapture, renderPlaybackCaptures } from './playback-capture.js';
+import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, parsePlaybackCaptureFile, renderPlaybackCaptures } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
@@ -56,6 +56,10 @@ const playbackBatchesRate = el('playback-batches-rate');
 const playbackChartsRate = el('playback-charts-rate');
 const capturePanel = el('playback-capture');
 const recordPlayback = el('record-playback');
+const loadPlaybackCapture = el('load-playback-capture');
+const clearPlaybackCapture = el('clear-playback-capture');
+const playbackCaptureFile = el('playback-capture-file');
+const captureFileStatus = el('playback-capture-file-status');
 const cancelPlayback = el('cancel-playback');
 const captureProgress = el('playback-capture-progress');
 const captureStatus = el('playback-capture-status');
@@ -178,6 +182,8 @@ let playbackRates;
 let nextPlaybackRefresh = 0;
 let playbackCapture;
 const playbackCaptures = [];
+let savedPlaybackCapture;
+let captureFileReadId = 0;
 let visible = true;
 let attachmentVisible = false;
 let activity;
@@ -210,6 +216,7 @@ function updateControls() {
   const halite = mineral.value === 'halite';
   capturePanel.hidden = !lab || !halite;
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
+  loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = disabled || !halite;
   transportToggle.disabled = Boolean(playbackCapture);
   el('live-grid-control').hidden = !halite;
   liveGrid.disabled = disabled || !halite;
@@ -349,6 +356,11 @@ function finishPlaybackCapture(task, message) {
   status();
 }
 
+function showPlaybackCaptures() {
+  clearPlaybackCapture.hidden = !savedPlaybackCapture;
+  renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
+}
+
 function updatePlaybackCapture() {
   const task = playbackCapture;
   if (!task?.ready || activity) return;
@@ -397,7 +409,7 @@ function updatePlaybackCapture() {
   if (at >= task.window.endsAt) {
     if (playbackCaptures.length === 2) playbackCaptures.shift();
     playbackCaptures.push(task.window.report());
-    renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures);
+    showPlaybackCaptures();
     finishPlaybackCapture(task, 'Recorded six seconds. The chamber is paused.');
     return;
   }
@@ -408,6 +420,8 @@ function updatePlaybackCapture() {
 recordPlayback.addEventListener('click', async () => {
   if (recordPlayback.disabled) return;
   const task = playbackCapture = { ready: false };
+  captureFileReadId++;
+  captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
   growing = false;
   cancelPlayback.hidden = false;
   captureStatus.textContent = 'Preparing the starting field…';
@@ -430,6 +444,36 @@ recordPlayback.addEventListener('click', async () => {
 
 cancelPlayback.addEventListener('click', () => {
   finishPlaybackCapture(playbackCapture, 'Recording cancelled.');
+});
+
+loadPlaybackCapture.addEventListener('click', () => {
+  if (!loadPlaybackCapture.disabled) playbackCaptureFile.click();
+});
+
+playbackCaptureFile.addEventListener('change', async () => {
+  const [file] = playbackCaptureFile.files;
+  playbackCaptureFile.value = '';
+  if (!file || loadPlaybackCapture.disabled) return;
+  const readId = ++captureFileReadId;
+  captureFileStatus.textContent = 'Reading the saved capture…';
+  try {
+    if (file.size > captureFileLimit) throw new Error('Playback captures must be 1 MiB or smaller.');
+    const text = await file.text();
+    if (readId !== captureFileReadId) return;
+    savedPlaybackCapture = { name: file.name, report: parsePlaybackCaptureFile(text) };
+    captureFileStatus.textContent = `Loaded ${file.name}`;
+    showPlaybackCaptures();
+  } catch (error) {
+    if (readId === captureFileReadId) captureFileStatus.textContent = error.message;
+  }
+});
+
+clearPlaybackCapture.addEventListener('click', () => {
+  captureFileReadId++;
+  savedPlaybackCapture = undefined;
+  captureFileStatus.textContent = '';
+  showPlaybackCaptures();
+  loadPlaybackCapture.focus();
 });
 
 function refreshPlaybackMeter(now) {
