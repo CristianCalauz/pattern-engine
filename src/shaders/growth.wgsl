@@ -1,7 +1,4 @@
-struct Cell {
-    dissolved: f32,
-    solid: f32,
-}
+alias Cell = SingleCell;
 
 @group(0) @binding(0) var<uniform> model: Model;
 @group(0) @binding(1) var<storage, read> source: array<Cell>;
@@ -13,19 +10,12 @@ fn read_cell(i: u32) -> Cell { return source[i]; }
 
 fn next_cell(center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) -> Cell {
     let neighbors = array(west, east, down, up, back, front);
-    var flux = 0.0;
-    var support = center.solid;
-    for (var i = 0u; i < 6u; i++) {
-        let neighbor = neighbors[i];
-        let mobility = 1.0 - max(center.solid, neighbor.solid);
-        flux += mobility * (neighbor.dissolved - center.dissolved);
-        support = max(support, neighbor.solid);
-    }
-    let dissolved = center.dissolved + model.kinetics.x * flux;
+    let transport = diffuse_and_support(center, neighbors, model.kinetics.x);
+    let dissolved = transport.x;
     let available = max(dissolved - model.kinetics.y, 0.0);
     let nearby = array(west.solid, east.solid, down.solid, up.solid, back.solid, front.solid);
     let min_gradient = select(0.0, 1.25, model.grid.y == 2u);
-    let attached = min(requested(model, center.solid, nearby, available, support, min_gradient), 1.0 - center.solid);
+    let attached = min(requested(model, center.solid, nearby, available, transport.y, min_gradient), 1.0 - center.solid);
     return Cell(dissolved - attached, center.solid + attached);
 }
 

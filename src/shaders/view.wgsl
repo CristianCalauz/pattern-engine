@@ -1,10 +1,11 @@
 struct View {
     viewport: vec4f, // width, height, orbit distance, yaw
     angle: vec4f,    // pitch, cutaway channel (0 for surface), grid size, slice position
-    material: vec4f, // mineral/chamber mode, difference scale, probe pixel X/Y
+    material: vec4f, // mineral/chamber mode, difference scale, probe pixel X/Y or halite diffusion/saturation
 }
 
 const PROFILE_SAMPLES = 64u;
+const ATTACHMENT_CUT = 4.0;
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> field: array<vec2f>;
@@ -64,6 +65,26 @@ fn phase_color(parts: vec3f, halite: vec3f, calcite: vec3f, fluorite: vec3f) -> 
 
 fn grid_point(p: vec3f) -> vec3f {
     return (p * 0.5 + 0.5) * view.angle.z - 0.5;
+}
+
+fn halite_voxel(q: vec3i) -> SingleCell {
+    let data = field[cell_index(q)];
+    return SingleCell(data.x, data.y);
+}
+
+fn attachment_color(p: vec3f) -> vec3f {
+    let q = clamp(vec3i(floor(grid_point(p) + 0.5)), vec3i(0), vec3i(i32(view.angle.z) - 1));
+    let center = halite_voxel(q);
+    let transport = diffuse_and_support(center, array(
+        halite_voxel(q - vec3i(1, 0, 0)), halite_voxel(q + vec3i(1, 0, 0)),
+        halite_voxel(q - vec3i(0, 1, 0)), halite_voxel(q + vec3i(0, 1, 0)),
+        halite_voxel(q - vec3i(0, 0, 1)), halite_voxel(q + vec3i(0, 0, 1)),
+    ), view.material.z);
+    let available = max(transport.x - view.material.w, 0.0);
+    if (reaches_attachment(center.solid, available, attachment_contact(transport.y))) {
+        return vec3f(0.34, 0.87, 0.66);
+    }
+    return select(vec3f(0.05, 0.11, 0.10), vec3f(0.70, 0.43, 0.24), center.solid >= 0.38);
 }
 
 fn nearest(p: vec3f) -> f32 {
@@ -209,6 +230,9 @@ fn background(pixel: vec2f, uv: vec2f) -> vec3f {
     }
     if (cut_visible) {
         let p = camera + direction * cut_at;
+        if (view.angle.y == ATTACHMENT_CUT && view.material.x == 0.0) {
+            return vec4f(attachment_color(p), 1);
+        }
         let data = sample_field(p);
         var dissolved = data.w;
         if (view.material.x >= 3.0) {

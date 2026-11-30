@@ -34,6 +34,7 @@ const rotation = el('rotation');
 const mineral = el('mineral');
 const layout = el('layout');
 const slice = el('slice');
+const attachment = el('attachment');
 const grid = el('bench-size');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');
@@ -103,6 +104,7 @@ let savedBenchmark;
 let trialSettings;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
+let attachmentView = false;
 let stepCount = 0;
 let lastAdvance = -Infinity;
 let dirty = true;
@@ -142,6 +144,8 @@ function updateControls() {
   play.disabled = viewedTrial() !== undefined;
   channel.disabled = viewedTrial() > 0;
   el('surface').disabled = viewingDifference();
+  attachment.hidden = !lab || mineral.value !== 'halite';
+  attachment.disabled = disabled || attachment.hidden;
   el('sample-point').disabled = el('sample-line').disabled = disabled;
   for (const button of document.querySelectorAll('.inspect-trial')) button.disabled = disabled;
 }
@@ -161,6 +165,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   poster.hidden = false;
   updateControls();
   el('legend').hidden = true;
+  el('attachment-note').hidden = true;
   el('difference-legend').hidden = true;
   el('slice-tools').hidden = profileReadout.hidden = true;
   el('view-error').textContent = message;
@@ -214,7 +219,7 @@ function updateFrame(now) {
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
-      cutMode, Number(slice.value) / 100, trial, scale);
+      cutMode, Number(slice.value) / 100, trial, scale, attachmentView);
     if (!drawn) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
@@ -277,11 +282,13 @@ slice.addEventListener('input', () => { clearSampling(); updateLabels(); dirty =
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => { growing = !growing; status(); });
 
-function setCut(value) {
+function setCut(value, showAttachment = false) {
   clearSampling();
   cut = value;
-  el('cut').setAttribute('aria-pressed', String(cut));
+  attachmentView = cut && showAttachment && mineral.value === 'halite';
+  el('cut').setAttribute('aria-pressed', String(cut && !attachmentView));
   el('surface').setAttribute('aria-pressed', String(!cut));
+  attachment.setAttribute('aria-pressed', String(attachmentView));
   el('slice-control').hidden = !cut;
   el('channel-control').hidden = !cut || !sharedChamber();
   updateLegend();
@@ -298,11 +305,13 @@ function updateLegend() {
   el('slice-tools').hidden = !difference;
   profileReadout.hidden = !difference || !lineTool;
   el('legend').hidden = difference || (!cut && !sharedChamber());
+  el('legend').toggleAttribute('data-attachment', attachmentView);
   el('legend-material').textContent = sharedChamber() ? 'Halite' : 'Solid';
   el('legend-halite').hidden = trial > 1;
   el('legend-calcite').hidden = !sharedChamber() || (trial > 0 && trial !== 2);
   el('legend-fluorite').hidden = !threeMinerals() || (trial > 0 && trial !== 3);
-  el('legend-solute').hidden = !cut;
+  el('legend-solute').hidden = !cut || attachmentView;
+  el('legend-attachment').hidden = el('legend-inactive').hidden = el('attachment-note').hidden = !attachmentView;
   const name = channel.selectedOptions[0].text.toLowerCase();
   el('legend-channel').textContent = sharedChamber() ? `Dissolved ${name}` : 'Dissolved material';
   el('difference-legend').hidden = el('difference-scale-control').hidden = !difference;
@@ -315,6 +324,7 @@ function updateLegend() {
 }
 el('surface').addEventListener('click', () => setCut(false));
 el('cut').addEventListener('click', () => setCut(true));
+attachment.addEventListener('click', () => setCut(true, true));
 channel.addEventListener('change', () => {
   clearSampling();
   updateLegend();
@@ -757,7 +767,7 @@ function updateMaterial() {
   compare.classList.toggle('primary', !shared);
   el('competition-status').hidden = shared;
   compareShared.hidden = sharedTrialStatus.hidden = !shared;
-  setCut(cut);
+  setCut(cut, attachmentView);
   updateLabels();
 }
 

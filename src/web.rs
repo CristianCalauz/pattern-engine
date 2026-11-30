@@ -13,6 +13,7 @@ use crate::{
 };
 
 const SIZE: u32 = 64;
+const ATTACHMENT_CUT: u32 = 4;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
 const PROFILE_SAMPLES: usize = 64;
 const PROFILE_BYTES: u64 = std::mem::size_of::<[[f32; 4]; PROFILE_SAMPLES]>() as u64;
@@ -108,6 +109,7 @@ pub struct Lab {
     surface: wgpu::Surface<'static>,
     gpu: Gpu,
     single: Scene,
+    halite_transport: [f32; 2],
     mixed: Scene,
     mixed_kernels: [ComputeKernel; 2],
     mixed_initial: [Inventory; 2],
@@ -331,7 +333,8 @@ pub async fn create_lab(
     let gpu = Gpu::open(&host, Some(&surface)).await.map_err(js)?;
     let mixed_kernels = gpu.mixed_kernels().await.map_err(js)?;
     let chamber_kernels = gpu.chamber_kernels().await.map_err(js)?;
-    let field = Field::new(&gpu, Model::new(SIZE, rotation).map_err(js)?);
+    let halite = Model::new(SIZE, rotation).map_err(js)?;
+    let field = Field::new(&gpu, halite);
     let mixed_field =
         Field::from_model::<MixedCell>(&gpu, SIZE, &MixedModel::new(SIZE, rotation).map_err(js)?);
     let chamber_field = Field::from_model::<ChamberCell>(
@@ -387,7 +390,13 @@ pub async fn create_lab(
         .device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Crystal ray marcher"),
-            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("shaders/view.wgsl"))),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
+                include_str!("shaders/attachment.wgsl"),
+                "\n",
+                include_str!("shaders/single_transport.wgsl"),
+                "\n",
+                include_str!("shaders/view.wgsl")
+            ))),
         });
     let pipeline = view_pipeline(
         &gpu.device,
@@ -432,6 +441,7 @@ pub async fn create_lab(
         surface,
         gpu,
         single,
+        halite_transport: [halite.diffusion(), halite.saturation()],
         mixed,
         mixed_kernels,
         mixed_initial: [Inventory::default(); 2],
@@ -537,6 +547,7 @@ impl Lab {
         slice: f32,
         trial: Option<u32>,
         difference_scale: Option<f32>,
+        attachment: Option<bool>,
     ) -> Result<bool, JsValue> {
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
@@ -583,14 +594,23 @@ impl Lab {
                 .encode(&mut encoder, kernel, steps.min(128), None);
             (mode, &scene.groups[scene.field.index], None)
         };
+        let attachment = attachment.unwrap_or(false)
+            && mode == Mineral::Halite as u32
+            && trial.is_none()
+            && reference.is_none()
+            && cut_mode != 0;
         let uniforms = view_uniforms(
             [self.config.width, self.config.height],
             [yaw, pitch, distance],
             mode,
-            cut_mode,
+            if attachment { ATTACHMENT_CUT } else { cut_mode },
             slice,
             difference_scale.unwrap_or(0.0),
-            [0.0; 2],
+            if attachment {
+                self.halite_transport
+            } else {
+                [0.0; 2]
+            },
         );
         self.gpu
             .queue

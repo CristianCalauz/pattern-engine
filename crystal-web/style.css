@@ -65,6 +65,10 @@ h1 em { color: var(--amber); }
 .legend { position: absolute; bottom: 14px; left: 15px; max-width: calc(100% - 30px); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.82rem; pointer-events: none; }
 .legend-solid, .legend-gradient { display: inline-block; width: 12px; height: 8px; border-radius: 2px; background: var(--amber); }
 .legend-gradient { width: 28px; background: linear-gradient(90deg, #463f73, #56c89a); }
+.legend-attachment, .legend-inactive { display: inline-block; width: 12px; height: 8px; border-radius: 2px; }
+.legend-attachment { background: #57dea8; }
+.legend-inactive { background: #0d1c1a; border: 1px solid #536c61; }
+#legend[data-attachment] .legend-solid { background: #b36e3d; }
 .cool { --amber: #acd9fb; }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
@@ -122,6 +126,8 @@ button:hover:not(:disabled), select:hover { border-color: var(--mint); }
 .primary { background: var(--mint); color: #14271a; border-color: var(--mint); font-weight: 675; }
 .primary:hover:not(:disabled) { background: #d5f5d9; }
 .playbar button, .modes button { flex: 1; }
+.specimen-modes { flex-wrap: wrap; }
+.specimen-modes button { flex: 1 0 auto; }
 .view-control { margin-top: 19px; padding-top: 16px; border-top: 1px solid var(--line); }
 .modes button[aria-pressed='true'] { color: var(--amber); background: #382f24; border-color: #786243; }
 .slice { margin-top: 15px; margin-bottom: 0; }

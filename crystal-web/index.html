@@ -42,6 +42,8 @@
             <span id="legend-calcite" hidden><i class="legend-solid cool"></i> Calcite</span>
             <span id="legend-fluorite" hidden><i class="legend-solid violet"></i> Fluorite</span>
             <span id="legend-solute"><i class="legend-gradient"></i> <span id="legend-channel">Dissolved material</span></span>
+            <span id="legend-attachment" hidden><i class="legend-attachment"></i> Attachment eligible</span>
+            <span id="legend-inactive" hidden><i class="legend-inactive"></i> Inactive</span>
           </div>
         </div>
         <figcaption>
@@ -149,13 +151,15 @@
             <p id="replay-status" class="message" role="status" hidden></p>
           </div>
           <div class="view-control">
-            <div class="modes" aria-label="Specimen view" role="group">
+            <div class="modes specimen-modes" aria-label="Specimen view" role="group">
               <button type="button" id="surface" aria-pressed="true">Surface</button>
               <button type="button" id="cut" aria-pressed="false">Cutaway</button>
+              <button type="button" id="attachment" aria-pressed="false" hidden disabled>Attachment</button>
             </div>
             <div class="control slice" id="slice-control" hidden>
               <div class="label-row"><label for="slice">Slice height</label><output id="slice-value" for="slice">0%</output></div>
               <input id="slice" type="range" min="-80" max="80" value="0" step="1">
+              <p id="attachment-note" hidden>Eligibility uses dissolved supply after diffusion, solid support, and room to grow.</p>
             </div>
             <div class="control slice layout-control" id="channel-control" hidden>
               <label for="channel">Dissolved field</label>

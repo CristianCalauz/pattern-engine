@@ -138,10 +138,12 @@ function trialGroups(pipeline, uniforms, chamber, control) {
 }
 
 try {
-  const code = await Deno.readTextFile(
-    new URL('./src/shaders/view.wgsl', import.meta.url),
+  const sources = await Promise.all(
+    ['attachment.wgsl', 'single_transport.wgsl', 'view.wgsl'].map((file) =>
+      Deno.readTextFile(new URL(`./src/shaders/${file}`, import.meta.url))
+    ),
   );
-  const module = device.createShaderModule({ code });
+  const module = device.createShaderModule({ code: sources.join('\n') });
   const pipeline = await device.createRenderPipelineAsync({
     layout: 'auto',
     vertex: { module, entryPoint: 'triangle' },
@@ -197,7 +199,7 @@ try {
       { binding: 1, resource: { buffer: lineInput } },
     ],
   });
-  function recordProbe(encoder, [shared, alone]) {
+  const recordProbe = (encoder, [shared, alone]) => {
     const pass = encoder.beginComputePass();
     pass.setPipeline(probePipeline);
     pass.setBindGroup(0, shared);
@@ -206,9 +208,9 @@ try {
     pass.dispatchWorkgroups(1);
     pass.end();
     encoder.copyBufferToBuffer(sample, 0, sampleReadback, 0, probeBytes);
-  }
+  };
 
-  async function checkProfile(test, input, uniforms, chamber, control) {
+  const checkProfile = async (test, input, uniforms, chamber, control) => {
     device.queue.writeBuffer(uniforms, 28, new Float32Array([sliceHeight]));
     const [shared, alone] = trialGroups(
       profilePipeline,
@@ -248,7 +250,7 @@ try {
       throw new Error(`${test.name} line profile error ${error}`);
     }
     return error;
-  }
+  };
 
   for (const test of cases) {
     const input = fields(test);
@@ -389,6 +391,110 @@ try {
         profileError.toExponential(2)
       }`,
     );
+  }
+
+  const attachmentPipeline = await device.createRenderPipelineAsync({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'triangle' },
+    fragment: {
+      module,
+      entryPoint: 'crystal',
+      targets: [{ format: 'rgba8unorm' }],
+    },
+  });
+  const eligible = [87, 222, 168];
+  const inactive = [13, 28, 26];
+  const occupied = [179, 110, 61];
+  const attachmentCases = [
+    ['Unsupported liquid', [0.64, 0], 0, null, inactive],
+    ['Support at threshold', [0.64, 0.08], 0, null, inactive],
+    ['At saturation', [0.13, 0.25], 0, null, inactive],
+    ['Full solid', [0.64, 1], 0, null, occupied],
+    [
+      'Diffusion supplies an empty voxel',
+      [0.64, 0.5],
+      0,
+      [1, 1, 1, 0, 0],
+      eligible,
+    ],
+    [
+      'Diffusion depletes a supported voxel',
+      [0, 0],
+      0,
+      [1, 1, 1, 0.14, 0.25],
+      inactive,
+    ],
+    ['Interior voxel loses supply', [0, 0], 0, [1, 1, 1, 0.21, 0.5], occupied],
+    [
+      'Reflecting wall preserves supply',
+      [0, 0],
+      0.68,
+      [1, 2, 1, 0.21, 0.5],
+      eligible,
+    ],
+    ['Adjacent slice samples the inactive voxel', [0, 0], 0.30, [
+      1,
+      2,
+      1,
+      0.21,
+      0.5,
+    ], inactive],
+  ];
+  const halite = upload(new Float32Array(3 ** 3 * 2), GPUBufferUsage.STORAGE);
+  const attachmentUniforms = upload(
+    new Float32Array([size, size, distance, 0, 1.2, 4, 3, 0, 0, 0, 0.15, 0.13]),
+    GPUBufferUsage.UNIFORM,
+  );
+  const attachmentGroup = device.createBindGroup({
+    layout: attachmentPipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: attachmentUniforms } },
+      { binding: 1, resource: { buffer: halite } },
+    ],
+  });
+  for (const [name, base, slice, override, expected] of attachmentCases) {
+    const voxels = Float32Array.from(
+      { length: 3 ** 3 * 2 },
+      (_, i) => base[i % 2],
+    );
+    if (override) {
+      const [x, y, z, dissolved, solid] = override;
+      voxels.set([dissolved, solid], 2 * ((z * 3 + y) * 3 + x));
+    }
+    device.queue.writeBuffer(halite, 0, voxels);
+    device.queue.writeBuffer(attachmentUniforms, 28, new Float32Array([slice]));
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }],
+    });
+    pass.setPipeline(attachmentPipeline);
+    pass.setBindGroup(0, attachmentGroup);
+    pass.draw(3);
+    pass.end();
+    encoder.copyTextureToBuffer(
+      { texture },
+      { buffer: readback, bytesPerRow },
+      [size, size],
+    );
+    device.queue.submit([encoder.finish()]);
+    await readback.mapAsync(GPUMapMode.READ);
+    const offset = ((size - 1) / 2) * (bytesPerRow + 4);
+    const pixel = new Uint8Array(readback.getMappedRange()).slice(
+      offset,
+      offset + 4,
+    );
+    readback.unmap();
+    if (
+      pixel[3] !== 255 ||
+      expected.some((value, i) => Math.abs(value - pixel[i]) > 1)
+    ) {
+      throw new Error(
+        `${name} got attachment RGB ${
+          pixel.slice(0, 3)
+        } · expected ${expected}`,
+      );
+    }
+    console.log(`${name} · attachment RGB ${pixel.slice(0, 3)}`);
   }
 } finally {
   device.destroy();

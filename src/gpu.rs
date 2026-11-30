@@ -11,6 +11,8 @@ const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
 const SINGLE_SHADER: &str = concat!(
     include_str!("shaders/attachment.wgsl"),
     "\n",
+    include_str!("shaders/single_transport.wgsl"),
+    "\n",
     include_str!("shaders/growth.wgsl"),
     "\n",
     include_str!("shaders/growth_dispatch.wgsl")

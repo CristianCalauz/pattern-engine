@@ -455,3 +455,13 @@ At 128³ the active share rose from 2.005% to 12.174%. On the RTX 5070 Ti with V
 All five grid sizes produced identical scalar counts across Vulkan and Direct3D 12 and in the repeated pre-grown sweep. Both backends reported zero field difference from direct GPU for every tiled and fused variant. The new scalar fixtures cover the support and saturation thresholds, full solid cells, diffusion into an initially undersaturated reflecting corner, and numerical equality with the ordinary scalar step.
 
 All 18 Rust tests, nine file-format and comparison tests, and the native fusion and shared-chamber checks passed. Chrome passed all 15 benchmark combinations and the mobile fresh and pre-grown checks.
+
+### Showing attachment activity in the halite cutaway
+
+The halite viewer now offers **Attachment** beside **Surface** and **Cutaway**. It classifies the nearest voxel at each visible point on the selected slice. Mint marks eligibility, gold shows the solid cross-section in ineligible cells, and dark teal marks inactive solution. Playback, pause, restart, and slice height operate on the live field.
+
+The fragment shader reads the current storage buffer and its six face neighbors. It shares the WGSL diffusion and support calculation with the single-mineral growth shader and the eligibility test with the attachment solver. The renderer uses the halite model’s coefficients and the same clamped neighbors at chamber walls. It evaluates the prediction during rendering without reading the field back to the CPU.
+
+Nine offscreen pixel fixtures cover the support and saturation thresholds, a full solid cell, inward and outward diffusion, reflecting boundaries, and a change to an adjacent slice. The fixtures passed on Vulkan and Direct3D 12 alongside the difference, point probe, and line profile checks.
+
+Chrome verified that the highlighted region changes with slice height and playback, disappears in an undersaturated chamber, and returns after restarting with dissolved supply. The control passed touch checks at 390 and 320 pixels, and switching to calcite restored the dissolved cutaway. All 18 Rust tests, nine file-format tests, native solver checks, 15 Chrome benchmark combinations, and saved-profile replay checks passed.
