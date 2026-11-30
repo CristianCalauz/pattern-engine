@@ -930,3 +930,31 @@ At 64³, the median paired GPU reduction was 30.5%, with 22.9–31.1% across rep
 To repeat the case on the default 64³ live grid, download its saved run from the case study. In the lab choose **Load saved run**, **Restore saved field**, and **Run profile benchmark**. Confirm that the comparison reports matching sampled voxel bytes. For custom grids, use the local dev harness hook `globalThis.profileBenchmarkGridEdge` before app startup, as the existing Chrome runner does with `Page.addScriptToEvaluateOnNewDocument`. Use the saved run for that edge and record which Chrome timing mode you measured. [Chrome benchmark runner](../benchmark-attachment-browser.js)
 
 The local preview verified chart values against the archive, layout at 1280, 768, 360, and 320 px, keyboard access to the saved runs, and both JSON download formats. The links between the lab and case study worked with WebGPU disabled. All 18 Deno tests passed.
+
+### Repeating the study on integrated Radeon graphics
+
+Windows exposed an RDNA 2 Radeon integrated GPU on the Ryzen 7 9800X3D. The isolated Chrome session selected it through the DXGI adapter LUID using `--use-angle=d3d11` and `--use-adapter-luid=HIGH,LOW`. The live WebGPU adapter reported Direct3D 12 and AMD driver `32.0.21042.62`. The ANGLE flag selects the GL path used to pick the browser GPU. The adapter LUID is local to Windows and should be read again when repeating the experiment. [Chromium adapter selection](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/ui/gl/gl_display.cc) · [Radeon archive](../crystal-web/paired-profile-study-radeon.json)
+
+Chrome 158.0.8127.37 restored the GeForce recipes before each Radeon repeat. All 40 Radeon runs passed scalar validation. Each grid had a stable Radeon fingerprint across five detailed timestamp runs and five standard runs. As in the GeForce study, the timing table shows the median and low-to-high range of the five run medians for each mode.
+
+| Grid | Separate GPU span (µs) | Fused GPU span (µs) | Separate readback (ms) | Fused readback (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 33³ | 202.36 [202.32–207.76] | 183.04 [179.96–186.12] | 3.0 [3.0–3.2] | 3.0 [3.0–3.1] |
+| 64³ | 783.48 [762.44–793.52] | 585.00 [582.84–599.44] | 3.0 [3.0–3.1] | 3.1 [3.0–3.5] |
+| 65³ | 954.18 [693.36–1001.60] | 770.80 [662.35–797.49] | 3.1 [3.0–3.9] | 3.0 [3.0–3.8] |
+| 96³ | 2010.64 [1845.66–2163.82] | 1458.58 [1434.89–1585.35] | 4.0 [4.0–4.9] | 3.9 [3.1–4.2] |
+
+The fused compute median was shorter in every detailed Radeon run. The median paired reduction ranged from 9.6% at 33³ to 24.7% at 64³. From 64³ to 65³ the fused span increased 31.8%, close to the 32.3% increase on the GeForce. The widest Radeon compute range was on the 65³ separate path. At 96³, the Radeon profiles took 2.01 ms and 1.46 ms on the GPU, with submit-to-readback medians of 4.0 ms and 3.9 ms in standard Chrome. Readback ranges overlapped at every grid size.
+
+The adapters produced different SHA-256 fingerprints at all four sizes. Separate diagnostic runs captured the interleaved little-endian `f32` voxel data for each restored field. All eight diagnostic hashes matched their timing series. We compared the absolute difference in each channel at each voxel, and computed RMS over the full volume. The Radeon archive contains both fingerprints, changed-value counts, maxima, and RMS differences.
+
+| Grid | Largest dissolved difference | Largest solid difference |
+| --- | ---: | ---: |
+| 33³ | 1.34 × 10⁻⁶ | 3.49 × 10⁻⁶ |
+| 64³ | 1.70 × 10⁻⁶ | 4.11 × 10⁻⁶ |
+| 65³ | 2.01 × 10⁻⁶ | 1.23 × 10⁻⁵ |
+| 96³ | 1.91 × 10⁻⁶ | 2.82 × 10⁻⁵ |
+
+Each timing pair profiled a byte-identical field on its own adapter. The cross-adapter timings come from the same growth recipes with the voxel differences above. The case study adds an adapter selector, the field difference table, and downloads for both series. Each adapter view has zero-based timing axes sized to its measured ranges. [Case study](../crystal-web/paired-profile-study.html)
+
+Chrome verified both sets of chart values, the voxel table, keyboard selection, both archives, and an individual Radeon report download with WebGPU disabled. The page fit the 1280, 768, 360, and 320 px layouts. All 18 Deno tests passed.

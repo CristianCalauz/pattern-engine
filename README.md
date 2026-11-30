@@ -25,7 +25,7 @@ deno run --allow-net=127.0.0.1:8080 --allow-read=crystal-web,dist serve.js
 
 ## Paired-profile performance case study
 
-The case study compares separate GPU passes with a fused tile pass on matched 33³, 64³, 65³, and 96³ halite fields. It includes a render of the 65³ field, the 32 × 2 tile boundary analysis, and the measured runs and recipes. The charts and downloads also work on browsers without WebGPU. [Open the local case study](http://127.0.0.1:8080/paired-profile-study.html) · [Measurements and reproduction steps](docs/development-log.md#measuring-matched-fields-for-the-portfolio-case-study)
+The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti and integrated Radeon graphics. It covers 33³, 64³, 65³, and 96³ halite fields, a 32 × 2 tile boundary analysis, and voxel differences across adapters. Download all 80 measured runs or restore an individual recipe in the lab. The charts and downloads work on browsers without WebGPU. [Open the local case study](http://127.0.0.1:8080/paired-profile-study.html) · [GeForce measurements](docs/development-log.md#measuring-matched-fields-for-the-portfolio-case-study) · [Radeon measurements and voxel comparison](docs/development-log.md#repeating-the-study-on-integrated-radeon-graphics)
 
 ## Verify and benchmark the 3D solver
 

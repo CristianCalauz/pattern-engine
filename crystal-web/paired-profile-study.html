@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a18">
-  <meta name="description" content="A matched WebGPU benchmark of two ways to profile a growing halite field.">
+  <meta name="description" content="A WebGPU benchmark of halite growth profiling on discrete GeForce and integrated Radeon graphics.">
   <title>Profiling halite growth · Pattern Engine</title>
   <link rel="icon" href="./specimen.jpg" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
@@ -30,20 +30,23 @@
       </div>
       <figure class="study-specimen">
         <img src="./paired-profile-halite.jpg" alt="A rendered cluster of halite crystals with gold facets and deep grooves" width="468" height="468" fetchpriority="high">
-        <figcaption>Halite chamber <span>65³ grid · step 96</span></figcaption>
+        <figcaption>Halite on GeForce RTX <span>65³ grid · step 96</span></figcaption>
       </figure>
     </section>
 
     <section class="study-section" id="results" aria-labelledby="results-title">
       <div class="study-section-heading">
         <h2 id="results-title">Compute and readback</h2>
-        <p id="study-finding" aria-live="polite"></p>
+        <p id="study-finding"></p>
       </div>
       <p id="study-loading" role="status">Loading recorded measurements…</p>
       <div id="study-results" hidden>
-        <div class="study-legend">
-          <span class="study-separate">Separate passes</span>
-          <span class="study-fused">Fused tile + merge</span>
+        <div class="study-chart-controls">
+          <label for="study-adapter">Graphics adapter <select id="study-adapter"></select></label>
+          <div class="study-legend">
+            <span class="study-separate">Separate passes</span>
+            <span class="study-fused">Fused tile + merge</span>
+          </div>
         </div>
         <div class="study-charts">
           <figure class="study-chart">
@@ -55,14 +58,14 @@
             <div id="study-readback"></div>
           </figure>
         </div>
-        <p class="study-chart-note">Bars show the median of five run medians. Whiskers span the lowest to highest run median. GPU spans use detailed Chrome timestamps. Readback uses standard Chrome settings.</p>
+        <p class="study-chart-note">Bars show the median of five run medians. Whiskers span the lowest to highest run median. Each adapter has its own zero-based axes. GPU spans use detailed Chrome timestamps. Readback uses standard Chrome settings.</p>
       </div>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">
       <div class="study-section-heading">
         <h2 id="tiles-title">One voxel past the tile boundary</h2>
-        <p>The profile kernels cover each horizontal layer with 32 × 2 workgroups. Going from 64³ to 65³ adds a column and a row of tiles to every layer. The far corner tile has one voxel in bounds. The fused compute span rose from 9.12 to 12.06 µs across those grids.</p>
+        <p>The profile kernels cover each horizontal layer with 32 × 2 workgroups. Going from 64³ to 65³ adds a column and a row of tiles to every layer. The far corner tile has one voxel in bounds. The fused compute span rose by about 32% on each adapter across those grids.</p>
       </div>
       <figure class="study-corners">
         <div>
@@ -93,15 +96,25 @@
         <p id="study-environment">Rust/Wasm · WebGPU</p>
       </div>
       <div class="study-method-notes">
-        <p>The saved workload uses two nearby halite seeds, a 0.64 dissolved level, and an 18° rotation. Each repeat restored the field to step 96 and checked the SHA-256 of the voxel bytes against the saved run for that grid.</p>
+        <p>The saved workload uses two nearby halite seeds, a 0.64 dissolved level, and an 18° rotation. Both GPUs restored the same saved recipes to step 96. The ten repeats per grid on each GPU produced the same SHA-256 fingerprint for that GPU.</p>
         <p>Each path had three warm-ups and 21 timed samples per run. Every timed sample matched all attachment counts and passed scalar signed-flow validation. The fused version reuses field loads. Both paths pack the same layer counts and interface totals into one mapped buffer.</p>
       </div>
+      <div class="study-field" id="study-field" hidden>
+        <h3>Field fingerprints across GPUs</h3>
+        <p>The fingerprints differed between GPUs on all four grids. Separate diagnostic runs compared the restored voxel values directly.</p>
+        <table class="study-table">
+          <caption class="sr-only">Largest absolute voxel differences across adapters</caption>
+          <thead><tr><th scope="col">Grid</th><th scope="col">Max dissolved difference</th><th scope="col">Max solid difference</th></tr></thead>
+          <tbody id="study-field-rows"></tbody>
+        </table>
+      </div>
       <div class="study-actions">
-        <a class="study-link" href="./paired-profile-study-data.json" download>Download all reports <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="./paired-profile-study-data.json" download>Download GeForce reports <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="./paired-profile-study-radeon.json" download>Download Radeon reports <span aria-hidden="true">↓</span></a>
         <a class="study-link" href="./#paired-profile-benchmark-title">Open the lab benchmark <span aria-hidden="true">↗</span></a>
       </div>
       <details id="study-recipes" hidden>
-        <summary>Saved runs and fingerprints</summary>
+        <summary id="study-recipes-title">Saved runs and fingerprints</summary>
         <ul id="study-exports"></ul>
       </details>
     </section>
