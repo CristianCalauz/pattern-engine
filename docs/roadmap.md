@@ -60,6 +60,8 @@ The Halite lab runs the same 30-input slice sequence as the Chrome benchmark. It
 
 The case study compares throughput and slice response across four batch settings on both GPUs. Its 32 matched lab captures are available individually and as an archive. [Matched slice-response study](development-log.md#comparing-matched-slice-response-captures)
 
-**Inspect individual playback captures.** Show each slice input and its frame completion alongside growth batches and chart updates, so visitors can see where long response times occurred during a run.
+The lab and case study can inspect individual playback captures on a timeline. Visitors can select a slice input and zoom in on its response alongside growth and chart completions. [Playback timeline](development-log.md#inspecting-individual-playback-captures)
+
+**Measure where slice response time goes.** Record when the matching frame is submitted so the timeline can show the time before submission and the time from submission to completion.
 
 Deployment is deferred during local development.

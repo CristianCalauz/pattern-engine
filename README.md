@@ -77,6 +77,8 @@ In **Cutaway** or **Attachment**, select **Measure slice response** to run 30 sc
 
 The case study compares fixed and adaptive batches in 32 matched 160³ lab captures. Switch adapters to see throughput and p95 on shared axes, then download any repeat for replay in the lab. [Matched playback charts](http://127.0.0.1:8080/paired-profile-study.html#slice-response)
 
+Open **Inspect selected capture timeline** in the case study, or **Capture timeline** below the lab’s recorded results. The three tracks show slice response intervals, completed growth batches, and chart updates. Select an input and choose **Around selected input** to see its timing and the work that completed during the response. [Playback timeline](docs/development-log.md#inspecting-individual-playback-captures)
+
 With the local server running, pass an individual scripted capture to the runner to repeat the batch comparison. It opens a disposable Chrome session, applies the saved settings and render sizes, and exports the completed captures. The runner accepts `--repeats=N` and `--adapter-luid=HIGH,LOW` on Windows.
 
 ```sh

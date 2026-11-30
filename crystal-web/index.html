@@ -8,6 +8,7 @@
   <title>Crystal Growth Lab · Pattern Engine</title>
   <link rel="icon" href="./specimen.jpg" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./playback-timeline.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -81,6 +82,13 @@
             <p role="status" id="playback-capture-status"></p>
             <p role="status" id="playback-capture-file-status"></p>
             <div id="playback-capture-results"></div>
+            <details class="capture-timeline-panel" id="playback-timeline" hidden>
+              <summary>Capture timeline</summary>
+              <div class="capture-timeline-controls" id="playback-timeline-controls">
+                <label for="playback-timeline-choice">Capture <select id="playback-timeline-choice"></select></label>
+              </div>
+              <div id="playback-timeline-view"></div>
+            </details>
           </details>
           <div id="attachment-summary" class="attachment-summary" hidden>
             <div class="live-paired-controls">

@@ -9,6 +9,7 @@
   <link rel="icon" href="./specimen.jpg" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./paired-profile-study.css">
+  <link rel="stylesheet" href="./playback-timeline.css">
   <script type="module" src="./paired-profile-study.js"></script>
   <script type="module" src="./slice-response-study.js"></script>
 </head>
@@ -351,6 +352,10 @@
           <button id="slice-study-download" class="study-link" type="button">Download capture JSON <span aria-hidden="true">↓</span></button>
         </div>
       </div>
+      <details class="study-chart capture-timeline-panel" id="study-capture-timeline" hidden>
+        <summary>Inspect selected capture timeline</summary>
+        <div id="study-capture-timeline-view"></div>
+      </details>
       <p class="study-chart-note">Each six-second window applies 30 slice inputs, starting with an 833 × 468 scene and an 815 × 242 GPU-resident chart at a 250 ms interval. Load any individual capture in the lab to restore the starting settings and render sizes.</p>
       <div class="study-actions">
         <a class="study-link" href="./slice-response-study-data.json" download>Download all 32 captures <span aria-hidden="true">↓</span></a>

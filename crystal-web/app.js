@@ -9,6 +9,7 @@ import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
 import { captureFileLimit, captureSlicePlan, captureStartStep, captureWindowMs, createPlaybackCapture, parsePlaybackCaptureFile, renderPlaybackCaptures } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
+import { createPlaybackTimeline } from './playback-timeline.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
 import { fitRenderBox, savedRenderSizes, sceneWidthLimit } from './render-sizing.js';
@@ -68,6 +69,8 @@ const playbackSizeStatus = el('playback-size-status');
 const cancelPlayback = el('cancel-playback');
 const captureProgress = el('playback-capture-progress');
 const captureStatus = el('playback-capture-status');
+const playbackTimelinePanel = el('playback-timeline');
+const playbackTimelineChoice = el('playback-timeline-choice');
 const liveGrid = el('live-grid');
 const liveGridStatus = el('live-grid-status');
 const salt = el('salt');
@@ -191,6 +194,8 @@ let nextPlaybackRefresh = 0;
 let playbackCapture;
 const playbackCaptures = [];
 let savedPlaybackCapture;
+let playbackTimeline;
+let playbackTimelineChoices = [];
 let matchedRenderSizes;
 let captureFileReadId = 0;
 let visible = true;
@@ -434,8 +439,25 @@ function showPlaybackCaptures() {
   el('playback-size-option').hidden = !savedPlaybackCapture;
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
-  renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
+  const selected = playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
+  playbackTimelineChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
+  playbackTimelinePanel.hidden = playbackTimelineChoices.length === 0;
+  el('playback-timeline-controls').hidden = playbackTimelineChoices.length < 2;
+  playbackTimelineChoice.replaceChildren(...playbackTimelineChoices.map(({ label }, index) => new Option(label, index)));
+  const retained = playbackTimelineChoices.findIndex(({ report }) => report === selected);
+  playbackTimelineChoice.selectedIndex = retained >= 0 ? retained : playbackTimelineChoices.length - 1;
+  showPlaybackTimeline();
 }
+
+function showPlaybackTimeline() {
+  const report = playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
+  if (!playbackTimelinePanel.open || !report) return;
+  playbackTimeline ??= createPlaybackTimeline(el('playback-timeline-view'));
+  playbackTimeline.show(report);
+}
+
+playbackTimelinePanel.addEventListener('toggle', showPlaybackTimeline);
+playbackTimelineChoice.addEventListener('change', showPlaybackTimeline);
 
 function scheduleSliceInput(task, index = 0) {
   const input = captureSlicePlan[index];

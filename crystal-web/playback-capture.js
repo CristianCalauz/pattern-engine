@@ -321,7 +321,7 @@ function playbackCaptureColumns(reports, saved) {
 export function renderPlaybackCaptures(target, reports, saved) {
   const columns = playbackCaptureColumns(reports, saved);
   target.replaceChildren();
-  if (!columns.length) return;
+  if (!columns.length) return columns;
   const table = document.createElement('table');
   table.createCaption().append('Recorded playback');
   table.caption.className = 'sr-only';
@@ -439,4 +439,5 @@ export function renderPlaybackCaptures(target, reports, saved) {
     target.append(note);
   }
   if (downloads.childElementCount) target.append(downloads);
+  return columns;
 }

@@ -1261,3 +1261,13 @@ The case study plots completed steps/s against p95 input-to-frame response on sh
 All 960 slice inputs reached a completed frame. GeForce sustained 160 steps/s with eight-step batches, with p95 between 17.5 and 21.1 ms across the four repeats. Radeon Adaptive delivered 45.0 steps/s, with a median p95 72% below the eight-step setting. The Radeon Adaptive p95 ranged from 37.3 to 53.2 ms across repeats.
 
 Chrome verified the chart, keyboard controls, and both downloads with WebGPU unavailable, including the 320 px layout. The runner then loaded the same downloaded capture on both GPUs, confirmed the adapter vendors, and repeated all four batch settings. All 41 Deno tests passed.
+
+### Inspecting individual playback captures
+
+The case study opens a timeline for the selected adapter, batch, and repeat. The lab can inspect any capture displayed in its comparison, including a saved JSON reference. Both views draw the timeline when its panel is opened. The tracks use the capture’s elapsed clock for slice response intervals, growth batch completions, and chart updates. Taller growth ticks represent larger batches. [Case study](../crystal-web/paired-profile-study.html#slice-response)
+
+The inspector starts on the slowest completed input. Visitors can use the slice picker or click the input track, then zoom around the selected interval. The summary counts growth batches, steps, and chart updates from timestamps after the input through the matching frame completion. An unfinished input has a hollow marker and shows its request time. Fixed-view captures show the growth and chart tracks without slice controls.
+
+In the second Radeon eight-step capture, the slowest input requested a +49% slice at 729.8 ms and completed at 876.2 ms. Two growth batches completed during that 146.4 ms interval, for 16 steps and zero chart updates.
+
+Chrome checked the study timeline against its saved events with WebGPU unavailable. It also verified keyboard and pointer selection, zoom, and the 320 px layout. The live lab inspected a fresh fixed-view capture and an imported scripted capture with an unfinished input. The study’s capture downloads still worked, and all 43 Deno tests passed.

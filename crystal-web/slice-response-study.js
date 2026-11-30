@@ -1,4 +1,5 @@
 import { downloadJson } from './download-json.js';
+import { createPlaybackTimeline } from './playback-timeline.js';
 
 const el = (id) => document.getElementById(id);
 const archiveFile = new URL(
@@ -111,6 +112,8 @@ function showStudy(adapters) {
   const batch = el('slice-study-batch');
   const repeat = el('slice-study-repeat');
   const selectedRun = el('slice-study-run');
+  const timelinePanel = el('study-capture-timeline');
+  let timeline;
   const adapterResults = new Map(
     adapters.map(({ id, captures }) => [id, summarize(captures)]),
   );
@@ -147,6 +150,12 @@ function showStudy(adapters) {
   const report = () =>
     runs().find((item) => item.repeat === Number(repeat.value)).report;
 
+  function updateTimeline() {
+    if (!timelinePanel.open) return;
+    timeline ??= createPlaybackTimeline(el('study-capture-timeline-view'));
+    timeline.show(report());
+  }
+
   function updateRun() {
     const { rates, slice_response: response } = report();
     selectedRun.textContent = [
@@ -154,6 +163,7 @@ function showStudy(adapters) {
       metric(response.p95_ms, 'ms p95'),
       response.completed + '/' + response.requested + ' inputs',
     ].join(' · ');
+    updateTimeline();
   }
 
   function updateBatch() {
@@ -184,6 +194,7 @@ function showStudy(adapters) {
   adapter.addEventListener('change', updateAdapter);
   batch.addEventListener('change', updateBatch);
   repeat.addEventListener('change', updateRun);
+  timelinePanel.addEventListener('toggle', updateTimeline);
   el('slice-study-download').addEventListener('click', () => {
     downloadJson(
       'pattern-engine-slice-response-' + adapter.value + '-' + batch.value +
@@ -193,6 +204,7 @@ function showStudy(adapters) {
   });
   updateAdapter();
   el('slice-study-controls').hidden = el('slice-study-results').hidden = false;
+  timelinePanel.hidden = false;
 }
 
 async function loadStudy() {
