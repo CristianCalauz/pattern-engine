@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./playback-timeline.css">
   <script type="module" src="./paired-profile-study.js"></script>
   <script type="module" src="./slice-response-study.js"></script>
+  <script type="module" src="./slice-frame-study.js"></script>
 </head>
 <body class="study">
   <header class="site-bar wrap">
@@ -359,6 +360,47 @@
       <p class="study-chart-note">Each six-second window applies 30 slice inputs, starting with an 833 × 468 scene and an 815 × 242 GPU-resident chart at a 250 ms interval. Load any individual capture in the lab to restore the starting settings and render sizes.</p>
       <div class="study-actions">
         <a class="study-link" href="./slice-response-study-data.json" download>Download all 32 captures <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="./#lab">Open the playback lab <span aria-hidden="true">↗</span></a>
+        <a class="study-link" href="#slice-frame-timing">Break down p95 response <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+
+    <section class="study-section" id="slice-frame-timing" aria-labelledby="slice-frame-timing-title">
+      <div class="study-section-heading">
+        <h2 id="slice-frame-timing-title">Where slice response time goes</h2>
+        <p>On Radeon, the eight-step p95 was split almost evenly around submission. Adaptive shortened the submission-to-completion interval from 71.3 ms to 8.4 ms.</p>
+      </div>
+      <p class="study-chart-note" id="slice-frame-status" role="status" hidden>Loading the frame timing captures…</p>
+      <div class="study-chart-controls" id="slice-frame-controls" hidden>
+        <label for="slice-frame-adapter">Graphics adapter <select id="slice-frame-adapter"></select></label>
+        <div class="study-legend">
+          <span class="slice-frame-before">Input to submission</span>
+          <span class="slice-frame-after">Submission to completion</span>
+        </div>
+      </div>
+      <div class="study-charts" id="slice-frame-results" hidden>
+        <figure class="study-chart">
+          <figcaption><h3>Timing at p95</h3><p>Median response across four captures for each batch setting.</p></figcaption>
+          <div class="slice-frame-axis" id="slice-frame-axis" aria-hidden="true"></div>
+          <div id="slice-frame-bars"></div>
+        </figure>
+        <div class="study-chart slice-frame-capture">
+          <h3>Inspect a repeat</h3>
+          <div class="study-chart-controls slice-study-pickers">
+            <label for="slice-frame-batch">Batch <select id="slice-frame-batch"></select></label>
+            <label for="slice-frame-repeat">Repeat <select id="slice-frame-repeat"></select></label>
+          </div>
+          <dl class="slice-frame-values" id="slice-frame-values"></dl>
+          <button id="slice-frame-download" class="study-link" type="button">Download timed capture JSON <span aria-hidden="true">↓</span></button>
+        </div>
+      </div>
+      <details class="study-chart capture-timeline-panel" id="slice-frame-timeline" hidden>
+        <summary>Inspect selected p95 input</summary>
+        <div id="slice-frame-timeline-view"></div>
+      </details>
+      <p class="study-chart-note">Each repeat contributes the completed input at p95 by total response. The bars average both intervals from the two middle repeats ordered by that total. Completion is the WebGPU queue callback.</p>
+      <div class="study-actions">
+        <a class="study-link" href="./slice-frame-study-data.json" download>Download all 32 timed captures <span aria-hidden="true">↓</span></a>
         <a class="study-link" href="./#lab">Open the playback lab <span aria-hidden="true">↗</span></a>
       </div>
     </section>

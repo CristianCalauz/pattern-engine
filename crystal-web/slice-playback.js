@@ -11,3 +11,17 @@ export function scriptedSlicePlan(duration) {
   }
   return inputs;
 }
+
+export function rankedSliceResponses(inputs) {
+  const responses = [];
+  for (const [index, input] of inputs.entries()) {
+    if (input.frame_ready_ms !== null) {
+      responses.push({ index, total: input.frame_ready_ms - input.input_ms });
+    }
+  }
+  return responses.sort((a, b) => a.total - b.total);
+}
+
+export function nearestRank(sorted, percentile) {
+  return sorted[Math.ceil(sorted.length * percentile) - 1];
+}

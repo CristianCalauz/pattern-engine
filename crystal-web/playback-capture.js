@@ -1,5 +1,9 @@
 import { downloadJson } from './download-json.js';
-import { scriptedSlicePlan } from './slice-playback.js';
+import {
+  nearestRank,
+  rankedSliceResponses,
+  scriptedSlicePlan,
+} from './slice-playback.js';
 
 export const captureWindowMs = 6000;
 export const captureStartStep = 96;
@@ -55,14 +59,12 @@ function summarizeCapture({ workload, chart }, growth, charts) {
 }
 
 function summarizeSliceInputs(inputs) {
-  const latencies = inputs.filter((input) => input.frame_ready_ms !== null)
-    .map((input) => input.frame_ready_ms - input.input_ms)
-    .sort((a, b) => a - b);
+  const responses = rankedSliceResponses(inputs);
   return {
     requested: inputs.length,
-    completed: latencies.length,
-    median_ms: latencies[Math.ceil(latencies.length * 0.5) - 1] ?? null,
-    p95_ms: latencies[Math.ceil(latencies.length * 0.95) - 1] ?? null,
+    completed: responses.length,
+    median_ms: nearestRank(responses, 0.5)?.total ?? null,
+    p95_ms: nearestRank(responses, 0.95)?.total ?? null,
   };
 }
 

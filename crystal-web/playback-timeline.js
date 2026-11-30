@@ -254,7 +254,7 @@ export function createPlaybackTimeline(target) {
   });
 
   return {
-    show(capture) {
+    show(capture, inputIndex) {
       if (report === capture) return;
       report = capture;
       hasSubmissionTimes =
@@ -279,7 +279,7 @@ export function createPlaybackTimeline(target) {
         }
         return new Option(inputLabel(input, index), index);
       }));
-      inputPicker.selectedIndex = selected;
+      inputPicker.selectedIndex = inputs[inputIndex] ? inputIndex : selected;
       controls.hidden = inputs.length === 0;
       sliceLane.toggleAttribute('data-interactive', inputs.length > 0);
       draw();

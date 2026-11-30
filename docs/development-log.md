@@ -1288,3 +1288,24 @@ Chrome checked 30 submissions and completions on each GPU against independent We
 | Integrated Radeon | 99.4 ms | 69.3 ms | 168.7 ms |
 
 The rebuilt WebAssembly package passed the two GPU checks, including partially completed imports and the mobile timeline. The original case-study timeline still worked with WebGPU unavailable. The command-line runner restored a version 2 archive capture and exported a version 3 capture for each of the four batch settings. All 44 Deno tests passed.
+
+### Comparing frame timing across batch modes
+
+The frame timing study repeats the 160³ workload from step 96 with the 833 × 468 scene and 815 × 242 GPU-resident chart at 250 ms. Both adapters ran four repeats per batch setting with the order rotated each time. All 960 slice inputs completed. Chrome 158.0.8127.37 captured the WebGPU adapter vendor with each sweep. [Case study](../crystal-web/paired-profile-study.html#slice-frame-timing) · [Raw timed captures](../crystal-web/slice-frame-study-data.json)
+
+For each run, the study ranks completed inputs by total response and takes the nearest-rank p95. It orders the four repeats by that response and averages the same two middle observations for both intervals. The two segments add up to the median of four capture p95s before rounding. Selecting a repeat in the study opens its actual p95 input on the timeline.
+
+| Adapter | Batch | Input to submission | Submission to completion | Total p95 |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 2 steps | 16.5 ms | 4.5 ms | 21.0 ms |
+| RTX 5070 Ti | 4 steps | 17.3 ms | 2.5 ms | 19.8 ms |
+| RTX 5070 Ti | 8 steps | 16.0 ms | 3.6 ms | 19.7 ms |
+| RTX 5070 Ti | Adaptive | 14.1 ms | 5.2 ms | 19.3 ms |
+| Integrated Radeon | 2 steps | 16.5 ms | 21.7 ms | 38.2 ms |
+| Integrated Radeon | 4 steps | 45.0 ms | 41.2 ms | 86.3 ms |
+| Integrated Radeon | 8 steps | 67.1 ms | 71.3 ms | 138.5 ms |
+| Integrated Radeon | Adaptive | 39.2 ms | 8.4 ms | 47.6 ms |
+
+Input to submission accounted for most of the p95 response across all four GeForce settings. On Radeon, eight-step playback split its p95 almost evenly around submission. Adaptive shortened both intervals and brought submission to completion down by 62.9 ms. Its median growth throughput was 47.3 steps/s, compared with 108.7 steps/s for eight-step batches. The four Radeon two-step p95s ranged from 38.0 to 74.0 ms.
+
+Chrome verified both charts on shared axes, the repeat selector and its p95 timeline, and the archive and individual downloads with WebGPU unavailable. The chart fit at 320 px. The reproduction runner loaded the downloaded capture and completed all four batch settings on Radeon. The earlier playback timeline still worked, and all 46 Deno tests passed.

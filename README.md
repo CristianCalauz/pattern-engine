@@ -81,6 +81,8 @@ Open **Inspect selected capture timeline** in the case study, or **Capture timel
 
 New scripted captures show **Input to submission** and **Submission to completion** for the selected slice. The timeline draws the first interval as a dashed line and the second as a solid line. [Frame submission timing](docs/development-log.md#separating-slice-response-at-frame-submission)
 
+The case study uses a second set of 32 matched captures to compare both intervals at p95 across batch settings. You can inspect the exact input from any repeat or download its timed capture. [P95 frame timing comparison](http://127.0.0.1:8080/paired-profile-study.html#slice-frame-timing) · [Measurement method](docs/development-log.md#comparing-frame-timing-across-batch-modes)
+
 With the local server running, pass an individual scripted capture to the runner to repeat the batch comparison. It opens a disposable Chrome session, applies the saved settings and render sizes, and exports the completed captures. The runner accepts `--repeats=N` and `--adapter-luid=HIGH,LOW` on Windows.
 
 ```sh

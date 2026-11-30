@@ -64,6 +64,8 @@ The lab and case study can inspect individual playback captures on a timeline. V
 
 New scripted captures record the matching frame’s submission time. The timeline shows input-to-submission and submission-to-completion intervals for each recorded slice response. [Frame submission timing](development-log.md#separating-slice-response-at-frame-submission)
 
-**Compare frame timing across batch modes.** Add timed captures to the case study and compare which interval accounts for the longest slice responses on each adapter.
+The case study splits p95 response at submission for four batch settings on both GPUs. Its 32 timed captures include a timeline for the exact p95 input in each repeat. [P95 frame timing comparison](development-log.md#comparing-frame-timing-across-batch-modes)
+
+**Compare submission timing in the live lab.** Show both p95 intervals side by side when the saved and local captures include submission times.
 
 Deployment is deferred during local development.
