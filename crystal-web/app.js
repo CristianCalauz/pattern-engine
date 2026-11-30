@@ -6,6 +6,7 @@ import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
+import { createTransportPlot } from './transport-profile.js';
 
 const el = id => document.getElementById(id);
 const view = el('view');
@@ -42,6 +43,9 @@ const attachment = el('attachment');
 const attachmentSummary = el('attachment-summary');
 const pinAttachment = el('pin-attachment');
 const drawAttachmentProfile = createAttachmentPlot(el('attachment-chart'), selectAttachmentLayer);
+const transportToggle = el('show-transport');
+const transportChart = el('transport-chart');
+const drawTransportProfile = createTransportPlot(transportChart);
 mountAttachmentBenchmark(el('attachment-benchmark'), el('compare-attachment-reductions'));
 const grid = el('bench-size');
 const startingField = el('bench-start');
@@ -239,6 +243,22 @@ function showAttachmentProfile() {
   } else {
     el('attachment-count').textContent = 'Counting…';
   }
+  showTransportProfile(current, layer);
+}
+
+function showTransportProfile(sample, layer) {
+  const visible = transportToggle.checked && Boolean(attachmentProfile);
+  el('transport-profile').hidden = !visible;
+  if (!visible) return;
+  const flow = sample?.flow;
+  transportChart.hidden = el('transport-selection').hidden = !flow;
+  el('transport-status').textContent = flow ? '' : 'Measuring transport…';
+  drawTransportProfile(flow, layer);
+  if (!flow) return;
+  el('transport-lower-label').textContent = layer === 0 ? 'Bottom wall' : `Below layer ${layer}`;
+  el('transport-upper-label').textContent = layer === flow.length - 2 ? 'Top wall' : `Above layer ${layer}`;
+  el('transport-lower').textContent = signed(flow[layer], 6);
+  el('transport-upper').textContent = signed(flow[layer + 1], 6);
 }
 
 function resetAttachmentProfile() {
@@ -258,11 +278,18 @@ pinAttachment.addEventListener('click', () => {
   attachmentReference = attachmentReference ? undefined : attachmentProfile.latest;
   showAttachmentProfile();
 });
+transportToggle.addEventListener('change', () => {
+  if (!attachmentProfile) return;
+  if (transportToggle.checked) attachmentProfile.nextAt = -Infinity;
+  showAttachmentProfile();
+});
 
-function readAttachmentProfile(active, profile, step) {
-  attachmentWork = active.read_attachment_profile().then(counts => {
+function readAttachmentProfile(active, profile, step, transport) {
+  const countRead = active.read_attachment_profile();
+  const flowRead = transport ? active.read_transport_profile() : undefined;
+  attachmentWork = Promise.all([countRead, flowRead]).then(([counts, flow]) => {
     if (active !== lab || profile !== attachmentProfile) return;
-    profile.latest = { counts, step };
+    profile.latest = { counts, flow, step };
     showAttachmentProfile();
   }).catch(error => {
     if (active === lab && profile === attachmentProfile) {
@@ -287,12 +314,13 @@ function updateFrame(now) {
     const profile = attachmentProfile;
     const measure = Boolean(profile && !attachmentWork && now >= profile.nextAt &&
       (steps || profile.nextAt === -Infinity));
+    const transport = measure && transportToggle.checked;
     if (!dirty && !steps && !measure) return;
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
-      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure);
+      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport);
     if (!drawn) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
@@ -310,7 +338,7 @@ function updateFrame(now) {
     if (measure) {
       profile.requestedStep = stepCount;
       profile.nextAt = now + 250;
-      readAttachmentProfile(active, profile, stepCount);
+      readAttachmentProfile(active, profile, stepCount, transport);
     }
   } catch (error) {
     unavailable(error, 'The graphics device stopped responding. Reload to retry.');

@@ -1,8 +1,20 @@
 use std::borrow::Cow;
+#[cfg(target_arch = "wasm32")]
+use std::{cell::Cell, rc::Rc};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::gpu::Gpu;
 use crate::gpu::{self, buffer_binding, entry};
+
+#[cfg(not(target_arch = "wasm32"))]
+mod transport;
+#[cfg(not(target_arch = "wasm32"))]
+pub use transport::benchmark_transport;
+
+#[cfg(not(target_arch = "wasm32"))]
+const WARMUPS: usize = 3;
+#[cfg(not(target_arch = "wasm32"))]
+const SAMPLES: usize = 21;
 
 pub(crate) const VIEW_FIELD_SHADER: &str = concat!(
     include_str!("shaders/attachment.wgsl"),
@@ -31,6 +43,7 @@ pub(crate) fn field_layout(
 
 #[derive(Clone, Copy)]
 pub(crate) enum Reduction {
+    Transport,
     #[cfg(not(target_arch = "wasm32"))]
     Tiled(u32, ProfileDiffusion),
     Rectangular {
@@ -56,16 +69,27 @@ pub(crate) enum ProfileDiffusion {
     DeferDissolvedLoads = 2,
 }
 
-pub(crate) struct AttachmentProfile {
+pub(crate) struct LayerProfile {
     pipeline: wgpu::ComputePipeline,
     output: wgpu::Buffer,
     output_group: wgpu::BindGroup,
     readback: wgpu::Buffer,
     groups: [u32; 3],
     clear_output: bool,
+    pass_label: &'static str,
+    #[cfg(target_arch = "wasm32")]
+    state: Rc<Cell<Readback>>,
 }
 
-impl AttachmentProfile {
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Readback {
+    Idle,
+    Submitted,
+    Mapping,
+}
+
+impl LayerProfile {
     pub(crate) fn new(
         device: &wgpu::Device,
         input_layout: &wgpu::BindGroupLayout,
@@ -73,6 +97,13 @@ impl AttachmentProfile {
         reduction: Reduction,
     ) -> Self {
         let (kernel, [tile_x, tile_z], binding, groups, diffusion) = match reduction {
+            Reduction::Transport => (
+                "profile_layer_transport",
+                [256, 1],
+                2,
+                [1, size + 1, 1],
+                ProfileDiffusion::AllCells,
+            ),
             #[cfg(not(target_arch = "wasm32"))]
             Reduction::Tiled(lanes, diffusion) => (
                 "profile_attachment",
@@ -132,11 +163,26 @@ impl AttachmentProfile {
         };
         #[cfg(target_arch = "wasm32")]
         let subgroup_source = "";
+        let transport = matches!(reduction, Reduction::Transport);
+        let (source, pass_label, output_label, readback_label) = if transport {
+            (
+                include_str!("shaders/transport_profile.wgsl"),
+                "Sum dissolved material across layer interfaces",
+                "Layer transport totals",
+                "Transport profile readback",
+            )
+        } else {
+            (
+                include_str!("shaders/attachment_profile.wgsl"),
+                "Count eligible voxels by height",
+                "Attachment counts",
+                "Attachment profile readback",
+            )
+        };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Attachment height reduction"),
+            label: Some(pass_label),
             source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
-                "{VIEW_FIELD_SHADER}\n{}\n{subgroup_source}",
-                include_str!("shaders/attachment_profile.wgsl")
+                "{VIEW_FIELD_SHADER}\n{source}\n{subgroup_source}",
             ))),
         });
         let output_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -152,26 +198,27 @@ impl AttachmentProfile {
             bind_group_layouts: &[Some(input_layout), Some(&output_layout)],
             immediate_size: 0,
         });
+        let constants = [
+            ("ATTACHMENT_COUNT_LANES", f64::from(lanes)),
+            ("ATTACHMENT_TILE_X", f64::from(tile_x)),
+            ("ATTACHMENT_TILE_Z", f64::from(tile_z)),
+            ("PROFILE_DIFFUSION", f64::from(diffusion as u8)),
+        ];
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some(kernel),
             layout: Some(&layout),
             module: &shader,
             entry_point: Some(kernel),
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &[
-                    ("ATTACHMENT_COUNT_LANES", f64::from(lanes)),
-                    ("ATTACHMENT_TILE_X", f64::from(tile_x)),
-                    ("ATTACHMENT_TILE_Z", f64::from(tile_z)),
-                    ("PROFILE_DIFFUSION", f64::from(diffusion as u8)),
-                ],
+                constants: if transport { &[] } else { &constants },
                 ..Default::default()
             },
             cache: None,
         });
-        let bytes = u64::from(size) * size_of::<u32>() as u64;
+        let bytes = u64::from(size + u32::from(transport)) * size_of::<u32>() as u64;
         let output = gpu::buffer(
             device,
-            "Attachment counts",
+            output_label,
             bytes,
             wgpu::BufferUsages::STORAGE
                 | wgpu::BufferUsages::COPY_SRC
@@ -184,7 +231,7 @@ impl AttachmentProfile {
         });
         let readback = gpu::buffer(
             device,
-            "Attachment profile readback",
+            readback_label,
             bytes,
             wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         );
@@ -195,6 +242,9 @@ impl AttachmentProfile {
             readback,
             groups,
             clear_output: binding == 0,
+            pass_label,
+            #[cfg(target_arch = "wasm32")]
+            state: Rc::new(Cell::new(Readback::Idle)),
         }
     }
 
@@ -208,7 +258,7 @@ impl AttachmentProfile {
             encoder.clear_buffer(&self.output, 0, None);
         }
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("Count eligible voxels by height"),
+            label: Some(self.pass_label),
             timestamp_writes,
         });
         pass.set_pipeline(&self.pipeline);
@@ -223,23 +273,82 @@ impl AttachmentProfile {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    async fn read(&self, gpu: &Gpu) -> Result<Vec<u32>, String> {
-        gpu.map_bytes(&self.readback).await.map(decode_counts)
+    async fn read<T: bytemuck::Pod>(&self, gpu: &Gpu) -> Result<Vec<T>, String> {
+        gpu.map_bytes(&self.readback).await.map(decode)
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn read(&self) -> impl Future<Output = Result<Vec<u32>, String>> + use<> {
+    pub(crate) fn available(&self) -> bool {
+        self.state.get() == Readback::Idle
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn submit_sample(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        field: &wgpu::BindGroup,
+    ) {
+        self.encode(encoder, field, None);
+        self.encode_copy(encoder);
+        self.state.set(Readback::Submitted);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn read<T: bytemuck::Pod>(
+        &self,
+    ) -> Result<impl Future<Output = Result<Vec<T>, String>> + use<T>, &'static str> {
+        if self.state.get() != Readback::Submitted {
+            return Err("No new layer profile has been submitted.");
+        }
         // The map owns its handle so frame submission can keep borrowing the lab mutably.
         let buffer = self.readback.clone();
-        async move { gpu::map_readback(&buffer).await.map(decode_counts) }
+        let state = Rc::clone(&self.state);
+        state.set(Readback::Mapping);
+        Ok(async move {
+            let mapped = gpu::map_readback(&buffer).await;
+            state.set(Readback::Idle);
+            mapped.map(decode)
+        })
     }
 }
 
-fn decode_counts(bytes: Vec<u8>) -> Vec<u32> {
+fn decode<T: bytemuck::Pod>(bytes: Vec<u8>) -> Vec<T> {
     bytes
-        .chunks_exact(size_of::<u32>())
+        .chunks_exact(size_of::<T>())
         .map(bytemuck::pod_read_unaligned)
         .collect()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn benchmark_field(
+    gpu: &Gpu,
+    layout: &wgpu::BindGroupLayout,
+    model: crate::model::Model,
+) -> (wgpu::Buffer, wgpu::BindGroup) {
+    let volume = gpu::buffer(
+        &gpu.device,
+        "Benchmark halite snapshot",
+        (model.cell_count() * size_of::<crate::model::Cell>()) as u64,
+        wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
+    );
+    // The benchmark uses the live view uniform layout.
+    let mut params = [0.0f32; 12];
+    params[6] = model.size() as f32;
+    params[10..12].copy_from_slice(&[model.diffusion(), model.saturation()]);
+    let uniforms = gpu::buffer(
+        &gpu.device,
+        "Attachment benchmark parameters",
+        size_of_val(&params) as u64,
+        wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::UNIFORM,
+    );
+    gpu.queue
+        .write_buffer(&uniforms, 0, bytemuck::cast_slice(&params));
+    let field = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Attachment benchmark field"),
+        layout,
+        entries: &[entry(0, &uniforms), entry(1, &volume)],
+    });
+    (volume, field)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -252,8 +361,6 @@ pub async fn benchmark(
     use crate::gpu::Timer;
     use crate::model::{DEFAULT_SALT, DEFAULT_TURN, Model, SeedLayout, advance_cpu};
 
-    const WARMUPS: usize = 3;
-    const SAMPLES: usize = 21;
     let input_layout = field_layout(&gpu.device, wgpu::ShaderStages::COMPUTE);
     let timer = Timer::new(gpu);
     let layout_name = match layout {
@@ -280,33 +387,11 @@ pub async fn benchmark(
         let model = Model::new(size, DEFAULT_TURN)?;
         let mut cells = model.seed_layout(DEFAULT_SALT, layout)?;
         let mut scratch = cells.clone();
-        let volume = gpu::buffer(
-            &gpu.device,
-            "Benchmark halite snapshot",
-            size_of_val(cells.as_slice()) as u64,
-            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
-        );
-        // The benchmark uses the live shader's view uniform layout. Only grid and transport matter.
-        let mut params = [0.0f32; 12];
-        params[6] = size as f32;
-        params[10..12].copy_from_slice(&[model.diffusion(), model.saturation()]);
-        let uniforms = gpu::buffer(
-            &gpu.device,
-            "Attachment benchmark parameters",
-            size_of_val(&params) as u64,
-            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::UNIFORM,
-        );
-        gpu.queue
-            .write_buffer(&uniforms, 0, bytemuck::cast_slice(&params));
-        let field = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Attachment benchmark field"),
-            layout: &input_layout,
-            entries: &[entry(0, &uniforms), entry(1, &volume)],
-        });
+        let (volume, field) = benchmark_field(gpu, &input_layout, model);
         let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let reductions: Vec<_> = kernels
             .iter()
-            .map(|&(kind, _)| AttachmentProfile::new(&gpu.device, &input_layout, size, kind))
+            .map(|&(kind, _)| LayerProfile::new(&gpu.device, &input_layout, size, kind))
             .collect();
         if let Some(error) = scope.pop().await {
             return Err(format!(
@@ -470,7 +555,7 @@ async fn verify_subgroup_counts(
     gpu: &Gpu,
     field: &wgpu::BindGroup,
     volume: &wgpu::Buffer,
-    profiles: &[AttachmentProfile],
+    profiles: &[LayerProfile],
     scratch: &mut [crate::model::Cell],
     size: u32,
 ) -> Result<(), String> {
@@ -509,7 +594,7 @@ struct Sample {
 async fn measure(
     gpu: &Gpu,
     field: &wgpu::BindGroup,
-    profile: &AttachmentProfile,
+    profile: &LayerProfile,
     timer: Option<&gpu::Timer>,
 ) -> Result<(Vec<u32>, Sample), String> {
     use web_time::Instant;

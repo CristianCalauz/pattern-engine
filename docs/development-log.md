@@ -711,3 +711,28 @@ The shader marks a reflecting face when the clamped neighbor index equals the ce
 The offscreen verifier checked each face against the scalar calculation on Vulkan and Direct3D 12. The top and bottom reflecting faces returned exactly zero while the same voxels lost material through their five other faces. Two mixed-sign cases ended about `1.1 × 10⁻⁶` above and below saturation and agreed with the attachment colors and eligibility result. Starting with the GPU’s dissolved amount before diffusion and adding all six GPU contributions reconstructed its reported supply to within `1.5 × 10⁻⁸` in every fixture. The check uses the raw values before display rounding.
 
 Chrome checked a live top wall, the signed values and bar directions, stale probe handling, and keyboard, mouse, and touch sampling. The readout fit at 320 px and 390 px. The Wasm build, 18 Rust tests, 11 Deno tests, both native fusion and attachment checks, and all 15 Chrome solver benchmark combinations passed. Chrome also passed the attachment profile, recorded comparison, and line profile and replay checks.
+
+### Measuring transport across horizontal layers
+
+The transport shader assigns one 256-lane workgroup to each horizontal interface. Each lane sums the signed flux from a strided set of X–Z columns using the solver’s shared `face_flux` helper. A workgroup tree merges the lane totals before one writer applies the diffusion coefficient. Interior faces are counted once, with upward flow positive. The two wall workgroups write exact zeros. [WGSL workgroup synchronization](https://www.w3.org/TR/WGSL/#workgroupbarrier-builtin)
+
+The scalar reference accumulates the signed flux and the sum of absolute face fluxes in double precision. The latter sets the error tolerance even when positive and negative contributions cancel. Test fields drive upward and downward flow across a single interface while fully occupied columns block exchange. A uniform dissolved field exercised zero transport after the nonzero cases. Every timed sample matched the scalar reference on 12³, 17³, 33³, 64³, 96³, 128³, and 160³ grids on Vulkan and Direct3D 12. The largest seeded-field error was `1.571e-6` at 64³ and `4.402e-6` across all tested sizes. Both walls were exactly zero, and the attachment counts matched every layer.
+
+The RTX 5070 Ti comparisons rotated the order of three workloads over three warm-ups and 21 timed samples each. Each row shows the range of GPU timestamp medians from two runs at 64³. The paired span starts at the beginning of attachment counting and ends after transport, with the attachment staging copy between them. The submit-to-complete measurement also includes the final staging copy. CPU mapping and verification run after those measurements. Direct3D 12 used DXC.
+
+| 64³ field | Backend | Attachment count, µs | Transport, µs | Both, µs |
+| --- | --- | ---: | ---: | ---: |
+| Nearby pair, fresh | Vulkan | 6.85–7.17 | 6.98–7.10 | 19.10–20.77 |
+| Nearby pair, step 96 | Vulkan | 6.75–6.94 | 6.98–7.04 | 19.42–20.03 |
+| Nearby pair, fresh | Direct3D 12 | 7.49–7.62 | 4.74–4.77 | 14.34–14.69 |
+| Nearby pair, step 96 | Direct3D 12 | 7.55–7.62 | 4.80 | 14.27–14.40 |
+| Single seed, fresh | Vulkan | 6.75–6.91 | 6.91–7.01 | 18.91–19.14 |
+| Single seed, step 96 | Vulkan | 6.62–6.72 | 6.82–6.94 | 19.68–19.78 |
+| Single seed, fresh | Direct3D 12 | 7.65–7.68 | 4.80–4.83 | 14.34–14.50 |
+| Single seed, step 96 | Direct3D 12 | 7.55 | 4.74–4.83 | 14.40–14.53 |
+
+Adding transport to the attachment count increased the GPU span by approximately 7 µs on Direct3D 12 and 12–14 µs on Vulkan. The standalone transport pass took 4.7–7.1 µs. The added 260 bytes of staging data bring the paired sample to 516 bytes.
+
+Chrome checked all 65 interfaces against a scalar calculation from the same live GPU field at step 64. The largest error was `7.51e-7`. The chart marks the two faces surrounding the selected layer, and the bottom and top readings showed zero. During a held transport map, playback advanced and the two charts then caught up to the paused step together. The chart fit a 360 px viewport. Switching transport off stopped the extra dispatch.
+
+The Wasm build, 18 Rust tests, 11 Deno tests, native subgroup checks, and offscreen checks on both backends passed. Chrome passed the existing attachment chart, probe, recorded comparison, replay, and 15 solver benchmark combinations.

@@ -1,11 +1,11 @@
-use std::{borrow::Cow, cell::Cell, rc::Rc};
+use std::borrow::Cow;
 
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
 use web_sys::HtmlCanvasElement;
 
 use crate::{
-    attachment_profile::{self, AttachmentProfile, Reduction, VIEW_FIELD_SHADER},
+    attachment_profile::{self, LayerProfile, Reduction, VIEW_FIELD_SHADER},
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
     competition,
@@ -129,18 +129,11 @@ pub struct Lab {
     view: wgpu::Buffer,
     probe: SliceSampler,
     attachment_probe: SliceSampler,
-    attachment_profile: AttachmentProfile,
-    attachment_readback: Rc<Cell<AttachmentReadback>>,
+    attachment_profile: LayerProfile,
+    transport_profile: LayerProfile,
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AttachmentReadback {
-    Idle,
-    Submitted,
-    Mapping,
 }
 
 struct Scene {
@@ -438,7 +431,7 @@ pub async fn create_lab(
         1,
         None,
     );
-    let attachment_profile = AttachmentProfile::new(
+    let attachment_profile = LayerProfile::new(
         &gpu.device,
         &layout,
         SIZE,
@@ -447,6 +440,7 @@ pub async fn create_lab(
             cache_neighbors: false,
         },
     );
+    let transport_profile = LayerProfile::new(&gpu.device, &layout, SIZE, Reduction::Transport);
     let profile_endpoints = gpu::buffer(
         &gpu.device,
         "Line profile endpoints",
@@ -486,7 +480,7 @@ pub async fn create_lab(
         probe,
         attachment_probe,
         attachment_profile,
-        attachment_readback: Rc::new(Cell::new(AttachmentReadback::Idle)),
+        transport_profile,
         profile,
         profile_endpoints,
         trials: None,
@@ -580,10 +574,15 @@ impl Lab {
         difference_scale: Option<f32>,
         attachment: Option<bool>,
         measure_attachment: Option<bool>,
+        measure_transport: Option<bool>,
     ) -> Result<bool, JsValue> {
         let measure_attachment = measure_attachment.unwrap_or(false);
-        if measure_attachment && self.attachment_readback.get() != AttachmentReadback::Idle {
+        let measure_transport = measure_transport.unwrap_or(false);
+        if measure_attachment && !self.attachment_profile.available() {
             return Err(js("The attachment profile readback is still in use."));
+        }
+        if measure_transport && !self.transport_profile.available() {
+            return Err(js("The transport profile readback is still in use."));
         }
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
@@ -683,9 +682,10 @@ impl Lab {
             pass.draw(0..3, 0..1);
         }
         if attachment && measure_attachment {
-            self.attachment_profile.encode(&mut encoder, group, None);
-            self.attachment_profile.encode_copy(&mut encoder);
-            self.attachment_readback.set(AttachmentReadback::Submitted);
+            self.attachment_profile.submit_sample(&mut encoder, group);
+        }
+        if attachment && measure_transport {
+            self.transport_profile.submit_sample(&mut encoder, group);
         }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(texture);
@@ -698,17 +698,18 @@ impl Lab {
     }
 
     pub fn read_attachment_profile(&self) -> Result<js_sys::Promise, JsValue> {
-        if self.attachment_readback.get() != AttachmentReadback::Submitted {
-            return Err(js("No new attachment profile has been submitted."));
-        }
-        let state = Rc::clone(&self.attachment_readback);
-        let read = self.attachment_profile.read();
-        state.set(AttachmentReadback::Mapping);
+        let read = self.attachment_profile.read::<u32>().map_err(js)?;
         Ok(future_to_promise(async move {
-            let counts = read.await;
-            state.set(AttachmentReadback::Idle);
-            let counts = counts.map_err(js)?;
+            let counts = read.await.map_err(js)?;
             Ok(js_sys::Uint32Array::from(counts.as_slice()).into())
+        }))
+    }
+
+    pub fn read_transport_profile(&self) -> Result<js_sys::Promise, JsValue> {
+        let read = self.transport_profile.read::<f32>().map_err(js)?;
+        Ok(future_to_promise(async move {
+            let flow = read.await.map_err(js)?;
+            Ok(js_sys::Float32Array::from(flow.as_slice()).into())
         }))
     }
 

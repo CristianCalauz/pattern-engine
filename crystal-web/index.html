@@ -65,6 +65,17 @@
               <span><span id="attachment-layer">Eligible voxels on slice</span> <strong id="attachment-count"></strong></span>
               <span id="attachment-reference-count" hidden></span>
             </div>
+            <label class="transport-toggle"><input id="show-transport" type="checkbox" aria-controls="transport-profile"> Show transport by height</label>
+            <section id="transport-profile" class="transport-profile" aria-labelledby="transport-profile-title" hidden>
+              <h3 id="transport-profile-title">Net transport across layer boundaries</h3>
+              <p>Positive flow goes up, negative flow goes down. Values are in model units per step.</p>
+              <canvas id="transport-chart" class="profile-chart transport-chart" role="img" aria-label="Signed net flow from the bottom wall to the top wall" hidden></canvas>
+              <p id="transport-status" role="status"></p>
+              <dl id="transport-selection" class="transport-selection" hidden>
+                <div><dt id="transport-lower-label">Below selected layer</dt><dd id="transport-lower"></dd></div>
+                <div><dt id="transport-upper-label">Above selected layer</dt><dd id="transport-upper"></dd></div>
+              </dl>
+            </section>
           </div>
           <div id="difference-legend" class="difference-legend" hidden>
             <strong id="difference-title">Dissolved concentration difference</strong>

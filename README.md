@@ -35,6 +35,8 @@ cargo run --locked --release --bin crystal-bench -- --fuse 33 64 96 128 160
 cargo run --locked --release --bin crystal-bench -- --fuse --grown 33 64 96 128 160
 cargo run --locked --release --bin crystal-bench -- --attachment-profile
 cargo run --locked --release --bin crystal-bench -- --attachment-profile --nearby-pair
+cargo run --locked --release --bin crystal-bench -- --transport-profile
+cargo run --locked --release --bin crystal-bench -- --transport-profile --nearby-pair
 cargo run --locked --release --bin crystal-bench -- --competition
 cargo run --locked --release --bin crystal-bench -- --calcite --check
 cargo run --locked --release --bin crystal-bench -- --calcite 64
@@ -89,6 +91,8 @@ Select **Attachment** in the halite viewer and move **Slice height** through the
 
 Select **Pin current profile** to overlay a dashed reference while growth continues. Both profiles show their sampled steps and selected-layer counts. **Clear reference** removes the overlay, and restarting clears it for the next run. The live profile refreshes about four times per second and catches up to the exact step when you pause. One GPU dispatch fills the profile and reads back 256 bytes while playback continues.
 
+Enable **Show transport by height** to see the net dissolved material exchanged through each horizontal interface on the same sampled step. Each shared face is counted once. Positive flow moves upward and negative flow moves downward. Both reflecting walls are zero. Move the slice or use the attachment chart to read the interfaces above and below the selected layer. The two profiles together read back 516 bytes at 64³.
+
 Select **Compare reductions** to open the recorded attachment benchmark below the viewer. Pick one of four halite fields to see the workgroup tree and direct subgroup GPU pass times, chart update times, and validated layer counts. The 32 × 2 example shows how each kernel turns the same votes into layer totals. The **Attachment reduction benchmark** panel also opens directly below the viewer on devices without live WebGPU.
 
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
@@ -102,6 +106,8 @@ With the local lab running, benchmark both attachment reducers in a temporary Ch
 ```sh
 deno run --allow-net=127.0.0.1 --allow-read=src/shaders,target --allow-write=target --allow-run="/path/to/chrome" benchmark-attachment-browser.js "/path/to/chrome"
 ```
+
+Use `--transport-profile` to measure attachment counting, transport, and both passes in one submission on identical fresh and step-96 fields. It defaults to 64³ and accepts explicit grid edges. The benchmark checks exact attachment counts and compares signed transfer totals against a double-precision scalar reduction. [Transport timings and fixtures](docs/development-log.md#measuring-transport-across-horizontal-layers)
 
 ## Compare crystal growth
 
