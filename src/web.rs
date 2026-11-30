@@ -137,6 +137,7 @@ pub struct Lab {
     transport_profile: LayerProfile,
     paired_readback: PairedProfileReadback,
     profile_chart: Option<ProfileChart>,
+    live_profile_chart: Option<ProfileChart>,
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
@@ -495,6 +496,7 @@ pub async fn create_lab(
         transport_profile,
         paired_readback,
         profile_chart: None,
+        live_profile_chart: None,
         profile,
         profile_endpoints,
         trials: None,
@@ -630,18 +632,38 @@ impl Lab {
         measure_attachment: Option<bool>,
         measure_transport: Option<bool>,
         pack_profiles: Option<bool>,
+        chart_width: Option<u32>,
+        chart_height: Option<u32>,
     ) -> Result<bool, JsValue> {
         let measure_attachment = measure_attachment.unwrap_or(false);
         let measure_transport = measure_transport.unwrap_or(false);
         let pack_profiles =
             measure_attachment && measure_transport && pack_profiles.unwrap_or(false);
+        let chart_size = chart_width.zip(chart_height).filter(|_| {
+            measure_attachment
+                && measure_transport
+                && !pack_profiles
+                && attachment.unwrap_or(false)
+                && cut_mode != 0
+                && trial.is_none()
+                && difference_scale.is_none()
+                && matches!(self.experiment, Experiment::Single(Mineral::Halite))
+        });
         if pack_profiles && !self.paired_readback.available() {
             return Err(js("The paired profile readback is still in use."));
         }
-        if !pack_profiles && measure_attachment && !self.attachment_profile.available() {
+        if chart_size.is_none()
+            && !pack_profiles
+            && measure_attachment
+            && !self.attachment_profile.available()
+        {
             return Err(js("The attachment profile readback is still in use."));
         }
-        if !pack_profiles && measure_transport && !self.transport_profile.available() {
+        if chart_size.is_none()
+            && !pack_profiles
+            && measure_transport
+            && !self.transport_profile.available()
+        {
             return Err(js("The transport profile readback is still in use."));
         }
         let texture = match self.surface.get_current_texture() {
@@ -659,6 +681,19 @@ impl Lab {
                     "The canvas GPU surface stopped responding. {other:?}"
                 )));
             }
+        };
+        // Acquire both targets before advancing the field or marking any readback pending.
+        let chart_target = if let Some((width, height)) = chart_size {
+            let chart = self
+                .live_profile_chart
+                .as_mut()
+                .ok_or_else(|| js("Live profile chart: no render surface"))?;
+            let target = chart
+                .acquire(&self.gpu, width.max(1), height.max(1))
+                .map_err(|error| js(format!("Live profile chart: {error}")))?;
+            Some(target)
+        } else {
+            None
         };
         let target = texture.texture.create_view(&Default::default());
         let mut encoder = self.gpu.encoder("Simulate and present minerals");
@@ -754,7 +789,11 @@ impl Lab {
             if measure_transport {
                 self.transport_profile.encode(&mut encoder, group, None);
             }
-            if pack_profiles {
+            if let Some((chart, target)) =
+                self.live_profile_chart.as_ref().zip(chart_target.as_ref())
+            {
+                chart.encode(&mut encoder, &target.texture);
+            } else if pack_profiles {
                 self.paired_readback.stage_sample(
                     &mut encoder,
                     &self.attachment_profile,
@@ -771,6 +810,9 @@ impl Lab {
         }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(texture);
+        if let Some(target) = chart_target {
+            self.gpu.queue.present(target);
+        }
         Ok(true)
     }
 
@@ -809,9 +851,15 @@ impl Lab {
     pub async fn prepare_profile_chart(
         &mut self,
         canvas: HtmlCanvasElement,
+        live: Option<bool>,
     ) -> Result<(), JsValue> {
-        if self.profile_chart.is_none() {
-            self.profile_chart = Some(
+        let chart = if live.unwrap_or(false) {
+            &mut self.live_profile_chart
+        } else {
+            &mut self.profile_chart
+        };
+        if chart.is_none() {
+            *chart = Some(
                 ProfileChart::new(
                     &self.host,
                     &self.gpu,

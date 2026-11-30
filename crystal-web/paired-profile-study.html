@@ -130,6 +130,28 @@
       </div>
     </section>
 
+    <section class="study-section" id="profile-playback" aria-labelledby="profile-playback-title">
+      <div class="study-section-heading">
+        <h2 id="profile-playback-title">Charts during growth</h2>
+        <p>Both live renderers delivered 3.50–3.67 chart updates per second at a 250 ms sampling interval. The chamber advanced at about 40 steps per second on both GPUs.</p>
+      </div>
+      <table class="study-table">
+        <caption class="sr-only">Live chart update rate and 95th-percentile cutaway latency</caption>
+        <thead><tr><th scope="col">Adapter and grid</th><th scope="col">Chart updates/s</th><th scope="col">Cutaway p95 (ms)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">GeForce RTX 5070 Ti · 64³</th><td>3.50 / 3.50</td><td>21.9 / 20.5</td></tr>
+          <tr><th scope="row">GeForce RTX 5070 Ti · 96³</th><td>3.67 / 3.67</td><td>19.4 / 19.3</td></tr>
+          <tr><th scope="row">Integrated Radeon · 64³</th><td>3.67 / 3.67</td><td>23.8 / 24.0</td></tr>
+          <tr><th scope="row">Integrated Radeon · 96³</th><td>3.67 / 3.67</td><td>27.0 / 28.6</td></tr>
+        </tbody>
+      </table>
+      <p class="study-chart-note">Each cell lists packed readback first and GPU-resident second. Results are medians across three six-second playback windows. Cutaway latency runs from slice input to GPU completion of the first frame using the new slice.</p>
+      <div class="study-actions">
+        <a class="study-link" href="./#lab">Open the Halite lab <span aria-hidden="true">↗</span></a>
+        <a class="study-link" href="./live-profile-playback-data.json" download>Download playback samples <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+
     <section class="study-section study-tiles" aria-labelledby="tiles-title">
       <div class="study-section-heading">
         <h2 id="tiles-title">One voxel past the tile boundary</h2>

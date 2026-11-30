@@ -48,38 +48,65 @@
         </div>
         <figcaption>
           <div id="attachment-summary" class="attachment-summary" hidden>
-            <div class="attachment-chart-heading">
-              <h3>Attachment by height</h3>
-              <div class="attachment-chart-actions">
-                <a id="compare-attachment-reductions" href="#attachment-benchmark-title">Compare reductions</a>
-                <button type="button" id="pin-attachment" disabled>Pin current profile</button>
-              </div>
+            <div class="live-paired-controls">
+              <label for="live-paired-renderer">Profile chart
+                <select id="live-paired-renderer">
+                  <option value="interactive">Interactive</option>
+                  <option value="readback">Live packed readback</option>
+                  <option value="resident">Live GPU-resident</option>
+                </select>
+              </label>
+              <p id="live-paired-status" role="status"></p>
             </div>
-            <canvas id="attachment-chart" class="profile-chart attachment-chart" role="slider" tabindex="-1" aria-disabled="true" aria-label="Cutaway voxel layer" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="attachment-chart-help attachment-layer attachment-count"></canvas>
-            <p id="attachment-chart-help" class="sr-only">Use the arrow keys to move one layer. Home selects the bottom and End selects the top.</p>
-            <ul class="profile-key attachment-key" aria-label="Attachment profile legend">
-              <li>Live <span id="attachment-count-step"></span></li>
-              <li id="attachment-reference-key" hidden>Reference <span id="attachment-reference-step"></span></li>
-            </ul>
-            <div class="attachment-reading">
-              <span><span id="attachment-layer">Eligible voxels on slice</span> <strong id="attachment-count"></strong></span>
-              <span id="attachment-reference-count" hidden></span>
-            </div>
-            <label class="transport-toggle"><input id="show-transport" type="checkbox" aria-controls="transport-profile"> Show transport by height</label>
-            <section id="transport-profile" class="transport-profile" aria-labelledby="transport-profile-title" hidden>
+            <div id="interactive-attachment-profile" class="interactive-attachment-profile">
               <div class="attachment-chart-heading">
-                <h3 id="transport-profile-title">Net transport across layer boundaries</h3>
+                <h3>Attachment by height</h3>
                 <div class="attachment-chart-actions">
-                  <a id="compare-profile-passes" href="#paired-profile-benchmark-title">Compare profile passes</a>
+                  <a id="compare-attachment-reductions" href="#attachment-benchmark-title">Compare reductions</a>
+                  <button type="button" id="pin-attachment" disabled>Pin current profile</button>
                 </div>
               </div>
-              <p>Positive flow goes up, negative flow goes down. Values are in model units per step.</p>
-              <canvas id="transport-chart" class="profile-chart transport-chart" role="img" aria-label="Signed net flow from the bottom wall to the top wall" hidden></canvas>
-              <p id="transport-status" role="status"></p>
-              <dl id="transport-selection" class="transport-selection" hidden>
-                <div><dt id="transport-lower-label">Below selected layer</dt><dd id="transport-lower"></dd></div>
-                <div><dt id="transport-upper-label">Above selected layer</dt><dd id="transport-upper"></dd></div>
-              </dl>
+              <canvas id="attachment-chart" class="profile-chart attachment-chart" role="slider" tabindex="-1" aria-disabled="true" aria-label="Cutaway voxel layer" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="attachment-chart-help attachment-layer attachment-count"></canvas>
+              <p id="attachment-chart-help" class="sr-only">Use the arrow keys to move one layer. Home selects the bottom and End selects the top.</p>
+              <ul class="profile-key attachment-key" aria-label="Attachment profile legend">
+                <li>Live <span id="attachment-count-step"></span></li>
+                <li id="attachment-reference-key" hidden>Reference <span id="attachment-reference-step"></span></li>
+              </ul>
+              <div class="attachment-reading">
+                <span><span id="attachment-layer">Eligible voxels on slice</span> <strong id="attachment-count"></strong></span>
+                <span id="attachment-reference-count" hidden></span>
+              </div>
+              <label class="transport-toggle"><input id="show-transport" type="checkbox" aria-controls="transport-profile"> Show transport by height</label>
+              <section id="transport-profile" class="transport-profile" aria-labelledby="transport-profile-title" hidden>
+                <div class="attachment-chart-heading">
+                  <h3 id="transport-profile-title">Net transport across layer boundaries</h3>
+                  <div class="attachment-chart-actions">
+                    <a id="compare-profile-passes" href="#paired-profile-benchmark-title">Compare profile passes</a>
+                  </div>
+                </div>
+                <p>Positive flow goes up, negative flow goes down. Values are in model units per step.</p>
+                <canvas id="transport-chart" class="profile-chart transport-chart" role="img" aria-label="Signed net flow from the bottom wall to the top wall" hidden></canvas>
+                <p id="transport-status" role="status"></p>
+                <dl id="transport-selection" class="transport-selection" hidden>
+                  <div><dt id="transport-lower-label">Below selected layer</dt><dd id="transport-lower"></dd></div>
+                  <div><dt id="transport-upper-label">Above selected layer</dt><dd id="transport-upper"></dd></div>
+                </dl>
+              </section>
+            </div>
+            <section id="live-paired-profile" class="live-paired-profile" aria-label="Live paired halite profile" hidden>
+              <div id="live-paired-preview" class="resident-chart-preview" data-ready="false">
+                <canvas data-profile-renderer="readback" role="img" aria-label="Live attachment counts and signed flow drawn from packed readback" hidden></canvas>
+                <canvas data-profile-renderer="resident" role="img" aria-label="Live attachment counts and signed flow drawn on the GPU" hidden></canvas>
+                <div class="resident-chart-axes" aria-hidden="true">
+                  <span>Attachment count</span><span>Signed flow</span>
+                  <div><span>Bottom</span><span>Top</span></div>
+                </div>
+              </div>
+              <div class="attachment-reading">
+                <span id="live-paired-step">Waiting for the field…</span>
+                <a href="#live-profile-title">Compare profile paths</a>
+              </div>
+              <p class="attachment-timing-note">Each chart is scaled to its peak. Mint flow points up and amber flow points down.</p>
             </section>
           </div>
           <div id="difference-legend" class="difference-legend" hidden>
@@ -291,8 +318,8 @@
                 </div>
                 <p id="resident-chart-status" role="status"></p>
                 <div id="resident-chart-preview" class="resident-chart-preview" hidden>
-                  <canvas id="resident-chart-readback" role="img" aria-label="Attachment counts and signed flow drawn from packed readback"></canvas>
-                  <canvas id="resident-chart-gpu" role="img" aria-label="Attachment counts and signed flow drawn directly on the GPU" hidden></canvas>
+                  <canvas id="resident-chart-readback" data-profile-renderer="readback" role="img" aria-label="Attachment counts and signed flow drawn from packed readback"></canvas>
+                  <canvas id="resident-chart-gpu" data-profile-renderer="resident" role="img" aria-label="Attachment counts and signed flow drawn directly on the GPU" hidden></canvas>
                   <div class="resident-chart-axes" aria-hidden="true">
                     <span>Attachment count</span><span>Signed flow</span>
                     <div><span>Bottom</span><span>Top</span></div>

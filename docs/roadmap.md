@@ -32,6 +32,8 @@ The Chrome runner measures empty, one-copy, and two-copy controls alongside the 
 
 The lab draws a paused halite profile chart directly from the GPU buffers and compares it with packed readback and Canvas2D. The case study records chart readiness and the next browser callback on both adapters. [Chart measurements](development-log.md#drawing-the-profile-chart-on-the-gpu)
 
-**Measure chart updates during growth.** Compare the GPU-resident and packed readback paths during playback, including the effect on update rate and cutaway responsiveness.
+The Halite cutaway can draw both live profile paths during growth. The playback benchmark repeats the saved workloads and measures chart update rate, growth throughput, and latency from a slice input to the completed frame. [Playback comparison](development-log.md#comparing-live-profile-charts-during-growth)
+
+**Measure the cost of changing the chart sample interval.** Compare 125, 250, and 500 ms intervals on both live chart paths to test the effect on update rate and cutaway response.
 
 Deployment is deferred during local development.

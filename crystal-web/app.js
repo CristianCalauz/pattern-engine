@@ -7,7 +7,7 @@ import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
-import { createProfileChartComparison } from './resident-profile.js';
+import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
 import { createTransportPlot } from './transport-profile.js';
 
 const el = id => document.getElementById(id);
@@ -55,6 +55,12 @@ const layout = el('layout');
 const slice = el('slice');
 const attachment = el('attachment');
 const attachmentSummary = el('attachment-summary');
+const liveProfileRenderer = el('live-paired-renderer');
+const liveProfilePanel = el('live-paired-profile');
+const liveProfilePreview = el('live-paired-preview');
+const liveProfileChart = createProfileChartView(liveProfilePreview);
+const liveProfileNotice = el('live-paired-status');
+const liveProfileStep = el('live-paired-step');
 const pinAttachment = el('pin-attachment');
 const drawAttachmentProfile = createAttachmentPlot(el('attachment-chart'), selectAttachmentLayer);
 const transportToggle = el('show-transport');
@@ -141,6 +147,7 @@ let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
 let attachmentView = false;
 let attachmentProfile;
+let attachmentChartMode = liveProfileRenderer.value;
 let attachmentReference;
 let stepCount = 0;
 let warmStart = true;
@@ -178,6 +185,7 @@ function updateControls() {
   const halite = mineral.value === 'halite';
   runProfileBenchmark.disabled = disabled || !halite;
   runResidentChart.disabled = disabled || !halite;
+  liveProfileRenderer.disabled = disabled || !halite;
   updateRestoreControls();
   el('live-profile-hint').textContent = !lab
     ? 'A WebGPU adapter is required to run this comparison.'
@@ -254,6 +262,7 @@ function resetField(active) {
 }
 
 function showAttachmentProfile() {
+  if (attachmentProfile && attachmentProfile.mode !== 'interactive') return;
   const current = attachmentProfile?.latest;
   const reference = attachmentReference;
   const layers = current?.counts.length;
@@ -293,9 +302,43 @@ function showTransportProfile(sample, layer) {
 }
 
 function resetAttachmentProfile() {
-  attachmentProfile = lab && attachmentView ? { nextAt: -Infinity } : undefined;
+  attachmentProfile = lab && attachmentView
+    ? { nextAt: -Infinity, mode: attachmentChartMode }
+    : undefined;
   attachmentSummary.hidden = !attachmentProfile;
+  const interactive = attachmentChartMode === 'interactive';
+  el('interactive-attachment-profile').hidden = !interactive;
+  liveProfilePanel.hidden = !attachmentProfile || interactive;
+  liveProfilePreview.dataset.ready = 'false';
+  liveProfileStep.textContent = 'Waiting for the field…';
+  liveProfileChart.show(attachmentChartMode);
   showAttachmentProfile();
+}
+
+function selectAttachmentChart(mode) {
+  attachmentChartMode = liveProfileRenderer.value = mode;
+  resetAttachmentProfile();
+}
+
+liveProfileRenderer.addEventListener('change', async () => {
+  const mode = liveProfileRenderer.value;
+  liveProfileNotice.textContent = '';
+  if (mode === 'resident') {
+    try {
+      await analyze('Preparing GPU chart', active =>
+        active.prepare_profile_chart(liveProfileChart.gpuCanvas, true));
+    } catch (error) {
+      liveProfileRenderer.value = attachmentChartMode;
+      liveProfileNotice.textContent = `GPU chart unavailable. ${error}`;
+      return;
+    }
+  }
+  selectAttachmentChart(mode);
+});
+
+function showLiveProfileStep(step) {
+  liveProfilePreview.dataset.ready = 'true';
+  liveProfileStep.textContent = `Step ${format.format(step)}`;
 }
 
 function selectAttachmentLayer(layer) {
@@ -321,6 +364,11 @@ function readAttachmentProfile(active, profile, step, transport) {
     : active.read_attachment_profile().then(counts => [counts]);
   attachmentWork = read.then(([counts, flow]) => {
     if (active !== lab || profile !== attachmentProfile) return;
+    if (profile.mode === 'readback') {
+      liveProfileChart.draw(counts, flow);
+      showLiveProfileStep(step);
+      return;
+    }
     profile.latest = { counts, flow, step };
     showAttachmentProfile();
   }).catch(error => {
@@ -344,19 +392,25 @@ function updateFrame(now) {
       steps = warmSteps;
     }
     const profile = attachmentProfile;
-    const measure = Boolean(profile && !attachmentWork && now >= profile.nextAt &&
+    const sampling = Boolean(profile && !attachmentWork && now >= profile.nextAt &&
       (steps || profile.nextAt === -Infinity));
-    const transport = measure && transportToggle.checked;
+    const liveSize = sampling && profile.mode !== 'interactive' ? liveProfileChart.resize() : undefined;
+    const measure = sampling && (!liveSize || liveSize.every(Boolean));
+    const transport = measure && (profile.mode !== 'interactive' || transportToggle.checked);
+    const resident = measure && profile.mode === 'resident';
+    const [width, height] = resident ? liveSize : [];
     if (!dirty && !steps && !measure) return;
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
-      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport, transport);
+      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
+      transport && !resident, width, height);
     if (!drawn) return;
     warmStart = false;
     if (steps) lastAdvance = now;
     stepCount += steps;
+    const sampledStep = stepCount;
     dirty = false;
     // Register the frame completion fence before starting the independent map.
     frameWork = active.wait_for_frame().then(() => {
@@ -364,16 +418,22 @@ function updateFrame(now) {
       canvas.hidden = false;
       poster.hidden = true;
       status();
+      if (resident && profile === attachmentProfile) showLiveProfileStep(sampledStep);
     }).catch(error => {
       if (active === lab) unavailable(error, 'The graphics device disconnected. Reload to retry.');
     })
       .finally(() => { frameWork = undefined; });
     if (measure) {
-      profile.requestedStep = stepCount;
+      profile.requestedStep = sampledStep;
       profile.nextAt = now + 250;
-      readAttachmentProfile(active, profile, stepCount, transport);
+      if (!resident) readAttachmentProfile(active, profile, sampledStep, transport);
     }
   } catch (error) {
+    if (String(error).startsWith('Live profile chart:')) {
+      selectAttachmentChart('readback');
+      liveProfileNotice.textContent = 'GPU chart unavailable. Showing packed readback.';
+      return;
+    }
     unavailable(error, 'The graphics device stopped responding. Reload to retry.');
   }
 }

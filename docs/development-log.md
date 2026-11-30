@@ -1025,3 +1025,22 @@ The GPU chart cut the GeForce readiness median by 2.1 ms at 96³. The Radeon rea
 Separate Chrome verification runs traced 24 direct renders without staging copies or maps and 24 packed updates with two copies and one map each per workload. Comparing screenshots from the two canvases found at most one pixel of bar-height difference at the sample centers for attachment and both flow directions. Switching chart renderers retained the rendered image, and a subsequent paired profile benchmark reproduced the saved fingerprint on every workload. [Rendered chart and timing comparison](../crystal-web/paired-profile-study.html#resident-render)
 
 The live comparison fit the 360 px layout and rendered after resizing. The case-study chart, sample download, and link to the live comparison worked with WebGPU disabled at desktop and mobile widths down to 320 px. The release Wasm build, all 18 Deno tests, and the original Chrome staging-map validation passed.
+
+### Comparing live profile charts during growth
+
+The Halite **Attachment** cutaway now offers **Interactive**, **Live packed readback**, and **Live GPU-resident** in its chart selector. The two live renderers share the same normalized bars, two layer-profile compute passes, and 250 ms sampling interval. The resident option adds the chart draw to the same command encoder as the growth and cutaway frame, then presents both canvases. The packed option maps one staging buffer and draws the bars in Canvas2D. The layer interaction and pinned counts are available in **Interactive** mode. Switching chart paths discards a pending display result from the other path. Pausing refreshes the chart at the final step. [Live profiles](../crystal-web/index.html#lab)
+
+The Chrome playback runner restores the saved 64³ or 96³ recipe for every six-second window. The saved workloads use nearby halite seeds, 0.64 initial dissolved level, 18° rotation, and step 96. The order of the renderer pair alternates between repeats. Each renderer starts with an already populated chart at the restored step. The runner changes the slice 30 times per window and records the queue completion of the first cutaway frame using each requested slice. It counts chart updates when their sampled step appears below the chart. The measurement covers input through GPU completion of the cutaway frame. [Playback runner](../benchmark-live-profile-chart.js)
+
+Each adapter and grid used three windows per path in standard headless Chrome 158.0.8127.37 with a 1280 × 1024 viewport and an 815 × 242 chart. All 720 slice inputs reached a completed cutaway frame. Values below show packed readback followed by GPU-resident. Chart updates and growth rates are medians of the three windows. The cutaway column shows the median of the per-window 95th percentiles, with the range of those percentiles in brackets. [Playback telemetry](../crystal-web/live-profile-playback-data.json)
+
+| Adapter | Grid | Chart updates/s | Growth steps/s | Cutaway p95 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| GeForce RTX 5070 Ti | 64³ | 3.50 / 3.50 | 39.99 / 39.98 | 21.9 [20.1–24.6] / 20.5 [20.0–22.6] |
+| GeForce RTX 5070 Ti | 96³ | 3.67 / 3.67 | 40.00 / 40.00 | 19.4 [18.9–19.6] / 19.3 [19.2–22.8] |
+| Integrated Radeon | 64³ | 3.67 / 3.67 | 40.00 / 40.00 | 23.8 [23.6–23.8] / 24.0 [23.3–24.2] |
+| Integrated Radeon | 96³ | 3.67 / 3.67 | 40.00 / 40.00 | 27.0 [26.3–28.1] / 28.6 [28.0–29.3] |
+
+Both paths reached about 40 growth steps per second and similar chart update rates at the current sampling interval. The cutaway p95 ranges overlapped for all four cases. On the 96³ Radeon workload, the cutaway median moved from 20.1 to 19.5 ms, and its p95 moved from 27.0 to 28.6 ms. The live benchmark measures the shared growth and cutaway workload as well as completion of the chart work. [Case-study playback results](../crystal-web/paired-profile-study.html#profile-playback)
+
+Live Chrome tests on both GPUs checked the packed copies and map, the resident draw in the frame submission, movement of the slice, and the final step after pausing. The live chart fit a 360 px viewport. The case-study table and archive worked down to 320 px with WebGPU disabled. The release WebAssembly build, all 18 Deno tests, the legacy staging-map benchmark, and the paused chart comparison passed.

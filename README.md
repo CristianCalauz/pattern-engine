@@ -43,6 +43,14 @@ Append `--controls` to also benchmark an empty command buffer, one staging copy,
 
 Open **Paired profile benchmark** in the lab and select **Compare chart paths** under **GPU-resident profile chart**. The comparison pauses the current halite field, reports chart readiness and the next frame callback, and lets you switch between the two rendered charts or download the samples. [Recorded renderer timings](docs/development-log.md#drawing-the-profile-chart-on-the-gpu)
 
+During growth, open the Halite **Attachment** cutaway and choose **Live packed readback** or **Live GPU-resident** under **Profile chart**. Select **Interactive** to return to layer readings and pinned counts. To measure the live renderers against the same saved starting field, run the playback benchmark while the local server is listening. [Playback measurements](docs/development-log.md#comparing-live-profile-charts-during-growth)
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read="target,/path/to/saved-run.json" --allow-write=target --allow-run="/path/to/chrome" benchmark-live-profile-chart.js "/path/to/chrome" "/path/to/saved-run.json"
+```
+
+The playback runner accepts `--adapter-luid=HIGH,LOW` on Windows and `--repeats=N` to set the number of windows per renderer.
+
 ## Verify and benchmark the 3D solver
 
 ```sh

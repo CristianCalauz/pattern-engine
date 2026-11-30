@@ -353,7 +353,7 @@
   font: 0.8rem/1.5 var(--mono);
 }
 
-#resident-render .study-table {
+#resident-render .study-table, #profile-playback .study-table {
   max-width: 790px;
 }
 

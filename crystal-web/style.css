@@ -73,6 +73,13 @@ h1 em { color: var(--amber); }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
 .attachment-summary { flex: 1 1 100%; min-width: 0; display: grid; gap: 7px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
+.interactive-attachment-profile, .live-paired-profile { display: grid; gap: 7px; min-width: 0; }
+.live-paired-controls { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; }
+.live-paired-controls label { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--ink); }
+.live-paired-controls select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink); background: var(--panel); }
+#live-paired-status:empty { display: none; }
+.live-paired-profile a { color: var(--mint); text-underline-offset: 0.2em; }
+.live-paired-profile [data-ready='false'] canvas { opacity: 0; }
 .attachment-chart-heading, .attachment-reading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; }
 .attachment-chart-heading h3 { color: var(--ink); font-size: 0.96rem; }
 .attachment-chart-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }

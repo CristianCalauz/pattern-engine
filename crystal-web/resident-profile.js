@@ -41,22 +41,45 @@ const range = values => {
   return `${sorted[Math.floor(sorted.length / 2)].toFixed(2)} ms · ${sorted[0].toFixed(2)}–${sorted.at(-1).toFixed(2)}`;
 };
 
+export function createProfileChartView(viewport) {
+  const canvases = {
+    readback: viewport.querySelector('[data-profile-renderer="readback"]'),
+    resident: viewport.querySelector('[data-profile-renderer="resident"]'),
+  };
+  return {
+    gpuCanvas: canvases.resident,
+    show(id) {
+      for (const mode of modes) canvases[mode.id].hidden = id !== mode.id;
+    },
+    resize() {
+      const ratio = Math.min(devicePixelRatio || 1, 2);
+      const width = Math.round(viewport.clientWidth * ratio);
+      const height = Math.round(viewport.clientHeight * ratio);
+      if (width && height) {
+        for (const canvas of Object.values(canvases)) {
+          if (canvas.width !== width) canvas.width = width;
+          if (canvas.height !== height) canvas.height = height;
+        }
+      }
+      return [width, height];
+    },
+    draw(counts, flows) { drawReadback(canvases.readback, counts, flows); },
+  };
+}
+
 export function createProfileChartComparison(root) {
   const el = id => root.querySelector('#' + id);
   const viewport = el('resident-chart-preview');
+  const chart = createProfileChartView(viewport);
   const chooser = el('resident-chart-chooser');
   const captions = el('resident-chart-field');
   const message = el('resident-chart-status');
   const results = el('resident-chart-results');
   const download = el('resident-chart-download');
-  const canvases = {
-    readback: el('resident-chart-readback'),
-    resident: el('resident-chart-gpu'),
-  };
   let report;
 
   function show(id) {
-    for (const mode of modes) canvases[mode.id].hidden = id !== mode.id;
+    chart.show(id);
     for (const button of chooser.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.value === id));
     }
@@ -64,7 +87,7 @@ export function createProfileChartComparison(root) {
 
   chooser.addEventListener('click', event => {
     const id = event.target.value;
-    if (report && Object.hasOwn(canvases, id)) show(id);
+    if (report && modes.some(mode => mode.id === id)) show(id);
   });
   download.addEventListener('click', () => {
     if (report) downloadJson(`pattern-engine-profile-chart-${report.grid_edge}-step-${report.step}.json`, report);
@@ -80,15 +103,9 @@ export function createProfileChartComparison(root) {
       viewport.hidden = false;
       show('readback');
       captions.textContent = `${lab.grid_edge()}³ halite · Step ${step}`;
-      const ratio = Math.min(devicePixelRatio || 1, 2);
-      const width = Math.round(viewport.clientWidth * ratio);
-      const height = Math.round(viewport.clientHeight * ratio);
+      const [width, height] = chart.resize();
       if (!width || !height) throw new Error('Open the benchmark panel to compare the charts.');
-      for (const canvas of Object.values(canvases)) {
-        if (canvas.width !== width) canvas.width = width;
-        if (canvas.height !== height) canvas.height = height;
-      }
-      await lab.prepare_profile_chart(canvases.resident);
+      await lab.prepare_profile_chart(chart.gpuCanvas);
       const runs = { readback: [], resident: [] };
       for (let round = 0; round < warmups + samples; round++) {
         for (let offset = 0; offset < modes.length; offset++) {
@@ -99,7 +116,7 @@ export function createProfileChartComparison(root) {
           const started = performance.now();
           lab.submit_profile_chart(width, height, id === 'resident');
           if (id === 'resident') await lab.wait_for_frame();
-          else drawReadback(canvases.readback, ...await lab.read_paired_profiles());
+          else chart.draw(...await lab.read_paired_profiles());
           const ready = performance.now();
           const frame = await nextFrame();
           if (round >= warmups) {
