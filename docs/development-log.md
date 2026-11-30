@@ -62,3 +62,18 @@ The 32 × 2 × 2 direct kernel led on Vulkan at 64³ through 160³ in both sweep
 A Direct3D 12 sweep with DXC showed a smaller direct-kernel gain at 128³, from 0.816 to 0.806 ms, and a regression at 33³, from 0.041 to 0.047 ms. The new tiled path reduced 128³ pass time from 1.493 to 1.273 ms versus the original tiled default. The legacy Direct3D shader compiler took too long to compile the sweep, so this comparison used DXC from the Windows SDK. These measurements led to the 32 × 2 × 2 direct live kernel and the 16 × 4 × 4 tiled benchmark path.
 
 The shipped defaults passed the native checks on both backends and the Chrome checks at 33³, 64³, and 96³. In the 96³ Chrome sample, both GPU paths had 3.90 ms median wall time at the displayed precision. GPU pass times were 0.20 ms for direct and 0.33 ms for tiled. The browser benchmark now reports each workgroup shape beside its timing.
+
+### Neighboring crystals in one chamber
+
+Added centered single-seed, nearby pair, and wide pair layouts. Both halite seeds share the dissolved salt field and the selected lattice rotation. Seeding changes the initial field, so both GPU kernels can use the same diffusion and attachment update as the single-seed benchmark. The nearby pair opens by default with the two growing surfaces visible.
+
+To isolate the effect of a neighbor, the comparison runs the same left seed at the same position with and without a right seed. Both runs use a 64³ grid, 120 steps, the same starting dissolved salt level, and the same rotation. The added seed displaces liquid on the right. We measure the change in solid salt in the fixed left half, which stays well-defined when the surfaces meet. Each run checks its own closed-volume salt inventory.
+
+At the default salt level of `0.64` and rotation of `18°`, the CPU reference measured the following gains in model units. The matching isolated controls account for the change in seed position between layouts.
+
+| Layout | Distance between centers | Isolated | Paired | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Nearby pair | 20 voxels | 29,462.254 | 28,996.436 | −1.58% |
+| Wide pair | 36 voxels | 30,726.401 | 30,496.068 | −0.75% |
+
+Both native GPU kernels passed the field comparison with a maximum error of `1.42e-5` and a maximum relative salt drift of `4.80e-8` on Vulkan. Chrome reproduced the proximity effect and showed zero growth in both trials at a salt level of `0.08`. The comparison and the performance benchmark use separate runs, so changing the seed layout leaves the single-seed benchmark comparable to prior results.

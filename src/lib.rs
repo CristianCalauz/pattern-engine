@@ -1,4 +1,5 @@
 pub mod benchmark;
+pub mod competition;
 pub mod gpu;
 pub mod model;
 

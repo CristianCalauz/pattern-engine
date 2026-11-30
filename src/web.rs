@@ -4,15 +4,24 @@ use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
 use crate::{
-    benchmark,
+    benchmark, competition,
     gpu::{self, Field, Gpu, buffer_binding, entry},
-    model::Model,
+    model::{Model, SeedLayout},
 };
 
 const SIZE: u32 = 64;
 
 fn js(error: impl ToString) -> JsValue {
     JsValue::from_str(&error.to_string())
+}
+
+fn seed_layout(name: &str) -> Result<SeedLayout, JsValue> {
+    match name {
+        "single" => Ok(SeedLayout::Single),
+        "near" => Ok(SeedLayout::ClosePair),
+        "wide" => Ok(SeedLayout::WidePair),
+        _ => Err(js("Unknown seed layout.")),
+    }
 }
 
 #[wasm_bindgen]
@@ -31,6 +40,7 @@ pub async fn create_lab(
     canvas: HtmlCanvasElement,
     salt: f32,
     rotation: f32,
+    layout: String,
 ) -> Result<Lab, JsValue> {
     let (width, height) = (canvas.width().max(1), canvas.height().max(1));
     let host = gpu::instance();
@@ -40,7 +50,11 @@ pub async fn create_lab(
     let gpu = Gpu::open(&host, Some(&surface)).await.map_err(js)?;
     let model = Model::new(SIZE, rotation).map_err(js)?;
     let mut field = Field::new(&gpu, model);
-    field.reset(&gpu, model, &model.seed(salt).map_err(js)?);
+    field.reset(
+        &gpu,
+        model,
+        &model.seed_layout(salt, seed_layout(&layout)?).map_err(js)?,
+    );
 
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let config = surface
@@ -145,10 +159,13 @@ impl Lab {
         self.gpu.tiled.workgroup_label()
     }
 
-    pub fn reset(&mut self, salt: f32, rotation: f32) -> Result<(), JsValue> {
+    pub fn reset(&mut self, salt: f32, rotation: f32, layout: &str) -> Result<(), JsValue> {
         let model = Model::new(SIZE, rotation).map_err(js)?;
-        self.field
-            .reset(&self.gpu, model, &model.seed(salt).map_err(js)?);
+        self.field.reset(
+            &self.gpu,
+            model,
+            &model.seed_layout(salt, seed_layout(layout)?).map_err(js)?,
+        );
         Ok(())
     }
 
@@ -240,6 +257,31 @@ impl Lab {
         }
         Ok(list)
     }
+
+    pub async fn compare_growth(
+        &self,
+        salt: f32,
+        rotation: f32,
+        layout: String,
+    ) -> Result<WasmCompetition, JsValue> {
+        self.gpu.finish().await.map_err(js)?;
+        let model = Model::new(SIZE, rotation).map_err(js)?;
+        let [alone, pair] = competition::compare(&self.gpu, model, salt, seed_layout(&layout)?)
+            .await
+            .map_err(js)?;
+        Ok(WasmCompetition {
+            alone: alone.solid_gain,
+            paired: pair.solid_gain,
+            salt_drift: alone.salt_drift.abs().max(pair.salt_drift.abs()),
+        })
+    }
+}
+
+#[wasm_bindgen]
+pub struct WasmCompetition {
+    pub alone: f64,
+    pub paired: f64,
+    pub salt_drift: f64,
 }
 
 #[wasm_bindgen]

@@ -13,7 +13,7 @@
 <body>
   <header class="site-bar wrap">
     <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Pattern Engine</a>
-    <nav aria-label="Page sections"><a href="#lab">Lab</a><a href="#benchmark">Benchmark</a><a href="#model">Model</a></nav>
+    <nav aria-label="Page sections"><a href="#lab">Lab</a><a href="#competition">Competition</a><a href="#benchmark">Benchmark</a><a href="#model">Model</a></nav>
     <span class="top-meta">Parallel computing</span>
   </header>
 
@@ -23,31 +23,39 @@
         <p class="eyebrow">Halite <span aria-hidden="true">·</span> <b>NaCl</b></p>
         <h1 id="title">Crystal <em>growth</em></h1>
       </div>
-      <p>Grow a salt crystal in three dimensions. Watch the facets develop, then cut through the solution to see where the dissolved salt goes.</p>
+      <p>Grow halite in three dimensions. Watch the facets develop, then cut through the solution to see how neighboring crystals draw from the same salt.</p>
     </section>
 
     <section id="lab" class="studio" aria-label="Crystal growth lab">
       <figure class="viewer">
         <div id="view" class="view">
-          <img id="poster" class="still" src="./specimen.jpg" alt="Rendered halite crystal after 86 simulated growth steps">
+          <img id="poster" class="still" src="./specimen.jpg" alt="Two halite crystals growing in one chamber">
           <canvas id="scene" tabindex="0" aria-label="Orbitable halite simulation" aria-describedby="view-help" hidden></canvas>
           <div class="viewport-top"><span class="state"><i id="dot" aria-hidden="true"></i><span id="state">Starting WebGPU</span></span><span class="grid-label">64³ volume</span></div>
           <div id="legend" class="legend" hidden><span class="legend-solid"></span> Solid <span class="legend-gradient"></span> Dissolved salt</div>
         </div>
-        <figcaption><span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span><span class="times"><span>Step</span> <output id="step">—</output></span></figcaption>
+        <figcaption><span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span><span class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span></figcaption>
       </figure>
 
       <aside class="controls">
         <h2>Growth chamber</h2>
         <fieldset id="controls" disabled>
           <legend class="sr-only">Growth settings</legend>
+          <div class="control layout-control">
+            <label for="layout">Seed layout</label>
+            <select id="layout">
+              <option value="single">Single seed</option>
+              <option value="near" selected>Nearby pair</option>
+              <option value="wide">Wide pair</option>
+            </select>
+          </div>
           <div class="control">
             <div class="label-row"><label for="salt">Initial dissolved salt</label><output id="salt-value" for="salt">0.64</output></div>
             <input id="salt" type="range" min="0.06" max="0.90" step="0.01" value="0.64">
             <p>Relative amount in the solution at restart.</p>
           </div>
           <div class="control">
-            <div class="label-row"><label for="rotation">Seed rotation</label><output id="rotation-value" for="rotation">18°</output></div>
+            <div class="label-row"><label for="rotation">Lattice rotation</label><output id="rotation-value" for="rotation">18°</output></div>
             <input id="rotation" type="range" min="0" max="45" step="1" value="18">
           </div>
           <div class="playbar">
@@ -68,6 +76,28 @@
         <p id="view-error" class="message" role="status" hidden></p>
         <noscript><p class="message">Enable JavaScript to run the WebGPU simulation.</p></noscript>
       </aside>
+    </section>
+
+    <section id="competition" class="content-section" aria-labelledby="competition-title">
+      <div class="section-heading">
+        <h2 id="competition-title">Growing together</h2>
+        <p>How much salt does a crystal gain when it has a neighbor? Compare the selected pair with the same left seed growing alone.</p>
+      </div>
+      <div class="panel">
+        <div class="benchmark-bar">
+          <div><h3>Salt competition</h3><p>New solid salt in the left half after 120 steps, in model units.</p></div>
+          <button type="button" id="compare" class="primary" disabled>Compare growth</button>
+        </div>
+        <p id="competition-status" class="bench-status" role="status">Both trials start fresh with the current salt amount and rotation.</p>
+        <div id="competition-results" hidden>
+          <div class="result-heading"><strong id="comparison-title"></strong><span id="comparison-layout"></span></div>
+          <dl class="competition-values">
+            <div><dt>Isolated seed</dt><dd id="alone-gain"></dd></div>
+            <div><dt>With a neighbor</dt><dd id="paired-gain"></dd></div>
+          </dl>
+          <p id="competition-drift" class="validation"></p>
+        </div>
+      </div>
     </section>
 
     <section id="benchmark" class="content-section" aria-labelledby="bench-title">
@@ -99,7 +129,7 @@
         </figure>
         <article class="panel model-notes">
           <h3>Diffusion and attachment</h3>
-          <p>Each voxel holds dissolved salt and solid salt. Its six neighbors exchange dissolved material, and the growing surface converts some of that material into solid. A closed chamber keeps the total salt inventory constant within numerical error.</p>
+          <p>Each voxel holds dissolved salt and solid salt. Its six neighbors exchange dissolved material, and each growing surface converts some of that material into solid. Seeds share the same dissolved field and lattice rotation. A closed chamber keeps the total salt inventory constant within numerical error.</p>
           <h3>Shared memory in three dimensions</h3>
           <p>The tiled kernel stages 256 cells plus 288 face neighbors per full workgroup. Adjacent lanes load consecutive cells along the X axis where the faces allow it. The direct kernel requests seven cells per voxel. The benchmark shows the timing with caching and synchronization in play.</p>
           <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/">Read the halite growth study</a>

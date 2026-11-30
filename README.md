@@ -1,6 +1,6 @@
 # Pattern Engine
 
-Pattern Engine grows a halite crystal in a 3D salt solution. A Rust solver and shared WGSL kernels run through `wgpu` in a native benchmark and a browser lab. The browser view can orbit the crystal and cut through the solution to show where dissolved salt is depleted.
+Pattern Engine grows halite crystals in a shared 3D salt solution. A Rust solver and shared WGSL kernels run through `wgpu` in a native benchmark and a browser lab. The browser view can orbit the crystals and cut through the solution to show where dissolved salt is depleted.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
@@ -30,6 +30,7 @@ cargo test --locked --release --lib
 cargo run --locked --release --bin crystal-bench -- --check
 cargo run --locked --release --bin crystal-bench -- 33 64 96 128
 cargo run --locked --release --bin crystal-bench -- --tune
+cargo run --locked --release --bin crystal-bench -- --competition
 ```
 
 The CPU tests cover growth in a closed volume, undersaturation, attachment direction, and the resulting crystal orientation. The native GPU check compares both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative salt drift. The same benchmark is available in the browser lab.
@@ -37,6 +38,10 @@ The CPU tests cover growth in a closed volume, undersaturation, attachment direc
 The live solver uses 32 × 2 × 2 direct workgroups. The benchmark's tiled path uses 16 × 4 × 4 workgroups and assigns neighboring lanes to neighboring cells across each halo face. The native `--tune` mode compares five shapes across direct reads and three tiled loaders. It uses 11 timed samples per variant, rotates the run order, and validates each result in a separate untimed run. Append grid edges to limit the sweep, for example `--tune 64 128`. The reads column counts requests per voxel in a full workgroup before caching. See the [3D tuning results](docs/development-log.md#3d-workgroup-and-halo-tuning) for the measured trade-offs.
 
 Each voxel stores a mobile salt amount and a solid salt amount in the same normalized units. Exchanges across each face are equal and opposite. Boundary faces have zero flux. The local attachment rule transfers salt to the solid phase, with slower growth for surface normals close to the lattice axes. The resulting shape is qualitative. Temperature, ion motion, fluid flow, and experimental growth rates are outside this model.
+
+## Compare crystal growth
+
+Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab runs two fresh 120-step trials at the chosen salt level and lattice rotation. Both start with the same left seed in the same position. One trial adds a second seed on the right. The measured gain is the change in solid salt in the left half of the volume. Both trials report salt conservation. The native `--competition` command checks the default salt level and rotation against the CPU reference and both GPU paths. See the [comparison results](docs/development-log.md#neighboring-crystals-in-one-chamber).
 
 ## 2D reaction–diffusion prototype
 

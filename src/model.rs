@@ -12,6 +12,24 @@ pub const MAX_SIZE: u32 = 160;
 pub const DEFAULT_SALT: f32 = 0.64;
 pub const DEFAULT_TURN: f32 = 18.0;
 
+#[derive(Clone, Copy, Debug)]
+pub enum SeedLayout {
+    Single,
+    ClosePair,
+    WidePair,
+}
+
+impl SeedLayout {
+    fn pair_offset(self, size: u32) -> Option<f32> {
+        let spacing = match self {
+            Self::Single => return None,
+            Self::ClosePair => 0.15,
+            Self::WidePair => 0.28,
+        };
+        Some((size as f32 * spacing).round())
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 pub struct Cell {
@@ -53,28 +71,51 @@ impl Model {
     }
 
     pub fn seed(self, dissolved: f32) -> Result<Vec<Cell>, String> {
+        self.seed_at(dissolved, &[0.0], self.size() as f32 * 0.16)
+    }
+
+    pub fn seed_layout(self, dissolved: f32, layout: SeedLayout) -> Result<Vec<Cell>, String> {
+        match layout.pair_offset(self.size()) {
+            Some(offset) => self.seed_at(dissolved, &[-offset, offset], self.size() as f32 * 0.09),
+            None => self.seed(dissolved),
+        }
+    }
+
+    pub(crate) fn isolated_left_seed(
+        self,
+        dissolved: f32,
+        layout: SeedLayout,
+    ) -> Result<Vec<Cell>, String> {
+        let offset = layout
+            .pair_offset(self.size())
+            .ok_or("Select a pair layout for comparison.")?;
+        self.seed_at(dissolved, &[-offset], self.size() as f32 * 0.09)
+    }
+
+    fn seed_at(self, dissolved: f32, offsets: &[f32], half: f32) -> Result<Vec<Cell>, String> {
         if !(0.0..=0.90).contains(&dissolved) {
             return Err("Initial dissolved salt must be between 0 and 0.90.".into());
         }
         let n = self.size() as usize;
         let center = (n as f32 - 1.0) * 0.5;
-        let half = n as f32 * 0.16;
         let bevel = (half * 0.16).max(0.65);
         let [cos, sin, ..] = self.orientation;
         let mut field = Vec::with_capacity(self.cell_count());
         for z in 0..n {
             for y in 0..n {
                 for x in 0..n {
-                    let dx = x as f32 - center;
                     let dy = y as f32 - center;
                     let dz = z as f32 - center;
-                    let qx = (cos * dx + sin * dz).abs() - (half - bevel);
-                    let qy = dy.abs() - (half - bevel);
-                    let qz = (-sin * dx + cos * dz).abs() - (half - bevel);
-                    let positive = [qx.max(0.0), qy.max(0.0), qz.max(0.0)];
-                    let outside = length(positive);
-                    let inside = qx.max(qy).max(qz).min(0.0);
-                    let solid = (0.5 + bevel - (inside + outside)).clamp(0.0, 1.0);
+                    let mut solid: f32 = 0.0;
+                    for offset in offsets {
+                        let dx = x as f32 - center - offset;
+                        let qx = (cos * dx + sin * dz).abs() - (half - bevel);
+                        let qy = dy.abs() - (half - bevel);
+                        let qz = (-sin * dx + cos * dz).abs() - (half - bevel);
+                        let outside = length([qx.max(0.0), qy.max(0.0), qz.max(0.0)]);
+                        let inside = qx.max(qy).max(qz).min(0.0);
+                        solid = solid.max((0.5 + bevel - (inside + outside)).clamp(0.0, 1.0));
+                    }
                     field.push(Cell {
                         dissolved: dissolved * (1.0 - solid),
                         solid,

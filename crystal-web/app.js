@@ -4,15 +4,17 @@ const canvas = el('scene');
 const poster = el('poster');
 const controls = el('controls');
 const run = el('run');
+const compare = el('compare');
 const play = el('play');
 const salt = el('salt');
 const rotation = el('rotation');
+const layout = el('layout');
 const slice = el('slice');
 const grid = el('bench-size');
 const format = new Intl.NumberFormat('en');
 
-const camera = { yaw: 0.92, pitch: 0.44, distance: 2.54 };
-const warmSteps = 86;
+const camera = { yaw: 0.42, pitch: 0.44, distance: 2.48 };
+const warmSteps = 64;
 let lab;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
@@ -20,18 +22,25 @@ let stepCount = 0;
 let lastAdvance = -Infinity;
 let dirty = true;
 let visible = true;
-let benchActive = false;
+let activity;
 let reset = false;
 let frameWork;
 let pointer;
 
 function status() {
   if (!lab) return;
-  el('state').textContent = benchActive ? 'Measuring solver' : growing ? 'Crystal growing' : 'Paused';
-  el('dot').classList.toggle('live', growing && !benchActive);
+  el('state').textContent = activity ?? (growing ? 'Growing' : 'Paused');
+  el('dot').classList.toggle('live', growing && !activity);
   play.textContent = growing ? 'Pause' : 'Play';
   play.setAttribute('aria-pressed', String(growing));
   el('step').value = format.format(stepCount);
+  el('seed-count').textContent = layout.value === 'single' ? '1 seed' : '2 seeds';
+}
+
+function updateControls() {
+  const disabled = !lab || Boolean(activity);
+  controls.disabled = run.disabled = grid.disabled = disabled;
+  compare.disabled = disabled || layout.value === 'single';
 }
 
 function unavailable(error, message = 'Live WebGPU is unavailable on this device.') {
@@ -40,11 +49,12 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('dot').classList.remove('live');
   canvas.hidden = true;
   poster.hidden = false;
-  controls.disabled = run.disabled = true;
+  updateControls();
   el('legend').hidden = true;
   el('view-error').textContent = message;
   el('view-error').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
+  el('competition-status').textContent = 'A WebGPU adapter is required for the growth comparison.';
   if (error) console.info('Pattern Engine', error);
 }
 
@@ -61,12 +71,12 @@ function sizeCanvas() {
 
 function updateFrame(now) {
   requestAnimationFrame(updateFrame);
-  if (!lab || frameWork || benchActive || !visible) return;
+  if (!lab || frameWork || activity || !visible) return;
   const active = lab;
   try {
     let steps = growing && now - lastAdvance >= 40 ? 2 : 0;
     if (reset) {
-      active.reset(Number(salt.value), Number(rotation.value));
+      active.reset(Number(salt.value), Number(rotation.value), layout.value);
       stepCount = 0;
       dirty = true;
       reset = false;
@@ -97,10 +107,20 @@ function updateLabels() {
   el('slice-value').value = `${slice.value}%`;
 }
 
+function resetSettings() {
+  reset = true;
+  el('competition-results').hidden = true;
+  el('competition-status').textContent = layout.value === 'single'
+    ? 'Choose a pair layout to compare its growth.'
+    : 'Both trials start fresh with the current salt amount and rotation.';
+  updateControls();
+}
+
 for (const slider of [salt, rotation]) {
   slider.addEventListener('input', updateLabels);
-  slider.addEventListener('change', () => { reset = true; });
+  slider.addEventListener('change', resetSettings);
 }
+layout.addEventListener('change', resetSettings);
 slice.addEventListener('input', () => { updateLabels(); dirty = true; });
 el('reset').addEventListener('click', () => { reset = true; });
 play.addEventListener('click', () => { growing = !growing; status(); });
@@ -250,33 +270,82 @@ function renderReport(results, edge, workgroups) {
   el('results').hidden = false;
 }
 
-run.addEventListener('click', async () => {
-  if (!lab || benchActive) return;
-  benchActive = true;
+async function analyze(label, work) {
   const active = lab;
-  const size = Number(grid.value);
-  const message = el('bench-status');
-  controls.disabled = run.disabled = grid.disabled = true;
-  el('results').hidden = true;
-  message.textContent = `Measuring three solver paths on ${size}³ voxels…`;
+  activity = label;
+  updateControls();
   status();
   try {
     await frameWork;
+    if (lab !== active) throw new Error('The graphics device disconnected.');
     await new Promise(resolve => setTimeout(resolve, 45));
-    const results = await active.benchmark(size);
-    try {
-      renderReport(results, size, [null, active.direct_workgroup(), active.tiled_workgroup()]);
-      message.textContent = `Median wall time · ${size}³ grid`;
-    } finally {
-      results.forEach(result => result.free());
-    }
+    await work(active);
+  } finally {
+    activity = undefined;
+    updateControls();
+    status();
+  }
+}
+
+run.addEventListener('click', async () => {
+  if (run.disabled) return;
+  const size = Number(grid.value);
+  const message = el('bench-status');
+  el('results').hidden = true;
+  message.textContent = `Measuring three solver paths on ${size}³ voxels…`;
+  try {
+    await analyze('Measuring solver', async active => {
+      const results = await active.benchmark(size);
+      try {
+        renderReport(results, size, [null, active.direct_workgroup(), active.tiled_workgroup()]);
+        message.textContent = `Median wall time · ${size}³ grid`;
+      } finally {
+        results.forEach(result => result.free());
+      }
+    });
   } catch (error) {
     message.textContent = `The benchmark stopped. ${error}`;
-  } finally {
-    benchActive = false;
-    controls.disabled = run.disabled = !lab;
-    grid.disabled = false;
-    status();
+  }
+});
+
+function renderComparison(result, name) {
+  const { alone, paired, salt_drift: drift } = result;
+  let summary = 'Neither trial added solid salt';
+  if (alone > 1e-6) {
+    const change = 100 * (paired / alone - 1);
+    summary = Math.abs(change) < 0.005
+      ? 'Both trials gained about the same amount'
+      : `${Math.abs(change).toFixed(2)}% ${change < 0 ? 'less' : 'more'} gained with a neighbor`;
+  } else if (paired > 1e-6) {
+    summary = 'Only the paired trial gained solid salt';
+  }
+  el('comparison-title').textContent = summary;
+  el('comparison-layout').textContent = name;
+  el('alone-gain').textContent = format.format(Number(alone.toFixed(2)));
+  el('paired-gain').textContent = format.format(Number(paired.toFixed(2)));
+  el('competition-drift').textContent = `Salt balance passed · max relative drift ${drift.toExponential(2)}`;
+  el('competition-results').hidden = false;
+}
+
+compare.addEventListener('click', async () => {
+  if (compare.disabled) return;
+  const name = layout.selectedOptions[0].text;
+  const params = [Number(salt.value), Number(rotation.value), layout.value];
+  const message = el('competition-status');
+  el('competition-results').hidden = true;
+  message.textContent = 'Running isolated and paired trials…';
+  try {
+    await analyze('Comparing growth', async active => {
+      const result = await active.compare_growth(...params);
+      try {
+        renderComparison(result, name);
+        message.textContent = 'Both trials used the same starting salt level, rotation, and left seed position.';
+      } finally {
+        result.free();
+      }
+    });
+  } catch (error) {
+    message.textContent = `The comparison stopped. ${error}`;
   }
 });
 
@@ -289,9 +358,9 @@ async function start() {
     sizeCanvas();
     const engine = await import('./pkg/pattern_engine.js');
     await engine.default();
-    lab = await engine.create_lab(canvas, Number(salt.value), Number(rotation.value));
+    lab = await engine.create_lab(canvas, Number(salt.value), Number(rotation.value), layout.value);
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
-    controls.disabled = run.disabled = false;
+    updateControls();
     requestAnimationFrame(updateFrame);
   } catch (error) {
     unavailable(error, 'The live solver could not start. Check that the WebAssembly build and WebGPU are available.');
