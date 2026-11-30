@@ -7,6 +7,7 @@ const run = el('run');
 const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
+const differenceScale = el('difference-scale');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const salt = el('salt');
@@ -64,7 +65,11 @@ const minerals = {
 const threeMinerals = () => mineral.value === 'chamber';
 const sharedChamber = () => mineral.value === 'mixed' || threeMinerals();
 const sharedPhases = () => threeMinerals() ? ['halite', 'calcite', 'fluorite'] : ['halite', 'calcite'];
-const viewedTrial = () => trialView.value === 'live' ? undefined : Number(trialView.value);
+const viewingDifference = () => trialView.value === 'difference';
+const viewedTrial = () => {
+  if (trialView.value === 'live') return undefined;
+  return viewingDifference() ? 0 : Number(trialView.value);
+};
 const camera = { ...minerals[mineral.value].camera };
 let calciteNormals;
 let lab;
@@ -100,6 +105,7 @@ function updateControls() {
   trialView.disabled = disabled || el('trial-view-control').hidden;
   play.disabled = viewedTrial() !== undefined;
   channel.disabled = viewedTrial() > 0;
+  el('surface').disabled = viewingDifference();
   for (const button of document.querySelectorAll('.inspect-trial')) button.disabled = disabled;
 }
 
@@ -116,6 +122,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   poster.hidden = false;
   updateControls();
   el('legend').hidden = true;
+  el('difference-legend').hidden = true;
   el('view-error').textContent = message;
   el('view-error').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
@@ -163,7 +170,10 @@ function updateFrame(now) {
     if (!dirty && !steps) return;
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
-    if (!active.frame(steps, camera.yaw, camera.pitch, camera.distance, cutMode, Number(slice.value) / 100, trial)) return;
+    const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
+    const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
+      cutMode, Number(slice.value) / 100, trial, scale);
+    if (!drawn) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
     dirty = false;
@@ -232,13 +242,22 @@ function setCut(value) {
 }
 function updateLegend() {
   const trial = viewedTrial();
-  el('legend').hidden = !cut && !sharedChamber();
+  const difference = viewingDifference();
+  el('legend').hidden = difference || (!cut && !sharedChamber());
   el('legend-material').textContent = sharedChamber() ? 'Halite' : 'Solid';
   el('legend-halite').hidden = trial > 1;
   el('legend-calcite').hidden = !sharedChamber() || (trial > 0 && trial !== 2);
   el('legend-fluorite').hidden = !threeMinerals() || (trial > 0 && trial !== 3);
   el('legend-solute').hidden = !cut;
-  el('legend-channel').textContent = sharedChamber() ? `Dissolved ${channel.selectedOptions[0].text.toLowerCase()}` : 'Dissolved material';
+  const name = channel.selectedOptions[0].text.toLowerCase();
+  el('legend-channel').textContent = sharedChamber() ? `Dissolved ${name}` : 'Dissolved material';
+  el('difference-legend').hidden = el('difference-scale-control').hidden = !difference;
+  if (difference) {
+    el('difference-title').textContent = `Dissolved ${name} · shared − alone`;
+    const scale = Number(differenceScale.value).toFixed(2);
+    el('difference-low').value = `−${scale}`;
+    el('difference-high').value = `+${scale}`;
+  }
 }
 el('surface').addEventListener('click', () => setCut(false));
 el('cut').addEventListener('click', () => setCut(true));
@@ -246,15 +265,18 @@ channel.addEventListener('change', () => {
   updateLegend();
   dirty = true;
 });
-function showTrial() {
+differenceScale.addEventListener('change', () => {
+  updateLegend();
+  dirty = true;
+});
+function showTrial(forceCut = false) {
   const trial = viewedTrial();
   if (trial > 0) channel.value = String(trial);
+  setCut(cut || forceCut || viewingDifference());
   updateControls();
-  updateLegend();
   status();
-  dirty = true;
 }
-trialView.addEventListener('change', showTrial);
+trialView.addEventListener('change', () => showTrial());
 
 function orbit(deltaYaw, deltaPitch) {
   camera.yaw = (camera.yaw + deltaYaw) % (2 * Math.PI);
@@ -656,16 +678,18 @@ function renderSharedTrials(results) {
       row.querySelector('.trial-meter span').style.width = `${maxGain ? 100 * gain / maxGain : 0}%`;
       row.querySelector('small').textContent = `Drift ${Math.abs(drift).toExponential(2)}`;
     }
-    const inspect = card.querySelector('.inspect-trial');
-    inspect.setAttribute('aria-label', `Inspect dissolved ${name.toLowerCase()} cutaway`);
-    inspect.addEventListener('click', () => {
-      trialView.value = '0';
+    const viewCutaway = field => {
+      trialView.value = field;
       channel.value = String(i + 1);
-      showTrial();
-      setCut(true);
+      showTrial(true);
       canvas.focus({ preventScroll: true });
       view.scrollIntoView({ block: 'center' });
-    });
+    };
+    const [inspect, map] = card.querySelectorAll('.inspect-trial');
+    inspect.setAttribute('aria-label', `Inspect dissolved ${name.toLowerCase()} cutaway`);
+    map.setAttribute('aria-label', `Map dissolved ${name.toLowerCase()} concentration difference`);
+    inspect.addEventListener('click', () => viewCutaway('0'));
+    map.addEventListener('click', () => viewCutaway('difference'));
     return card;
   });
   el('shared-trial-rows').replaceChildren(...cards);

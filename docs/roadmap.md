@@ -4,7 +4,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 ## Current baseline
 
-The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth for each mineral and shows the final trial fields in the cutaway. The native benchmark and browser use the same WGSL growth kernels. The browser compares fresh and pre-grown fields and keeps each experiment’s results by grid size. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth for each mineral and shows the final trial fields and their signed concentration difference in the cutaway. The native benchmark and browser use the same WGSL growth kernels. The browser compares fresh and pre-grown fields and keeps each experiment’s results by grid size. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
 ## First milestone
 
@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Map concentration differences between trials.** Add a GPU cutaway mode that subtracts the isolated concentration from the shared concentration for the same mineral and slice. Use a zero-centered color scale and numeric labels so visitors can locate and read the differences directly.
+**Probe the trial fields.** Let visitors pick a point on the difference slice and read both concentrations, their signed difference, and the local pore fractions. Use the same interpolation as the renderer so the reported values match the selected location.
 
 Deployment is deferred during local development.

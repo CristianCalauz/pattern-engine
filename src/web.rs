@@ -65,7 +65,9 @@ pub struct Lab {
     experiment: Experiment,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
+    difference_pipeline: wgpu::RenderPipeline,
     render_layout: wgpu::BindGroupLayout,
+    reference_layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
     trials: Option<TrialViews>,
 }
@@ -78,6 +80,7 @@ struct Scene {
 struct TrialViews {
     mode: u32,
     groups: Vec<wgpu::BindGroup>,
+    references: Vec<wgpu::BindGroup>,
 }
 
 fn volume_binding(
@@ -90,6 +93,45 @@ fn volume_binding(
         label: Some("Crystal volume view"),
         layout,
         entries: &[entry(0, view), entry(1, volume)],
+    })
+}
+
+fn view_pipeline(
+    device: &wgpu::Device,
+    layouts: &[Option<&wgpu::BindGroupLayout>],
+    shader: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+    fragment: &str,
+) -> wgpu::RenderPipeline {
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(fragment),
+        bind_group_layouts: layouts,
+        immediate_size: 0,
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(fragment),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("triangle"),
+            buffers: &[],
+            compilation_options: Default::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(fragment),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
     })
 }
 
@@ -156,12 +198,15 @@ pub async fn create_lab(
     let single = scene(field);
     let mixed = scene(mixed_field);
     let chamber = scene(chamber_field);
-    let pipeline_layout = gpu
+    let reference_layout = gpu
         .device
-        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Crystal view layout"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Isolated trial field"),
+            entries: &[buffer_binding(
+                0,
+                wgpu::ShaderStages::FRAGMENT,
+                wgpu::BufferBindingType::Storage { read_only: true },
+            )],
         });
     let shader = gpu
         .device
@@ -169,33 +214,20 @@ pub async fn create_lab(
             label: Some("Crystal ray marcher"),
             source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("shaders/view.wgsl"))),
         });
-    let pipeline = gpu
-        .device
-        .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Crystal view"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("triangle"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("crystal"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: config.format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+    let pipeline = view_pipeline(
+        &gpu.device,
+        &[Some(&layout)],
+        &shader,
+        config.format,
+        "crystal",
+    );
+    let difference_pipeline = view_pipeline(
+        &gpu.device,
+        &[Some(&layout), Some(&reference_layout)],
+        &shader,
+        config.format,
+        "difference",
+    );
     if let Some(error) = scope.pop().await {
         return Err(js(error));
     }
@@ -212,7 +244,9 @@ pub async fn create_lab(
         experiment: Experiment::Single(Mineral::Halite),
         config,
         pipeline,
+        difference_pipeline,
         render_layout: layout,
+        reference_layout,
         view,
         trials: None,
     };
@@ -302,6 +336,7 @@ impl Lab {
         cut_mode: u32,
         slice: f32,
         trial: Option<u32>,
+        difference_scale: Option<f32>,
     ) -> Result<bool, JsValue> {
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
@@ -321,14 +356,26 @@ impl Lab {
         };
         let target = texture.texture.create_view(&Default::default());
         let mut encoder = self.gpu.encoder("Simulate and present minerals");
-        let (mode, group) = if let Some(index) = trial {
+        let (mode, group, reference) = if let Some(scale) = difference_scale {
+            if !scale.is_finite() || scale <= 0.0 {
+                return Err(js("The concentration difference scale must be positive."));
+            }
+            self.trials
+                .as_ref()
+                .and_then(|trials| {
+                    let index = cut_mode.checked_sub(1)? as usize;
+                    let reference = trials.references.get(index)?;
+                    Some((trials.mode, &trials.groups[0], Some(reference)))
+                })
+                .ok_or_else(|| js("No matching isolated trial is available for this mineral."))?
+        } else if let Some(index) = trial {
             self.trials
                 .as_ref()
                 .and_then(|trials| {
                     trials
                         .groups
                         .get(index as usize)
-                        .map(|group| (trials.mode, group))
+                        .map(|group| (trials.mode, group, None))
                 })
                 .ok_or_else(|| js("This growth trial is unavailable."))?
         } else {
@@ -340,7 +387,7 @@ impl Lab {
             scene
                 .field
                 .encode(&mut encoder, kernel, steps.min(128), None);
-            (mode, &scene.groups[scene.field.index])
+            (mode, &scene.groups[scene.field.index], None)
         };
         let uniforms = [
             self.config.width as f32,
@@ -352,7 +399,7 @@ impl Lab {
             SIZE as f32,
             slice,
             mode as f32,
-            0.0,
+            difference_scale.unwrap_or(0.0),
             0.0,
             0.0,
         ];
@@ -374,8 +421,16 @@ impl Lab {
                 color_attachments: &attachments,
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
+            let pipeline = if reference.is_some() {
+                &self.difference_pipeline
+            } else {
+                &self.pipeline
+            };
+            pass.set_pipeline(pipeline);
             pass.set_bind_group(0, group, &[]);
+            if let Some(reference) = reference {
+                pass.set_bind_group(1, reference, &[]);
+            }
             pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit([encoder.finish()]);
@@ -527,7 +582,23 @@ impl Lab {
                 )
             })
             .collect();
-        self.trials = Some(TrialViews { mode, groups });
+        let references = trials[1..]
+            .iter()
+            .map(|trial| {
+                self.gpu
+                    .device
+                    .create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("Matching isolated field"),
+                        layout: &self.reference_layout,
+                        entries: &[entry(0, &trial.buffer)],
+                    })
+            })
+            .collect();
+        self.trials = Some(TrialViews {
+            mode,
+            groups,
+            references,
+        });
         rows
     }
 }

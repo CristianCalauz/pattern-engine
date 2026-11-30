@@ -1,22 +1,26 @@
 struct View {
     viewport: vec4f, // width, height, orbit distance, yaw
     angle: vec4f,    // pitch, cutaway channel (0 for surface), grid size, slice position
-    material: vec4f, // 0–2 for a single mineral, 3–4 for the shared chambers
+    material: vec4f, // mineral/chamber mode, difference scale, reserved, reserved
 }
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> field: array<vec2f>;
+@group(1) @binding(0) var<storage, read> isolated_field: array<vec2f>;
 
 @vertex fn triangle(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     let corners = array(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
     return vec4f(corners[index], 0, 1);
 }
 
-fn at(q: vec3i) -> vec4f {
+fn cell_index(q: vec3i) -> u32 {
     let size = i32(view.angle.z);
     let p = vec3u(clamp(q, vec3i(0), vec3i(size - 1)));
     let n = u32(size);
-    let index = (p.z * n + p.y) * n + p.x;
+    return (p.z * n + p.y) * n + p.x;
+}
+
+fn field_cell(index: u32) -> vec4f {
     let mode = u32(view.material.x);
     if (mode >= 3u) {
         let stride = mode - 1u;
@@ -34,8 +38,16 @@ fn at(q: vec3i) -> vec4f {
     return vec4f(composition, data.x);
 }
 
+fn at(q: vec3i) -> vec4f {
+    return field_cell(cell_index(q));
+}
+
 fn solid(data: vec4f) -> f32 {
     return data.x + data.y + data.z;
+}
+
+fn dissolved_concentration(amount: f32, occupancy: f32) -> f32 {
+    return amount / (1.0 - 0.92 * occupancy);
 }
 
 fn proportions(data: vec4f) -> vec3f {
@@ -54,15 +66,43 @@ fn nearest(p: vec3f) -> f32 {
     return solid(at(vec3i(round(grid_point(p)))));
 }
 
+fn trilinear(corners: array<vec4f, 8>, f: vec3f) -> vec4f {
+    let ab = mix(corners[0], corners[1], f.x);
+    let cd = mix(corners[2], corners[3], f.x);
+    let ef = mix(corners[4], corners[5], f.x);
+    let gh = mix(corners[6], corners[7], f.x);
+    return mix(mix(ab, cd, f.y), mix(ef, gh, f.y), f.z);
+}
+
 fn sample_field(p: vec3f) -> vec4f {
     let cell = grid_point(p);
     let q = vec3i(floor(cell));
-    let f = fract(cell);
-    let ab = mix(at(q), at(q + vec3i(1, 0, 0)), f.x);
-    let cd = mix(at(q + vec3i(0, 1, 0)), at(q + vec3i(1, 1, 0)), f.x);
-    let ef = mix(at(q + vec3i(0, 0, 1)), at(q + vec3i(1, 0, 1)), f.x);
-    let gh = mix(at(q + vec3i(0, 1, 1)), at(q + vec3i(1, 1, 1)), f.x);
-    return mix(mix(ab, cd, f.y), mix(ef, gh, f.y), f.z);
+    return trilinear(array(
+        at(q), at(q + vec3i(1, 0, 0)), at(q + vec3i(0, 1, 0)), at(q + vec3i(1, 1, 0)),
+        at(q + vec3i(0, 0, 1)), at(q + vec3i(1, 0, 1)), at(q + vec3i(0, 1, 1)), at(q + vec3i(1, 1, 1)),
+    ), fract(cell));
+}
+
+fn paired_amounts(q: vec3i) -> vec4f {
+    let index = cell_index(q);
+    let chamber = field_cell(index);
+    let stride = u32(view.material.x) - 1u;
+    let mineral = u32(view.angle.y) - 1u;
+    // Each matching control contains just the selected mineral.
+    let alone = isolated_field[stride * index + mineral];
+    return vec4f(chamber.w, solid(chamber), alone);
+}
+
+fn sample_difference(p: vec3f) -> f32 {
+    let cell = grid_point(p);
+    let q = vec3i(floor(cell));
+    let data = trilinear(array(
+        paired_amounts(q), paired_amounts(q + vec3i(1, 0, 0)),
+        paired_amounts(q + vec3i(0, 1, 0)), paired_amounts(q + vec3i(1, 1, 0)),
+        paired_amounts(q + vec3i(0, 0, 1)), paired_amounts(q + vec3i(1, 0, 1)),
+        paired_amounts(q + vec3i(0, 1, 1)), paired_amounts(q + vec3i(1, 1, 1)),
+    ), fract(cell));
+    return dissolved_concentration(data.x, data.y) - dissolved_concentration(data.z, data.w);
 }
 
 fn capsule(p: vec2f, a: vec2f, b: vec2f) -> f32 {
@@ -98,8 +138,17 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
         vec3f(0.28, 0.60, 0.55) * rim * 0.37;
 }
 
-@fragment fn crystal(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
-    let uv = (pixel.xy - 0.5 * view.viewport.xy) / view.viewport.y;
+struct ChamberRay {
+    uv: vec2f,
+    camera: vec3f,
+    direction: vec3f,
+    inverse: vec3f,
+    entry: f32,
+    exit: f32,
+}
+
+fn chamber_ray(pixel: vec2f) -> ChamberRay {
+    let uv = (pixel - 0.5 * view.viewport.xy) / view.viewport.y;
     let yaw = view.viewport.w;
     let pitch = view.angle.x;
     let camera = view.viewport.z * vec3f(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));
@@ -108,9 +157,6 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
     let up = cross(right, forward);
     let direction = normalize(forward + uv.x * right - uv.y * up);
 
-    let mote = fract(sin(dot(floor(pixel.xy), vec2f(12.9898, 78.233))) * 43758.5453);
-    var color = mix(vec3f(0.019, 0.047, 0.045), vec3f(0.089, 0.165, 0.138), exp(-4.2 * dot(uv, uv)));
-    color += (mote - 0.5) * 0.026;
     let sign_safe = select(vec3f(-1.0), vec3f(1.0), direction >= vec3f(0));
     let inverse = sign_safe / max(abs(direction), vec3f(1e-5));
     let a = (-vec3f(1) - camera) * inverse;
@@ -119,6 +165,23 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
     let hi = max(a, b);
     let entry = max(0.0, max(max(lo.x, lo.y), lo.z));
     let exit = min(min(hi.x, hi.y), hi.z);
+    return ChamberRay(uv, camera, direction, inverse, entry, exit);
+}
+
+fn background(pixel: vec2f, uv: vec2f) -> vec3f {
+    let mote = fract(sin(dot(floor(pixel), vec2f(12.9898, 78.233))) * 43758.5453);
+    let color = mix(vec3f(0.019, 0.047, 0.045), vec3f(0.089, 0.165, 0.138), exp(-4.2 * dot(uv, uv)));
+    return color + (mote - 0.5) * 0.026;
+}
+
+@fragment fn crystal(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let ray = chamber_ray(pixel.xy);
+    let camera = ray.camera;
+    let direction = ray.direction;
+    let inverse = ray.inverse;
+    let entry = ray.entry;
+    let exit = ray.exit;
+    var color = background(pixel.xy, ray.uv);
     if (entry >= exit) { return vec4f(color, 1); }
 
     var start = entry;
@@ -135,7 +198,7 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
         let data = sample_field(p);
         var dissolved = data.w;
         if (view.material.x >= 3.0) {
-            dissolved /= 1.0 - 0.92 * solid(data);
+            dissolved = dissolved_concentration(dissolved, solid(data));
         }
         let amount = clamp(dissolved / 0.90, 0.0, 1.0);
         let low = vec3f(0.12, 0.13, 0.32);
@@ -179,4 +242,20 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
         color += vec3f(0.12, 0.26, 0.18) * (0.45 * glow + 0.3 * (1.0 - smoothstep(0.002, 0.009, min(axes, target_ring))));
     }
     return vec4f(color, 1);
+}
+
+@fragment fn difference(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    let ray = chamber_ray(pixel.xy);
+    let slice = (view.angle.w - ray.camera.y) * ray.inverse.y;
+    if (slice <= ray.entry || slice >= ray.exit) {
+        return vec4f(background(pixel.xy, ray.uv), 1);
+    }
+    let p = ray.camera + ray.direction * slice;
+    let scaled = clamp(sample_difference(p) / view.material.y, -1.0, 1.0);
+    let less = vec3f(116, 191, 255) / 255.0;
+    let zero = vec3f(37, 53, 48) / 255.0;
+    let more = vec3f(255, 185, 113) / 255.0;
+    let color = mix(zero, select(less, more, scaled >= 0.0), abs(scaled));
+    let border = smoothstep(0.985, 1.0, max(abs(p.x), abs(p.z)));
+    return vec4f(mix(color, vec3f(0.38, 0.48, 0.43), border), 1);
 }

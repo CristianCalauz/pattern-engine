@@ -74,6 +74,14 @@ Select **Three-mineral chamber** to add violet fluorite. Its six-float voxel sto
 
 Select **Compare minerals** in either shared chamber to run one shared trial and one isolated control per mineral. All trials run for 120 steps at the chosen rotation. An isolated control copies that mineral’s seed from the shared starting field and distributes its original dissolved supply uniformly across the new pore volume. The report gives solid gain and relative inventory drift for both runs. Select **Inspect cutaway** on a mineral’s card, then switch between **Shared trial** and that mineral’s isolated field in the viewer. **Live chamber** returns to the live simulation. The native `--competition` checks use the default dissolved levels and rotation and compare every trial field against the CPU with both GPU kernels.
 
+Select **Map difference** to see the shared dissolved concentration minus the isolated concentration on the same slice. Blue marks lower concentration in the shared trial, amber marks higher, and the dark midpoint is zero. The values use the model’s dimensionless concentration units. Choose a color range of ±0.03, ±0.10, or ±0.30. Values beyond the selected range use the end colors. Changing the mineral, slice, or range redraws the map directly from the stored GPU fields.
+
+Run the offscreen shader check with Deno to compare rendered pixels against a scalar calculation for both signs, zero, clipping, and interpolation.
+
+```sh
+deno run --allow-read=src/shaders/view.wgsl verify-difference.js
+```
+
 The mixed stencil stores two dissolved and two solid amounts per voxel. For total solid fraction `s`, it uses a dimensionless effective liquid fraction `p = 1 − 0.92s`. The residual 8% represents unresolved transport in fully occupied voxels. Along each face, the concentration difference `d_neighbor / p_neighbor − d_here / p_here` is weighted by the smaller liquid fraction and a diffusion coefficient of `0.15`. The same exchange enters the two voxels with opposite signs. Each mineral requests attachment from its own excess above the local saturation threshold. If their combined request exceeds `1 − s`, both requests shrink by the same factor. This couples transport and growth through the shared geometry and gives each mineral its own material balance.
 
 In the mixed chamber, weak gradients in halite’s solid field get less directional enhancement. For gradient magnitude `g` and largest absolute facet projection `a`, the directional term uses `max(g − a, 0) / max(g, 1.25)`. Strong gradients keep the original facet response. The threshold comes from a numerical sweep of dense chambers at several orientations. [Attachment experiment](docs/development-log.md#damping-weak-halite-gradients)

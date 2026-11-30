@@ -40,11 +40,20 @@
           </div>
         </div>
         <figcaption>
+          <div id="difference-legend" class="difference-legend" hidden>
+            <strong id="difference-title">Dissolved concentration difference</strong>
+            <div class="difference-ramp" aria-hidden="true"></div>
+            <div class="difference-ticks">
+              <span><output id="difference-low">−0.10</output><small>Lower in shared</small></span>
+              <span><output>0</output><small>Equal</small></span>
+              <span><output id="difference-high">+0.10</output><small>Higher in shared</small></span>
+            </div>
+          </div>
           <span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span>
           <span class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span>
           <label id="trial-view-control" hidden>View field
             <select id="trial-view" disabled>
-              <option value="live">Live chamber</option><option value="0">Shared trial</option><option value="1">Halite alone</option><option value="2">Calcite alone</option><option id="fluorite-trial" value="3" hidden disabled>Fluorite alone</option>
+              <option value="live">Live chamber</option><option value="0">Shared trial</option><option value="1">Halite alone</option><option value="2">Calcite alone</option><option id="fluorite-trial" value="3" hidden disabled>Fluorite alone</option><option value="difference">Shared − alone</option>
             </select>
           </label>
         </figcaption>
@@ -107,6 +116,11 @@
               <label for="channel">Dissolved field</label>
               <select id="channel"><option value="1">Halite</option><option value="2">Calcite</option><option id="fluorite-channel" value="3" hidden disabled>Fluorite</option></select>
             </div>
+            <div class="control slice layout-control" id="difference-scale-control" hidden>
+              <label for="difference-scale">Color range</label>
+              <select id="difference-scale"><option value="0.03">±0.03</option><option value="0.10" selected>±0.10</option><option value="0.30">±0.30</option></select>
+              <p>Values beyond the range use the end colors.</p>
+            </div>
           </div>
         </fieldset>
         <p id="view-error" class="message" role="status" hidden></p>
@@ -162,7 +176,10 @@
               <div data-run="alone"><dt>Alone</dt><dd><output></output><span class="trial-meter" aria-hidden="true"><span></span></span><small></small></dd></div>
               <div data-run="shared"><dt>Shared</dt><dd><output></output><span class="trial-meter" aria-hidden="true"><span></span></span><small></small></dd></div>
             </dl>
-            <button type="button" class="inspect-trial">Inspect cutaway</button>
+            <div class="trial-actions">
+              <button type="button" class="inspect-trial">Inspect cutaway</button>
+              <button type="button" class="inspect-trial map-difference">Map difference</button>
+            </div>
           </section>
         </template>
       </div>

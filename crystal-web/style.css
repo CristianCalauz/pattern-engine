@@ -67,6 +67,14 @@ h1 em { color: var(--amber); }
 .cool { --amber: #acd9fb; }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
+.difference-legend { flex: 1 1 100%; max-width: 100%; margin: 3px 0 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.difference-legend strong { color: var(--ink); font-weight: 600; }
+.difference-ramp { height: 9px; margin: 6px 0 4px; border: 1px solid #52675c; border-radius: 3px; background: linear-gradient(90deg, #74bfff, #253530, #ffb971); }
+.difference-ticks { display: grid; grid-template-columns: repeat(3, 1fr); }
+.difference-ticks span:nth-child(2) { text-align: center; }
+.difference-ticks span:nth-child(3) { text-align: right; }
+.difference-ticks output { color: var(--ink); font: 0.86rem var(--mono); }
+.difference-ticks small { display: block; font-size: 0.78rem; }
 .times { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
 .times output { color: var(--ink); font-weight: 600; min-width: 3ch; }
 #trial-view-control { display: flex; align-items: center; gap: 8px; }
@@ -137,7 +145,7 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .trial-gains small { display: block; margin-top: 5px; color: var(--muted); font-size: 0.78rem; }
 .trial-meter { display: block; margin-top: 5px; height: 4px; background: var(--raised); border-radius: 3px; }
 .trial-meter span { display: block; height: 100%; border-radius: inherit; background: var(--amber); }
-.inspect-trial { justify-self: start; }
+.trial-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 @media (min-width: 620px) {
   .competition-values.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
