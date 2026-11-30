@@ -3,14 +3,10 @@ import {
   pairedBurstRuns,
   summarizeBurstDeltas,
 } from './burst-paired-metrics.js';
+import { formatBurstDelta, renderBurstPairRows } from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
 
 const el = (id) => document.getElementById('burst-paired-' + id);
-const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
-const signed = new Intl.NumberFormat('en', {
-  signDisplay: 'exceptZero',
-  maximumFractionDigits: 1,
-});
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -30,7 +26,7 @@ function drawPlot(metric, groups) {
   const axis = element('div', '', 'study-axis');
   const ticks = element('div', '', 'study-pair-ticks');
   for (const tick of [-limit, 0, limit]) {
-    ticks.append(element('span', signed.format(tick)));
+    ticks.append(element('span', formatBurstDelta(tick)));
   }
   axis.setAttribute('aria-hidden', 'true');
   axis.append(ticks);
@@ -47,7 +43,7 @@ function drawPlot(metric, groups) {
       point.style.left = position(value);
       point.style.top = `${10 + 80 * index / Math.max(1, pairs.length - 1)}%`;
       point.title = `Pair ${pair.number} · ${
-        signed.format(value)
+        formatBurstDelta(value)
       } ${metric.unit}`;
       lane.append(point);
       points.push({ point, pair });
@@ -61,10 +57,12 @@ function drawPlot(metric, groups) {
     const value = element('span', '', 'study-pair-median');
     value.append(
       element('span', 'Median ', 'sr-only'),
-      signed.format(stats.median),
+      formatBurstDelta(stats.median),
       element(
         'span',
-        `, range ${signed.format(stats.min)} to ${signed.format(stats.max)}`,
+        `, range ${formatBurstDelta(stats.min)} to ${
+          formatBurstDelta(stats.max)
+        }`,
         'sr-only',
       ),
     );
@@ -91,20 +89,7 @@ function showComparison(blocks) {
     );
   function showPair() {
     const pair = currentPair();
-    el('rows').replaceChildren(
-      ...burstPairMetrics.map(({ id, label, read }) => {
-        const row = element('tr');
-        const heading = element('th', label);
-        heading.scope = 'row';
-        row.append(
-          heading,
-          element('td', number.format(read(pair.combined))),
-          element('td', number.format(read(pair.ordinary))),
-          element('td', signed.format(pair.delta[id])),
-        );
-        return row;
-      }),
-    );
+    renderBurstPairRows(el('rows'), pair);
     for (const { point, pair: plotted } of points) {
       point.toggleAttribute('data-selected', plotted === pair);
     }

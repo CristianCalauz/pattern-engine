@@ -67,6 +67,7 @@
               <button id="record-slice-playback" type="button" aria-describedby="slice-playback-help" disabled>Measure slice response</button>
               <button id="load-playback-capture" type="button" disabled>Load saved capture</button>
               <button id="apply-playback-capture" type="button" aria-describedby="apply-playback-help" hidden disabled>Apply saved settings</button>
+              <button id="compare-playback-gates" type="button" aria-describedby="compare-playback-help" disabled>Compare burst gates</button>
               <button id="clear-playback-capture" type="button" hidden>Clear saved capture</button>
               <input id="playback-capture-file" type="file" accept=".json,application/json" hidden>
               <button id="cancel-playback" type="button" hidden>Cancel recording</button>
@@ -84,6 +85,7 @@
               Trace frames during slice measurements
             </label>
             <p id="apply-playback-help" hidden>Applying replaces the field and pauses it at the saved starting step.</p>
+            <p id="compare-playback-help">Compare burst gates restores a saved Cutaway or Attachment setup for two six-second runs.</p>
             <label id="playback-size-option" class="playback-size-option" hidden>
               <input id="match-playback-sizes" type="checkbox" aria-describedby="playback-size-status" disabled>
               Use saved render sizes
@@ -91,6 +93,19 @@
             <p role="status" id="playback-size-status"></p>
             <p role="status" id="playback-capture-status"></p>
             <p role="status" id="playback-capture-file-status"></p>
+            <section class="playback-pair-result" id="playback-pair-result" aria-labelledby="playback-pair-title" hidden>
+              <h3 id="playback-pair-title">Paired burst comparison</h3>
+              <p id="playback-pair-settings"></p>
+              <table>
+                <caption>Change is ordinary minus combined.</caption>
+                <thead><tr><th scope="col">Metric</th><th scope="col">Combined</th><th scope="col">Ordinary</th><th scope="col">Change</th></tr></thead>
+                <tbody id="playback-pair-rows"></tbody>
+              </table>
+              <div class="playback-capture-actions">
+                <button id="download-playback-pair-combined" type="button">Download combined capture</button>
+                <button id="download-playback-pair-ordinary" type="button">Download ordinary capture</button>
+              </div>
+            </section>
             <div id="playback-capture-results"></div>
             <details class="capture-timeline-panel" id="playback-timeline" hidden>
               <summary>Capture timeline</summary>

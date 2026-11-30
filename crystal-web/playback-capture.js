@@ -385,7 +385,7 @@ export function parsePlaybackCaptureFile(text) {
   return file;
 }
 
-function captureDifferences(previous, latest) {
+function captureDifferences(previous, latest, matchSliceProtocol = true) {
   const same = (keys, left, right) =>
     keys.every((key) => left[key] === right[key]);
   const sameSize = (left, right) =>
@@ -409,6 +409,7 @@ function captureDifferences(previous, latest) {
     differences.push('recording duration');
   }
   if (
+    matchSliceProtocol &&
     playbackSliceProtocol(previous) !== playbackSliceProtocol(latest)
   ) {
     differences.push('slice input protocol');
@@ -427,8 +428,12 @@ function captureDifferences(previous, latest) {
   return differences;
 }
 
-export function playbackCapturesMatch(previous, latest) {
-  return captureDifferences(previous, latest).length === 0;
+export function playbackCapturesMatch(
+  previous,
+  latest,
+  { matchSliceProtocol = true } = {},
+) {
+  return captureDifferences(previous, latest, matchSliceProtocol).length === 0;
 }
 
 const rate = (value) => value === null ? '—' : value.toFixed(1);

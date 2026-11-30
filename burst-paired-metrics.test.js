@@ -3,6 +3,8 @@ import {
   ordinaryFrameBurstBatch,
 } from './crystal-web/adaptive-growth.js';
 import {
+  burstPlaybackSetupMatches,
+  compareBurstPair,
   pairedBurstRuns,
   summarizeBurstDeltas,
 } from './crystal-web/burst-paired-metrics.js';
@@ -85,5 +87,32 @@ Deno.test('burst pairs reject missing, duplicate, and mismatched captures', () =
       continue;
     }
     throw new Error('An incomplete or mismatched burst pair was accepted');
+  }
+});
+
+Deno.test('a saved setup can start a burst pair with an unavailable p95', () => {
+  const combined = capture(frameGatedBurstBatch, 500, 25, 45, 94).report;
+  const ordinary = capture(ordinaryFrameBurstBatch, 500, null, 0, 100).report;
+  const saved = { ...combined, schema_version: 3, slice_protocol: undefined };
+  if (
+    burstPlaybackSetupMatches(saved, combined) ||
+    !burstPlaybackSetupMatches(saved, combined, {
+      matchSliceProtocol: false,
+    }) ||
+    burstPlaybackSetupMatches(
+      { ...saved, chart: { ...saved.chart, sample_interval_ms: 250 } },
+      combined,
+      { matchSliceProtocol: false },
+    )
+  ) {
+    throw new Error(
+      'A saved setup can change protocol but must preserve the chart settings',
+    );
+  }
+  const { delta } = compareBurstPair(combined, ordinary);
+  if (delta.p95 !== null || delta.completed !== -45 || delta.throughput !== 6) {
+    throw new Error(
+      'Missing p95 should leave the other paired differences available',
+    );
   }
 });

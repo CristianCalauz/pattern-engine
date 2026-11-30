@@ -1532,3 +1532,13 @@ The 48 fresh runs issued 3,456 slice requests and completed 2,220. The table com
 Under the ordinary gate, fresh p95 was higher in 10 of 12 pairs at both intervals. The 125 ms throughput median changed sign between experiments, and the 500 ms completion median moved from three fewer inputs to a tie. At 500 ms the fresh throughput median was 5.2 steps/s higher alongside a 2.0 ms increase in p95. The paired plots and replay downloads retain all of the fresh observations. [Interactive paired comparison](../crystal-web/paired-profile-study.html#burst-paired-experiment) · [Raw traces](../crystal-web/burst-paired-study-data.json)
 
 Chrome verified every selected pair and all six plotted medians against the archive. It also checked keyboard navigation at 320 px, both individual downloads, the full archive, and a live 500 ms Radeon replay. All 63 Deno tests passed.
+
+### Running paired gate comparisons in the lab
+
+**Compare burst gates** restores a loaded Cutaway or Attachment setup and runs combined evidence first, followed by ordinary-frame evidence. Each run rebuilds the saved Halite field at step 96, restores the saved view and chart, and records the 72-input burst sequence over six seconds. Both runs use the saved pixel sizes and trace setting. A saved steady or fixed-view capture can supply the starting setup.
+
+The comparison keeps its controls locked while switching runs. It waits for in-flight render and chart work before starting the second preparation. The lab checks that both runs match the saved setup and issue the full sequence before publishing a pair. Cancellation clears the active work and keeps any earlier completed pair available. The previous batch and render-size selections are restored when the comparison ends.
+
+The table shows ordinary minus combined using unrounded measurements. It reports p95 slice response, completed requests, and growth throughput, with each capture downloadable for replay. An unavailable p95 appears as a dash while the other metrics remain available. The lab and archived paired study share the comparison and table rendering code. [Live lab](../crystal-web/index.html#playback-capture) · [Archived Radeon pairs](../crystal-web/paired-profile-study.html#burst-paired-experiment)
+
+Chrome ran paired comparisons from saved GPU-resident Attachment, packed-readback Attachment, and steady Cutaway captures on Radeon. It validated the individual downloads against the saved settings and checked the table at 320 px. Cancelling during the second run preserved the previous complete pair. The archived plot and single-trace replay checks also passed. All 64 Deno tests passed.

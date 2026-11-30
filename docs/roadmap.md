@@ -92,6 +92,8 @@ The ordinary-frame preset uses the same cap and arms it from ordinary growth tim
 
 The follow-up recorded 12 fresh pairs per interval on Radeon. The ordinary gate had higher p95 in 10 pairs at both intervals. The 125 ms throughput median changed sign between experiments, and the 500 ms completion median moved from three fewer inputs to a tie. [Paired repeat results](development-log.md#repeating-the-radeon-gate-comparison)
 
-**Make paired gate comparisons available in the lab.** Run both policies from the same saved setup and show the signed changes in p95, completion, and growth throughput together.
+The lab can run both burst gates from a loaded Cutaway or Attachment capture. It reports signed changes in p95, completed inputs, and growth throughput alongside both replay downloads. [Live paired gate comparisons](development-log.md#running-paired-gate-comparisons-in-the-lab)
+
+**Compare both run orders in the lab.** Run the same pair in reverse order and display the two signed results together so visitors can see how much changes between repeats.
 
 Deployment is deferred during local development.

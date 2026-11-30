@@ -4,6 +4,8 @@ import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
+import { burstPlaybackSetupMatches, compareBurstPair } from './burst-paired-metrics.js';
+import { renderBurstPairRows } from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
@@ -54,6 +56,10 @@ for (const batch of [...adaptiveBurstBatches, frameGatedBurstBatch, ordinaryFram
   el('burst-batch-options').append(new Option(adaptiveBurstPolicy(batch).label, batch));
 }
 const adaptiveGrowthStatus = el('adaptive-growth-status');
+const burstPairPolicies = [
+  { batch: frameGatedBurstBatch, label: 'combined gate' },
+  { batch: ordinaryFrameBurstBatch, label: 'ordinary gate' },
+];
 const playbackMeter = el('playback-meter');
 const playbackMeterState = el('playback-meter-state');
 const playbackStepsRate = el('playback-steps-rate');
@@ -66,6 +72,7 @@ const slicePlaybackSequence = el('slice-playback-sequence');
 const tracePlaybackFrames = el('trace-playback-frames');
 const loadPlaybackCapture = el('load-playback-capture');
 const applyPlaybackCapture = el('apply-playback-capture');
+const comparePlaybackGates = el('compare-playback-gates');
 const clearPlaybackCapture = el('clear-playback-capture');
 const playbackCaptureFile = el('playback-capture-file');
 const captureFileStatus = el('playback-capture-file-status');
@@ -199,6 +206,7 @@ let nextPlaybackRefresh = 0;
 let playbackCapture;
 const playbackCaptures = [];
 let savedPlaybackCapture;
+let latestBurstPair;
 let playbackTimeline;
 let playbackTimelineChoices = [];
 let matchedRenderSizes;
@@ -237,8 +245,7 @@ function updateControls() {
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
   tracePlaybackFrames.disabled = slicePlaybackSequence.disabled = recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
   loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = disabled || !halite;
-  applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
-  matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
+  updateSavedPlaybackControls();
   transportToggle.disabled = Boolean(playbackCapture);
   el('live-grid-control').hidden = !halite;
   liveGrid.disabled = disabled || !halite;
@@ -419,15 +426,24 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) finishPlaybackCapture(playbackCapture, 'Recording stopped. Keep the lab tab visible.');
 });
 
+function restoreRecordedSlice(task) {
+  if (task.startSlice !== undefined && slice.value !== task.startSlice) {
+    slice.value = task.startSlice;
+    changeSlice();
+  }
+}
+
 function finishPlaybackCapture(task, message) {
   if (!task || task !== playbackCapture) return;
   clearTimeout(task.sliceTimer);
   playbackCapture = undefined;
   growing = false;
   captureStatus.textContent = message;
-  if (task.startSlice !== undefined && slice.value !== task.startSlice) {
-    slice.value = task.startSlice;
-    changeSlice();
+  restoreRecordedSlice(task);
+  if (task.pair) {
+    growthBatch.value = task.pair.previousBatch;
+    if (matchedRenderSizes !== task.pair.previousSizes) setMatchedRenderSizes(task.pair.previousSizes);
+    else resetPlaybackHistory();
   }
   if (attachmentProfile && attachmentProfile.requestedStep !== stepCount) {
     attachmentProfile.nextAt = -Infinity;
@@ -438,12 +454,17 @@ function finishPlaybackCapture(task, message) {
   status();
 }
 
+function updateSavedPlaybackControls() {
+  applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
+  matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
+  comparePlaybackGates.disabled = applyPlaybackCapture.disabled || savedPlaybackCapture.report.view.mode === 'surface';
+}
+
 function showPlaybackCaptures() {
   applyPlaybackCapture.hidden = clearPlaybackCapture.hidden = !savedPlaybackCapture;
   el('apply-playback-help').hidden = !savedPlaybackCapture;
   el('playback-size-option').hidden = !savedPlaybackCapture;
-  applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
-  matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
+  updateSavedPlaybackControls();
   const selected = playbackTimeline && playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
   playbackTimelineChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report, inspectPlaybackP95);
   playbackTimelinePanel.hidden = playbackTimelineChoices.length === 0;
@@ -452,6 +473,52 @@ function showPlaybackCaptures() {
   const retained = playbackTimelineChoices.findIndex(({ report }) => report === selected);
   playbackTimelineChoice.selectedIndex = retained >= 0 ? retained : playbackTimelineChoices.length - 1;
   showPlaybackTimeline();
+}
+
+function showCompletedBurstPair(pair) {
+  latestBurstPair = pair;
+  const { workload, slice_response: response, chart } = pair.combined;
+  const render = chart.sample_interval_ms === null ? '' : ` · ${chart.sample_interval_ms} ms chart`;
+  el('playback-pair-settings').textContent = `${workload.grid_edge}³ halite · ${response.requested} inputs per run${render}`;
+  renderBurstPairRows(el('playback-pair-rows'), pair);
+  el('playback-pair-result').hidden = false;
+}
+
+for (const policy of ['combined', 'ordinary']) {
+  el(`download-playback-pair-${policy}`).addEventListener('click', () => {
+    if (latestBurstPair) downloadJson(`pattern-engine-playback-burst-pair-${policy}.json`, latestBurstPair[policy]);
+  });
+}
+
+function completePairedPlayback(task, report) {
+  const pair = task.pair;
+  if (!burstPlaybackSetupMatches(pair.reference, report, { matchSliceProtocol: false })) {
+    finishPlaybackCapture(task, 'Comparison stopped. The playback settings changed.');
+    return;
+  }
+  if (report.slice_response.requested !== report.slice_response.planned) {
+    finishPlaybackCapture(task, 'Comparison stopped. The burst sequence did not finish.');
+    return;
+  }
+  pair.reports.push(report);
+  if (pair.reports.length === 1) {
+    clearTimeout(task.sliceTimer);
+    task.ready = false;
+    task.window = undefined;
+    task.pendingSlice = undefined;
+    growing = false;
+    restoreRecordedSlice(task);
+    captureProgress.value = captureWindowMs / 1000;
+    preparePlaybackCapture(task);
+    return;
+  }
+  try {
+    const result = compareBurstPair(...pair.reports);
+    finishPlaybackCapture(task, 'Compared both burst gates. The chamber is paused.');
+    showCompletedBurstPair(result);
+  } catch (error) {
+    finishPlaybackCapture(task, `Comparison stopped. ${error.message}`);
+  }
 }
 
 function showPlaybackTimeline(inputIndex) {
@@ -499,6 +566,8 @@ function updatePlaybackCapture() {
     finishPlaybackCapture(task, 'Recording stopped. Keep the chamber in view.');
     return;
   }
+  const pairRun = task.pair?.reports.length ?? 0;
+  const progressOffset = pairRun * captureWindowMs / 1000;
   if (!task.window) {
     if (dirty || frameWork || sampleWork || attachmentWork) return;
     const [dissolved, rotation, seed] = appliedFieldSettings;
@@ -525,10 +594,12 @@ function updatePlaybackCapture() {
         transport: renderer === 'interactive' && transportToggle.checked,
       },
     };
-    captureProgress.max = captureWindowMs / 1000;
-    captureProgress.value = 0;
+    captureProgress.max = (task.pair ? burstPairPolicies.length : 1) * captureWindowMs / 1000;
+    captureProgress.value = progressOffset;
     captureProgress.hidden = false;
-    captureStatus.textContent = task.scripted ? 'Recording slice response…' : 'Recording…';
+    captureStatus.textContent = task.pair
+      ? `Recording ${burstPairPolicies[pairRun].label} · Run ${pairRun + 1} of 2…`
+      : task.scripted ? 'Recording slice response…' : 'Recording…';
     growing = true;
     lastAdvance = -Infinity;
     resetPlaybackHistory();
@@ -539,57 +610,90 @@ function updatePlaybackCapture() {
   }
   const at = performance.now();
   if (at >= task.window.endsAt) {
+    const report = task.window.report();
+    if (task.pair) {
+      completePairedPlayback(task, report);
+      return;
+    }
     if (playbackCaptures.length === 2) playbackCaptures.shift();
-    playbackCaptures.push(task.window.report());
+    playbackCaptures.push(report);
     showPlaybackCaptures();
     finishPlaybackCapture(task, task.scripted
       ? 'Measured slice response. The chamber is paused.'
       : 'Recorded six seconds. The chamber is paused.');
     return;
   }
-  const progress = Math.floor((at - task.window.startedAt) / 250) / 4;
+  const progress = progressOffset + Math.floor((at - task.window.startedAt) / 250) / 4;
   if (captureProgress.value !== progress) captureProgress.value = progress;
 }
 
-async function startPlaybackCapture(scripted) {
-  if ((scripted ? recordSlicePlayback : recordPlayback).disabled) return;
+function startPlaybackCapture(scripted, pair) {
+  if ((pair ? comparePlaybackGates : scripted ? recordSlicePlayback : recordPlayback).disabled) return;
   if (scripted && typeof lab.frame_submitted_ms !== 'function') {
     captureStatus.textContent = 'Rebuild the WebAssembly package to record frame submission times.';
     return;
   }
   const task = playbackCapture = {
-    ready: false, scripted,
-    sliceProtocol: scripted ? slicePlaybackSequence.value : 'fixed',
-    traceFrames: scripted && tracePlaybackFrames.checked,
-    startSlice: scripted ? slice.value : undefined,
+    ready: false, scripted, pair,
+    sliceProtocol: pair ? 'burst' : scripted ? slicePlaybackSequence.value : 'fixed',
+    traceFrames: pair ? hasPlaybackFrameTrace(pair.reference) : scripted && tracePlaybackFrames.checked,
+    startSlice: scripted && !pair ? slice.value : undefined,
   };
   captureFileReadId++;
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
   growing = false;
+  if (pair) setMatchedRenderSizes(pair.sizes);
+  cancelPlayback.textContent = pair ? 'Cancel comparison' : 'Cancel recording';
   cancelPlayback.hidden = false;
-  captureStatus.textContent = 'Preparing the starting field…';
   if (!visible && !attachmentVisible) view.scrollIntoView({ block: 'start', behavior: 'instant' });
+  preparePlaybackCapture(task);
+}
+
+async function preparePlaybackCapture(task) {
+  const gate = task.pair && burstPairPolicies[task.pair.reports.length];
+  captureStatus.textContent = gate
+    ? `Preparing ${gate.label} · Run ${task.pair.reports.length + 1} of 2…`
+    : 'Preparing the starting field…';
+  const running = () => task === playbackCapture;
   try {
     await analyze('Preparing playback', async active => {
-      if (task !== playbackCapture) return;
-      resetField(active);
-      warmStart = false;
-      clearSampling();
-      attachmentReference = undefined;
-      resetAttachmentProfile();
-      await advanceHalite(active, captureStartStep, () => task === playbackCapture);
-      task.ready = task === playbackCapture;
+      if (!running()) return;
+      if (gate) {
+        await restorePlaybackSetup(active, task.pair.reference, gate.batch, running);
+        if (running()) task.startSlice = slice.value;
+      } else {
+        resetField(active);
+        warmStart = false;
+        clearSampling();
+        attachmentReference = undefined;
+        resetAttachmentProfile();
+        await advanceHalite(active, captureStartStep, running);
+      }
+      task.ready = running();
     });
   } catch (error) {
-    finishPlaybackCapture(task, `Recording stopped. ${error}`);
+    finishPlaybackCapture(task, `${gate ? 'Comparison' : 'Recording'} stopped. ${error}`);
   }
 }
 
 recordPlayback.addEventListener('click', () => startPlaybackCapture(false));
 recordSlicePlayback.addEventListener('click', () => startPlaybackCapture(true));
+comparePlaybackGates.addEventListener('click', () => {
+  if (comparePlaybackGates.disabled) return;
+  const reference = savedPlaybackCapture.report;
+  const problem = playbackRestoreProblem(reference);
+  const sizes = savedRenderSizes(reference);
+  if (problem || !sizes) {
+    captureStatus.textContent = problem ?? 'The saved sizes exceed the lab’s render limits.';
+    return;
+  }
+  startPlaybackCapture(true, {
+    reference, sizes, reports: [], previousBatch: growthBatch.value, previousSizes: matchedRenderSizes,
+  });
+});
 
 cancelPlayback.addEventListener('click', () => {
-  finishPlaybackCapture(playbackCapture, 'Recording cancelled.');
+  finishPlaybackCapture(playbackCapture, playbackCapture?.pair ? 'Comparison cancelled.' : 'Recording cancelled.');
 });
 
 loadPlaybackCapture.addEventListener('click', () => {
@@ -626,19 +730,43 @@ clearPlaybackCapture.addEventListener('click', () => {
   loadPlaybackCapture.focus();
 });
 
+function playbackRestoreProblem(report) {
+  const { yaw, pitch, distance } = report.view.camera;
+  const fieldProblem = savedFieldRestoreProblem(report.workload);
+  if (fieldProblem) return fieldProblem;
+  if (Math.abs(yaw) >= 2 * Math.PI || Math.abs(pitch) > cameraPitchLimit ||
+      distance < cameraMinDistance || distance > cameraMaxDistance) {
+    return 'The saved camera falls outside the live orbit and zoom controls.';
+  }
+}
+
+async function restorePlaybackSetup(active, report, batch = report.growth_batch, shouldContinue) {
+  const { workload, view: savedView, chart } = report;
+  const { yaw, pitch, distance } = savedView.camera;
+  if (chart.renderer === 'resident') await active.prepare_profile_chart(liveProfileChart.gpuCanvas, true);
+  if (shouldContinue && !shouldContinue()) return;
+  await seedSavedHalite(active, workload);
+  await advanceHalite(active, workload.start_step, shouldContinue);
+  if (shouldContinue && !shouldContinue()) return;
+  growthBatch.value = String(batch);
+  Object.assign(camera, { yaw, pitch, distance });
+  setCut(savedView.mode !== 'surface', savedView.mode === 'attachment');
+  if (savedView.slice_percent !== null) slice.value = String(savedView.slice_percent);
+  transportToggle.checked = chart.transport;
+  if (chart.sample_interval_ms !== null) liveProfileInterval.value = String(chart.sample_interval_ms);
+  liveProfileNotice.textContent = '';
+  selectAttachmentChart(chart.renderer === 'off' ? 'interactive' : chart.renderer);
+  updateLabels();
+  sizeCanvas();
+}
+
 applyPlaybackCapture.addEventListener('click', async () => {
   if (applyPlaybackCapture.disabled) return;
   const { name, report } = savedPlaybackCapture;
-  const { workload, view: savedView, chart } = report;
-  const { yaw, pitch, distance } = savedView.camera;
-  const fieldProblem = savedFieldRestoreProblem(workload);
-  if (fieldProblem) {
-    captureStatus.textContent = fieldProblem;
-    return;
-  }
-  if (Math.abs(yaw) >= 2 * Math.PI || Math.abs(pitch) > cameraPitchLimit ||
-      distance < cameraMinDistance || distance > cameraMaxDistance) {
-    captureStatus.textContent = 'The saved camera falls outside the live orbit and zoom controls.';
+  const { view: savedView, chart } = report;
+  const problem = playbackRestoreProblem(report);
+  if (problem) {
+    captureStatus.textContent = problem;
     return;
   }
   growing = false;
@@ -648,24 +776,10 @@ applyPlaybackCapture.addEventListener('click', async () => {
   if (!visible && !attachmentVisible) view.scrollIntoView({ block: 'start', behavior: 'instant' });
   try {
     await analyze('Applying saved settings', async active => {
-      if (chart.renderer === 'resident') {
-        await active.prepare_profile_chart(liveProfileChart.gpuCanvas, true);
-      }
-      await seedSavedHalite(active, workload);
-      await advanceHalite(active, workload.start_step);
-      growthBatch.value = String(report.growth_batch);
+      await restorePlaybackSetup(active, report);
       const protocol = playbackSliceProtocol(report);
       if (protocol !== 'fixed') slicePlaybackSequence.value = protocol;
       tracePlaybackFrames.checked = hasPlaybackFrameTrace(report);
-      Object.assign(camera, { yaw, pitch, distance });
-      setCut(savedView.mode !== 'surface', savedView.mode === 'attachment');
-      if (savedView.slice_percent !== null) slice.value = String(savedView.slice_percent);
-      transportToggle.checked = chart.transport;
-      if (chart.sample_interval_ms !== null) liveProfileInterval.value = String(chart.sample_interval_ms);
-      liveProfileNotice.textContent = '';
-      selectAttachmentChart(chart.renderer === 'off' ? 'interactive' : chart.renderer);
-      updateLabels();
-      sizeCanvas();
       if (!matchedRenderSizes) {
         const viewports = [['Canvas', [canvas.width, canvas.height], savedView.viewport_px]];
         if (chart.viewport_px) viewports.push(['Chart', sizeLivePlaybackChart(), chart.viewport_px]);
@@ -935,7 +1049,7 @@ function updateFrame(now) {
     }
   } catch (error) {
     if (String(error).startsWith('Live profile chart:')) {
-      if (playbackCapture?.window) {
+      if (playbackCapture?.window || playbackCapture?.pair) {
         finishPlaybackCapture(playbackCapture, 'Recording stopped. The GPU chart switched to packed readback.');
       }
       selectAttachmentChart('readback');

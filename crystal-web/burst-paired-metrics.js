@@ -2,7 +2,10 @@ import {
   frameGatedBurstBatch,
   ordinaryFrameBurstBatch,
 } from './adaptive-growth.js';
-import { playbackCapturesMatch } from './playback-capture.js';
+import {
+  playbackCapturesMatch,
+  playbackSliceProtocol,
+} from './playback-capture.js';
 
 export const burstPairMetrics = [
   {
@@ -28,6 +31,36 @@ export const burstPairMetrics = [
   },
 ];
 
+export function burstPlaybackSetupMatches(previous, latest, options) {
+  return playbackCapturesMatch(previous, latest, options) &&
+    previous.chart.renderer === latest.chart.renderer &&
+    previous.chart.sample_interval_ms === latest.chart.sample_interval_ms &&
+    previous.chart.transport === latest.chart.transport;
+}
+
+export function compareBurstPair(combined, ordinary) {
+  if (
+    combined?.growth_batch !== frameGatedBurstBatch ||
+    ordinary?.growth_batch !== ordinaryFrameBurstBatch ||
+    playbackSliceProtocol(combined) !== 'burst' ||
+    !burstPlaybackSetupMatches(combined, ordinary) ||
+    combined.slice_response.requested !== ordinary.slice_response.requested
+  ) {
+    throw new Error(
+      'The two burst policies must use the same replay settings.',
+    );
+  }
+  const delta = Object.fromEntries(burstPairMetrics.map(({ id, read }) => {
+    const before = read(combined);
+    const after = read(ordinary);
+    return [
+      id,
+      Number.isFinite(before) && Number.isFinite(after) ? after - before : null,
+    ];
+  }));
+  return { combined, ordinary, delta };
+}
+
 export function pairedBurstRuns(blocks) {
   const byInterval = new Map();
   for (const { block, interval, captures } of blocks) {
@@ -49,32 +82,19 @@ export function pairedBurstRuns(blocks) {
       repeats.set(repeat, pair);
     }
     for (const { combined, ordinary } of repeats.values()) {
-      if (
-        !combined || !ordinary || !playbackCapturesMatch(combined, ordinary) ||
-        combined.chart.sample_interval_ms !== interval ||
-        ordinary.chart.sample_interval_ms !== interval ||
-        combined.chart.renderer !== ordinary.chart.renderer ||
-        combined.chart.transport !== ordinary.chart.transport ||
-        combined.slice_response.requested !== ordinary.slice_response.requested
-      ) {
+      const pair = compareBurstPair(combined, ordinary);
+      if (combined.chart.sample_interval_ms !== interval) {
         throw new Error(
           'The two burst policies must use the same replay settings.',
         );
       }
-      const delta = Object.fromEntries(burstPairMetrics.map(({ id, read }) => {
-        const before = read(combined);
-        const after = read(ordinary);
-        if (!Number.isFinite(before) || !Number.isFinite(after)) {
-          throw new Error('A burst pair is missing a measurement.');
-        }
-        return [id, after - before];
-      }));
+      if (Object.values(pair.delta).some((value) => value === null)) {
+        throw new Error('A burst pair is missing a measurement.');
+      }
       pairs.push({
         number: pairs.length + 1,
         block,
-        combined,
-        ordinary,
-        delta,
+        ...pair,
       });
     }
     byInterval.set(interval, pairs);
