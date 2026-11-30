@@ -516,3 +516,22 @@ The repeat sweep preserved the ordering at every size and stage. At 128³ pre-gr
 The first Direct3D 12 sweep exposed a discrepancy near saturation at 33³ pre-grown. On layer 13 the tiled shader counted 916 eligible voxels and the scalar model counted 912. The shared viewer predicate now compares the diffused amount directly to saturation, keeping that decision independent of the subtraction used to compute available material. Both kernels matched the scalar count exactly at every layer on both backends after the change. The offscreen fixtures exercise both reducers on fresh, grown, fully eligible, and undersaturated fields.
 
 The 12³, 17³, and 160³ cases also matched on both backends. The bundled LLVM linker restored the native Windows build. All 18 Rust tests, 11 Deno tests, native fusion checks on both backends, and 15 Chrome benchmark combinations passed. The browser checks also passed for the attachment chart, point probe, line profile, and replay.
+
+### Overlapping profile readback with playback
+
+The growth frame and attachment profile now have separate completion promises. The profile copies its counts into a single reusable staging buffer, and its WebAssembly future owns a buffer handle while the map is pending. The frame registers its queue completion fence before the profile map starts. Playback remains paced by frame completion. While the staging slot is occupied the chart keeps its latest sample, and the next profile waits for the slot to be unmapped. [WebGPU promise ordering](https://gpuweb.github.io/gpuweb/#promise-ordering)
+
+Each read carries its sampled step and identifies the chamber that submitted it. Restarting or switching views invalidates that result. Pausing requests a profile at the final step as soon as the staging slot is free. In a Chrome test the staging buffer stayed mapped from step 72 through step 86, a point probe finished during that hold, and the chart caught up at paused step 90. A separate restart drew the undersaturated chamber before the old read completed and only displayed the new zero count.
+
+The Chrome comparison used the 64³ halite attachment view with the default seed pair. Each row reports the range across two 6.5-second runs. The previous build was commit `04b3ebe`. One submitted growth frame advances two steps. Frame completion was measured from the WebAssembly frame call to the scene-step update. Profile latency used the same start and ended when the chart showed that sample's step. The delayed runs added 180 ms to the attachment map promise after the browser had mapped its staging buffer.
+
+| Build and map delay | Growth frames | 95th-percentile growth frame gap | Median completion of a sampled frame | Median profile latency |
+| --- | ---: | ---: | ---: | ---: |
+| Previous, normal | 131 | 50.7–51.6 ms | 3.90–5.10 ms | 3.90–5.10 ms |
+| Separate readback, normal | 131 | 51.1–51.2 ms | 3.25–3.40 ms | 3.35–3.90 ms |
+| Previous, 180 ms delay | 58–60 | 201.6–202.8 ms | 184.7–186.4 ms | 184.7–186.4 ms |
+| Separate readback, 180 ms delay | 126–130 | 51.2–54.2 ms | 2.35–3.80 ms | 184.4–187.8 ms |
+
+The normal runs had the same growth cadence and delivered 24–25 profile maps each. Under the injected delay, playback continued at close to its normal cadence while the profile took about 185 ms to arrive. One delayed run with separate readback had a 149.6 ms frame gap, above its 54.2 ms 95th percentile.
+
+The release build, 18 Rust tests, 11 Deno tests, native height and fusion checks, and offscreen shader fixtures passed. Chrome passed the mapped-buffer test, existing chart and probe checks, line-profile replay, and all 15 benchmark combinations.

@@ -121,6 +121,7 @@ let attachmentVisible = false;
 let activity;
 let reset = false;
 let frameWork;
+let attachmentWork;
 let pointer;
 let probeSelection;
 let pendingProbe;
@@ -254,6 +255,18 @@ pinAttachment.addEventListener('click', () => {
   showAttachmentProfile();
 });
 
+function readAttachmentProfile(active, profile, step) {
+  attachmentWork = active.read_attachment_profile().then(counts => {
+    if (active !== lab || profile !== attachmentProfile) return;
+    profile.latest = { counts, step };
+    showAttachmentProfile();
+  }).catch(error => {
+    if (active === lab && profile === attachmentProfile) {
+      unavailable(error, 'The graphics device disconnected. Reload to retry.');
+    }
+  }).finally(() => { attachmentWork = undefined; });
+}
+
 function updateFrame(now) {
   requestAnimationFrame(updateFrame);
   if (!lab || frameWork || sampleWork || activity || (!visible && !attachmentVisible)) return;
@@ -267,34 +280,34 @@ function updateFrame(now) {
     } else if (canvas.hidden) {
       steps = warmSteps;
     }
-    if (!dirty && !steps) return;
+    const profile = attachmentProfile;
+    const measure = Boolean(profile && !attachmentWork && now >= profile.nextAt &&
+      (steps || profile.nextAt === -Infinity));
+    if (!dirty && !steps && !measure) return;
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
-    const profile = attachmentProfile;
-    const measure = Boolean(profile && now >= profile.nextAt &&
-      (steps || profile.nextAt === -Infinity));
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure);
     if (!drawn) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
-    const sampledStep = stepCount;
-    if (measure) {
-      profile.step = sampledStep;
-      profile.nextAt = now + 250;
-    }
     dirty = false;
-    frameWork = (measure ? active.read_attachment_profile() : active.wait_for_frame()).then(counts => {
+    // Register the frame completion fence before starting the independent map.
+    frameWork = active.wait_for_frame().then(() => {
+      if (active !== lab) return;
       canvas.hidden = false;
       poster.hidden = true;
-      if (counts && profile === attachmentProfile && active === lab) {
-        profile.latest = { counts, step: sampledStep };
-        showAttachmentProfile();
-      }
       status();
-    }).catch(error => unavailable(error, 'The graphics device disconnected. Reload to retry.'))
+    }).catch(error => {
+      if (active === lab) unavailable(error, 'The graphics device disconnected. Reload to retry.');
+    })
       .finally(() => { frameWork = undefined; });
+    if (measure) {
+      profile.requestedStep = stepCount;
+      profile.nextAt = now + 250;
+      readAttachmentProfile(active, profile, stepCount);
+    }
   } catch (error) {
     unavailable(error, 'The graphics device stopped responding. Reload to retry.');
   }
@@ -355,9 +368,8 @@ slice.addEventListener('input', changeSlice);
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => {
   growing = !growing;
-  if (!growing && attachmentProfile && attachmentProfile.step !== stepCount) {
+  if (!growing && attachmentProfile && attachmentProfile.requestedStep !== stepCount) {
     attachmentProfile.nextAt = -Infinity;
-    dirty = true;
   }
   status();
 });
@@ -995,6 +1007,7 @@ async function analyze(label, work) {
   try {
     await frameWork;
     await sampleWork;
+    await attachmentWork;
     if (lab !== active) throw new Error('The graphics device disconnected.');
     await new Promise(resolve => setTimeout(resolve, 45));
     await work(active);

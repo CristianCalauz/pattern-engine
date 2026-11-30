@@ -551,13 +551,16 @@ impl Gpu {
         #[cfg(not(target_arch = "wasm32"))]
         return self.poll();
         #[cfg(target_arch = "wasm32")]
-        {
-            let (sender, receiver) = oneshot::channel();
-            self.queue.on_submitted_work_done(move || {
-                let _ = sender.send(());
-            });
-            receiver.await.map_err(|error| error.to_string())
-        }
+        return self.submitted_work().await;
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn submitted_work(&self) -> impl Future<Output = Result<(), String>> + use<> {
+        let (sender, receiver) = oneshot::channel();
+        self.queue.on_submitted_work_done(move || {
+            let _ = sender.send(());
+        });
+        async move { receiver.await.map_err(|error| error.to_string()) }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -572,28 +575,37 @@ impl Gpu {
     }
 
     pub(crate) async fn map_bytes(&self, buffer: &wgpu::Buffer) -> Result<Vec<u8>, String> {
-        let slice = buffer.slice(..);
-        let (sender, receiver) = oneshot::channel();
-        slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = sender.send(result);
-        });
+        let mapping = map_readback(buffer);
         #[cfg(not(target_arch = "wasm32"))]
         self.poll()?;
+        mapping.await
+    }
+
+    pub fn encoder(&self, label: &str) -> wgpu::CommandEncoder {
+        self.device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
+    }
+}
+
+pub(crate) fn map_readback(
+    buffer: &wgpu::Buffer,
+) -> impl Future<Output = Result<Vec<u8>, String>> + '_ {
+    let slice = buffer.slice(..);
+    let (sender, receiver) = oneshot::channel();
+    slice.map_async(wgpu::MapMode::Read, move |result| {
+        let _ = sender.send(result);
+    });
+    async move {
         receiver
             .await
             .map_err(|error| error.to_string())?
             .map_err(|error| error.to_string())?;
         let bytes = slice
             .get_mapped_range()
-            .map_err(|error| error.to_string())?
-            .to_vec();
+            .map(|range| range.to_vec())
+            .map_err(|error| error.to_string());
         buffer.unmap();
-        Ok(bytes)
-    }
-
-    pub fn encoder(&self, label: &str) -> wgpu::CommandEncoder {
-        self.device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
+        bytes
     }
 }
 

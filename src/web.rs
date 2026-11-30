@@ -1,6 +1,7 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, cell::Cell, rc::Rc};
 
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::future_to_promise;
 use web_sys::HtmlCanvasElement;
 
 use crate::{
@@ -128,9 +129,17 @@ pub struct Lab {
     probe: SliceSampler,
     attachment_probe: SliceSampler,
     attachment_profile: AttachmentProfile,
+    attachment_readback: Rc<Cell<AttachmentReadback>>,
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AttachmentReadback {
+    Idle,
+    Submitted,
+    Mapping,
 }
 
 struct Scene {
@@ -468,6 +477,7 @@ pub async fn create_lab(
         probe,
         attachment_probe,
         attachment_profile,
+        attachment_readback: Rc::new(Cell::new(AttachmentReadback::Idle)),
         profile,
         profile_endpoints,
         trials: None,
@@ -562,6 +572,10 @@ impl Lab {
         attachment: Option<bool>,
         measure_attachment: Option<bool>,
     ) -> Result<bool, JsValue> {
+        let measure_attachment = measure_attachment.unwrap_or(false);
+        if measure_attachment && self.attachment_readback.get() != AttachmentReadback::Idle {
+            return Err(js("The attachment profile readback is still in use."));
+        }
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
             | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
@@ -659,21 +673,34 @@ impl Lab {
             }
             pass.draw(0..3, 0..1);
         }
-        if attachment && measure_attachment.unwrap_or(false) {
+        if attachment && measure_attachment {
             self.attachment_profile.encode(&mut encoder, group, None);
             self.attachment_profile.encode_copy(&mut encoder);
+            self.attachment_readback.set(AttachmentReadback::Submitted);
         }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(texture);
         Ok(true)
     }
 
-    pub async fn wait_for_frame(&self) -> Result<(), JsValue> {
-        self.gpu.finish().await.map_err(js)
+    pub fn wait_for_frame(&self) -> js_sys::Promise {
+        let work = self.gpu.submitted_work();
+        future_to_promise(async move { work.await.map(|()| JsValue::UNDEFINED).map_err(js) })
     }
 
-    pub async fn read_attachment_profile(&self) -> Result<Vec<u32>, JsValue> {
-        self.attachment_profile.read(&self.gpu).await.map_err(js)
+    pub fn read_attachment_profile(&self) -> Result<js_sys::Promise, JsValue> {
+        if self.attachment_readback.get() != AttachmentReadback::Submitted {
+            return Err(js("No new attachment profile has been submitted."));
+        }
+        let state = Rc::clone(&self.attachment_readback);
+        let read = self.attachment_profile.read();
+        state.set(AttachmentReadback::Mapping);
+        Ok(future_to_promise(async move {
+            let counts = read.await;
+            state.set(AttachmentReadback::Idle);
+            let counts = counts.map_err(js)?;
+            Ok(js_sys::Uint32Array::from(counts.as_slice()).into())
+        }))
     }
 
     pub async fn probe_attachment(

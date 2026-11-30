@@ -86,7 +86,7 @@ Select **Attachment** in the halite viewer and move **Slice height** through the
 
 **Attachment by height** charts the share of eligible voxels in each of the 64 horizontal layers. Click or tap the chart to move the cutaway. With chart focus, use the arrow keys to move one layer and **Home** or **End** to reach the bottom or top. The selected layer shows its exact count out of 4,096 voxels.
 
-Select **Pin current profile** to overlay a dashed reference while growth continues. Both profiles show their sampled steps and selected-layer counts. **Clear reference** removes the overlay, and restarting clears it for the next run. The live profile refreshes about four times per second and updates at the paused step. One GPU dispatch fills the profile and transfers 256 bytes.
+Select **Pin current profile** to overlay a dashed reference while growth continues. Both profiles show their sampled steps and selected-layer counts. **Clear reference** removes the overlay, and restarting clears it for the next run. The live profile refreshes about four times per second and catches up to the exact step when you pause. One GPU dispatch fills the profile and reads back 256 bytes while playback continues.
 
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
 

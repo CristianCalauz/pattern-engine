@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 
-use crate::gpu::{self, Gpu, buffer_binding, entry};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::gpu::Gpu;
+use crate::gpu::{self, buffer_binding, entry};
 
 pub(crate) const VIEW_FIELD_SHADER: &str = concat!(
     include_str!("shaders/attachment.wgsl"),
@@ -145,13 +147,24 @@ impl AttachmentProfile {
         encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
     }
 
-    pub(crate) async fn read(&self, gpu: &Gpu) -> Result<Vec<u32>, String> {
-        let bytes = gpu.map_bytes(&self.readback).await?;
-        Ok(bytes
-            .chunks_exact(size_of::<u32>())
-            .map(bytemuck::pod_read_unaligned)
-            .collect())
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn read(&self, gpu: &Gpu) -> Result<Vec<u32>, String> {
+        gpu.map_bytes(&self.readback).await.map(decode_counts)
     }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn read(&self) -> impl Future<Output = Result<Vec<u32>, String>> + use<> {
+        // The map owns its handle so frame submission can keep borrowing the lab mutably.
+        let buffer = self.readback.clone();
+        async move { gpu::map_readback(&buffer).await.map(decode_counts) }
+    }
+}
+
+fn decode_counts(bytes: Vec<u8>) -> Vec<u32> {
+    bytes
+        .chunks_exact(size_of::<u32>())
+        .map(bytemuck::pod_read_unaligned)
+        .collect()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
