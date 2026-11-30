@@ -1,3 +1,4 @@
+import { createScalingChart } from './benchmark-scaling.js';
 import { createProfilePlot } from './line-profile.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 
@@ -150,6 +151,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('view-error').textContent = message;
   el('view-error').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
+  el('bench-scaling').hidden = true;
   el('competition-status').textContent = 'A WebGPU adapter is required for the growth comparison.';
   sharedTrialStatus.textContent = 'A WebGPU adapter is required for the mineral trials.';
   if (error) console.info('Pattern Engine', error);
@@ -254,6 +256,7 @@ mineral.addEventListener('change', () => {
   showBenchmark();
 });
 grid.addEventListener('change', showBenchmark);
+startingField.addEventListener('change', showBenchmarkScaling);
 slice.addEventListener('input', () => { clearSampling(); updateLabels(); dirty = true; });
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => { growing = !growing; status(); });
@@ -748,6 +751,18 @@ const benchmarkFields = {
   fresh: { name: 'Fresh seed', step: 0 },
   grown: { name: 'Pre-grown', step: 96 },
 };
+const showScalingChart = createScalingChart(el('bench-scaling'), labels);
+
+function showBenchmarkScaling() {
+  if (!lab) return;
+  const experiment = mineral.value;
+  const field = startingField.value;
+  const reports = Array.from(grid.options, ({ value }) => {
+    const size = Number(value);
+    return { size, workload: size ** 3 * STEPS, results: benchmarkReports.get(`${experiment}/${value}`)?.fields[field] };
+  });
+  showScalingChart(minerals[experiment].name, benchmarkFields[field].name, reports);
+}
 
 function showBenchmark() {
   const report = benchmarkReports.get(`${mineral.value}/${grid.value}`);
@@ -759,6 +774,7 @@ function showBenchmark() {
     el('bench-reports').replaceChildren();
     benchStatus.textContent = 'Run the benchmark to compare this device’s results.';
   }
+  showBenchmarkScaling();
 }
 
 function reportCard(field, results, workload, longest, workgroups) {
@@ -847,8 +863,8 @@ run.addEventListener('click', async () => {
           workgroups: [null, active.direct_workgroup(), active.tiled_workgroup()],
         };
         report.fields[field] = results.map(result => {
-          const { median_ms, min_ms, max_ms, pass_ms, max_error, salt_drift, valid } = result;
-          return { median_ms, min_ms, max_ms, pass_ms, max_error, salt_drift, valid };
+          const { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid } = result;
+          return { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid };
         });
         report.lastMeasured = benchmarkFields[field].name;
         benchmarkReports.set(key, report);
@@ -1106,6 +1122,7 @@ async function start() {
     lab = await engine.create_lab(canvas, ...experimentParameters());
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
     updateControls();
+    showBenchmarkScaling();
     requestAnimationFrame(updateFrame);
   } catch (error) {
     unavailable(error, 'The live solver could not start. Check that the WebAssembly build and WebGPU are available.');

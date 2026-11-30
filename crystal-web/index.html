@@ -256,6 +256,33 @@
             <p class="validation"></p>
           </section>
         </template>
+        <section class="bench-scaling" id="bench-scaling" aria-labelledby="scaling-title" hidden>
+          <div class="scaling-heading">
+            <div><h3 id="scaling-title">Scaling by grid size</h3><p id="scaling-selection"></p></div>
+            <div class="modes" role="group" aria-label="Scaling timing">
+              <button type="button" id="scaling-wall" aria-pressed="true">Wall time</button>
+              <button type="button" id="scaling-pass" aria-pressed="false" disabled>GPU pass</button>
+            </div>
+          </div>
+          <p class="scaling-note" id="scaling-note"></p>
+          <div class="scaling-grids" id="scaling-grids"></div>
+          <template id="scaling-grid-template">
+            <section class="scaling-grid">
+              <header><h4></h4><span class="scaling-workload"></span></header>
+              <p class="scaling-empty"></p>
+              <div class="scaling-axis" aria-hidden="true"><span>0</span><span></span><span></span></div>
+              <ul class="scaling-series" role="list" aria-label="Timing in milliseconds"></ul>
+              <p class="validation failed" hidden>Validation failed for this run.</p>
+            </section>
+          </template>
+          <template id="scaling-series-template">
+            <li>
+              <div class="scaling-time"><span></span><strong></strong></div>
+              <div class="scaling-track" aria-hidden="true"><span class="scaling-median"></span><span class="scaling-range"></span></div>
+              <small></small>
+            </li>
+          </template>
+        </section>
         <details><summary>How timing works</summary><p>Both starting fields use one seed per mineral with fixed dissolved levels and orientation. Pre-grown uses the CPU field after 96 growth steps. Each path starts from the same snapshot for one warm-up and five samples. GPU wall time covers submission through completion, with separate GPU pass times when available. Preparation, readback, and rendering are outside the measurement. Both GPU results are checked against the CPU output and the original inventory for each mineral.</p></details>
       </div>
     </section>
