@@ -1,3 +1,4 @@
+import { adaptiveBurstBatch, isAdaptiveBatch } from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
 import {
@@ -263,7 +264,7 @@ export function parsePlaybackCaptureFile(text) {
     !named(seedLabels, workload.seed_layout) ||
     !within(workload.initial_dissolved_level, 0, 0.9) ||
     !within(workload.rotation_degrees, 0, 45) ||
-    !(file.growth_batch === 'adaptive' ||
+    !(isAdaptiveBatch(file.growth_batch) ||
       growthBatches.includes(file.growth_batch))
   ) {
     throw new Error(
@@ -291,12 +292,14 @@ export function parsePlaybackCaptureFile(text) {
   ) {
     throw new Error('The capture has invalid view or chart settings.');
   }
-  const batches = file.growth_batch === 'adaptive'
+  const batches = isAdaptiveBatch(file.growth_batch)
     ? growthBatches
     : [file.growth_batch];
   const { growth_batches: growth, chart_updates: charts } = file;
   if (
-    !validEvents(growth, (event) => batches.includes(event.steps)) ||
+    !validEvents(growth, (event) =>
+      batches.includes(event.steps) ||
+      (file.growth_batch === adaptiveBurstBatch && event.steps === 1)) ||
     !validEvents(
       charts,
       (event, i) =>
@@ -465,7 +468,9 @@ export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
     [
       'Batch',
       (report) =>
-        report.growth_batch === 'adaptive'
+        report.growth_batch === adaptiveBurstBatch
+          ? 'Adaptive · bursts'
+          : report.growth_batch === 'adaptive'
           ? 'Adaptive'
           : report.growth_batch + ' steps',
     ],

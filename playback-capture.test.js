@@ -413,3 +413,33 @@ Deno.test('burst imports reject a different plan and compare within the burst pr
     throw new Error('Burst comparison used the wrong input protocol');
   }
 });
+
+Deno.test('the burst-aware Adaptive preset can replay single-step growth', () => {
+  const capture = createPlaybackCapture(
+    { ...settings, growth_batch: 'adaptive-burst' },
+    0,
+    'burst',
+  );
+  capture.growth(14, 1);
+  capture.growth(60, 8);
+  const report = capture.report();
+  const imported = parsePlaybackCaptureFile(JSON.stringify(report));
+  if (
+    imported.growth_batch !== 'adaptive-burst' ||
+    imported.completed.growth_steps !== 9 ||
+    !playbackCapturesMatch(imported, { ...imported, growth_batch: 'adaptive' })
+  ) {
+    throw new Error('Adaptive burst settings or completed batches changed');
+  }
+  let accepted = true;
+  try {
+    parsePlaybackCaptureFile(
+      JSON.stringify({ ...report, growth_batch: 'adaptive' }),
+    );
+  } catch {
+    accepted = false;
+  }
+  if (accepted) {
+    throw new Error('Ordinary Adaptive accepted reserved one-step batches');
+  }
+});

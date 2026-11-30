@@ -74,6 +74,8 @@ The lab records 72-input bursts and reports which requests reached a completed f
 
 The case study compares completion rate, response time, and growth throughput across fixed and adaptive batches on both adapters. All 32 burst captures can be inspected and replayed. [Matched burst results](development-log.md#comparing-batch-settings-under-bursts)
 
-**Test a burst-aware scheduling policy.** Compare Adaptive with a variant that adjusts batch size when slice requests arrive close together.
+The lab offers **Adaptive · bursts**, which limits growth to one step during closely spaced inputs. Matched runs on both GPUs measure its effect on completion, latency, and throughput. [Adaptive burst experiment](development-log.md#testing-one-step-growth-during-bursts)
+
+**Tune the burst cap.** Compare shorter hold windows or larger burst batches to measure how much growth throughput can be recovered on Radeon.
 
 Deployment is deferred during local development.

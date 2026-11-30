@@ -1,4 +1,5 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
+import { adaptiveBurstBatch } from './crystal-web/adaptive-growth.js';
 import {
   isScriptedPlaybackCapture,
   parsePlaybackCaptureFile,
@@ -14,12 +15,14 @@ const adapter = options.find((value) =>
   /^--adapter-luid=-?\d+,\d+$/.test(value)
 );
 const count = repeats ? Number(repeats.split('=')[1]) : 4;
+const compareBurst = options.includes('--compare-burst-adaptive');
 if (
   !chrome || !file || !Number.isSafeInteger(count) ||
-  options.length !== Number(Boolean(repeats)) + Number(Boolean(adapter))
+  options.length !==
+    Number(Boolean(repeats)) + Number(Boolean(adapter)) + Number(compareBurst)
 ) {
   throw new Error(
-    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=4]',
+    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=4] [--compare-burst-adaptive]',
   );
 }
 
@@ -42,7 +45,9 @@ const viewport = {
   deviceScaleFactor: 1.25,
   mobile: false,
 };
-const batches = [2, 4, 8, 'adaptive'];
+const batches = compareBurst
+  ? ['adaptive', adaptiveBurstBatch]
+  : [2, 4, 8, 'adaptive'];
 
 function observeAdapter() {
   const request = GPU.prototype.requestAdapter;

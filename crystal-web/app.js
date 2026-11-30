@@ -1,4 +1,4 @@
-import { createAdaptiveGrowth } from './adaptive-growth.js';
+import { adaptiveBurstBatch, createAdaptiveGrowth, isAdaptiveBatch } from './adaptive-growth.js';
 import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
@@ -404,8 +404,8 @@ function resetPlaybackRates() {
 
 function resetPlaybackHistory() {
   resetPlaybackRates();
-  adaptiveGrowth = createAdaptiveGrowth();
-  adaptiveGrowthStatus.hidden = growthBatch.value !== 'adaptive';
+  adaptiveGrowth = createAdaptiveGrowth(growthBatch.value === adaptiveBurstBatch);
+  adaptiveGrowthStatus.hidden = !isAdaptiveBatch(growthBatch.value);
   adaptiveGrowthStatus.textContent = 'Starts at 2 steps';
 }
 
@@ -513,7 +513,7 @@ function updatePlaybackCapture() {
         camera: { ...camera },
         viewport_px: [canvas.width, canvas.height],
       },
-      growth_batch: growthBatch.value === 'adaptive' ? 'adaptive' : Number(growthBatch.value),
+      growth_batch: isAdaptiveBatch(growthBatch.value) ? growthBatch.value : Number(growthBatch.value),
       chart: {
         renderer,
         sample_interval_ms: liveChart ? attachmentProfile.intervalMs : null,
@@ -845,9 +845,9 @@ function updateFrame(now) {
     const trial = viewedTrial();
     const advance = trial === undefined && growing && now - lastAdvance >= 40;
     const batch = mineral.value === 'halite' ? growthBatch.value : '2';
-    const adaptive = advance && batch === 'adaptive' && !reset && !warmStart
+    const adaptive = advance && isAdaptiveBatch(batch) && !reset && !warmStart
       ? adaptiveGrowth : undefined;
-    let steps = advance ? (batch === 'adaptive' ? 2 : Number(batch)) : 0;
+    let steps = advance ? (isAdaptiveBatch(batch) ? 2 : Number(batch)) : 0;
     if (reset) {
       resetField(active);
       steps = 0;
@@ -860,7 +860,7 @@ function updateFrame(now) {
     const liveSize = sampling && profile.mode !== 'interactive' ? sizeLivePlaybackChart() : undefined;
     let measure = sampling && (!liveSize || liveSize.every(Boolean));
     if (adaptive) {
-      steps = adaptive.choose(measure, cut && sliceChanged);
+      steps = adaptive.choose(measure, cut && sliceChanged, now);
       if (!steps) measure = false;
     }
     const transport = measure && (profile.mode !== 'interactive' || transportToggle.checked);
@@ -903,7 +903,7 @@ function updateFrame(now) {
       if (adaptive && adaptive === adaptiveGrowth) {
         adaptive.complete(measure, steps, completedAt - frameStarted);
         if (steps) {
-          const text = `Last batch · ${steps} steps`;
+          const text = `Last batch · ${steps} ${steps === 1 ? 'step' : 'steps'}`;
           if (adaptiveGrowthStatus.textContent !== text) adaptiveGrowthStatus.textContent = text;
         }
       }
@@ -1004,6 +1004,7 @@ liveGrid.addEventListener('change', async () => {
 grid.addEventListener('change', showBenchmark);
 startingField.addEventListener('change', showBenchmark);
 function changeSlice() {
+  if (growing && cut && growthBatch.value === adaptiveBurstBatch) adaptiveGrowth.observeSlice(performance.now());
   clearSampling();
   updateLabels();
   if (attachmentProfile) showAttachmentProfile();

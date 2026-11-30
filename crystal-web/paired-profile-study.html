@@ -453,6 +453,21 @@
         <a class="study-link" href="./burst-study-data.json" download>Download all 32 burst captures <span aria-hidden="true">↓</span></a>
         <a class="study-link" href="./#lab">Open the playback lab <span aria-hidden="true">↗</span></a>
       </div>
+      <details class="study-chart study-experiment" id="adaptive-burst-experiment">
+        <summary>Testing one-step batches during bursts</summary>
+        <p>Adaptive · bursts caps a growth batch at one step for 80 ms after two slice requests arrive within 24 ms. The results are medians of four matched captures per policy. P95 uses the inputs that reached frame completion.</p>
+        <table class="study-table study-breakdown-table">
+          <caption class="sr-only">Adaptive policy results during slice bursts</caption>
+          <thead><tr><th scope="col">Adapter and policy</th><th scope="col">Completed</th><th scope="col">P95</th><th scope="col">Steps/s</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">GeForce · Adaptive</th><td>70.1%</td><td>14.1 ms</td><td>150.0</td></tr>
+            <tr><th scope="row">GeForce · Adaptive bursts</th><td>68.8%</td><td>14.5 ms</td><td>122.0</td></tr>
+            <tr><th scope="row">Radeon · Adaptive</th><td>50.0%</td><td>42.7 ms</td><td>58.5</td></tr>
+            <tr><th scope="row">Radeon · Adaptive bursts</th><td>61.8%</td><td>26.7 ms</td><td>43.7</td></tr>
+          </tbody>
+        </table>
+        <a class="study-link study-readback-download" href="./adaptive-burst-study-data.json" download>Download all 16 Adaptive experiment captures <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

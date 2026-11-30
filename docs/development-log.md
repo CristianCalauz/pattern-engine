@@ -1365,3 +1365,20 @@ The chart plots median completion rate against median growth throughput. Whisker
 On Radeon, the median completed count was 36 of 72 with Adaptive and 16.5 of 72 with eight-step batches. Adaptive p95 ranged from 43.4 to 52.3 ms, and eight-step p95 ranged from 99.4 to 152.6 ms. On GeForce, fixed eight-step batches reached 160 steps/s across all four repeats. The median completion rates for all GeForce settings fell between 67.4% and 70.8%.
 
 Chrome checked the chart against the raw samples without WebGPU, including its shared scales, keyboard controls, timeline outcomes, downloads, and 320 px layout. The downloaded burst capture replayed on Radeon across all four batch settings. The steady chart checks passed, and all 48 Deno tests passed.
+
+### Testing one-step growth during bursts
+
+**Adaptive · bursts** caps growth at one step for 80 ms after two slice requests arrive within 24 ms. Another close request extends the window. A one-step batch can advance growth after the scheduler gives the slice a redraw. The controller learns batch sizes for ordinary and chart frames from larger submissions and resumes those sizes when the window expires.
+
+The two policies ran four times each on both GPUs with their order alternating each repeat. Every run started from the matched 160³ step-96 Halite field and issued 72 requests with the same canvas and chart dimensions. The table uses capture medians, with p95 calculated from the completed requests in each capture. [Case study](../crystal-web/paired-profile-study.html#adaptive-burst-experiment) · [Raw experiment captures](../crystal-web/adaptive-burst-study-data.json)
+
+| Adapter | Policy | Completed | P95 of completed inputs | Growth steps/s |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | Adaptive | 70.1% | 14.1 ms | 150.0 |
+| RTX 5070 Ti | Adaptive · bursts | 68.8% | 14.5 ms | 122.0 |
+| Integrated Radeon | Adaptive | 50.0% | 42.7 ms | 58.5 |
+| Integrated Radeon | Adaptive · bursts | 61.8% | 26.7 ms | 43.7 |
+
+The Radeon variant completed 43 to 46 requests per run, up from 35 to 38 with Adaptive. Its p95 fell to 25.2–32.9 ms from 34.6–47.7 ms. The GeForce variant submitted 24 one-step batches per repeat, and throughput fell by 28 steps/s while its completion rates and p95 ranges overlapped the Adaptive runs.
+
+Chrome restored the archived scheduler and slice sequence, displayed one-step and eight-step batches, and exported a matching replay. The case-study table matched its archive at 320 px and worked with WebGPU unavailable. All 51 Deno tests passed.

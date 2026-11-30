@@ -45,3 +45,52 @@ Deno.test('slow slice changes get one redraw before growth resumes', () => {
     throw new Error('Slice priority did not recover');
   }
 });
+
+Deno.test('burst scheduling caps growth after close inputs and restores the learned size', () => {
+  const growth = createAdaptiveGrowth(true);
+  for (let i = 0; i < 6; i++) {
+    growth.complete(false, growth.choose(false, false), 14);
+  }
+  growth.observeSlice(100);
+  growth.observeSlice(130);
+  if (growth.choose(false, false, 131) !== 8) {
+    throw new Error('Spaced inputs should use the learned eight-step batch');
+  }
+  growth.observeSlice(142);
+  if (
+    growth.choose(false, false, 142) !== 1 ||
+    growth.choose(true, false, 221) !== 1
+  ) {
+    throw new Error('Close inputs should limit both lanes to one step');
+  }
+  growth.observeSlice(160);
+  growth.complete(false, 1, 80);
+  if (
+    growth.choose(false, false, 239) !== 1 ||
+    growth.choose(false, false, 240) !== 8
+  ) {
+    throw new Error(
+      'A one-step frame changed the learned batch outside a burst',
+    );
+  }
+});
+
+Deno.test('burst priority still gives growth a turn and leaves ordinary Adaptive unchanged', () => {
+  const burst = createAdaptiveGrowth(true);
+  const ordinary = createAdaptiveGrowth();
+  for (const growth of [burst, ordinary]) {
+    growth.complete(false, 2, 25);
+    growth.observeSlice(100);
+    growth.observeSlice(112);
+    if (growth.choose(false, true, 116) !== 0) {
+      throw new Error('Slow slice did not get a redraw');
+    }
+    growth.complete(false, 0, 3);
+  }
+  if (
+    burst.choose(false, true, 120) !== 1 ||
+    ordinary.choose(false, true, 120) !== 2
+  ) {
+    throw new Error('The redraw should be followed by growth');
+  }
+});

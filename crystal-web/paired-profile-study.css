@@ -264,6 +264,10 @@
   margin-top: 12px;
 }
 
+.study-experiment { margin-top: 16px; }
+.study-experiment summary { width: fit-content; cursor: pointer; font-weight: 580; }
+.study-experiment p { margin: 10px 0; color: var(--muted); }
+
 .study-breakdown-table {
   margin-top: 7px;
 }

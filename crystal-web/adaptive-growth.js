@@ -4,23 +4,39 @@ const shrinkAtMs = 40;
 const sliceBudgetMs = 18;
 const fastFrames = 3;
 const retryFrames = 24;
+const burstGapMs = 24;
+const burstHoldMs = 80;
 
-export function createAdaptiveGrowth() {
+export const adaptiveBurstBatch = 'adaptive-burst';
+
+export function isAdaptiveBatch(batch) {
+  return batch === 'adaptive' || batch === adaptiveBurstBatch;
+}
+
+export function createAdaptiveGrowth(burstAware = false) {
   const lane = () => ({ steps: 2, elapsed: 0, fast: 0, cooldown: 0 });
   const plain = lane();
   const chart = lane();
   let growthOwed = false;
+  let lastSlice = -Infinity;
+  let burstUntil = -Infinity;
 
   return {
-    choose(withChart, pendingSlice) {
+    observeSlice(at) {
+      if (!burstAware) return;
+      if (at - lastSlice <= burstGapMs) burstUntil = at + burstHoldMs;
+      lastSlice = at;
+    },
+    choose(withChart, pendingSlice, now = Infinity) {
       const current = withChart ? chart : plain;
       const expected = current.elapsed || plain.elapsed;
       if (pendingSlice && !growthOwed && expected > sliceBudgetMs) return 0;
-      return current.steps;
+      return now < burstUntil ? 1 : current.steps;
     },
     complete(withChart, steps, elapsed) {
       growthOwed = steps === 0;
-      if (!steps) return;
+      // One-step burst frames do not train the ordinary batch sizes.
+      if (steps < 2) return;
       const current = withChart ? chart : plain;
       current.elapsed = elapsed;
       if (elapsed > shrinkAtMs) {
