@@ -7,6 +7,7 @@ use crate::{
 };
 
 pub const DEFAULT_LEVELS: [f32; 2] = [0.64, 0.64];
+const HALITE_MIN_GRADIENT: f32 = 1.25;
 #[cfg(not(target_arch = "wasm32"))]
 pub const DENSE_CASE: (u32, f32, [f32; 2]) = (49, 41.0, [0.90, 0.88]);
 #[cfg(not(target_arch = "wasm32"))]
@@ -33,6 +34,8 @@ impl MixedCell {
 pub struct MixedModel {
     halite: Model,
     calcite: Model,
+    halite_min_gradient: f32,
+    _padding: [f32; 3],
 }
 
 impl MixedModel {
@@ -40,6 +43,8 @@ impl MixedModel {
         Ok(Self {
             halite: Model::for_mineral(size, rotation, Mineral::Halite)?,
             calcite: Model::for_mineral(size, rotation, Mineral::Calcite)?,
+            halite_min_gradient: HALITE_MIN_GRADIENT,
+            _padding: [0.0; 3],
         })
     }
 
@@ -103,12 +108,14 @@ impl MixedModel {
             neighbors.map(|cell| cell.halite_solid),
             (halite - self.halite.saturation() * liquid).max(0.0),
             halite_support,
+            self.halite_min_gradient,
         );
         let c = self.calcite.requested(
             center.calcite_solid,
             neighbors.map(|cell| cell.calcite_solid),
             (calcite - self.calcite.saturation() * liquid).max(0.0),
             calcite_support,
+            0.0,
         );
         let scale = if h + c > capacity {
             capacity / (h + c)
@@ -235,9 +242,13 @@ pub struct TraceMismatch {
 pub async fn trace_dense(
     gpu: &Gpu,
     kernel: &ComputeKernel,
+    original_attachment: bool,
 ) -> Result<(Option<TraceMismatch>, f32, [f64; 2]), String> {
     let (edge, angle, levels) = DENSE_CASE;
-    let model = MixedModel::new(edge, angle)?;
+    let mut model = MixedModel::new(edge, angle)?;
+    if original_attachment {
+        model.halite_min_gradient = 0.0;
+    }
     let mut reference = model.seed(levels)?;
     let totals = inventories(&reference);
     let mut prior_gpu = reference.clone();

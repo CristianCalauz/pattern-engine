@@ -8,6 +8,7 @@ struct Cell {
 struct Chamber {
     halite: Model,
     calcite: Model,
+    attachment: vec4f, // Halite minimum gradient, then padding.
 }
 
 @group(0) @binding(0) var<uniform> model: Chamber;
@@ -84,10 +85,10 @@ fn grow(p: vec3u, center: Cell, solids: array<vec2f, 6>, liquid: f32, transporte
     let available = max(transported - liquid * vec2f(model.halite.kinetics.y, model.calcite.kinetics.y), vec2f(0.0));
     let h = requested(model.halite, center.halite_solid,
         array(solids[0].x, solids[1].x, solids[2].x, solids[3].x, solids[4].x, solids[5].x),
-        available.x, support.x);
+        available.x, support.x, model.attachment.x);
     let c = requested(model.calcite, center.calcite_solid,
         array(solids[0].y, solids[1].y, solids[2].y, solids[3].y, solids[4].y, solids[5].y),
-        available.y, support.y);
+        available.y, support.y, 0.0);
     let capacity = max(1.0 - (center.halite_solid + center.calcite_solid), 0.0);
     var scale = 1.0;
     if (h + c > capacity) { scale = capacity / (h + c); }

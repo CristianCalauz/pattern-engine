@@ -87,27 +87,34 @@ async fn run() -> Result<(), String> {
         let kernels = mixed_kernels.as_ref().expect("trace uses the mixed solver");
         let (edge, angle, levels) = mixed::DENSE_CASE;
         println!("{edge}³ · {angle}° · initial dissolved levels {levels:?}");
-        let (first, last_error, [halite, calcite]) = mixed::trace_dense(&gpu, &kernels[0]).await?;
-        if let Some(first) = first {
+        for (label, original) in [
+            ("Original attachment", true),
+            ("Current mixed model", false),
+        ] {
+            println!("\n{label}");
+            let (first, last_error, [halite, calcite]) =
+                mixed::trace_dense(&gpu, &kernels[0], original).await?;
+            if let Some(first) = first {
+                println!(
+                    "First difference above {:.1e} at step {} · voxel {:?} · {} · field error {:.3e}",
+                    benchmark::FIELD_TOLERANCE,
+                    first.step,
+                    first.voxel,
+                    first.component,
+                    first.field_error,
+                );
+                println!(
+                    "One-step CPU replay from the same GPU input had a maximum difference of {:.3e}.",
+                    first.same_input_error
+                );
+            } else {
+                println!("All steps stayed within the CPU–GPU field tolerance.");
+            }
             println!(
-                "First difference above {:.1e} at step {} · voxel {:?} · {} · field error {:.3e}",
-                benchmark::FIELD_TOLERANCE,
-                first.step,
-                first.voxel,
-                first.component,
-                first.field_error,
+                "After {} steps · field error {last_error:.3e} · halite drift {halite:.3e} · calcite drift {calcite:.3e}",
+                mixed::TRACE_STEPS,
             );
-            println!(
-                "One-step CPU replay from the same GPU input had a maximum difference of {:.3e}.",
-                first.same_input_error
-            );
-        } else {
-            println!("All steps stayed within the CPU–GPU field tolerance.");
         }
-        println!(
-            "After {} steps · field error {last_error:.3e} · halite drift {halite:.3e} · calcite drift {calcite:.3e}",
-            mixed::TRACE_STEPS,
-        );
         return Ok(());
     }
     if check {
@@ -131,8 +138,11 @@ async fn run() -> Result<(), String> {
                 (17, 33.0, 13, [0.64, 0.0]),
                 (32, 45.0, 50, [0.0, 0.90]),
                 (33, 18.0, 81, mixed::DEFAULT_LEVELS),
-                (dense_edge, dense_angle, 60, dense_levels),
+                (dense_edge, dense_angle, mixed::TRACE_STEPS, dense_levels),
+                (49, 33.0, 160, [0.90, 0.0]),
+                (49, 45.0, 160, [0.90, 0.90]),
                 (64, 18.0, 120, mixed::DEFAULT_LEVELS),
+                (64, 18.0, 200, [0.90, 0.90]),
             ] {
                 let model = mixed::MixedModel::new(size, angle)?;
                 let ([direct, tiled], [halite, calcite]) =

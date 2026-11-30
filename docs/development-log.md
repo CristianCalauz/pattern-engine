@@ -162,3 +162,20 @@ Replacing dissolved amounts recovers most of the time lost by the larger cache a
 On the 64³ field prepared with 96 CPU steps, the same three tiled configurations took 0.194, 0.223, and 0.199 ms. The final 840 variant and workload combinations passed field and inventory validation. The largest field difference was `6.85e-7` and the largest relative inventory drift was `8.27e-9`. Both caches also passed the standard mixed checks on Vulkan and Direct3D 12, including partial workgroups, a zero-solute case for each mineral, and the 60-step high-concentration case.
 
 All 11 Rust tests passed. Chrome verified the rebuilt lab, all nine browser benchmark runs across the three experiments and grid sizes, the mixed cutaway and inventory report, and the mobile and fallback views.
+
+### Damping weak halite gradients
+
+Normalizing the solid gradient previously gave an almost flat neighborhood as much directional weight as a sharp growth front. The new mixed halite rule scales the enhancement by the smaller of one and the gradient magnitude divided by a threshold. In terms of magnitude `g` and the largest absolute projection `a` onto a halite facet normal, the directional contribution is `max(g − a, 0) / max(g, 1.25)`. As the gradient weakens, the directional contribution tends to zero and the base attachment rate takes over. The calcite and separate single-mineral experiments continue to use their existing attachment rules. The threshold is a numerical parameter for this qualitative stencil, distinct from the experimental supersaturation at which halite growth changes habit. [Hopper Growth of Salt Crystals](https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/)
+
+We compared eight candidate workloads on Vulkan and Direct3D 12, including default and high concentrations, four rotated 49³ cases, a zero-calcite case, and a 200-step 64³ run. A threshold of 0.75 passed the original dense case on Vulkan and exceeded tolerance on Direct3D 12. A threshold of 1.0 passed that case on both backends and reached `2.17e-4` at 45° on Direct3D 12. We chose 1.25, the smallest value in the cross-backend sweep that passed all eight cases. In the default 64³ field at step 66, the old and new halite voxel sets had 76% overlap by intersection over union at a solid threshold of 0.38. Total solid halite fell from about 12,762 to 10,013 model units. Calcite’s total increased from about 4,876 to 4,907.
+
+The side-by-side dense trace now stays within the `2e-4` field tolerance through all 160 steps with the updated rule. The last-step comparison is shown below.
+
+| Backend | Original maximum voxel difference | Updated maximum voxel difference |
+| --- | ---: | ---: |
+| Vulkan | 1.935e-3 | 4.864e-5 |
+| Direct3D 12 with DXC | 1.927e-3 | 8.130e-5 |
+
+The expanded mixed check ran four kernels on both backends, including the 160-step 49³ case and a 200-step 64³ case at dissolved levels of 0.90 for both minerals. The worst field difference was `8.67e-5` and the largest relative inventory drift was `6.33e-8`. All 105 tuning variants passed at 64³ on Vulkan. Median direct and tiled GPU pass times were 0.187 and 0.192 ms over five samples of 24 steps at 64³, close to the previous Vulkan baseline. The 12 Rust tests and the separate halite and calcite GPU checks passed.
+
+The updated Chrome render still shows distinct gold and blue crystal faces at the contact between the two minerals. We regenerated the mixed preview from that run. Chrome validated all nine browser benchmarks, both cutaway channels, and the mobile and fallback views. At step 160 in a separate 64³ run at 41° with levels of 0.90 and 0.88, the browser’s inventory report measured relative drift of `2.25e-8` for halite and `8.40e-9` for calcite.

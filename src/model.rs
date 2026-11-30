@@ -236,6 +236,7 @@ impl Model {
                 neighbors.map(|cell| cell.solid),
                 available,
                 support,
+                0.0,
             )
             .min(1.0 - center.solid);
         Cell {
@@ -258,6 +259,7 @@ impl Model {
         neighbors: [f32; 6],
         available: f32,
         support: f32,
+        min_gradient: f32,
     ) -> f32 {
         let contact = ((support - 0.08) / 0.92).max(0.0);
         if available <= 0.0 || contact <= 0.0 || solid >= 1.0 {
@@ -272,18 +274,26 @@ impl Model {
         } else {
             contact
         };
-        let requested = self.kinetics[2] * available * contact * self.attachment_factor(normal);
+        let requested =
+            self.kinetics[2] * available * contact * self.attachment_factor(normal, min_gradient);
         requested.min(available)
     }
 
-    fn attachment_factor(&self, normal: [f32; 3]) -> f32 {
+    fn attachment_factor(&self, normal: [f32; 3], min_gradient: f32) -> f32 {
         let magnitude = length(normal);
         if magnitude < 1e-6 {
             return 1.0;
         }
         let [a, b, c] = self.projections(normal).map(f32::abs);
-        let alignment = a.max(b).max(c) / magnitude;
-        1.0 + self.kinetics[3] * (1.0 - alignment).max(0.0)
+        let peak = a.max(b).max(c);
+        // Weak gradients give an unreliable direction. Fade their directional
+        // enhancement toward zero without changing the rate at a sharp front.
+        let misalignment = if magnitude < min_gradient {
+            (magnitude - peak) / min_gradient
+        } else {
+            1.0 - peak / magnitude
+        };
+        1.0 + self.kinetics[3] * misalignment.max(0.0)
     }
 }
 
@@ -385,8 +395,28 @@ mod tests {
         let rotated = Model::new(24, 45.0).unwrap();
         let grid_axis = [1.0, 0.0, 0.0];
         let grid_diagonal = [1.0, 0.0, 1.0];
-        assert!(axes.attachment_factor(grid_axis) < axes.attachment_factor(grid_diagonal));
-        assert!(rotated.attachment_factor(grid_diagonal) < rotated.attachment_factor(grid_axis));
+        assert!(
+            axes.attachment_factor(grid_axis, 0.0) < axes.attachment_factor(grid_diagonal, 0.0)
+        );
+        assert!(
+            rotated.attachment_factor(grid_diagonal, 0.0)
+                < rotated.attachment_factor(grid_axis, 0.0)
+        );
+    }
+
+    #[test]
+    fn damping_weak_gradients_preserves_directional_growth_at_sharp_faces() {
+        let halite = Model::new(24, 0.0).unwrap();
+        let weak_diagonal = [0.05, 0.05, 0.0];
+        let sharp_diagonal = [0.8, 0.8, 0.0];
+        let weak_enhancement = halite.attachment_factor(weak_diagonal, 1.0) - 1.0;
+        assert!((weak_enhancement - 2.7 * (length(weak_diagonal) - 0.05)).abs() < 1e-6);
+        assert_eq!(halite.attachment_factor([0.05, 0.0, 0.0], 1.0), 1.0);
+        assert_eq!(halite.attachment_factor([0.0; 3], 1.0), 1.0);
+        assert_eq!(
+            halite.attachment_factor(sharp_diagonal, 1.0),
+            halite.attachment_factor(sharp_diagonal, 0.0),
+        );
     }
 
     #[test]
@@ -449,7 +479,9 @@ mod tests {
             assert!((dot.acos().to_degrees() - 74.94).abs() < 0.02);
         }
         let model = Model::for_mineral(32, 18.0, Mineral::Calcite).unwrap();
-        assert!(model.attachment_factor(facets[0]) < model.attachment_factor([0.0, 1.0, 0.0]));
+        assert!(
+            model.attachment_factor(facets[0], 0.0) < model.attachment_factor([0.0, 1.0, 0.0], 0.0)
+        );
     }
 
     #[test]
