@@ -305,3 +305,11 @@ The export serializes the original 64 GPU sample records in A-to-B order. Each r
 Chrome downloaded a non-default two-mineral calcite profile on desktop and a three-mineral profile with zero dissolved fluorite from a 320-pixel touch viewport. Fresh GPU labs replayed each file from its recipe and reproduced all 64 sample records exactly on this machine. A second desktop download was byte-for-byte identical after changing the color range and chart selection. The download became available after point B and disappeared when the slice changed.
 
 The 16 Rust tests and the existing Chrome checks for line profiles, point probes, growth trials, and browser benchmarks also passed.
+
+### Replaying a saved line profile in the lab
+
+**Replay JSON** reads a local version 1 export. The file reader checks the preset, solver, grid edge, step count, saved settings, endpoints, units, and numeric sample records before changing the live chamber. The replay applies the saved settings and uses the regular matched-trial and line-sampling paths. A raised camera frames the saved slice, with A and B projected from their recorded chamber coordinates.
+
+The chart and its download use the recomputed samples. The error report compares each saved value with the corresponding rerun value and reports the maximum absolute error for each of the two concentrations, their signed difference, and distance. The file reader preserves the original numeric precision for this comparison.
+
+Chrome reproduced all 64 samples from a previously exported calcite profile exactly. When the saved sample values were edited, replay reported the expected maxima of `0.125` for distance, `0.25` for shared concentration, `0.05` for isolated concentration, and `0.375` for the signed difference. A three-mineral replay at 320 pixels showed both fluorite traces at zero. Malformed files and unsupported versions preserved the current view. All four file-format tests, all 16 Rust tests, and the existing browser checks for exports, line profiles, growth trials, and benchmarks passed.

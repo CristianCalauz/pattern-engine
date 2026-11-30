@@ -58,6 +58,11 @@ pub fn shared_trial_steps() -> u32 {
     competition::STEPS
 }
 
+#[wasm_bindgen]
+pub fn profile_sample_count() -> usize {
+    PROFILE_SAMPLES
+}
+
 enum Experiment {
     Single(Mineral),
     Mixed,

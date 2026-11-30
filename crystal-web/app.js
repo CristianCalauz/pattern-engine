@@ -1,4 +1,5 @@
-import { createProfilePlot, downloadProfile } from './line-profile.js';
+import { createProfilePlot } from './line-profile.js';
+import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 
 const el = id => document.getElementById(id);
 const view = el('view');
@@ -15,6 +16,9 @@ const probeMarker = el('probe-marker');
 const profileReadout = el('profile-readout');
 const profileResult = el('profile-result');
 const profilePlot = createProfilePlot(el('profile-chart'), el('profile-sample'), el('profile-reading'));
+const replayButton = el('replay-profile');
+const profileFile = el('profile-file');
+const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const salt = el('salt');
@@ -81,6 +85,7 @@ let calciteNormals;
 let lab;
 let trialGridEdge;
 let trialSteps;
+let profileSampleCount;
 let trialSettings;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
@@ -116,6 +121,7 @@ function updateControls() {
   controls.disabled = run.disabled = grid.disabled = startingField.disabled = disabled;
   compare.disabled = disabled || layout.value === 'single';
   compareShared.disabled = disabled || !sharedChamber();
+  replayButton.disabled = disabled;
   trialView.disabled = disabled || el('trial-view-control').hidden;
   play.disabled = viewedTrial() !== undefined;
   channel.disabled = viewedTrial() > 0;
@@ -217,6 +223,7 @@ function updateLabels() {
 function resetSettings() {
   reset = true;
   trialSettings = undefined;
+  showReplayStatus('');
   clearSampling();
   trialView.value = 'live';
   el('trial-view-control').hidden = el('shared-trials').hidden = true;
@@ -316,6 +323,7 @@ function clearSampling() {
     line = { pending: [] };
     profilePlot.clear();
     for (const id of ['profile-start', 'profile-end', 'profile-segment', 'profile-cursor', 'profile-result']) el(id).hidden = true;
+    el('replay-differences').hidden = true;
   }
   if (lineTool) el('profile-status').textContent = 'Select point A on the slice.';
 }
@@ -380,6 +388,7 @@ async function placeLinePoint(active, picks, selection, values) {
     picks.end = picks.result = undefined;
     positionMarker(el('profile-start'), selection);
     el('profile-end').hidden = el('profile-segment').hidden = profileResult.hidden = true;
+    el('replay-differences').hidden = true;
     profilePlot.clear();
     message.textContent = 'Select point B on the slice.';
     return;
@@ -396,19 +405,27 @@ async function placeLinePoint(active, picks, selection, values) {
   const selected = sharedPhases()[mineralIndex - 1];
   const result = await active.profile_difference(start.x, start.z, point.x, point.z, mineralIndex, sliceY);
   if (active !== lab || picks !== line) return;
-  picks.end = point;
-  picks.result = { trial, mineral: selected, sliceY, start, end: point, values: result };
-  positionMarker(el('profile-end'), selection);
+  showLineProfile(picks, { trial, mineral: selected, sliceY, start, end: point, values: result });
+}
+
+function showLineProfile(picks, result) {
+  const { start, end, values } = result;
+  picks.start = start;
+  picks.end = end;
+  picks.cursor ??= end.selection;
+  picks.result = result;
+  positionMarker(el('profile-start'), start.selection);
+  positionMarker(el('profile-end'), end.selection);
   const segment = el('profile-segment');
   const rect = canvas.getBoundingClientRect();
-  const dx = (selection.x - start.selection.x) * rect.width;
-  const dy = (selection.y - start.selection.y) * rect.height;
+  const dx = (end.selection.x - start.selection.x) * rect.width;
+  const dy = (end.selection.y - start.selection.y) * rect.height;
   segment.style.width = `${Math.hypot(dx, dy)}px`;
   segment.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
   positionMarker(segment, start.selection);
-  message.textContent = `${result.length / 4} samples · ${result.at(-4).toFixed(3)} chamber units from A to B`;
+  el('profile-status').textContent = `${values.length / 4} samples · ${values.at(-4).toFixed(3)} chamber units from A to B`;
   profileResult.hidden = false;
-  profilePlot.show(result);
+  profilePlot.show(values);
 }
 
 async function measureSamples() {
@@ -872,8 +889,9 @@ function solidGainChange(alone, shared) {
   return `${Math.abs(change).toFixed(2)}% ${change < 0 ? 'less' : 'more'} in the shared trial`;
 }
 
-function renderSharedTrials(results) {
+function renderSharedTrials(results, settings) {
   clearSampling();
+  trialSettings = settings;
   const cards = sharedPhases().map((phase, i) => {
     const [alone, shared, aloneDrift, sharedDrift] = results.subarray(4 * i, 4 * i + 4);
     const card = el('shared-trial-template').content.firstElementChild.cloneNode(true);
@@ -908,6 +926,11 @@ function renderSharedTrials(results) {
   el('shared-trials').hidden = el('trial-view-control').hidden = false;
 }
 
+function runMatchedTrials(active, trial) {
+  const { halite, calcite, fluorite = 0 } = trial.initial_dissolved_levels;
+  return active.compare_shared_growth(halite, trial.rotation_degrees, trial.preset, calcite, fluorite);
+}
+
 compareShared.addEventListener('click', async () => {
   if (compareShared.disabled) return;
   const [halite, angle, , experiment, calcite, fluorite] = experimentParameters();
@@ -925,14 +948,94 @@ compareShared.addEventListener('click', async () => {
   try {
     await analyze('Comparing minerals', async active => {
       if (reset) resetField(active);
-      const results = await active.compare_shared_growth(halite, angle, experiment, calcite, fluorite);
-      renderSharedTrials(results);
-      trialSettings = settings;
+      const results = await runMatchedTrials(active, settings);
+      renderSharedTrials(results, settings);
       sharedTrialStatus.textContent = 'Material balances passed for all trials.';
       dirty = true;
     });
   } catch (error) {
     sharedTrialStatus.textContent = `The mineral comparison stopped. ${error}`;
+  }
+});
+
+function showReplayStatus(message) {
+  replayStatus.textContent = message;
+  replayStatus.hidden = !message;
+}
+
+function applyReplaySettings({ trial, sliceY }) {
+  mineral.value = trial.preset;
+  layout.value = layouts[trial.preset];
+  Object.assign(camera, minerals[trial.preset].camera);
+  updateMaterial();
+  const levels = trial.initial_dissolved_levels;
+  salt.value = String(levels.halite);
+  calciteLevel.value = String(levels.calcite);
+  if (levels.fluorite !== undefined) fluoriteLevel.value = String(levels.fluorite);
+  rotation.value = String(trial.rotation_degrees);
+  slice.value = String(Math.round(sliceY * 100));
+  resetSettings();
+  updateLabels();
+  showBenchmark();
+}
+
+function projectSlicePoint({ x, z }, y) {
+  // Invert the viewer's camera ray for a point in chamber coordinates.
+  const along = x * Math.sin(camera.yaw) + z * Math.cos(camera.yaw);
+  const side = x * Math.cos(camera.yaw) - z * Math.sin(camera.yaw);
+  const depth = camera.distance - (along * Math.cos(camera.pitch) + y * Math.sin(camera.pitch));
+  const up = y * Math.cos(camera.pitch) - along * Math.sin(camera.pitch);
+  return { x: 0.5 + side * canvas.height / (depth * canvas.width), y: 0.5 - up / depth };
+}
+
+async function replayProfile(active, saved) {
+  const { trial, channel: mineralIndex, sliceY, start, end } = saved;
+  applyReplaySettings(saved);
+  resetField(active);
+  showReplayStatus('Running the saved chamber trials…');
+  const trials = await runMatchedTrials(active, trial);
+  const values = await active.profile_difference(start.x, start.z, end.x, end.z, mineralIndex, sliceY);
+  const errors = profileErrors(saved.samples, values);
+
+  renderSharedTrials(trials, trial);
+  sharedTrialStatus.textContent = 'Material balances passed for all trials.';
+  // A raised, wider view keeps the entire slice visible on narrow canvases.
+  Object.assign(camera, { yaw: 0, pitch: 1.23, distance: 3.6 });
+  channel.value = String(mineralIndex);
+  trialView.value = 'difference';
+  setSamplingTool(true);
+  showTrial(true);
+  sizeCanvas();
+  showLineProfile(line, {
+    trial, mineral: saved.mineral, sliceY, values,
+    start: { ...start, selection: projectSlicePoint(start, sliceY) },
+    end: { ...end, selection: projectSlicePoint(end, sliceY) },
+  });
+  for (const [series, error] of Object.entries(errors)) {
+    el(`replay-${series}`).textContent = error === 0 ? '0' : error.toExponential(3);
+  }
+  el('replay-differences').hidden = false;
+  const exact = Object.values(errors).every(error => error === 0);
+  showReplayStatus(exact ? `Replay matched all ${profileSampleCount} saved samples exactly.` : 'Replay complete. See the maximum errors below the chart.');
+  view.scrollIntoView({ block: 'center' });
+}
+
+replayButton.addEventListener('click', () => profileFile.click());
+profileFile.addEventListener('change', async () => {
+  const [file] = profileFile.files;
+  profileFile.value = '';
+  if (!file || replayButton.disabled) return;
+  try {
+    await analyze('Replaying profile', async active => {
+      showReplayStatus('Reading the saved profile…');
+      if (file.size > 1024 * 1024) throw new Error('Line profile files must be 1 MiB or smaller.');
+      const saved = parseProfile(await file.text(), {
+        gridEdge: trialGridEdge, steps: trialSteps, sampleCount: profileSampleCount,
+      });
+      await replayProfile(active, saved);
+    });
+  } catch (error) {
+    showReplayStatus(error instanceof Error ? error.message : String(error));
   }
 });
 
@@ -998,6 +1101,7 @@ async function start() {
     calciteNormals = engine.calcite_facet_normals();
     trialGridEdge = engine.shared_trial_grid_edge();
     trialSteps = engine.shared_trial_steps();
+    profileSampleCount = engine.profile_sample_count();
     updateMaterial();
     lab = await engine.create_lab(canvas, ...experimentParameters());
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;

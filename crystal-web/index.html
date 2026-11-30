@@ -78,6 +78,15 @@
                 <input id="profile-sample" type="range" min="0" max="0" step="1" value="0">
               </label>
               <p id="profile-reading" class="profile-reading"></p>
+              <div id="replay-differences" class="replay-differences" hidden>
+                <h3>Maximum absolute error</h3>
+                <dl class="probe-values replay-metrics">
+                  <div><dt>Shared</dt><dd id="replay-shared"></dd></div>
+                  <div><dt>Isolated</dt><dd id="replay-isolated"></dd></div>
+                  <div><dt>Signed difference</dt><dd id="replay-difference"></dd></div>
+                  <div><dt>Distance</dt><dd id="replay-distance"></dd></div>
+                </dl>
+              </div>
             </div>
           </div>
           <span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span>
@@ -133,6 +142,11 @@
           <div class="playbar">
             <button type="button" id="play" class="primary" aria-pressed="false">Play</button>
             <button type="button" id="reset">Restart</button>
+          </div>
+          <div class="replay-control">
+            <button type="button" id="replay-profile" disabled>Replay JSON</button>
+            <input type="file" id="profile-file" accept=".json,application/json" hidden>
+            <p id="replay-status" class="message" role="status" hidden></p>
           </div>
           <div class="view-control">
             <div class="modes" aria-label="Specimen view" role="group">

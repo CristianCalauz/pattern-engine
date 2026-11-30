@@ -82,6 +82,8 @@ Select **Line profile** in the difference view and pick points A and B. The GPU 
 
 Select **Download JSON** to save the completed profile. The versioned file records the chamber preset, grid edge, step count, rotation, and initial dissolved levels used for the matched trials. It also records the mineral, slice Y, and both endpoints in chamber coordinates. The `samples` array preserves the GPU’s `distance`, `shared`, `isolated`, and `difference` values in order from A to B. The difference is shared minus isolated.
 
+Select **Replay JSON** in **Growth chamber** to open a version 1 export from the 64³, 120-step direct WebGPU trials. The lab applies the saved settings to the chamber, rebuilds the matched trials, and draws the saved line on the difference map. The chart shows the rerun values. Below it, the lab reports the maximum absolute error for distance, shared concentration, isolated concentration, and the signed difference. Run `deno test profile-file.test.js` to check the file format and error calculation.
+
 Run the offscreen shader check with Deno to compare rendered pixels, point probes, and complete 64-sample profiles against a scalar calculation.
 
 ```sh

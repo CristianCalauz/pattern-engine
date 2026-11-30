@@ -99,6 +99,10 @@ h1 em { color: var(--amber); }
 .profile-sample { display: grid; gap: 1px; margin-top: 5px; }
 .profile-sample input { width: 100%; margin: 0; min-height: 24px; accent-color: var(--mint); }
 .profile-reading { color: var(--ink); font: 0.78rem/1.5 var(--mono); overflow-wrap: anywhere; }
+.replay-control { margin-top: 10px; }
+.replay-differences { margin-top: 12px; }
+.replay-differences h3 { font-size: 0.89rem; }
+.replay-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .times { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
 .times output { color: var(--ink); font-weight: 600; min-width: 3ch; }
 #trial-view-control { display: flex; align-items: center; gap: 8px; }
@@ -223,10 +227,11 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   .row { grid-template-columns: 83px minmax(10px, 1fr) 76px; gap: 3px 7px; font-size: 0.85rem; }
   .row > output { font-size: 0.79rem; }
   .bench-report .row small { grid-column: 1 / -1; }
+  .replay-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 380px) {
   .probe-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .probe-values > div:last-child { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
-  .probe-values > div:last-child dd { margin: 0; }
+  .probe-values:not(.replay-metrics) > div:last-child { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
+  .probe-values:not(.replay-metrics) > div:last-child dd { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
