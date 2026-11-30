@@ -59,6 +59,8 @@ The larger-grid study repeats that sweep at 128³ and 160³ and compares it with
 
 Append `--frame-timings` to record GPU pass durations and frame completion times. This mode uses WebGPU timestamp queries in the isolated Chrome session. It resolves the queries after each playback window. The phase archive includes the 160³ Radeon recipe and a standard Chrome control. [Frame timing study](docs/development-log.md#timing-the-work-inside-playback-frames)
 
+Choose **Adaptive** under **Steps per submission** to let Halite playback select 2, 4, or 8 steps from recent frame timings. The control shows the last completed batch. Append `--batch=adaptive` to time it alone or `--compare-adaptive` to include all three fixed batches in the same run. [Adaptive playback charts](http://127.0.0.1:8080/paired-profile-study.html#adaptive-batches) · [Adaptive playback study](docs/development-log.md#adapting-halite-growth-batches)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

@@ -298,6 +298,10 @@
   --chart-label: 7ch;
 }
 
+.study-adaptive-chart {
+  --chart-label: 9ch;
+}
+
 .study-batch-throughput {
   --chart-value: 11ch;
 }

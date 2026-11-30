@@ -13,16 +13,23 @@ function range(values) {
     : null;
 }
 
+function batchSetting(run) {
+  return run.growth_batch_mode === 'adaptive'
+    ? { growth_batch_steps: null, growth_batch_mode: 'adaptive' }
+    : { growth_batch_steps: run.growth_batch_steps ?? 2 };
+}
+
 export function summarizePlaybackRuns(runs) {
   const conditions = new Map();
   for (const run of runs) {
     const interval = run.sample_interval_ms ?? 250;
-    const batch = run.growth_batch_steps ?? 2;
+    const setting = batchSetting(run);
+    const batch = setting.growth_batch_mode ?? setting.growth_batch_steps;
     const key = batch + '/' + interval + '/' + run.renderer;
     const group = conditions.get(key) ??
       {
         sample_interval_ms: interval,
-        growth_batch_steps: batch,
+        ...setting,
         renderer: run.renderer,
         windows: [],
       };
@@ -59,6 +66,16 @@ export function summarizePlaybackRuns(runs) {
     return {
       ...condition,
       windows: windows.length,
+      ...(condition.growth_batch_mode === 'adaptive' && {
+        completed_batches: Object.fromEntries([2, 4, 8].map((steps) => [
+          steps,
+          windows.reduce(
+            (sum, run) =>
+              sum + run.frames.filter((frame) => frame.steps === steps).length,
+            0,
+          ),
+        ])),
+      }),
       requested_inputs: perWindow.reduce(
         (sum, window) => sum + window.requested,
         0,
@@ -88,12 +105,13 @@ export function summarizePlaybackRuns(runs) {
 
 export function summarizePlaybackPhases(runs) {
   const conditions = new Map();
-  for (
-    const { growth_batch_steps, sample_interval_ms, renderer, frames } of runs
-  ) {
-    const key = growth_batch_steps + '/' + sample_interval_ms + '/' + renderer;
+  for (const run of runs) {
+    const { sample_interval_ms, renderer, frames } = run;
+    const setting = batchSetting(run);
+    const batch = setting.growth_batch_mode ?? setting.growth_batch_steps;
+    const key = batch + '/' + sample_interval_ms + '/' + renderer;
     const condition = conditions.get(key) ?? {
-      growth_batch_steps,
+      ...setting,
       sample_interval_ms,
       renderer,
       windows: [],
@@ -113,7 +131,10 @@ export function summarizePlaybackPhases(runs) {
         !gpu || ![started_ms, ready_ms, wasm_call_ms].every(Number.isFinite) ||
         started_ms < 0 || wasm_call_ms < 0 || ready_ms < started_ms ||
         (chart && chart !== renderer) ||
-        (steps && steps !== growth_batch_steps) ||
+        (steps &&
+          (batch === 'adaptive'
+            ? ![2, 4, 8].includes(steps)
+            : steps !== batch)) ||
         (packed_map_ms !== null &&
           (chart !== 'readback' || !Number.isFinite(packed_map_ms) ||
             packed_map_ms < 0))

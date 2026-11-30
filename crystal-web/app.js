@@ -1,3 +1,4 @@
+import { createAdaptiveGrowth } from './adaptive-growth.js';
 import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
@@ -45,6 +46,7 @@ const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const growthBatch = el('growth-batch');
+const adaptiveGrowthStatus = el('adaptive-growth-status');
 const salt = el('salt');
 const haliteMinimumDissolved = salt.min;
 const calciteLevel = el('calcite-level');
@@ -155,6 +157,8 @@ let stepCount = 0;
 let warmStart = true;
 let lastAdvance = -Infinity;
 let dirty = true;
+let sliceChanged = false;
+let adaptiveGrowth = createAdaptiveGrowth();
 let visible = true;
 let attachmentVisible = false;
 let activity;
@@ -261,9 +265,18 @@ function resetField(active) {
   active.reset(...settings);
   appliedFieldSettings = settings;
   stepCount = 0;
+  resetAdaptiveGrowth();
   dirty = true;
   reset = false;
 }
+
+function resetAdaptiveGrowth() {
+  adaptiveGrowth = createAdaptiveGrowth();
+  adaptiveGrowthStatus.hidden = growthBatch.value !== 'adaptive';
+  adaptiveGrowthStatus.textContent = 'Starts at 2 steps';
+}
+
+growthBatch.addEventListener('change', resetAdaptiveGrowth);
 
 function showAttachmentProfile() {
   if (attachmentProfile && attachmentProfile.mode !== 'interactive') return;
@@ -322,6 +335,7 @@ function resetAttachmentProfile() {
 
 function selectAttachmentChart(mode) {
   attachmentChartMode = liveProfileRenderer.value = mode;
+  resetAdaptiveGrowth();
   resetAttachmentProfile();
 }
 
@@ -399,7 +413,10 @@ function updateFrame(now) {
   try {
     const trial = viewedTrial();
     const advance = trial === undefined && growing && now - lastAdvance >= 40;
-    let steps = advance ? (mineral.value === 'halite' ? Number(growthBatch.value) : 2) : 0;
+    const batch = mineral.value === 'halite' ? growthBatch.value : '2';
+    const adaptive = advance && batch === 'adaptive' && !reset && !warmStart
+      ? adaptiveGrowth : undefined;
+    let steps = advance ? (batch === 'adaptive' ? 2 : Number(batch)) : 0;
     if (reset) {
       resetField(active);
       steps = 0;
@@ -410,7 +427,11 @@ function updateFrame(now) {
     const sampling = Boolean(profile && !attachmentWork && now >= profile.nextAt &&
       (steps || profile.nextAt === -Infinity));
     const liveSize = sampling && profile.mode !== 'interactive' ? liveProfileChart.resize() : undefined;
-    const measure = sampling && (!liveSize || liveSize.every(Boolean));
+    let measure = sampling && (!liveSize || liveSize.every(Boolean));
+    if (adaptive) {
+      steps = adaptive.choose(measure, cut && sliceChanged);
+      if (!steps) measure = false;
+    }
     const transport = measure && (profile.mode !== 'interactive' || transportToggle.checked);
     const resident = measure && profile.mode === 'resident';
     const [width, height] = resident ? liveSize : [];
@@ -418,6 +439,7 @@ function updateFrame(now) {
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
+    const frameStarted = adaptive ? performance.now() : 0;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
       transport && !resident, width, height);
@@ -427,9 +449,17 @@ function updateFrame(now) {
     stepCount += steps;
     const sampledStep = stepCount;
     dirty = false;
+    sliceChanged = false;
     // Register the frame completion fence before starting the independent map.
     frameWork = active.wait_for_frame().then(() => {
       if (active !== lab) return;
+      if (adaptive && adaptive === adaptiveGrowth) {
+        adaptive.complete(measure, steps, performance.now() - frameStarted);
+        if (steps) {
+          const text = `Last batch · ${steps} steps`;
+          if (adaptiveGrowthStatus.textContent !== text) adaptiveGrowthStatus.textContent = text;
+        }
+      }
       canvas.hidden = false;
       poster.hidden = true;
       status();
@@ -503,6 +533,7 @@ function changeSlice() {
   clearSampling();
   updateLabels();
   if (attachmentProfile) showAttachmentProfile();
+  sliceChanged = true;
   dirty = true;
 }
 slice.addEventListener('input', changeSlice);
@@ -518,6 +549,7 @@ play.addEventListener('click', () => {
 
 function setCut(value, showAttachment = false) {
   clearSampling();
+  if (cut !== value || showAttachment !== attachmentView) resetAdaptiveGrowth();
   cut = value;
   const nextAttachmentView = cut && showAttachment && mineral.value === 'halite';
   if (nextAttachmentView !== attachmentView) {

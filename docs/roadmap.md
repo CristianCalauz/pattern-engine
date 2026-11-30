@@ -42,6 +42,8 @@ The larger-grid sweep measures playback at 128³ and 160³ on both GPUs. At eigh
 
 At 160³ on Radeon, an eight-step growth pass takes about 57 ms. The playback trace shows cutaway inputs waiting on an in-flight frame before the lab starts the matching redraw. [Frame timing study](development-log.md#timing-the-work-inside-playback-frames)
 
-**Prototype adaptive Halite growth batches.** Use recent frame completion times to choose a growth batch size. Compare the adaptive setting with fixed batches for throughput and cutaway response on both adapters.
+Adaptive Halite growth uses recent frame completion times and prioritizes slice redraws during slower playback. At 160³ it reached 150 steps/s on GeForce and about 42 ms cutaway p95 on Radeon. [Adaptive batch comparison](development-log.md#adapting-halite-growth-batches)
+
+**Make larger Halite grids selectable in the lab.** Add a visible grid control so visitors can try the recorded playback workloads and restore matching recipes directly.
 
 Deployment is deferred during local development.

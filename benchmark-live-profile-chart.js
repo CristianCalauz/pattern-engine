@@ -17,22 +17,24 @@ const selectedIntervals = options.filter((value) =>
   /^--interval=(125|250|500)$/.test(value)
 );
 const selectedBatches = options.filter((value) =>
-  /^--batch=(2|4|8)$/.test(value)
+  /^--batch=(2|4|8|adaptive)$/.test(value)
 );
 const sweepIntervals = options.includes('--sweep-intervals');
 const sweepBatches = options.includes('--sweep-batches');
+const compareAdaptive = options.includes('--compare-adaptive');
 const frameTimings = options.includes('--frame-timings');
 if (
   !chrome || !recipe || adapters.length > 1 || repeats.length > 1 ||
   selectedIntervals.length > 1 ||
   (sweepIntervals && selectedIntervals.length) ||
-  selectedBatches.length > 1 || (sweepBatches && selectedBatches.length) ||
+  selectedBatches.length + Number(sweepBatches) + Number(compareAdaptive) > 1 ||
   adapters.length + repeats.length + selectedIntervals.length +
         selectedBatches.length + Number(sweepIntervals) +
-        Number(sweepBatches) + Number(frameTimings) !== options.length
+        Number(sweepBatches) + Number(compareAdaptive) +
+        Number(frameTimings) !== options.length
 ) {
   throw new Error(
-    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3] [--interval=125|250|500 or --sweep-intervals] [--batch=2|4|8 or --sweep-batches] [--frame-timings]',
+    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3] [--interval=125|250|500 or --sweep-intervals] [--batch=2|4|8|adaptive or --sweep-batches or --compare-adaptive] [--frame-timings]',
   );
 }
 const path = await Deno.realPath(recipe);
@@ -40,9 +42,12 @@ const saved = parsePairedProfileFile(await Deno.readTextFile(path));
 const intervals = sweepIntervals
   ? [125, 250, 500]
   : [Number(selectedIntervals[0]?.split('=')[1] ?? 250)];
-const batches = sweepBatches
+const selectedBatch = selectedBatches[0]?.split('=')[1] ?? '2';
+const batches = compareAdaptive
+  ? [2, 4, 8, 'adaptive']
+  : sweepBatches
   ? [2, 4, 8]
-  : [Number(selectedBatches[0]?.split('=')[1] ?? 2)];
+  : [selectedBatch === 'adaptive' ? selectedBatch : Number(selectedBatch)];
 const playbackSettings = batches.flatMap((batch) =>
   intervals.map((interval) => ({ batch, interval }))
 );
@@ -211,6 +216,7 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
       intervalControl.value = String(interval);
       intervalControl.dispatchEvent(new Event('change', { bubbles: true }));
       batchControl.value = String(batch);
+      batchControl.dispatchEvent(new Event('change', { bubbles: true }));
       renderer.value = path;
       renderer.dispatchEvent(new Event('change', { bubbles: true }));
       slice.value = '0';
@@ -260,10 +266,12 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
       packedSample = undefined;
       if (
         renderer.value !== path || Number(intervalControl.value) !== interval ||
-        Number(batchControl.value) !== batch ||
+        batchControl.value !== String(batch) ||
         frames.some((shot) =>
           (shot.chart && shot.chart !== path) ||
-          (shot.steps && shot.steps !== batch)
+          (shot.steps && (batch === 'adaptive'
+            ? ![2, 4, 8].includes(shot.steps)
+            : shot.steps !== batch))
         ) ||
         !frames.length || !updates.length || el('view-error').hidden === false
       ) {
@@ -274,7 +282,8 @@ async function observePlayback(page, startStep, repeats, duration, settings) {
         repeat: repeat + 1,
         renderer: path,
         sample_interval_ms: interval,
-        growth_batch_steps: batch,
+        growth_batch_steps: batch === 'adaptive' ? null : batch,
+        ...(batch === 'adaptive' && { growth_batch_mode: batch }),
         viewport,
         window_ms: windowMs,
         frames,

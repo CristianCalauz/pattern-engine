@@ -1146,3 +1146,30 @@ At two and four steps, some slice inputs drew frames with no growth or chart wor
 A separate standard Chrome control replayed the eight-step setting in three windows per renderer. Its cutaway p95 medians were 144.7 ms for packed readback and 149.2 ms for GPU-resident. The instrumented sweep measured 147.0 ms and 143.3 ms, respectively.
 
 Chrome verified the case-study charts against the archive in all six settings. Both controls worked by keyboard, and the charts and downloads loaded down to 320 px with WebGPU disabled. All 22 Deno tests passed.
+
+### Adapting Halite growth batches
+
+The Halite control adds **Adaptive** alongside the fixed two-, four-, and eight-step choices. Adaptive starts at two steps and keeps separate histories for ordinary frames and frames that update a profile chart. It measures each growth frame from the start of the lab call through its completion callback. Three consecutive frames at or below 24 ms double the batch, up to eight steps. A frame above 40 ms halves it, down to two steps, and defers another promotion attempt for 24 growth frames in that history. Restoring the field or changing the view, chart renderer, or batch setting clears the timing history.
+
+When a slice changes and the expected frame time exceeds 18 ms, the lab can redraw the slice before submitting more growth and chart work. A redraw can defer at most one eligible growth submission before growth resumes. The fixed two-step setting remains the initial control value.
+
+The comparison restored a 160³ Halite field with nearby seeds, 0.64 initial dissolved level, and 18° rotation at step 96. Both renderers ran the fixed batches and adaptive mode for three six-second windows each, with a 250 ms chart interval and the same 30 slice inputs in each window. The runner rotates the batch order and alternates the renderer order across repeats. Both adapters ran in standard headless Chrome 158.0.8127.37. The adaptive controller started from an empty timing history in each window. [Adaptive charts](../crystal-web/paired-profile-study.html#adaptive-batches) · [Playback samples and saved recipes](../crystal-web/live-profile-adaptive-data.json)
+
+All 1,440 slice inputs reached a matching frame across the 48 windows. The table gives medians across windows for packed readback followed by GPU-resident rendering. Cutaway p95 is computed separately in each window.
+
+| Adapter | Batch setting | Growth steps/s | Cutaway p95 (ms) |
+| --- | --- | ---: | ---: |
+| GeForce | 2 | 39.9 / 40.0 | 19.9 / 20.0 |
+| GeForce | 4 | 80.0 / 80.0 | 22.1 / 21.9 |
+| GeForce | 8 | 160.0 / 160.0 | 22.2 / 22.3 |
+| GeForce | Adaptive | 150.0 / 150.0 | 22.6 / 22.5 |
+| Radeon | 2 | 40.0 / 40.0 | 48.2 / 41.2 |
+| Radeon | 4 | 78.7 / 78.0 | 88.7 / 86.7 |
+| Radeon | 8 | 100.0 / 100.0 | 138.9 / 146.7 |
+| Radeon | Adaptive | 41.3 / 48.3 | 41.8 / 42.5 |
+
+On GeForce, eight-step batches accounted for 90% of adaptive growth submissions on both renderers. Adaptive reached 94% of fixed eight-step throughput across the six-second windows, including the initial promotion period. The adaptive cutaway p95 medians stayed within 0.4 ms of fixed eight-step playback.
+
+On Radeon, adaptive used two- and four-step batches and drew 178 of 180 slices on frames devoted to the cutaway. It sustained about 19.3 growth submissions/s on both renderer paths. The GPU-resident adaptive cutaway p95 ranged from 42.1 to 56.5 ms across windows. The controller favored responsiveness on this workload, with throughput close to the fixed two-step batch.
+
+Adaptive and fixed two-step playback produced identical field fingerprints at step 220 on GeForce and step 216 on Radeon. Chrome verified the live control by keyboard, the adaptive status after a field restore, and the 360 px lab layout. The case-study charts and downloads worked down to 320 px with WebGPU disabled. All 26 Deno tests passed.

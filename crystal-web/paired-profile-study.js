@@ -398,3 +398,11 @@ showPlaybackSweep({
   ],
 });
 showPlaybackPhases();
+showPlaybackSweep({
+  name: 'adaptive', setting: 'batch_label', levels: ['2 steps', '4 steps', '8 steps', 'Adaptive'],
+  unitLabel: '', defaultLevel: 'Adaptive',
+  metrics: [
+    { id: 'study-adaptive-throughput', key: 'growth_steps_per_second', unit: 'steps/s', digits: 0, tick: 50 },
+    { id: 'study-adaptive-cutaway', key: 'slice_p95_ms', unit: 'ms', digits: 1, tick: 40 },
+  ],
+});

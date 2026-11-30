@@ -136,3 +136,36 @@ Deno.test('phase summary compares window medians and preserves missing work', ()
     );
   }
 });
+
+Deno.test('adaptive playback stays separate from fixed batches and counts its actual submissions', () => {
+  const window = (frames) => ({
+    renderer: 'resident',
+    window_ms: 1000,
+    frames: frames.map((steps) => ({ steps })),
+    chart_updates: [],
+    cutaway_inputs: [],
+  });
+  const [fixed, adaptive] = summarizePlaybackRuns([
+    { ...window([2, 0, 2]), growth_batch_steps: 2 },
+    {
+      ...window([2, 4, 8, 0, 8]),
+      growth_batch_steps: null,
+      growth_batch_mode: 'adaptive',
+    },
+  ]);
+  if (
+    fixed.growth_steps_per_second.median !== 4 ||
+    fixed.completed_batches !== undefined ||
+    adaptive.growth_batch_steps !== null ||
+    adaptive.growth_batch_mode !== 'adaptive' ||
+    adaptive.completed_batches[2] !== 1 ||
+    adaptive.completed_batches[4] !== 1 ||
+    adaptive.completed_batches[8] !== 2 ||
+    adaptive.growth_steps_per_second.median !== 22 ||
+    adaptive.growth_submissions_per_second.median !== 4
+  ) {
+    throw new Error(
+      'Adaptive batch counts were folded into the fixed playback summary',
+    );
+  }
+});
