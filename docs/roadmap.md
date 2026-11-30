@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Reduce the two-step halo load.** Stage the cells reachable from the output tile in two face-neighbor moves. Compare the reduced loader with the rectangular halo and direct solver at the same grid sizes, and recheck growth at reflecting walls.
+**Load the reduced halo a row at a time.** Assign lanes to contiguous X spans of the two-step footprint. Benchmark the row loader against the current masked loader and rectangular tile using the same workgroup sizes and wall fixtures.
 
 Deployment is deferred during local development.

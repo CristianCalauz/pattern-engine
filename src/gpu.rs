@@ -78,6 +78,8 @@ pub enum ChamberVariant {
 enum ShaderVariant {
     Default,
     #[cfg(not(target_arch = "wasm32"))]
+    ReducedHalo,
+    #[cfg(not(target_arch = "wasm32"))]
     Mixed(MixedTransport),
     #[cfg(not(target_arch = "wasm32"))]
     Chamber(ChamberVariant),
@@ -139,6 +141,7 @@ impl ComputeKernel {
             Kernel::FusedPair => "Fused pair",
         };
         let suffix = match self.variant {
+            ShaderVariant::ReducedHalo => " / reduced halo",
             ShaderVariant::Mixed(MixedTransport::LiquidShortcut) => " / liquid",
             ShaderVariant::Mixed(MixedTransport::FaceRatio) => " / face ratio",
             ShaderVariant::Chamber(ChamberVariant::InverseRoot) => " / inverse root",
@@ -171,6 +174,10 @@ impl ComputeKernel {
             | Kernel::TiledCached
             | Kernel::TiledConcentrations => cells + 2 * (x * y + x * z + y * z),
             Kernel::TiledBox => (x + 2) * (y + 2) * (z + 2),
+            Kernel::FusedPair if matches!(self.variant, ShaderVariant::ReducedHalo) => {
+                // Two layers on each face and a one-cell strip on each edge.
+                cells + 4 * (x * y + x * z + y * z) + 4 * (x + y + z)
+            }
             Kernel::FusedPair => (x + 4) * (y + 4) * (z + 4),
         };
         f64::from(reads) / f64::from(cells * self.steps_per_dispatch())
@@ -251,6 +258,8 @@ fn compile(
     ];
     let specialization: Option<(&str, f64)> = match variant {
         ShaderVariant::Default => None,
+        #[cfg(not(target_arch = "wasm32"))]
+        ShaderVariant::ReducedHalo => Some(("REDUCED_HALO", 1.0)),
         #[cfg(not(target_arch = "wasm32"))]
         ShaderVariant::Mixed(transport) => Some(("MIXED_TRANSPORT", f64::from(transport as u32))),
         #[cfg(not(target_arch = "wasm32"))]
@@ -377,7 +386,7 @@ impl Gpu {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub async fn fused_kernels(&self) -> Result<[ComputeKernel; 2], String> {
+    pub async fn fused_kernels(&self) -> Result<[ComputeKernel; 4], String> {
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = self
             .device
@@ -388,14 +397,20 @@ impl Gpu {
                     include_str!("shaders/fused_growth.wgsl")
                 ))),
             });
-        let kernels = [BASE_WORKGROUP, TILED_WORKGROUP].map(|workgroup| {
+        let kernels = [
+            (BASE_WORKGROUP, ShaderVariant::Default),
+            (BASE_WORKGROUP, ShaderVariant::ReducedHalo),
+            (TILED_WORKGROUP, ShaderVariant::Default),
+            (TILED_WORKGROUP, ShaderVariant::ReducedHalo),
+        ]
+        .map(|(workgroup, variant)| {
             compile(
                 &self.device,
                 &module,
                 &self.pipeline_layout,
                 Kernel::FusedPair,
                 workgroup,
-                ShaderVariant::Default,
+                variant,
             )
         });
         if let Some(error) = scope.pop().await {

@@ -453,7 +453,7 @@ pub async fn verify(
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn verify_fused(
     gpu: &Gpu,
-    kernels: &[ComputeKernel; 2],
+    kernels: &[ComputeKernel],
     size: u32,
     angle: f32,
     steps: u32,

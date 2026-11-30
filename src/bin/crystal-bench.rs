@@ -277,6 +277,7 @@ async fn run_fusion(
 
     let fused = gpu.fused_kernels().await?;
     if check {
+        println!("Checking rectangular and reduced halos at both fused workgroup sizes");
         for (size, angle, steps, wall) in [
             (12, 0.0, 2, true),
             (16, 18.0, 2, true),
@@ -295,7 +296,10 @@ async fn run_fusion(
         return Ok(());
     }
 
-    let kernels = [&gpu.direct, &gpu.tiled, &fused[0], &fused[1]];
+    let kernels: Vec<_> = [&gpu.direct, &gpu.tiled]
+        .into_iter()
+        .chain(&fused)
+        .collect();
     println!(
         "{} growth steps · median of {} samples · one warm-up per path\nThe fused paths use {} dispatches. Reads are explicit input loads per voxel update in a full workgroup.",
         benchmark::STEPS,
@@ -304,7 +308,7 @@ async fn run_fusion(
     );
     for &grid in grids {
         let results = benchmark::tune(gpu, grid, Mineral::Halite, &kernels).await?;
-        print_tuning_grid(grid, &kernels, &results, 23)?;
+        print_tuning_grid(grid, &kernels, &results, 38)?;
     }
     Ok(())
 }

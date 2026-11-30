@@ -1,7 +1,16 @@
 override INPUT_ROW = X + 4u;
 override INPUT_PLANE = INPUT_ROW * (Y + 4u);
 override INPUT_CELLS = INPUT_PLANE * (Z + 4u);
+override REDUCED_HALO = false;
 var<workgroup> inputs: array<Cell, INPUT_CELLS>;
+
+fn in_two_step_footprint(q: vec3u) -> bool {
+    // The distance to the output box counts face-neighbor moves into it.
+    let p = vec3i(q);
+    let nearest = clamp(p, vec3i(2), vec3i(vec3u(X, Y, Z) + vec3u(1u)));
+    let distance = abs(p - nearest);
+    return distance.x + distance.y + distance.z <= 2;
+}
 
 fn first_step(p: vec3i, origin: vec3i) -> Cell {
     // A ghost cell at the second step must equal the updated wall cell.
@@ -23,7 +32,9 @@ fn fused_pair(
     let lanes = X * Y * Z;
     for (var j = i; j < INPUT_CELLS; j += lanes) {
         let q = vec3u(j % INPUT_ROW, (j % INPUT_PLANE) / INPUT_ROW, j / INPUT_PLANE);
-        inputs[j] = at(origin + vec3i(q));
+        if (!REDUCED_HALO || in_two_step_footprint(q)) {
+            inputs[j] = at(origin + vec3i(q));
+        }
     }
     workgroupBarrier();
 

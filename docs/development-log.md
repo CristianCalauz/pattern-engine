@@ -373,3 +373,25 @@ The table shows median GPU pass times in milliseconds from the second Vulkan swe
 At 128³, the direct and 16 × 4 × 4 fused passes took 0.802 ms and 1.868 ms on Direct3D 12 with DXC. The 160³ Vulkan result varied across sweeps. The wider fused shape led direct in the first sweep at 2.439 ms against 2.793 ms, then trailed it on the repeat. The fused kernels are available as a native experiment. The next test will cut the input load to the two-step stencil’s footprint.
 
 The native single-mineral regressions, all 16 Rust tests, and all nine file-format and comparison tests passed. The rebuilt WebAssembly lab passed 15 Chrome benchmark combinations and the saved benchmark comparison checks.
+
+### Reducing the two-step halo load
+
+A two-step update needs the output tile and every input within two face-neighbor moves of it. The reduced loader computes each cell’s Manhattan distance to the tile and fetches the cells at distance two or less. The active region contains the tile, two layers on each face, and one-cell strips along edges. Each workgroup shape uses the same padded workgroup arrays for its rectangular and reduced loaders, with a pipeline override selecting which inputs to fetch.
+
+The 8 × 4 × 4 variant goes from 768 to 512 explicit loads per full workgroup, or 3.00 to 2.00 per voxel update. The 16 × 4 × 4 variant goes from 1,280 to 928 loads, a 27.5% reduction, or 2.50 to 1.8125 per update. These are shader input counts before caching. For partial workgroups the first step still clamps out-of-bounds centers to the chamber wall. Clamping moves those centers closer to the tile, so their face neighbors remain in the loaded footprint.
+
+All four fused variants matched direct GPU output exactly across the six fixtures on Vulkan and Direct3D 12. The maximum CPU-to-GPU field difference was `4.17e-7`, and the maximum relative inventory drift was `1.19e-8`.
+
+The table shows median GPU pass times in milliseconds from the second Vulkan sweep on the RTX 5070 Ti. Each sample advances the same fresh seed by 24 steps, with 11 timed samples and one warm-up per path.
+
+| Grid | Direct 32 × 2 × 2 | Rectangular 16 × 4 × 4 | Reduced 16 × 4 × 4 |
+| --- | ---: | ---: | ---: |
+| 33³ | 0.041 | 0.041 | 0.043 |
+| 64³ | 0.084 | 0.114 | 0.118 |
+| 96³ | 0.214 | 0.331 | 0.350 |
+| 128³ | 0.484 | 0.749 | 0.794 |
+| 160³ | 1.578 | 1.742 | 1.782 |
+
+The 16 × 4 × 4 reduced loader had a longer median pass than the rectangular loader at all five grid sizes in both Vulkan sweeps. On Direct3D 12 at 128³ the rectangular pass took 1.869 ms and the reduced pass took 1.906 ms. The 8 × 4 × 4 Vulkan repeat showed a 0.001 ms improvement at 64³ within the overlapping sample ranges. The reduced loader still visits every padded coordinate and tests its distance before fetching. An exact row loader will test whether assigning lanes directly to the needed cells improves timing.
+
+The native halite regression, all 16 Rust tests, nine file-format and comparison tests, and 15 Chrome benchmark combinations passed.
