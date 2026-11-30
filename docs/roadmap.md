@@ -6,7 +6,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth, maps their signed concentration difference, and samples both fields at a point or along a line. Line profiles can be saved and replayed with their trial settings and per-series error checks. The native benchmark and browser use the same WGSL growth kernels. The browser measures fresh and pre-grown fields at one grid size or sweeps all three in one action. The scaling chart shows median wall and GPU pass times and sample ranges. A saved JSON benchmark can be compared with matching validated local runs. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
-The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel. The GPU counts eligible voxels in every layer in 32 × 2 tiles for an interactive height profile, with a pinned reference for comparing growth stages. Playback continues while profile counts are read back. The native benchmark compares stripe widths, rectangular tiles with direct and cached neighbor loads, per-layer reductions, and two ways to skip diffusion.
+The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel. The GPU counts eligible voxels in every layer in 32 × 2 tiles for an interactive height profile, with a pinned reference for comparing growth stages. Playback continues while profile counts are read back. The native benchmark compares stripe widths, rectangular tiles with direct and cached neighbor loads, per-layer reductions, and two ways to skip diffusion. On devices that expose subgroup operations it compares shared tile subtotals and direct subgroup writes against the browser’s workgroup tree. [Native subgroup results](development-log.md#reducing-attachment-votes-with-subgroups)
 
 ## First milestone
 
@@ -20,6 +20,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Reduce synchronization in the attachment sum.** Benchmark a subgroup-assisted sum against the workgroup tree on adapters that support it. Compare exact counts and GPU pass times on fresh and pre-grown 64³ fields.
+**Measure subgroup reductions in browser WebGPU.** Check subgroup feature detection and exact counts in Chrome. Compare the direct subgroup sum with the workgroup tree on fresh and pre-grown 64³ fields to see whether the GPU pass savings carry through to profile readback latency.
 
 Deployment is deferred during local development.

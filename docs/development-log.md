@@ -649,3 +649,28 @@ The single-seed sweeps also covered 33³, 64³, 96³, and 128³. For 128³ pre-g
 The offscreen verifier now checks 1,067 layer counts per configuration and backend. Its seam fixture places a lone support voxel at X = 32 and Z = 2, where adjacent cells need data from another tile. At 33³ this source also lies on a reflecting face in a partial tile. All twelve configurations matched the scalar counts.
 
 The native 12³, 17³, and 160³ cases and fusion checks passed on both backends. The WebAssembly release build, 18 Rust tests, 11 Deno tests, and all 15 Chrome benchmark combinations passed. Chrome also confirmed the direct 32 × 2 dispatch, attachment playback during readback, point and line probes, and replay.
+
+### Reducing attachment votes with subgroups
+
+The native benchmark compares three reductions with identical 32 × 2 tiles and the same per-voxel eligibility calculation. The workgroup tree has six explicit workgroup barriers and publishes one global atomic add per nonzero tile. Both new paths use `subgroupAdd` to sum votes and `subgroupBroadcastFirst` on the workgroup-local index to choose a writer. Lanes beyond a partial tile contribute zero and still reach both calls. The broadcast also avoids the multidimensional workgroup restriction on `subgroup_invocation_id` in the pinned Naga version. The shader is compiled only when the native benchmark enables the adapter’s subgroup feature. [WGSL subgroup built-ins](https://www.w3.org/TR/WGSL/#subgroup-builtin-functions) · [`wgpu` subgroup feature](https://wgpu.rs/doc/wgpu/struct.Features.html#associatedconstant.SUBGROUP)
+
+The tile variant adds each nonzero subgroup subtotal to a workgroup-local atomic. One explicit workgroup barrier precedes the global add. The direct variant issues a global add per nonzero subgroup and has no explicit workgroup barrier. On the RTX 5070 Ti, two 32-lane subgroups cover a full tile, so a tile with eligible voxels in both subgroups can issue two global adds.
+
+The table reports GPU pass medians in µs across two runs per backend and seed layout on the RTX 5070 Ti. Each run measured 21 samples after three warm-ups per kernel, rotating the order between rounds. Direct3D 12 used DXC. Pre-grown fields used 96 scalar simulation steps.
+
+| 64³ field | Backend | Workgroup tree | Subgroup tile | Subgroup direct |
+| --- | --- | ---: | ---: | ---: |
+| Nearby pair, fresh | Vulkan | 6.69–6.91 | 6.46–6.69 | 6.21–6.34 |
+| Nearby pair, pre-grown | Vulkan | 6.56–6.72 | 6.50–6.66 | 6.59–6.62 |
+| Nearby pair, fresh | Direct3D 12 | 8.10–8.19 | 6.94–6.98 | 6.78–6.82 |
+| Nearby pair, pre-grown | Direct3D 12 | 8.16 | 6.98 | 6.85 |
+| Single seed, fresh | Vulkan | 6.66–6.88 | 6.46–6.59 | 6.43–6.66 |
+| Single seed, pre-grown | Vulkan | 6.69–6.94 | 6.40–6.69 | 6.56–6.75 |
+| Single seed, fresh | Direct3D 12 | 8.16 | 6.91 | 6.82 |
+| Single seed, pre-grown | Direct3D 12 | 8.16 | 6.94 | 5.70–5.76 |
+
+The direct subgroup sum shortened Direct3D 12 GPU passes by 16–17% for the nearby pair and 29–30% for the pre-grown single seed. On Vulkan it shortened the fresh nearby-pair pass by 5–10%. The two pre-grown pair runs were 0.10 µs faster and 0.03 µs slower, respectively for the repeat and initial run. For the pair, median copy-and-map time across these three paths ranged from 49.8 to 81.8 µs for 256 bytes. The browser keeps the workgroup tree while the subgroup paths are evaluated in browser WebGPU.
+
+Every timed sample matched all scalar layer counts. The 64³ nearby pair had 2,688 fresh and 84,188 pre-grown eligible voxels. The single seed had 4,232 and 87,144. Untimed fields with every voxel eligible and then every voxel inactive also produced the expected counts in both subgroup kernels. The fixtures exercised partial tiles at 12³, 17³, and 33³ and full tiles up to 160³ on both backends.
+
+Direct3D 12 with FXC exposed no subgroup support and ran the twelve portable kernels with exact counts on both 64³ pair fields. The WebAssembly release build, 18 Rust tests, 11 Deno tests, and offscreen shader and native fusion checks on both backends passed. Chrome confirmed the portable 32 × 2 dispatch, uninterrupted playback during a pending readback, attachment chart and probe, line profiles and replay, and all 15 benchmark combinations.

@@ -72,7 +72,12 @@ async fn run() -> Result<(), String> {
             .collect::<Result<Vec<_>, _>>()?
     };
     let host = gpu::instance();
-    let gpu = gpu::Gpu::open(&host, None).await?;
+    let optional_features = if height_profile {
+        wgpu::Features::SUBGROUP
+    } else {
+        wgpu::Features::empty()
+    };
+    let gpu = gpu::Gpu::open_with_optional_features(&host, None, optional_features).await?;
     let adapter = gpu.adapter.get_info();
     println!(
         "{}\nDriver {} {}",

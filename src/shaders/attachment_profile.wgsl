@@ -90,14 +90,17 @@ fn profile_attachment(@builtin(global_invocation_id) id: vec3u, @builtin(local_i
     count_tile(id.y, lane, vote);
 }
 
+fn rectangular_vote(id: vec3u) -> u32 {
+    let edge = u32(view.angle.z);
+    if (id.x < edge && id.z < edge) {
+        return attachment_vote(vec3i(id));
+    }
+    return 0u;
+}
+
 @compute @workgroup_size(ATTACHMENT_TILE_X, 1, ATTACHMENT_TILE_Z)
 fn profile_attachment_rect(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {
-    let edge = u32(view.angle.z);
-    var vote = 0u;
-    if (id.x < edge && id.z < edge) {
-        vote = attachment_vote(vec3i(id));
-    }
-    count_tile(id.y, lane, vote);
+    count_tile(id.y, lane, rectangular_vote(id));
 }
 
 @compute @workgroup_size(ATTACHMENT_TILE_X, 1, ATTACHMENT_TILE_Z)

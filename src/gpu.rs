@@ -304,6 +304,14 @@ impl Gpu {
         instance: &wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
     ) -> Result<Self, String> {
+        Self::open_with_optional_features(instance, surface, wgpu::Features::empty()).await
+    }
+
+    pub async fn open_with_optional_features(
+        instance: &wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        optional_features: wgpu::Features,
+    ) -> Result<Self, String> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: if cfg!(target_arch = "wasm32") {
@@ -320,7 +328,8 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("Pattern Engine"),
-                required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+                required_features: adapter.features()
+                    & (wgpu::Features::TIMESTAMP_QUERY | optional_features),
                 ..Default::default()
             })
             .await

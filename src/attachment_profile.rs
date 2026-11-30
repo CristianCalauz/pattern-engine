@@ -38,6 +38,11 @@ pub(crate) enum Reduction {
         cache_neighbors: bool,
     },
     #[cfg(not(target_arch = "wasm32"))]
+    Subgroups {
+        tile: [u32; 2],
+        merge_in_workgroup: bool,
+    },
+    #[cfg(not(target_arch = "wasm32"))]
     ByLayer,
 }
 
@@ -91,6 +96,21 @@ impl AttachmentProfile {
                 ProfileDiffusion::AllCells,
             ),
             #[cfg(not(target_arch = "wasm32"))]
+            Reduction::Subgroups {
+                tile: [x, z],
+                merge_in_workgroup,
+            } => (
+                if merge_in_workgroup {
+                    "profile_attachment_subgroup_tile"
+                } else {
+                    "profile_attachment_subgroup_direct"
+                },
+                [x, z],
+                0,
+                [size.div_ceil(x), size, size.div_ceil(z)],
+                ProfileDiffusion::AllCells,
+            ),
+            #[cfg(not(target_arch = "wasm32"))]
             Reduction::ByLayer => (
                 "profile_attachment_by_layer",
                 [256, 1],
@@ -104,10 +124,18 @@ impl AttachmentProfile {
             lanes.is_power_of_two(),
             "the reduction halves at each stride"
         );
+        #[cfg(not(target_arch = "wasm32"))]
+        let subgroup_source = if matches!(reduction, Reduction::Subgroups { .. }) {
+            include_str!("shaders/attachment_subgroups.wgsl")
+        } else {
+            ""
+        };
+        #[cfg(target_arch = "wasm32")]
+        let subgroup_source = "";
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Attachment height reduction"),
             source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
-                "{VIEW_FIELD_SHADER}\n{}",
+                "{VIEW_FIELD_SHADER}\n{}\n{subgroup_source}",
                 include_str!("shaders/attachment_profile.wgsl")
             ))),
         });
@@ -237,6 +265,17 @@ pub async fn benchmark(
         "\nAttachment height reduction · {layout_name} · {DEFAULT_TURN}° · dissolved {DEFAULT_SALT}\n\
          {WARMUPS} warm-ups and {SAMPLES} samples per kernel · times in µs as median [min, max]"
     );
+    let mut kernels = KERNELS.to_vec();
+    if gpu.device.features().contains(wgpu::Features::SUBGROUP) {
+        let adapter = gpu.adapter.get_info();
+        println!(
+            "Subgroups enabled · adapter reports {}–{} lanes",
+            adapter.subgroup_min_size, adapter.subgroup_max_size
+        );
+        kernels.extend(SUBGROUP_KERNELS);
+    } else {
+        println!("Subgroup timings unavailable on this device");
+    }
     for &size in sizes {
         let model = Model::new(size, DEFAULT_TURN)?;
         let mut cells = model.seed_layout(DEFAULT_SALT, layout)?;
@@ -265,12 +304,27 @@ pub async fn benchmark(
             entries: &[entry(0, &uniforms), entry(1, &volume)],
         });
         let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let reductions =
-            KERNELS.map(|(kind, _)| AttachmentProfile::new(&gpu.device, &input_layout, size, kind));
+        let reductions: Vec<_> = kernels
+            .iter()
+            .map(|&(kind, _)| AttachmentProfile::new(&gpu.device, &input_layout, size, kind))
+            .collect();
         if let Some(error) = scope.pop().await {
             return Err(format!(
                 "An attachment reduction could not compile. {error}"
             ));
+        }
+
+        let subgroup_reductions = &reductions[KERNELS.len()..];
+        if !subgroup_reductions.is_empty() {
+            verify_subgroup_counts(
+                gpu,
+                &field,
+                &volume,
+                subgroup_reductions,
+                &mut scratch,
+                size,
+            )
+            .await?;
         }
 
         for (stage, steps) in [("Fresh", 0), ("Pre-grown", GROWN_STEPS)] {
@@ -280,11 +334,14 @@ pub async fn benchmark(
                 .write_buffer(&volume, 0, bytemuck::cast_slice(&cells));
             gpu.queue.submit([]);
             gpu.finish().await?;
-            let mut samples = KERNELS.map(|_| Vec::with_capacity(SAMPLES));
+            let mut samples: Vec<_> = kernels
+                .iter()
+                .map(|_| Vec::with_capacity(SAMPLES))
+                .collect();
             for round in 0..WARMUPS + SAMPLES {
                 // Rotate the order while profiling the same immutable snapshot.
-                for offset in 0..KERNELS.len() {
-                    let index = (round + offset) % KERNELS.len();
+                for offset in 0..kernels.len() {
+                    let index = (round + offset) % kernels.len();
                     let profile = &reductions[index];
                     let (counts, sample) = measure(gpu, &field, profile, timer.as_ref()).await?;
                     if let Some(layer) = expected
@@ -294,7 +351,7 @@ pub async fn benchmark(
                     {
                         return Err(format!(
                             "{size}³ {stage}, {} layer {layer}: GPU {}, scalar {}",
-                            KERNELS[index].1, counts[layer], expected[layer]
+                            kernels[index].1, counts[layer], expected[layer]
                         ));
                     }
                     if round >= WARMUPS {
@@ -313,7 +370,7 @@ pub async fn benchmark(
                 cells.len(),
                 100.0 * skipped as f64 / cells.len() as f64
             );
-            for ((_, label), samples) in KERNELS.iter().zip(samples) {
+            for ((_, label), samples) in kernels.iter().zip(samples) {
                 println!(
                     "  {label:<19} GPU pass {:<23} dispatch wall {:<26} readback {}",
                     summary(samples.iter().filter_map(|sample| sample.pass_us)),
@@ -389,6 +446,57 @@ const KERNELS: [(Reduction, &str); 12] = [
     ),
     (Reduction::ByLayer, "One layer (256)"),
 ];
+
+#[cfg(not(target_arch = "wasm32"))]
+const SUBGROUP_KERNELS: [(Reduction, &str); 2] = [
+    (
+        Reduction::Subgroups {
+            tile: [32, 2],
+            merge_in_workgroup: true,
+        },
+        "Subgroup tile",
+    ),
+    (
+        Reduction::Subgroups {
+            tile: [32, 2],
+            merge_in_workgroup: false,
+        },
+        "Subgroup direct",
+    ),
+];
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn verify_subgroup_counts(
+    gpu: &Gpu,
+    field: &wgpu::BindGroup,
+    volume: &wgpu::Buffer,
+    profiles: &[AttachmentProfile],
+    scratch: &mut [crate::model::Cell],
+    size: u32,
+) -> Result<(), String> {
+    use crate::model::Cell;
+
+    // Every valid lane contributes in the first case. The second checks that counters clear.
+    for (solid, expected) in [(0.5, size * size), (0.0, 0)] {
+        scratch.fill(Cell {
+            dissolved: 0.64,
+            solid,
+        });
+        gpu.queue
+            .write_buffer(volume, 0, bytemuck::cast_slice(scratch));
+        for ((_, label), profile) in SUBGROUP_KERNELS.iter().zip(profiles) {
+            let (counts, _) = measure(gpu, field, profile, None).await?;
+            if let Some(layer) = counts.iter().position(|&count| count != expected) {
+                return Err(format!(
+                    "{size}³ {label} uniform layer {layer}: GPU {}, expected {expected}",
+                    counts[layer]
+                ));
+            }
+        }
+    }
+    println!("{size}³ · subgroup fixtures matched fully eligible and inactive layers");
+    Ok(())
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 struct Sample {
