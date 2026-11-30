@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121018">
+  <meta name="description" content="Explore Gray–Scott reaction–diffusion in real time and benchmark two WebGPU compute kernels against a single-threaded CPU baseline.">
+  <title>Pattern Engine — A parallel computing lab</title>
+  <link rel="icon" href="./icon.png" type="image/png" sizes="48x48">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <header class="top wrap">
+    <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"></span>Pattern Engine</a>
+    <nav aria-label="Sections">
+      <a href="#experiment">Experiment</a>
+      <a href="#benchmark">Benchmark</a>
+      <a href="#architecture">Architecture</a>
+    </nav>
+    <span class="top-tag">Parallel computing lab</span>
+  </header>
+
+  <main id="top" class="wrap">
+    <section id="experiment" aria-labelledby="title">
+      <div class="hero">
+        <div class="intro">
+          <p class="eyebrow"><span aria-hidden="true"></span> An interactive GPU study</p>
+          <h1 id="title">Pattern<br><em>Engine</em></h1>
+          <p class="lede">Two virtual chemicals spread across a grid. Each cell follows the same small rule. Together they form living-looking patterns.</p>
+          <a class="primary" href="#benchmark">Explore the benchmark</a>
+        </div>
+        <figure class="instrument">
+          <div class="frame">
+            <div id="viewport" class="viewport" role="region" tabindex="0" aria-label="Reaction–diffusion field" aria-describedby="field-help">
+              <img id="snapshot" class="field-snapshot" src="./labyrinth.png" alt="Lavender Gray–Scott reaction–diffusion ridges at 650 steps">
+              <canvas id="gpu-canvas" aria-hidden="true" hidden></canvas>
+              <canvas id="cpu-canvas" aria-hidden="true" hidden></canvas>
+              <span id="brush" class="brush" hidden></span>
+              <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span>
+              <span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
+              <div class="field-status"><span id="dot" class="status-dot"></span><span id="engine">Starting simulation</span></div>
+              <span class="field-caption">Gray–Scott · V concentration</span>
+            </div>
+            <figcaption class="field-footer" id="field-help">
+              <span>Tap or drag to seed the field. Press Enter to seed the center.</span>
+              <span id="field-size" class="mono">512 × 512</span>
+            </figcaption>
+          </div>
+        </figure>
+      </div>
+      <div class="deck" aria-label="Simulation settings">
+        <fieldset id="sim-settings" class="control-grid" disabled>
+          <legend class="visually-hidden">Simulation settings</legend>
+          <div class="preset-control">
+            <label for="preset">Pattern</label>
+            <div class="select-wrap"><select id="preset">
+              <option value="labyrinth">Labyrinth</option><option value="coral">Coral</option><option value="mitosis">Mitosis</option>
+            </select></div>
+          </div>
+          <div class="slider-control">
+            <div><label for="feed">Feed rate</label><output id="feed-value" for="feed">0.0290</output></div>
+            <input type="range" id="feed" min="0.015" max="0.080" step="0.0001" value="0.0290">
+          </div>
+          <div class="slider-control">
+            <div><label for="kill">Kill rate</label><output id="kill-value" for="kill">0.0570</output></div>
+            <input type="range" id="kill" min="0.045" max="0.075" step="0.0001" value="0.0570">
+          </div>
+          <div class="sim-actions">
+            <button type="button" id="play" class="tool">Pause</button>
+            <button type="button" id="reset" class="tool">Reset</button>
+          </div>
+        </fieldset>
+        <p id="sim-error" class="notice" role="status" hidden></p>
+        <noscript><p class="notice">Enable JavaScript to run the simulation and benchmark. The image shows a frame from the simulation.</p></noscript>
+      </div>
+    </section>
+
+    <section id="benchmark" class="section" aria-labelledby="benchmark-title">
+      <div class="section-intro">
+        <div><p class="eyebrow"><span aria-hidden="true"></span> On-device timing</p><h2 id="benchmark-title">The cost of a step.</h2></div>
+        <p>Same grid, seed and 48 steps. Measure how much work your browser can perform, then see whether sharing neighbor loads helps your GPU.</p>
+      </div>
+      <div class="benchmark-panel">
+        <div class="benchmark-top">
+          <div><h3>Stencil benchmark</h3><p id="benchmark-device">Detecting WebGPU…</p></div>
+          <div class="bench-controls">
+            <div><label for="bench-size">Grid size</label><div class="select-wrap"><select id="bench-size">
+              <option value="256">256 × 256</option><option value="512" selected>512 × 512</option><option value="1000">1,000 × 1,000</option><option value="1536">1,536 × 1,536</option>
+            </select></div></div>
+            <button type="button" id="run" class="primary" disabled>Run benchmark</button>
+          </div>
+        </div>
+        <p id="bench-status" class="bench-status" role="status">Results will appear here after a run.</p>
+        <div id="bench-results" hidden>
+          <div class="bench-summary"><strong id="bench-headline"></strong><span id="bench-workload" class="mono"></span></div>
+          <div id="bench-rows" class="bench-rows"></div>
+          <p id="bench-tiling" class="bench-tiling"></p>
+          <p id="bench-check" class="bench-check"></p>
+        </div>
+        <details class="method"><summary>Measurement method</summary><p>Each path warms up once and runs five timed batches. The CPU runs in a single worker. GPU wall time starts at submission and includes waiting for the queue. GPU timestamp results, when available, measure the compute pass separately. Both paths exclude setup, rendering and field readback. The final GPU output is checked against the CPU across both concentration channels.</p></details>
+      </div>
+    </section>
+
+    <section id="architecture" class="section architecture" aria-labelledby="architecture-title">
+      <div class="section-intro">
+        <div><p class="eyebrow"><span aria-hidden="true"></span> Under the hood</p><h2 id="architecture-title">Where the work goes.</h2></div>
+        <p>A nine-point stencil reads each cell and its eight neighbors. The grid wraps at its edges, and every step reads one buffer and writes the other.</p>
+      </div>
+      <div class="architecture-grid">
+        <article class="architecture-card">
+          <div class="diagram direct-diagram" id="direct-diagram" aria-hidden="true"></div>
+          <h3>Direct global loads</h3>
+          <p>Each GPU invocation fetches its own nine concentration pairs. A full 16 × 16 workgroup issues 2,304 source reads before caching.</p>
+        </article>
+        <article class="architecture-card">
+          <div class="diagram tiled-diagram" id="tiled-diagram" aria-hidden="true"></div>
+          <h3>Shared-memory tile</h3>
+          <p>256 lanes load 324 pairs into an 18 × 18 tile, including a one-cell halo. A workgroup barrier makes the tile available to all lanes.</p>
+        </article>
+        <article class="architecture-card">
+          <div class="diagram ratio-diagram" aria-hidden="true">7.1<span>×</span></div>
+          <h3>Fewer source reads</h3>
+          <p>The full tile reduces explicit global reads by 7.1×. Cache reuse, the barrier and tile loading determine whether that turns into a speedup.</p>
+        </article>
+      </div>
+      <div class="source-links">
+        <a href="./shaders.js">Read the WGSL kernels</a>
+        <a href="./benchmark.js">Read the benchmark code</a>
+        <a href="https://arxiv.org/abs/patt-sol/9304003">Pearson’s Gray–Scott study</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer"><span>Pattern Engine</span><span>Gray–Scott reaction–diffusion · WebGPU</span></footer>
+</body>
+</html>
