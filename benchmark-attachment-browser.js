@@ -372,26 +372,31 @@ async function cleanChrome(browser, scratch, profile) {
 }
 
 const [chrome, ...options] = Deno.args;
-const copyOrder = options.includes('--copy-order');
-const stagingMaps = options.includes('--staging-maps');
+const modes = ['--copy-order', '--staging-maps', '--fused-profiles'];
+const selected = options.filter((option) => modes.includes(option));
 if (
-  !chrome || (copyOrder && stagingMaps) ||
-  options.some((option) => !['--latency-only', '--copy-order', '--staging-maps'].includes(option))
+  !chrome || selected.length > 1 ||
+  options.some((option) => option !== '--latency-only' && !modes.includes(option))
 ) {
   throw new Error(
-    'Pass the Chrome executable path, optionally --copy-order or --staging-maps, and --latency-only',
+    'Pass the Chrome executable path, optionally one of ' + modes.join(', ') +
+      ', and --latency-only',
   );
 }
-const detailedTimestamps = !stagingMaps && !options.includes('--latency-only');
-const comparePaired = copyOrder || stagingMaps;
-const shaders = comparePaired ? [] : await Promise.all([
-  'attachment',
-  'single_transport',
-  'view_field',
-  'attachment_profile',
-  'attachment_subgroups',
-].map((name) => Deno.readTextFile(new URL('./src/shaders/' + name + '.wgsl', import.meta.url))));
-const source = ['enable subgroups;', ...shaders].join('\n');
+const [benchmark] = selected;
+const comparePaired = Boolean(benchmark);
+const compareFused = benchmark === '--fused-profiles';
+const detailedTimestamps = benchmark !== '--staging-maps' && !options.includes('--latency-only');
+const commonSources = ['attachment', 'single_transport', 'view_field'];
+const shaderNames = compareFused
+  ? [...commonSources, 'fused_layer_profiles']
+  : comparePaired
+  ? []
+  : [...commonSources, 'attachment_profile', 'attachment_subgroups'];
+const shaders = await Promise.all(shaderNames.map(
+  (name) => Deno.readTextFile(new URL('./src/shaders/' + name + '.wgsl', import.meta.url)),
+));
+const source = [...(comparePaired ? [] : ['enable subgroups;']), ...shaders].join('\n');
 const target = new URL('./target/', import.meta.url);
 await Deno.mkdir(target, { recursive: true });
 const scratch = await Deno.realPath(target);
@@ -449,7 +454,7 @@ try {
   const argumentsForPage = [referenceAttachment.toString()];
   if (!comparePaired) argumentsForPage.push(JSON.stringify(source));
   argumentsForPage.push(String(detailedTimestamps), profilePage.toString());
-  if (comparePaired) argumentsForPage.push(String(stagingMaps));
+  if (comparePaired) argumentsForPage.push(JSON.stringify(benchmark), JSON.stringify(source));
   const { result, exceptionDetails } = await send('Runtime.evaluate', {
     expression: '(' + workload.toString() + ')(' + argumentsForPage.join(', ') + ')',
     awaitPromise: true,

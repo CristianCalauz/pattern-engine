@@ -801,3 +801,24 @@ The pre-grown single seed’s paired chart update was 0.1–2.0 ms faster in the
 A Chrome playback test held the actual 516-byte staging buffer mapped while growth advanced to step 82. Both charts stayed on step 64 during the hold and caught up together when the map was released. A second held mapping crossed a restart. The charts waited for the fresh step-0 pair and discarded the older sample. The test also checked the 256-byte attachment-only path and the transport chart on a 360 px viewport.
 
 The Wasm build, 18 Rust tests, 11 Deno tests, native transport benchmarks on Vulkan and Direct3D 12, and all 15 Chrome solver benchmark combinations passed. Both earlier Chrome benchmarks, subgroup and copy order, verified their four workloads.
+
+### Benchmarking fused profiles in Chrome
+
+The `--fused-profiles` browser benchmark loads the WGSL used by the native benchmark and runs its tile and merge passes inside an instrumented live frame. The tile pass reuses the field loads for attachment and signed vertical transport. The merge writes 64 layer counts followed by 65 interface totals. The separate path fills the same 516-byte staging buffer with two copies. The fused path fills it with one copy. Both use the lab’s single map and paired chart update.
+
+Each sample checks the live field binding, dispatch and copy sequence, and mapped range. All 64 layer counts matched the scalar reference exactly. The signed totals matched at all 65 interfaces within the benchmark tolerance, with a maximum absolute error of `2.478e-6` and exact zero at both walls. The attachment and transport labels matched the returned sample.
+
+Chrome 158.0.8127.37 ran on an RTX 5070 Ti with Direct3D 12. Each configuration had three warm-ups and 21 timed samples per run, alternating between the two paths. Three sessions used Chrome’s developer timestamp setting. Three standard sessions measured the elapsed time from the frame call to the paired chart update. The GPU span starts at the first compute pass and ends at the second. The count clear and staging copies fall outside that interval. [Chrome timestamp precision](https://developer.chrome.com/docs/web-platform/webgpu/developer-features#disable_timestamp_queries_quantization)
+
+An early fused run skipped the lab’s count clear and reported a zero duration for the tile pass. The recorded runs kept the lab’s existing clear before both paths and verified that each compute pass had a positive duration. The fused tile and merge pass medians ranged from 7.33–7.97 µs and 1.44–1.47 µs, respectively.
+
+| 64³ field | GPU span, µs separate / fused | Map interval, ms separate / fused | Chart update, ms separate / fused |
+| --- | ---: | ---: | ---: |
+| Nearby pair, fresh | 11.68–11.94 / 9.06–9.22 | 1.40–1.80 / 1.30–1.90 | 2.50–3.40 / 2.60–3.40 |
+| Nearby pair, step 96 | 11.52–12.13 / 8.99–9.15 | 1.50–2.70 / 1.40–2.30 | 2.50–4.00 / 2.60–3.80 |
+| Single seed, fresh | 11.74–12.54 / 9.15–9.22 | 1.30–1.80 / 1.40–1.70 | 2.20–3.00 / 2.40–2.90 |
+| Single seed, step 96 | 11.87–13.66 / 8.86–10.05 | 1.60–2.20 / 1.70–2.20 | 2.80–3.90 / 3.00–3.70 |
+
+Each cell shows the range of run medians. The fused GPU span was 22–27% shorter in paired runs. Standard-browser chart medians ranged from 0.7 ms faster to 0.3 ms slower with fusion. The live lab continues to use the separate passes because the browser chart timings varied in both directions and the earlier native Direct3D 12 tests favored separate passes at 64³. [Native fused profile comparison](#sharing-field-loads-between-the-height-profiles)
+
+All 11 Deno tests passed. Chrome verified all four fields in the subgroup, copy-order, and staging-map benchmarks, plus live chart playback, restart handling, and all 15 solver benchmark combinations.
