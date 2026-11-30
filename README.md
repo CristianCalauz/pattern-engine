@@ -87,6 +87,8 @@ Choose **Bursts · slow frames** to apply the one-step, 40 ms cap when recent fu
 
 The grid study compares all three policies at 96³, 128³, and 160³. Switch adapters on shared axes, check how often each policy used one-step batches, and download any individual repeat for replay. [Burst gate grid comparison](http://127.0.0.1:8080/paired-profile-study.html#burst-grid-experiment)
 
+The chart cadence study compares 125, 250, and 500 ms GPU-resident chart settings with the same 128³ chamber. Select an interval to see actual chart updates per second, completed slice inputs, and completed one-step batches. [Burst gate chart cadence comparison](http://127.0.0.1:8080/paired-profile-study.html#burst-cadence-experiment)
+
 The case study compares fixed and adaptive batches in 32 matched 160³ lab captures. Switch adapters to see throughput and p95 on shared axes, then download any repeat for replay in the lab. [Matched playback charts](http://127.0.0.1:8080/paired-profile-study.html#slice-response)
 
 Open **Inspect selected capture timeline** in the case study, or **Capture timeline** below the lab’s recorded results. The tracks show slice response intervals, completed growth batches, and chart updates. Select an input and choose **Around selected input** to see its timing and the work that completed during the response. [Playback timeline](docs/development-log.md#inspecting-individual-playback-captures)

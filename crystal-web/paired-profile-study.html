@@ -531,16 +531,16 @@
             </div>
           </div>
           <div class="study-charts">
-            <figure class="study-chart study-burst-grid-chart">
+            <figure class="study-chart study-burst-chart">
               <figcaption><h3>P95 slice response</h3></figcaption>
               <div id="burst-grid-latency"></div>
             </figure>
-            <figure class="study-chart study-burst-grid-chart">
+            <figure class="study-chart study-burst-chart">
               <figcaption><h3>Growth throughput</h3></figcaption>
               <div id="burst-grid-throughput"></div>
             </figure>
           </div>
-          <div class="study-chart-controls study-burst-grid-picker">
+          <div class="study-chart-controls study-burst-picker">
             <label for="burst-grid-edge">Grid <select id="burst-grid-edge"></select></label>
           </div>
           <table class="study-table study-breakdown-table">
@@ -548,13 +548,53 @@
             <thead><tr><th scope="col">Policy</th><th scope="col">Completed</th><th scope="col">1-step batches</th></tr></thead>
             <tbody id="burst-grid-rows"></tbody>
           </table>
-          <div class="study-chart-controls study-burst-grid-picker">
+          <div class="study-chart-controls study-burst-picker">
             <label for="burst-grid-policy">Policy <select id="burst-grid-policy"></select></label>
             <label for="burst-grid-repeat">Repeat <select id="burst-grid-repeat"></select></label>
             <button id="burst-grid-download" class="study-link" type="button">Download selected capture <span aria-hidden="true">↓</span></button>
           </div>
         </div>
         <a class="study-link study-readback-download" href="./burst-grid-study-data.json" download>Download all 54 grid captures <span aria-hidden="true">↓</span></a>
+      </details>
+      <details class="study-chart study-experiment" id="burst-cadence-experiment">
+        <summary>How chart cadence affects the burst gate</summary>
+        <p>On Radeon, the gate completed a median of 15 one-step batches at 1.8 Hz and 17 at 6.5 Hz. It lowered median p95 by 17.5–19.2 ms compared with Adaptive across the three intervals.</p>
+        <p>The 128³ chamber uses the same GPU-resident chart at each interval. Bars show the median of three captures and whiskers span their range. P95 uses completed slice inputs.</p>
+        <p id="burst-cadence-status" role="status" hidden>Loading chart cadence captures…</p>
+        <div id="burst-cadence-results" hidden>
+          <div class="study-chart-controls">
+            <label for="burst-cadence-adapter">Graphics adapter <select id="burst-cadence-adapter"></select></label>
+            <div class="study-legend">
+              <span class="study-separate">Adaptive</span>
+              <span class="study-cap">1 step, 40 ms</span>
+              <span class="study-fused">Frame-time gate</span>
+            </div>
+          </div>
+          <div class="study-charts">
+            <figure class="study-chart study-burst-chart study-burst-cadence-chart">
+              <figcaption><h3>P95 slice response</h3></figcaption>
+              <div id="burst-cadence-latency"></div>
+            </figure>
+            <figure class="study-chart study-burst-chart study-burst-cadence-chart">
+              <figcaption><h3>Growth throughput</h3></figcaption>
+              <div id="burst-cadence-throughput"></div>
+            </figure>
+          </div>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-cadence-interval">Chart interval <select id="burst-cadence-interval"></select></label>
+          </div>
+          <table class="study-table study-breakdown-table">
+            <caption class="sr-only">Median slice completion, completed one-step batches, and chart updates per second for the selected interval</caption>
+            <thead><tr><th scope="col">Policy</th><th scope="col">Completed</th><th scope="col">1-step batches</th><th scope="col">Chart Hz</th></tr></thead>
+            <tbody id="burst-cadence-rows"></tbody>
+          </table>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-cadence-policy">Policy <select id="burst-cadence-policy"></select></label>
+            <label for="burst-cadence-repeat">Repeat <select id="burst-cadence-repeat"></select></label>
+            <button id="burst-cadence-download" class="study-link" type="button">Download selected capture <span aria-hidden="true">↓</span></button>
+          </div>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-cadence-study-data.json" download>Download all 54 chart cadence captures <span aria-hidden="true">↓</span></a>
       </details>
     </section>
 

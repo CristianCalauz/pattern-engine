@@ -1450,3 +1450,24 @@ Each cell gives median p95 in milliseconds and median growth steps per second. T
 The gate completed zero one-step batches in all nine GeForce captures and sustained 150 steps/s in every repeat. Its Radeon median rose from 13 one-step batches at 96³ to 15 at 128³ and 17 at 160³. At 96³, the gate traded 15.0 steps/s for 4.1 ms lower p95 compared with Adaptive. The gain was larger at 128³ and 160³, with median throughput within 2 steps/s of Adaptive. The fixed cap had the lowest median Radeon p95 at all three grids and higher median throughput than the gate at 128³ and 160³. Three repeats per condition leave substantial uncertainty about the throughput ordering. For example, 128³ Radeon Adaptive ranged from 80.0 to 136.7 steps/s. [Interactive grid comparison](../crystal-web/paired-profile-study.html#burst-grid-experiment) · [Raw captures](../crystal-web/burst-grid-study-data.json)
 
 Chrome checked the medians and ranges against the archive on shared axes, verified keyboard controls and readable axes at 320 px, and replayed a downloaded 128³ capture on Radeon. All 55 Deno tests passed.
+
+### Measuring how chart cadence affects the burst gate
+
+The cadence sweep kept the 128³ halite recipe at step 96, with nearby seeds, dissolved level 0.64, an 18° rotation, the same camera, an 833 × 468 attachment view, and an 815 × 242 GPU-resident chart. The runner repeated the 72-request burst protocol with `--compare-burst-gate --repeats=3` at 125, 250, and 500 ms. The six blocks alternated adapters and rotated the three policies through every run position within each block.
+
+The chart is sampled on eligible frames after its target interval. The comparison reports completed chart updates per second along with completed one-step growth batches. Each chart bar is a median across three captures. P95 uses completed slice requests, and the whiskers show the full range across repeats.
+
+The 54 captures issued 3,888 requests and completed 2,515. The policy columns give median p95 in milliseconds and median growth steps per second. At each interval all policies had the same median completed chart rate on both adapters.
+
+| Adapter | Target | Chart Hz | Adaptive | 1 step, 40 ms | Frame-time gate | Gated one-step batches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 125 ms | 6.5 | 13.9 / 150.0 | 13.9 / 122.0 | 13.7 / 150.0 | 0 |
+| RTX 5070 Ti | 250 ms | 3.7 | 16.9 / 150.0 | 14.5 / 122.0 | 16.3 / 150.0 | 0 |
+| RTX 5070 Ti | 500 ms | 1.8 | 15.9 / 150.0 | 14.5 / 122.0 | 14.8 / 150.0 | 0 |
+| Integrated Radeon | 125 ms | 6.5 | 44.1 / 106.0 | 22.3 / 86.2 | 24.9 / 90.2 | 17 |
+| Integrated Radeon | 250 ms | 3.7 | 40.3 / 88.7 | 20.1 / 94.8 | 22.6 / 100.5 | 15 |
+| Integrated Radeon | 500 ms | 1.8 | 41.4 / 84.0 | 21.6 / 81.0 | 23.9 / 101.8 | 15 |
+
+The gate finished all nine GeForce captures at 150 steps/s with zero one-step batches. On Radeon, it improved median p95 by 17.5–19.2 ms and completed 61.1–65.3% of requests, compared with 52.8–54.2% for Adaptive. Against Adaptive, its median growth throughput was 15.8 steps/s lower at 125 ms, 11.8 higher at 250 ms, and 17.8 higher at 500 ms. Throughput ranges overlapped within each interval. The earlier 128³ grid sweep also measured a lower gated median at the same 250 ms setting, at 87.8 steps/s versus 100.5 here. The latency gains repeated across the three cadence settings, while the throughput estimates varied across repeats and sessions. [Interactive cadence comparison](../crystal-web/paired-profile-study.html#burst-cadence-experiment) · [Raw captures](../crystal-web/burst-cadence-study-data.json)
+
+Chrome verified the medians, ranges, shared axes, chart rates, downloads, and keyboard navigation at 320 px. The grid and cadence panels retained independent selections. The lab restored the 125 ms chart interval from a downloaded Radeon capture and replayed the same burst protocol. The earlier grid comparison passed its browser checks again, and all 55 Deno tests passed.

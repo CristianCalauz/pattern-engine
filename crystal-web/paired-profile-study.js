@@ -391,18 +391,19 @@ function largerGridRecipes() {
   }
 }
 
-function showBurstGridStudy(adapters) {
-  const adapter = el('burst-grid-adapter');
-  const gridPicker = el('burst-grid-edge');
-  const policy = el('burst-grid-policy');
-  const repeat = el('burst-grid-repeat');
+function showBurstStudy(adapters, { prefix, groups, key, labelSuffix, defaultLevel, downloadName, showChartRate }) {
+  const field = suffix => el(`${prefix}-${suffix}`);
+  const adapter = field('adapter');
+  const levelPicker = field(key);
+  const policy = field('policy');
+  const repeat = field('repeat');
   const policies = [
     { id: 'adaptive', label: 'Adaptive', series: 'study-separate' },
     { id: tunedBurstBatch, label: '1 step, 40 ms', series: 'study-cap' },
     { id: frameGatedBurstBatch, label: 'Frame-time gate', series: 'study-fused' },
   ];
-  const results = new Map(adapters.map(({ id, grids }) => [id, grids.map(({ edge, captures }) => ({
-    edge,
+  const results = new Map(adapters.map(({ id, [groups]: levels }) => [id, levels.map(({ [key]: level, captures }) => ({
+    level,
     conditions: policies.map(({ id, label, series }) => {
       const runs = captures.filter(({ report }) => report.growth_batch === id);
       const reports = runs.map(({ report }) => report);
@@ -417,10 +418,11 @@ function showBurstGridStudy(adapters) {
         oneStep: timingRange(reports.map(report =>
           report.growth_batches.filter(batch => batch.steps === 1).length
         )),
+        ...(showChartRate && { chartRate: timingRange(reports.map(report => report.rates.chart_updates_per_second)) }),
       };
     }),
   }))]));
-  const conditions = [...results.values()].flatMap(grids => grids.flatMap(grid => grid.conditions));
+  const conditions = [...results.values()].flat().flatMap(level => level.conditions);
   const metrics = [
     { id: 'latency', unit: 'ms', tick: 20 },
     { id: 'throughput', unit: 'steps/s', tick: 40 },
@@ -434,8 +436,8 @@ function showBurstGridStudy(adapters) {
   if (results.has('radeon')) adapter.value = 'radeon';
   policy.replaceChildren(...policies.map(({ label, id }) => new Option(label, id)));
   policy.value = frameGatedBurstBatch;
-  const selectedGrid = () => results.get(adapter.value).find(grid => String(grid.edge) === gridPicker.value);
-  const selectedCondition = () => selectedGrid().conditions.find(row => row.id === policy.value);
+  const selectedLevel = () => results.get(adapter.value).find(({ level }) => String(level) === levelPicker.value);
+  const selectedCondition = () => selectedLevel().conditions.find(row => row.id === policy.value);
 
   function updatePolicy() {
     const previous = repeat.value;
@@ -443,68 +445,80 @@ function showBurstGridStudy(adapters) {
     if ([...repeat.options].some(option => option.value === previous)) repeat.value = previous;
   }
 
-  function updateGrid() {
-    el('burst-grid-rows').replaceChildren(...selectedGrid().conditions.map(row => {
+  function updateLevel() {
+    field('rows').replaceChildren(...selectedLevel().conditions.map(row => {
       const item = element('tr');
       const label = element('th', row.label);
       label.scope = 'row';
       item.append(label, element('td', row.completion.median.toFixed(1) + '%'), element('td', String(row.oneStep.median)));
+      if (showChartRate) item.append(element('td', row.chartRate.median.toFixed(1)));
       return item;
     }));
     updatePolicy();
   }
 
   function updateAdapter() {
-    const grids = results.get(adapter.value);
-    const previous = gridPicker.value;
-    gridPicker.replaceChildren(...grids.map(({ edge }) => new Option(edge + '³', edge)));
-    gridPicker.value = grids.some(grid => String(grid.edge) === previous) ? previous : String(grids.at(-1).edge);
+    const levels = results.get(adapter.value);
+    const previous = levelPicker.value;
+    levelPicker.replaceChildren(...levels.map(({ level }) => new Option(level + labelSuffix, level)));
+    levelPicker.value = levels.some(({ level }) => String(level) === previous) ? previous : String(defaultLevel);
     for (const metric of metrics) {
-      chartRows(el('burst-grid-' + metric.id), grids.map(({ edge, conditions }) => ({
-        label: edge + '³',
+      chartRows(field(metric.id), levels.map(({ level, conditions }) => ({
+        label: level + labelSuffix,
         measurements: conditions.map(({ label, series, [metric.id]: range }) => ({
-          ...range, label: `${edge}³ · ${label}`, series,
+          ...range, label: `${level}${labelSuffix} · ${label}`, series,
         })),
       })), metric);
     }
-    updateGrid();
+    updateLevel();
   }
 
+  updateAdapter();
   adapter.addEventListener('change', updateAdapter);
-  gridPicker.addEventListener('change', updateGrid);
+  levelPicker.addEventListener('change', updateLevel);
   policy.addEventListener('change', updatePolicy);
-  el('burst-grid-download').addEventListener('click', () => {
+  field('download').addEventListener('click', () => {
     const run = selectedCondition().runs.find(run => String(run.repeat) === repeat.value);
     downloadJson(
-      `pattern-engine-grid-burst-${adapter.value}-${gridPicker.value}-${policy.value}-${repeat.value}.json`,
+      `pattern-engine-${downloadName}-${adapter.value}-${levelPicker.value}-${policy.value}-${repeat.value}.json`,
       run.report,
     );
   });
-  updateAdapter();
 }
 
-const burstGridPanel = el('burst-grid-experiment');
-const burstGridResults = el('burst-grid-results');
-let burstGridLoading = false;
-async function loadOpenBurstGridPanel() {
-  if (!burstGridPanel.open || burstGridLoading || !burstGridResults.hidden) return;
-  const status = el('burst-grid-status');
-  burstGridLoading = true;
-  status.textContent = 'Loading grid captures…';
-  status.hidden = false;
-  try {
-    const { adapters } = await loadReports('burst-grid-study-data.json');
-    showBurstGridStudy(adapters);
-    burstGridResults.hidden = false;
-    status.hidden = true;
-  } catch {
-    status.textContent = 'The grid captures could not be loaded. Reopen this panel to retry.';
-  } finally {
-    burstGridLoading = false;
+function mountBurstStudy(study) {
+  const { prefix } = study;
+  const panel = el(`${prefix}-experiment`);
+  const results = el(`${prefix}-results`);
+  const status = el(`${prefix}-status`);
+  let loading = false;
+  async function loadOpenPanel() {
+    if (!panel.open || loading || !results.hidden) return;
+    loading = true;
+    status.textContent = 'Loading captures…';
+    status.hidden = false;
+    try {
+      const { adapters } = await loadReports(`${prefix}-study-data.json`);
+      showBurstStudy(adapters, study);
+      results.hidden = false;
+      status.hidden = true;
+    } catch {
+      status.textContent = 'The captures could not be loaded. Reopen this panel to retry.';
+    } finally {
+      loading = false;
+    }
   }
+  panel.addEventListener('toggle', loadOpenPanel);
+  loadOpenPanel();
 }
-burstGridPanel.addEventListener('toggle', loadOpenBurstGridPanel);
-loadOpenBurstGridPanel();
+
+mountBurstStudy({
+  prefix: 'burst-grid', groups: 'grids', key: 'edge', labelSuffix: '³', defaultLevel: 160, downloadName: 'grid-burst',
+});
+mountBurstStudy({
+  prefix: 'burst-cadence', groups: 'intervals', key: 'interval', labelSuffix: ' ms', defaultLevel: 250,
+  downloadName: 'cadence-burst', showChartRate: true,
+});
 
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';

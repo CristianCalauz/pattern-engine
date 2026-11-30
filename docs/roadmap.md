@@ -84,6 +84,8 @@ The lab can trace growth and redraw frames through submission and completion. Ei
 
 The 96³, 128³, and 160³ grid sweep shows where the frame-time gate trades growth throughput for faster slice response. It retained GeForce throughput at all three grids and reduced Radeon p95 most at 128³. [Grid sweep results](development-log.md#comparing-the-burst-gate-across-grid-sizes)
 
-**Measure how chart cadence affects the burst gate.** Compare the GPU-resident chart at 125, 250, and 500 ms on the same grid to see how sampling frequency changes gate activation and slice response.
+The 128³ cadence sweep compares the GPU-resident chart at 125, 250, and 500 ms. Radeon’s frame-time gate completed a median of 15–17 one-step batches and improved p95 across all three settings. GeForce held 150 steps/s throughout. [Chart cadence results](development-log.md#measuring-how-chart-cadence-affects-the-burst-gate)
+
+**Trace which frames trigger the burst cap.** Use the frame trace to identify whether an ordinary growth frame or a chart frame supplied the slow timing evidence when a burst was capped.
 
 Deployment is deferred during local development.
