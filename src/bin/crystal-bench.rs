@@ -12,12 +12,12 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 async fn run() -> Result<(), String> {
-    use pattern_engine::{benchmark, chamber, gpu, mixed, model};
+    use pattern_engine::{attachment_profile, benchmark, chamber, gpu, mixed, model};
 
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -36,13 +36,19 @@ async fn run() -> Result<(), String> {
     let competition = args == ["--competition"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
     let fused = !shared && !three && args.first().is_some_and(|arg| arg == "--fuse");
+    let height_profile = args
+        .first()
+        .is_some_and(|arg| arg == "--attachment-profile");
+    if height_profile && (shared || three || mineral != model::Mineral::Halite) {
+        return Err("The attachment height benchmark uses halite.".into());
+    }
     if fused && !matches!(mineral, model::Mineral::Halite) {
         return Err("The two-step experiment uses halite.".into());
     }
     let fused_check = fused && args == ["--fuse", "--check"];
     let grown =
         (fused || ((shared || three) && tuning)) && args.get(1).is_some_and(|arg| arg == "--grown");
-    let grid_args = &args[usize::from(tuning || fused) + usize::from(grown)..];
+    let grid_args = &args[usize::from(tuning || fused || height_profile) + usize::from(grown)..];
     let grids = if check || fused_check || trace || competition || grid_args.is_empty() {
         if tuning {
             vec![33, 64, 96, 128, 160]
@@ -79,6 +85,9 @@ async fn run() -> Result<(), String> {
     }
     if fused {
         return run_fusion(&gpu, &grids, fused_check, grown).await;
+    }
+    if height_profile {
+        return attachment_profile::benchmark(&gpu, &grids).await;
     }
     if tuning {
         if three {

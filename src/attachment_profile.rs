@@ -1,0 +1,317 @@
+use std::borrow::Cow;
+
+use crate::gpu::{self, Gpu, buffer_binding, entry};
+
+pub(crate) const VIEW_FIELD_SHADER: &str = concat!(
+    include_str!("shaders/attachment.wgsl"),
+    "\n",
+    include_str!("shaders/single_transport.wgsl"),
+    "\n",
+    include_str!("shaders/view_field.wgsl")
+);
+
+pub(crate) fn field_layout(
+    device: &wgpu::Device,
+    stages: wgpu::ShaderStages,
+) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Crystal view buffers"),
+        entries: &[
+            buffer_binding(0, stages, wgpu::BufferBindingType::Uniform),
+            buffer_binding(
+                1,
+                stages,
+                wgpu::BufferBindingType::Storage { read_only: true },
+            ),
+        ],
+    })
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Reduction {
+    Tiled,
+    #[cfg(not(target_arch = "wasm32"))]
+    ByLayer,
+}
+
+pub(crate) struct AttachmentProfile {
+    pipeline: wgpu::ComputePipeline,
+    output: wgpu::Buffer,
+    output_group: wgpu::BindGroup,
+    readback: wgpu::Buffer,
+    groups: [u32; 2],
+    clear_output: bool,
+}
+
+impl AttachmentProfile {
+    pub(crate) fn new(
+        device: &wgpu::Device,
+        input_layout: &wgpu::BindGroupLayout,
+        size: u32,
+        reduction: Reduction,
+    ) -> Self {
+        let (kernel, lanes, binding, groups_x, clear_output) = match reduction {
+            Reduction::Tiled => (
+                "profile_attachment",
+                64,
+                0,
+                (size * size).div_ceil(64),
+                true,
+            ),
+            #[cfg(not(target_arch = "wasm32"))]
+            Reduction::ByLayer => ("profile_attachment_by_layer", 256, 1, 1, false),
+        };
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Attachment height reduction"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
+                "{VIEW_FIELD_SHADER}\n{}",
+                include_str!("shaders/attachment_profile.wgsl")
+            ))),
+        });
+        let output_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Attachment profile output"),
+            entries: &[buffer_binding(
+                binding,
+                wgpu::ShaderStages::COMPUTE,
+                wgpu::BufferBindingType::Storage { read_only: false },
+            )],
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(kernel),
+            bind_group_layouts: &[Some(input_layout), Some(&output_layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(kernel),
+            layout: Some(&layout),
+            module: &shader,
+            entry_point: Some(kernel),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("ATTACHMENT_COUNT_LANES", f64::from(lanes))],
+                ..Default::default()
+            },
+            cache: None,
+        });
+        let bytes = u64::from(size) * size_of::<u32>() as u64;
+        let output = gpu::buffer(
+            device,
+            "Attachment counts",
+            bytes,
+            wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC
+                | wgpu::BufferUsages::COPY_DST,
+        );
+        let output_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Attachment profile output"),
+            layout: &output_layout,
+            entries: &[entry(binding, &output)],
+        });
+        let readback = gpu::buffer(
+            device,
+            "Attachment profile readback",
+            bytes,
+            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        );
+        Self {
+            pipeline,
+            output,
+            output_group,
+            readback,
+            groups: [groups_x, size],
+            clear_output,
+        }
+    }
+
+    pub(crate) fn encode(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        field: &wgpu::BindGroup,
+        timestamp_writes: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
+        if self.clear_output {
+            encoder.clear_buffer(&self.output, 0, None);
+        }
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("Count eligible voxels by height"),
+            timestamp_writes,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, field, &[]);
+        pass.set_bind_group(1, &self.output_group, &[]);
+        pass.dispatch_workgroups(self.groups[0], self.groups[1], 1);
+    }
+
+    pub(crate) fn encode_copy(&self, encoder: &mut wgpu::CommandEncoder) {
+        encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
+    }
+
+    pub(crate) async fn read(&self, gpu: &Gpu) -> Result<Vec<u32>, String> {
+        let bytes = gpu.map_bytes(&self.readback).await?;
+        Ok(bytes
+            .chunks_exact(size_of::<u32>())
+            .map(bytemuck::pod_read_unaligned)
+            .collect())
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
+    use crate::benchmark::GROWN_STEPS;
+    use crate::gpu::Timer;
+    use crate::model::{DEFAULT_SALT, DEFAULT_TURN, Model, advance_cpu};
+
+    const WARMUPS: usize = 3;
+    const SAMPLES: usize = 21;
+    let input_layout = field_layout(&gpu.device, wgpu::ShaderStages::COMPUTE);
+    let timer = Timer::new(gpu);
+    println!(
+        "\nAttachment height reduction · one halite seed · {DEFAULT_TURN}° · dissolved {DEFAULT_SALT}\n\
+         {WARMUPS} warm-ups and {SAMPLES} samples per kernel · times in µs as median [min, max]"
+    );
+    for &size in sizes {
+        let model = Model::new(size, DEFAULT_TURN)?;
+        let mut cells = model.seed(DEFAULT_SALT)?;
+        let mut scratch = cells.clone();
+        let volume = gpu::buffer(
+            &gpu.device,
+            "Benchmark halite snapshot",
+            size_of_val(cells.as_slice()) as u64,
+            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
+        );
+        // The benchmark uses the live shader's view uniform layout. Only grid and transport matter.
+        let mut params = [0.0f32; 12];
+        params[6] = size as f32;
+        params[10..12].copy_from_slice(&[model.diffusion(), model.saturation()]);
+        let uniforms = gpu::buffer(
+            &gpu.device,
+            "Attachment benchmark parameters",
+            size_of_val(&params) as u64,
+            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::UNIFORM,
+        );
+        gpu.queue
+            .write_buffer(&uniforms, 0, bytemuck::cast_slice(&params));
+        let field = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Attachment benchmark field"),
+            layout: &input_layout,
+            entries: &[entry(0, &uniforms), entry(1, &volume)],
+        });
+        let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let reductions = [Reduction::Tiled, Reduction::ByLayer]
+            .map(|kind| AttachmentProfile::new(&gpu.device, &input_layout, size, kind));
+        if let Some(error) = scope.pop().await {
+            return Err(format!(
+                "An attachment reduction could not compile. {error}"
+            ));
+        }
+
+        for (stage, steps) in [("Fresh", 0), ("Pre-grown", GROWN_STEPS)] {
+            advance_cpu(model, &mut cells, &mut scratch, steps);
+            let expected = model.attachment_profile(&cells);
+            gpu.queue
+                .write_buffer(&volume, 0, bytemuck::cast_slice(&cells));
+            gpu.queue.submit([]);
+            gpu.finish().await?;
+            let mut samples = [Vec::with_capacity(SAMPLES), Vec::with_capacity(SAMPLES)];
+            for round in 0..WARMUPS + SAMPLES {
+                // Alternate who goes first while profiling the same immutable snapshot.
+                for index in [round % 2, 1 - round % 2] {
+                    let profile = &reductions[index];
+                    let (counts, sample) = measure(gpu, &field, profile, timer.as_ref()).await?;
+                    if let Some(layer) = expected
+                        .iter()
+                        .zip(&counts)
+                        .position(|(cpu, gpu)| cpu != gpu)
+                    {
+                        return Err(format!(
+                            "{size}³ {stage}, {} layer {layer}: GPU {}, scalar {}",
+                            KERNELS[index], counts[layer], expected[layer]
+                        ));
+                    }
+                    if round >= WARMUPS {
+                        samples[index].push(sample);
+                    }
+                }
+            }
+            println!(
+                "\n{size}³ · {stage} at step {steps} · {} exact layer counts · {} eligible · {} B readback",
+                expected.len(),
+                expected.iter().sum::<u32>(),
+                size * size_of::<u32>() as u32
+            );
+            for (label, samples) in KERNELS.iter().zip(samples) {
+                println!(
+                    "  {label:<16} GPU pass {:<23} dispatch wall {:<26} readback {}",
+                    summary(samples.iter().filter_map(|sample| sample.pass_us)),
+                    summary(samples.iter().map(|sample| sample.dispatch_us)),
+                    summary(samples.iter().map(|sample| sample.readback_us))
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const KERNELS: [&str; 2] = ["Tiled (64)", "One layer (256)"];
+
+#[cfg(not(target_arch = "wasm32"))]
+struct Sample {
+    pass_us: Option<f64>,
+    dispatch_us: f64,
+    readback_us: f64,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn measure(
+    gpu: &Gpu,
+    field: &wgpu::BindGroup,
+    profile: &AttachmentProfile,
+    timer: Option<&gpu::Timer>,
+) -> Result<(Vec<u32>, Sample), String> {
+    use web_time::Instant;
+
+    let mut encoder = gpu.encoder("Benchmark attachment dispatch");
+    profile.encode(&mut encoder, field, timer.map(gpu::Timer::writes));
+    let dispatch = encoder.finish();
+    let start = Instant::now();
+    gpu.queue.submit([dispatch]);
+    gpu.finish().await?;
+    let dispatch_us = start.elapsed().as_secs_f64() * 1e6;
+
+    let mut encoder = gpu.encoder("Benchmark attachment readback");
+    profile.encode_copy(&mut encoder);
+    let copy = encoder.finish();
+    let start = Instant::now();
+    gpu.queue.submit([copy]);
+    let counts = profile.read(gpu).await?;
+    let readback_us = start.elapsed().as_secs_f64() * 1e6;
+
+    let pass_us = match timer {
+        Some(timer) => timer.read_ms(gpu).await?.map(|time| time * 1e3),
+        None => None,
+    };
+    Ok((
+        counts,
+        Sample {
+            pass_us,
+            dispatch_us,
+            readback_us,
+        },
+    ))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn summary(times: impl Iterator<Item = f64>) -> String {
+    let mut times: Vec<_> = times.collect();
+    if times.is_empty() {
+        return "unavailable".into();
+    }
+    times.sort_by(f64::total_cmp);
+    let mid = times.len() / 2;
+    let median = (times[mid] + times[(times.len() - 1) / 2]) / 2.0;
+    format!(
+        "{median:.2} [{:.2}, {:.2}]",
+        times[0],
+        times[times.len() - 1]
+    )
+}

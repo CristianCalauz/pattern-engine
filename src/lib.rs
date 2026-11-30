@@ -1,3 +1,4 @@
+pub mod attachment_profile;
 pub mod benchmark;
 pub mod chamber;
 pub mod competition;

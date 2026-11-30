@@ -38,7 +38,6 @@ fn attachment_voxel(q: vec3i, coefficients: vec2f) -> AttachmentVoxel {
         halite_voxel(q - vec3i(0, 1, 0)), halite_voxel(q + vec3i(0, 1, 0)),
         halite_voxel(q - vec3i(0, 0, 1)), halite_voxel(q + vec3i(0, 0, 1)),
     ), coefficients.x);
-    let available = max(transport.x - coefficients.y, 0.0);
-    let eligible = reaches_attachment(center.solid, available, transport.y);
+    let eligible = reaches_attachment(center.solid, transport.x > coefficients.y, transport.y);
     return AttachmentVoxel(q, transport.x, transport.y, center.solid, eligible);
 }

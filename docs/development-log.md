@@ -495,3 +495,24 @@ The GPU extends the slice reduction to a two-dimensional dispatch. The first dim
 Vulkan and Direct3D 12 with DXC matched all 485 scalar layer counts across the 64³ and 33³ fixtures at steps 0, 24, and 65 and on fully eligible and undersaturated fields. Chrome pinned the default halite profile at step 64 and compared it with step 100. On layer 32, the count rose from 1,324 to 1,868 eligible voxels. Browser checks covered both edge layers, layer selection during an in-flight readback, keyboard navigation, touch at 390 and 320 pixels, and reference retention when switching views within the same run.
 
 The WebAssembly release build, 11 Deno tests, all 15 Chrome benchmark combinations, and the browser point, line, and replay regressions passed.
+
+### Benchmarking the attachment height reductions
+
+The native `--attachment-profile` benchmark compares the live tiled reduction with a second kernel that assigns one workgroup to each layer. The tiled kernel uses 64 lanes and adds each nonempty tile's sum to that layer's counter. The per-layer kernel uses 256 lanes that each visit a strided sequence of cells. The workgroup writes one total per layer, including zero, so this path needs neither global atomics nor a counter clear. Both kernels share the stencil and the workgroup sum.
+
+The benchmark uploads one immutable halite field per case. The fresh field is a single seed at 18° in 0.64 dissolved solution. The pre-grown field comes from 96 scalar growth steps. After three warm-ups, each kernel runs 21 samples with alternating order. The GPU timestamp covers the compute pass. Dispatch wall time includes submission, the tiled counter clear, and the wait for completion. The readback clock starts with a separate copy submission and stops once the counts are mapped and decoded. Timestamp resolution and scalar validation run outside the sample clocks. [wgpu timestamp units](https://wgpu.rs/doc/wgpu/enum.QueryType.html#variant.Timestamp)
+
+Each cell pairs the tiled and per-layer GPU pass medians in µs from the first sweep on the RTX 5070 Ti. Vulkan used NVIDIA driver 610.88. Direct3D 12 used driver 32.0.16.1088 and DXC.
+
+| Grid edge | Vulkan fresh | Vulkan pre-grown | Direct3D 12 fresh | Direct3D 12 pre-grown |
+| ---: | ---: | ---: | ---: | ---: |
+| 33 | 4.64 / 4.93 | 4.54 / 5.22 | 2.43 / 3.90 | 2.43 / 3.90 |
+| 64 | 6.75 / 7.07 | 6.53 / 7.17 | 8.35 / 11.78 | 8.35 / 11.74 |
+| 96 | 14.66 / 13.47 | 15.17 / 13.44 | 20.70 / 24.32 | 20.80 / 24.48 |
+| 128 | 27.23 / 21.98 | 29.18 / 21.95 | 45.95 / 60.22 | 46.02 / 60.22 |
+
+The repeat sweep preserved the ordering at every size and stage. At 128³ pre-grown, one workgroup per layer took 25% less GPU pass time on Vulkan, while tiling took 24% less on Direct3D 12. Tiling had the shorter GPU pass at the live lab's 64³ size on both backends and remains the default there. Across both sweeps, the median copy-and-map time for the 132–512 byte profiles ranged from 59.1 to 119.7 µs. It exceeded the corresponding GPU pass median in every case.
+
+The first Direct3D 12 sweep exposed a discrepancy near saturation at 33³ pre-grown. On layer 13 the tiled shader counted 916 eligible voxels and the scalar model counted 912. The shared viewer predicate now compares the diffused amount directly to saturation, keeping that decision independent of the subtraction used to compute available material. Both kernels matched the scalar count exactly at every layer on both backends after the change. The offscreen fixtures exercise both reducers on fresh, grown, fully eligible, and undersaturated fields.
+
+The 12³, 17³, and 160³ cases also matched on both backends. The bundled LLVM linker restored the native Windows build. All 18 Rust tests, 11 Deno tests, native fusion checks on both backends, and 15 Chrome benchmark combinations passed. The browser checks also passed for the attachment chart, point probe, line profile, and replay.

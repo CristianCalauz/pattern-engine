@@ -737,7 +737,7 @@ impl Timer {
             return None;
         }
         let query = gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("Growth timestamp"),
+            label: Some("Compute pass timestamps"),
             ty: wgpu::QueryType::Timestamp,
             count: 2,
         });

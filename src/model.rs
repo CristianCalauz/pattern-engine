@@ -261,6 +261,16 @@ impl Model {
         count
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn attachment_profile(self, source: &[Cell]) -> Vec<u32> {
+        let edge = self.size() as usize;
+        let mut counts = vec![0; edge];
+        visit_cells(self.size(), source, |index, center, neighbors| {
+            counts[(index / edge) % edge] += u32::from(self.update(center, neighbors).1);
+        });
+        counts
+    }
+
     fn update(&self, center: Cell, neighbors: [Cell; 6]) -> (Cell, bool) {
         let mut flux = 0.0;
         let mut support = center.solid;
@@ -372,10 +382,16 @@ pub(crate) fn step_cells<C: Copy>(
     destination: &mut [C],
     mut update: impl FnMut(C, [C; 6]) -> C,
 ) {
+    assert_eq!(destination.len(), source.len());
+    visit_cells(size, source, |index, center, neighbors| {
+        destination[index] = update(center, neighbors);
+    });
+}
+
+fn visit_cells<C: Copy>(size: u32, source: &[C], mut visit: impl FnMut(usize, C, [C; 6])) {
     let n = size as usize;
     let plane = n * n;
     assert_eq!(source.len(), plane * n);
-    assert_eq!(destination.len(), source.len());
     for z in 0..n {
         let back = z.saturating_sub(1) * plane;
         let front = (z + 1).min(n - 1) * plane;
@@ -385,7 +401,8 @@ pub(crate) fn step_cells<C: Copy>(
             let above = z * plane + (y + 1).min(n - 1) * n;
             for x in 0..n {
                 let i = row + x;
-                destination[i] = update(
+                visit(
+                    i,
                     source[i],
                     [
                         source[row + x.saturating_sub(1)],

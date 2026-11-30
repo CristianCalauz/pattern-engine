@@ -32,12 +32,12 @@ fn into_crystal(model: Model, normal: vec3f, min_gradient: f32) -> f32 {
 
 const ATTACHMENT_MIN_SUPPORT = 0.08;
 
-fn reaches_attachment(solid: f32, available: f32, support: f32) -> bool {
-    return available > 0.0 && support > ATTACHMENT_MIN_SUPPORT && solid < 1.0;
+fn reaches_attachment(solid: f32, has_supply: bool, support: f32) -> bool {
+    return has_supply && support > ATTACHMENT_MIN_SUPPORT && solid < 1.0;
 }
 
 fn requested(model: Model, solid: f32, neighbors: array<f32, 6>, available: f32, support: f32, min_gradient: f32) -> f32 {
-    if (!reaches_attachment(solid, available, support)) { return 0.0; }
+    if (!reaches_attachment(solid, available > 0.0, support)) { return 0.0; }
     let normal = vec3f(neighbors[0] - neighbors[1], neighbors[2] - neighbors[3], neighbors[4] - neighbors[5]);
     var face_contact = (support - ATTACHMENT_MIN_SUPPORT) / 0.92;
     if (model.grid.y == 1u) {
