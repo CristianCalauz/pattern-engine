@@ -445,6 +445,9 @@ Deno.test('the burst-aware Adaptive preset can replay single-step growth', () =>
   parsePlaybackCaptureFile(
     JSON.stringify({ ...report, growth_batch: 'adaptive-burst-1-40' }),
   );
+  parsePlaybackCaptureFile(
+    JSON.stringify({ ...report, growth_batch: 'adaptive-burst-frame-time' }),
+  );
   const capped = createPlaybackCapture(
     { ...settings, growth_batch: 'adaptive-burst-2-40' },
     0,

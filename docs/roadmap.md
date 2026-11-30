@@ -78,6 +78,8 @@ The lab offers **Adaptive · bursts**, which limits growth to one step during cl
 
 The Radeon sweep compares four burst caps and hold windows with uncapped Adaptive. The one-step, 40 ms preset recovered growth throughput while improving completion and p95 in the sweep. [Radeon tuning results](development-log.md#tuning-the-burst-cap-on-radeon)
 
-**Test when the burst cap should engage.** Use recent frame completion times to limit batch size during slow playback, then check whether a faster GPU can retain throughput during bursts.
+The lab’s **Bursts · slow frames** preset uses recent frame completion times to engage the cap. In matched runs, it retained GeForce throughput and improved Radeon median response compared with Adaptive. [Frame-time gate results](development-log.md#testing-when-the-burst-cap-should-engage)
+
+**Trace long stalls during bursts.** Record submission and completion for each growth batch to investigate gaps like the long Radeon repeat.
 
 Deployment is deferred during local development.

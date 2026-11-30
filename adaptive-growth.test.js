@@ -1,6 +1,7 @@
 import {
   adaptiveBurstBatch,
   createAdaptiveGrowth,
+  frameGatedBurstBatch,
 } from './crystal-web/adaptive-growth.js';
 
 Deno.test('adaptive growth learns ordinary and chart frames separately', () => {
@@ -133,5 +134,35 @@ Deno.test('burst tuning presets apply their own cap and expiry without training 
     growth.choose(false, false, 152) !== 4
   ) {
     throw new Error('A matching two-step frame should train the learned batch');
+  }
+});
+
+Deno.test('the frame-time gate requires recent slow evidence as well as close inputs', () => {
+  const growth = createAdaptiveGrowth(frameGatedBurstBatch);
+  growth.observeSlice(100);
+  growth.observeSlice(112);
+  growth.complete(false, 2, 18, 114);
+  if (growth.choose(false, false, 115) !== 2) {
+    throw new Error('A fast burst should keep its learned batch');
+  }
+  growth.complete(true, 2, 21, 118);
+  if (growth.choose(false, false, 119) !== 1) {
+    throw new Error('A recent slow chart frame should enable the cap');
+  }
+  growth.observeSlice(340);
+  growth.observeSlice(352);
+  growth.complete(false, 1, 21, 354);
+  growth.complete(false, 0, 21, 355);
+  if (
+    growth.choose(false, false, 357) !== 1 ||
+    growth.choose(false, false, 358) !== 2
+  ) {
+    throw new Error(
+      'Reduced batches and redraws should not extend the frame-time gate',
+    );
+  }
+  growth.complete(false, 2, 21, 400);
+  if (growth.choose(false, false, 401) !== 2) {
+    throw new Error('A slow frame alone should not activate the burst cap');
   }
 });

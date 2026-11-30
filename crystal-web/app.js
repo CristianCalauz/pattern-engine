@@ -1,4 +1,4 @@
-import { adaptiveBurstBatches, adaptiveBurstPolicy, createAdaptiveGrowth, isAdaptiveBatch } from './adaptive-growth.js';
+import { adaptiveBurstBatches, adaptiveBurstPolicy, createAdaptiveGrowth, frameGatedBurstBatch, isAdaptiveBatch } from './adaptive-growth.js';
 import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
@@ -50,7 +50,7 @@ const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const growthBatch = el('growth-batch');
-for (const batch of adaptiveBurstBatches) {
+for (const batch of [...adaptiveBurstBatches, frameGatedBurstBatch]) {
   el('burst-batch-options').append(new Option(adaptiveBurstPolicy(batch).label, batch));
 }
 const adaptiveGrowthStatus = el('adaptive-growth-status');
@@ -905,7 +905,7 @@ function updateFrame(now) {
         frameSlice?.complete(completedAt);
       }
       if (adaptive && adaptive === adaptiveGrowth) {
-        adaptive.complete(measure, steps, completedAt - frameStarted);
+        adaptive.complete(measure, steps, completedAt - frameStarted, completedAt);
         if (steps) {
           const text = `Last batch · ${steps} ${steps === 1 ? 'step' : 'steps'}`;
           if (adaptiveGrowthStatus.textContent !== text) adaptiveGrowthStatus.textContent = text;

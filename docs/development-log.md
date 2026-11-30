@@ -1400,3 +1400,22 @@ The runner measured uncapped Adaptive and all four cap and hold combinations on 
 The one-step, 40 ms preset submitted 16–17 one-step batches per capture, down from 20–22 with the 80 ms hold. Its median growth throughput rose by 9.3 steps/s. It completed 44–49 requests per run, and its p95 ranged from 22.0 to 32.3 ms. The two-step, 80 ms preset reached the highest median growth throughput in the sweep at 53.0 steps/s, with 55.6% completion and a 36.3 ms p95. [Case study](../crystal-web/paired-profile-study.html#burst-cap-experiment) · [Raw tuning captures](../crystal-web/burst-cap-study-data.json)
 
 The lab restored the archived one-step, 40 ms preset on GeForce and exported a matching burst capture with one-step and learned batches. Chrome verified the case-study medians against the archive and checked the download and 320 px layout with WebGPU unavailable. All 52 Deno tests passed.
+
+### Testing when the burst cap should engage
+
+**Bursts · slow frames** uses the one-step, 40 ms cap during a burst when a learned-size growth batch took more than 18 ms within the past 240 ms. The timer runs from the completed frame callback, and either an ordinary or a chart frame can refresh it. Reduced batches and slice-only redraws leave the timer to expire. The trigger tests the measured workload on the current adapter.
+
+The comparison restores the same 160³ step-96 field on both GPUs. Each six-second capture issues 72 burst inputs with the same 833 × 468 scene and 815 × 242 GPU-resident chart at 250 ms. The runner compares uncapped Adaptive, the one-step, 40 ms preset, and the frame-time gate. Each three-repeat block rotates the policies through every position. GeForce ran one block and Radeon ran two, for 27 captures and 1,944 issued inputs.
+
+| Adapter and policy | Completed | P95 | Steps/s |
+| --- | ---: | ---: | ---: |
+| GeForce RTX 5070 Ti · Adaptive | 70.8% | 14.5 ms | 150.0 |
+| GeForce RTX 5070 Ti · 1 step, 40 ms | 68.1% | 13.8 ms | 122.0 |
+| GeForce RTX 5070 Ti · Frame-time gate | 70.8% | 14.0 ms | 150.0 |
+| Integrated Radeon · Adaptive | 50.0% | 44.3 ms | 51.8 |
+| Integrated Radeon · 1 step, 40 ms | 61.8% | 26.8 ms | 52.5 |
+| Integrated Radeon · Frame-time gate | 60.4% | 27.9 ms | 51.3 |
+
+Each column is the median of the per-capture values. P95 uses completed requests. The gate applied zero one-step batches on GeForce and 15–16 per capture on Radeon. One Radeon gated capture had a 292.6 ms p95. Its p95 input spent 284.6 ms waiting for submission and 8.0 ms from submission to completion. The other five gated Radeon captures ranged from 24.7 to 33.2 ms p95. The timing places the long interval before submission, where a full frame trace could help identify what held it up. [Case study](../crystal-web/paired-profile-study.html#burst-gate-experiment) · [Raw gate captures](../crystal-web/burst-gate-study-data.json)
+
+Chrome restored a gated Radeon capture, observed both one-step and learned-size batches, and exported the rerun as a matching capture. Chrome also checked the case-study medians against the archive, downloaded the archive intact, and verified the 320 px layout. All 53 Deno tests passed.
