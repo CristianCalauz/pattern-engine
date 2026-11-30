@@ -1092,3 +1092,34 @@ Each adapter ran three windows per batch size and renderer, for 36 windows in st
 Growth submission medians stayed near 20/s, and chart medians stayed near 3.7 updates/s. The larger batches advanced more simulation steps in each completed submission. The GeForce cutaway ranges overlapped between the two-step and eight-step cases. On Radeon they separated, with an increase of about 12 ms in p95 for packed readback and 11.5 ms for the resident chart.
 
 All three batch sizes produced identical voxel bytes within each adapter at step 144. The SHA-256 fingerprint began with `37996355acf1` on the GeForce and `009dae3bd8cf` on Radeon. Chrome verified changing the batch during playback, holding the paused field, keyboard controls, and 360 px lab layout. The case-study charts and downloads worked down to 320 px with WebGPU disabled. The existing interval command still used the two-step default, and all 21 Deno tests passed.
+
+### Scaling playback to larger grids
+
+The 128³ and 160³ grids have 2.10 million and 4.10 million voxels, up from 0.88 million at 96³. The benchmark repeats the two-, four-, and eight-step playback sweep on the GeForce RTX 5070 Ti and integrated Radeon. Each window restores the nearby halite seeds at step 96 with a 0.64 initial dissolved level and 18° rotation. The chart interval stays at 250 ms. Both renderers run three six-second windows per grid, adapter, and batch size in standard headless Chrome 158.0.8127.37. The runner sends the same 30 slice inputs in each window. [Grid comparison](../crystal-web/paired-profile-study.html#large-grids) · [Larger-grid telemetry](../crystal-web/live-profile-grid-data.json) · [96³ baseline](../crystal-web/live-profile-batch-data.json)
+
+All 2,160 slice inputs across 72 larger-grid windows reached a matching completed frame. Values below give the median across windows for packed readback followed by GPU-resident rendering. Cutaway p95 is computed within each window.
+
+| Adapter and grid | Batch steps | Growth submissions/s | Growth steps/s | Cutaway p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| GeForce · 128³ | 2 | 20.00 / 20.00 | 40.0 / 40.0 | 20.7 / 21.6 |
+| GeForce · 128³ | 4 | 20.00 / 20.00 | 80.0 / 80.0 | 19.8 / 20.7 |
+| GeForce · 128³ | 8 | 20.00 / 20.00 | 160.0 / 160.0 | 22.4 / 20.5 |
+| GeForce · 160³ | 2 | 20.00 / 20.00 | 40.0 / 40.0 | 19.9 / 21.4 |
+| GeForce · 160³ | 4 | 20.00 / 20.00 | 80.0 / 80.0 | 20.7 / 21.5 |
+| GeForce · 160³ | 8 | 19.99 / 20.00 | 160.0 / 160.0 | 22.8 / 22.4 |
+| Radeon · 128³ | 2 | 19.99 / 20.00 | 40.0 / 40.0 | 41.2 / 37.7 |
+| Radeon · 128³ | 4 | 20.00 / 20.00 | 80.0 / 80.0 | 39.4 / 40.0 |
+| Radeon · 128³ | 8 | 19.83 / 19.83 | 158.6 / 158.6 | 85.6 / 86.5 |
+| Radeon · 160³ | 2 | 19.99 / 19.99 | 40.0 / 40.0 | 43.0 / 43.4 |
+| Radeon · 160³ | 4 | 19.50 / 19.46 | 78.0 / 77.8 | 88.0 / 87.8 |
+| Radeon · 160³ | 8 | 12.16 / 12.33 | 97.3 / 98.7 | 149.5 / 147.4 |
+
+The GeForce sustained about 20 completed submissions/s through 160³ for every batch size. On Radeon at 128³, eight-step cutaway p95 more than doubled from the 96³ baseline while submissions stayed near 19.8/s. At 160³, moving from four to eight steps brought only 25–27% more growth steps/s, while cutaway p95 rose from about 88 ms to 147–150 ms. Chart updates fell from about 3.67/s to 3.50/s with packed readback and 3.33/s with the resident chart. Both renderers showed the slowdown.
+
+The larger-grid archive includes four exported recipes with their field fingerprints, validation, and seed settings. To replay the 160³ GeForce workload, extract its recipe from the archive and pass `saved-run.json` to `benchmark-live-profile-chart.js` with `--sweep-batches`. Use the adapter and Chrome arguments appropriate to the replay machine. [Runner command](../README.md#compare-chart-renderers)
+
+```sh
+deno eval "const { cases } = JSON.parse(await Deno.readTextFile('crystal-web/live-profile-grid-data.json')); const row = cases.find(c => c.id === 'geforce' && c.starting_workload.grid_edge === 160); await Deno.writeTextFile('saved-run.json', JSON.stringify(row.saved_run, null, 2))"
+```
+
+All four restored fields reproduced their SHA-256 fingerprints on their original adapters. Chrome verified both chart controls by keyboard, matched the chart values to the archives, and loaded the comparison at widths down to 320 px with WebGPU disabled. All 21 Deno tests passed.

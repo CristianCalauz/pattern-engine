@@ -298,6 +298,7 @@ function showPlaybackSweep({ name, setting, levels, unitLabel, defaultLevel, met
   const cases = JSON.parse(el(`study-${name}-data`).textContent);
   if (!cases.length) return;
   const selector = el(`study-${name}-adapter`);
+  const batch = el(`study-${name}-batch`);
   for (const adapter of adapters) selector.add(new Option(adapter.label, adapter.id));
   const axes = metrics.map(metric => {
     const maximum = Math.max(...cases.flatMap(row => row.conditions.map(condition => condition[metric.key].max)));
@@ -305,10 +306,12 @@ function showPlaybackSweep({ name, setting, levels, unitLabel, defaultLevel, met
     return { ...metric, axisMax: Math.ceil(maximum / span) * span };
   });
   function update() {
-    const conditions = cases.find(row => row.id === selector.value).conditions;
+    const conditions = cases.find(row => row.id === selector.value).conditions.filter(
+      condition => !batch || condition.growth_batch_steps === Number(batch.value),
+    );
     for (const { id, key, ...axis } of axes) {
       const rows = levels.map(level => ({
-        label: `${level} ${unitLabel}`,
+        label: `${level}${unitLabel}`,
         boundary: level === defaultLevel,
         measurements: ['readback', 'resident'].map((path, i) => ({
           label: i === 0 ? 'Packed readback' : 'GPU-resident',
@@ -319,6 +322,7 @@ function showPlaybackSweep({ name, setting, levels, unitLabel, defaultLevel, met
     }
   }
   selector.addEventListener('change', update);
+  batch?.addEventListener('change', update);
   update();
 }
 
@@ -335,16 +339,23 @@ showResidentTimings().catch(() => {
   el('study-resident-loading').textContent = 'The chart renderer samples could not be loaded. Try reloading this page.';
 });
 showPlaybackSweep({
-  name: 'interval', setting: 'sample_interval_ms', levels: [125, 250, 500], unitLabel: 'ms', defaultLevel: 250,
+  name: 'interval', setting: 'sample_interval_ms', levels: [125, 250, 500], unitLabel: ' ms', defaultLevel: 250,
   metrics: [
     { id: 'study-interval-updates', key: 'chart_updates_per_second', unit: 'Hz', digits: 2, tick: 2 },
     { id: 'study-interval-cutaway', key: 'slice_p95_ms', unit: 'ms', digits: 1, tick: 10 },
   ],
 });
 showPlaybackSweep({
-  name: 'batch', setting: 'growth_batch_steps', levels: [2, 4, 8], unitLabel: 'steps', defaultLevel: 2,
+  name: 'batch', setting: 'growth_batch_steps', levels: [2, 4, 8], unitLabel: ' steps', defaultLevel: 2,
   metrics: [
     { id: 'study-batch-throughput', key: 'growth_steps_per_second', unit: 'steps/s', digits: 0, tick: 50 },
     { id: 'study-batch-cutaway', key: 'slice_p95_ms', unit: 'ms', digits: 1, tick: 10 },
+  ],
+});
+showPlaybackSweep({
+  name: 'grid', setting: 'grid_edge', levels: [96, 128, 160], unitLabel: '³', defaultLevel: 96,
+  metrics: [
+    { id: 'study-grid-submissions', key: 'growth_submissions_per_second', unit: 'Hz', digits: 1, tick: 6 },
+    { id: 'study-grid-cutaway', key: 'slice_p95_ms', unit: 'ms', digits: 1, tick: 10 },
   ],
 });

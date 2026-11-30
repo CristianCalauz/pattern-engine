@@ -55,6 +55,8 @@ The playback runner accepts `--adapter-luid=HIGH,LOW` on Windows and `--repeats=
 
 Halite’s **Steps per submission** control sets the playback batch to 2, 4, or 8, with 2 as the default. Append `--batch=4` to measure one batch size or `--sweep-batches` to compare all three. The report counts completed growth steps and submissions separately. [Growth-batch results](docs/development-log.md#batching-growth-during-chart-playback)
 
+The larger-grid study repeats that sweep at 128³ and 160³ and compares it with the earlier 96³ measurements. Each case in the telemetry archive includes a `saved_run` recipe that the same runner can restore. [Playback scaling charts](http://127.0.0.1:8080/paired-profile-study.html#large-grids) · [Measurements and replay](docs/development-log.md#scaling-playback-to-larger-grids)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

@@ -38,6 +38,8 @@ The live charts support 125, 250, and 500 ms sampling. The 96³ sweep measured t
 
 Halite playback supports two, four, and eight steps per submission. The 96³ sweep measures growth throughput, chart cadence, and cutaway response at each setting on both GPUs. [Growth-batch comparison](development-log.md#batching-growth-during-chart-playback)
 
-**Measure where larger grids saturate playback.** Compare the same growth batches at 128³ and 160³ to see when completed submissions slow and cutaway latency rises.
+The larger-grid sweep measures playback at 128³ and 160³ on both GPUs. At eight steps per batch the Radeon cutaway p95 more than doubles by 128³, then submission throughput falls to about 12/s at 160³. [Larger-grid comparison](development-log.md#scaling-playback-to-larger-grids)
+
+**Measure the work inside a slow playback frame.** Compare growth-only, cutaway, and chart work at the largest grid to identify what limits submissions and slice response on Radeon.
 
 Deployment is deferred during local development.
