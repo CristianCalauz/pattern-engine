@@ -268,13 +268,43 @@
   margin-top: 7px;
 }
 
-.study-breakdown-table th,
-.study-breakdown-table td {
+.study-table.study-breakdown-table th,
+.study-table.study-breakdown-table td {
   padding-inline: 4px;
 }
 
 .study-breakdown-table td:nth-child(4) {
   color: var(--mint);
+}
+
+.study-completion-controls {
+  justify-content: flex-start;
+}
+
+.study-completion-chart {
+  --chart-label: clamp(11ch, 25%, 19ch);
+  --chart-value: 7ch;
+}
+
+.study-completion-row > span:first-child {
+  grid-row: auto;
+}
+
+.study-control {
+  --series: var(--muted);
+}
+
+.study-completion-phases {
+  margin-top: 14px;
+}
+
+.study-completion-phases summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.study-completion-phases table {
+  max-width: 690px;
 }
 
 .study-corners {

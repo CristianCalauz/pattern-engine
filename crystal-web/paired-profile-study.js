@@ -37,30 +37,39 @@ function timings(grid, mode, metric) {
 
 const savedRun = grid => grid.saved_run ?? grid.detailed[0];
 
-function chart(target, grids, { mode, metric, axisMax, unit, digits }) {
+function chartAxis({ axisMax, unit }) {
   const axis = element('div', '', 'study-axis');
   axis.setAttribute('aria-hidden', 'true');
   const ticks = element('div', '', 'study-ticks');
   for (let i = 0; i <= 4; i++) ticks.append(element('span', String(i * axisMax / 4)));
   axis.append(ticks, element('span', unit, 'study-unit'));
-  target.replaceChildren(axis);
+  return axis;
+}
+
+function chartSeries({ label, median, min, max }, series, { axisMax, unit, digits }) {
+  const track = element('div', '', 'study-track ' + series);
+  track.setAttribute('aria-hidden', 'true');
+  track.style.setProperty('--median', median / axisMax * 100 + '%');
+  track.style.setProperty('--min', min / axisMax * 100 + '%');
+  track.style.setProperty('--max', max / axisMax * 100 + '%');
+  track.append(element('span', '', 'study-fill'), element('span', '', 'study-range'));
+  const value = element('span', '', 'study-value ' + series);
+  value.title = `${label} · run medians ${min.toFixed(digits)}–${max.toFixed(digits)} ${unit}`;
+  value.append(element('span', label + ' ', 'sr-only'), median.toFixed(digits) + ' ' + unit,
+    element('span', `, range ${min.toFixed(digits)} to ${max.toFixed(digits)} ${unit}`, 'sr-only'));
+  return [track, value];
+}
+
+function chart(target, grids, options) {
+  const { mode, metric } = options;
+  target.replaceChildren(chartAxis(options));
   for (const grid of grids) {
     const edge = savedRun(grid).workload.grid_edge;
     const row = element('div', '', 'study-chart-row');
     row.append(element('span', edge + '³', edge === 65 ? 'study-chart-boundary' : ''));
-    for (const [i, { label, median, min, max }] of timings(grid, mode, metric).entries()) {
+    for (const [i, measurement] of timings(grid, mode, metric).entries()) {
       const series = i === 0 ? 'study-separate' : 'study-fused';
-      const track = element('div', '', 'study-track ' + series);
-      track.setAttribute('aria-hidden', 'true');
-      track.style.setProperty('--median', median / axisMax * 100 + '%');
-      track.style.setProperty('--min', min / axisMax * 100 + '%');
-      track.style.setProperty('--max', max / axisMax * 100 + '%');
-      track.append(element('span', '', 'study-fill'), element('span', '', 'study-range'));
-      const value = element('span', '', 'study-value ' + series);
-      value.title = `${label} · run medians ${min.toFixed(digits)}–${max.toFixed(digits)} ${unit}`;
-      value.append(element('span', label + ' ', 'sr-only'), median.toFixed(digits) + ' ' + unit,
-        element('span', `, range ${min.toFixed(digits)} to ${max.toFixed(digits)} ${unit}`, 'sr-only'));
-      row.append(track, value);
+      row.append(...chartSeries(measurement, series, options));
     }
     target.append(row);
   }
@@ -145,34 +154,48 @@ const readbackColumns = [
   { label: 'Deferred', schedule: 'after-queue', index: 2 },
 ];
 
-function readbackTable(grids, { id, label }) {
-  const panel = element('section', '', 'study-chart');
+function readbackIntervals(runs, id) {
+  return readbackColumns.map(({ schedule, index }) => {
+    const medians = runs.filter(run => run.map_schedule === schedule).map(run => {
+      const path = run.paths.find(path => path.implementation === id) ??
+        run.controls?.find(control => control.implementation === id);
+      return timingRange(path.samples_ms.map(sample => sample[index])).median;
+    });
+    return timingRange(medians);
+  });
+}
+
+function readbackPhaseTable(caption, rowName, rows) {
   const table = element('table', '', 'study-table study-breakdown-table');
-  table.createCaption().append(element('span', label + ' readback timing in milliseconds', 'sr-only'));
+  table.createCaption().append(element('span', caption + ' in milliseconds', 'sr-only'));
   const heading = table.createTHead().insertRow();
-  for (const name of ['Grid', ...readbackColumns.map(column => column.label)]) {
+  for (const name of [rowName, ...readbackColumns.map(column => column.label)]) {
     const cell = element('th', name);
     cell.scope = 'col';
     heading.append(cell);
   }
   const body = table.createTBody();
-  for (const { workload, runs } of grids) {
+  for (const { label, intervals } of rows) {
     const row = body.insertRow();
-    const edge = element('th', workload.grid_edge + '³');
-    edge.scope = 'row';
-    row.append(edge);
-    for (const { schedule, index } of readbackColumns) {
-      const medians = runs.filter(run => run.map_schedule === schedule).map(run => {
-        const { samples_ms } = run.paths.find(path => path.implementation === id);
-        return timingRange(samples_ms.map(sample => sample[index])).median;
-      });
-      const { min, median, max } = timingRange(medians);
+    const title = element('th', label);
+    title.scope = 'row';
+    row.append(title);
+    for (const { min, median, max } of intervals) {
       const cell = row.insertCell();
       cell.textContent = median.toFixed(1);
       cell.title = `Run medians ${min.toFixed(1)}–${max.toFixed(1)} ms`;
       cell.append(element('span', ` ms, range ${min.toFixed(1)} to ${max.toFixed(1)} ms`, 'sr-only'));
     }
   }
+  return table;
+}
+
+function readbackTable(grids, { id, label }) {
+  const panel = element('section', '', 'study-chart');
+  const rows = grids.map(({ workload, runs }) => ({
+    label: workload.grid_edge + '³', intervals: readbackIntervals(runs, id),
+  }));
+  const table = readbackPhaseTable(label + ' readback timing', 'Grid', rows);
   panel.append(element('h3', label), table);
   return panel;
 }
@@ -190,9 +213,66 @@ async function showReadbackBreakdown() {
   el('study-readback-detail').hidden = false;
 }
 
+const completionPaths = [
+  { id: 'empty', label: 'Empty submit', series: 'study-control' },
+  { id: 'one-copy', label: 'One staging copy', series: 'study-control' },
+  { id: 'two-copies', label: 'Two staging copies', series: 'study-control' },
+  ...pairedProfilePaths.map((path, index) => ({
+    ...path, series: index === 0 ? 'study-separate' : 'study-fused',
+  })),
+];
+
+async function showCompletionControls() {
+  const { grids_by_adapter: reports } = await loadReports('paired-profile-completion-data.json');
+  const adapterSelect = el('study-completion-adapter');
+  const gridSelect = el('study-completion-grid');
+  for (const adapter of adapters) adapterSelect.add(new Option(adapter.label, adapter.id));
+  for (const { workload } of reports.geforce) {
+    const edge = String(workload.grid_edge);
+    gridSelect.add(new Option(edge + '³', edge));
+  }
+  gridSelect.value = '64';
+  const compare = Object.fromEntries(Object.entries(reports).map(([id, grids]) => [
+    id, Object.fromEntries(grids.map(({ workload, runs }) => [
+      workload.grid_edge, completionPaths.map(({ id, label, series }) => ({
+        label, series, intervals: readbackIntervals(runs, id),
+      })),
+    ])),
+  ]));
+  const longest = Math.max(...Object.values(compare).flatMap(grids =>
+    Object.values(grids).flatMap(rows => rows.map(({ intervals }) => intervals[0].max))
+  ));
+  const scale = { axisMax: Math.max(4, Math.ceil(longest / 2) * 2), unit: 'ms', digits: 1 };
+  const update = () => {
+    const rows = compare[adapterSelect.value][gridSelect.value];
+    const target = el('study-completion-chart');
+    target.replaceChildren(chartAxis(scale));
+    for (const { label, series, intervals } of rows) {
+      const row = element('div', '', 'study-chart-row study-completion-row');
+      const title = element('span', label);
+      title.setAttribute('aria-hidden', 'true');
+      row.append(title, ...chartSeries({ label, ...intervals[0] }, series, scale));
+      target.append(row);
+    }
+    el('study-completion-table').replaceChildren(readbackPhaseTable(
+      'Completion control and profiling timings', 'Submission', rows,
+    ));
+  };
+  adapterSelect.addEventListener('change', update);
+  gridSelect.addEventListener('change', update);
+  update();
+  el('study-completion-finding').textContent =
+    'Empty submissions reached mapped access in 0.2 ms on both GPUs. Copy-only medians were 2.8–3.0 ms, close to the full profiling times on most grids.';
+  el('study-completion-loading').hidden = true;
+  el('study-completion-detail').hidden = false;
+}
+
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';
 });
 showReadbackBreakdown().catch(() => {
   el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';
+});
+showCompletionControls().catch(() => {
+  el('study-completion-loading').textContent = 'The completion control samples could not be loaded. Try reloading this page.';
 });

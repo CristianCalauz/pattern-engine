@@ -28,6 +28,8 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 The readback breakdown measures queue completion and a deferred packed map on both GPUs. It archives 3,360 timed samples across the saved fields and shows which part of the deferred schedule accounts for most elapsed time. [Readback measurements](development-log.md#timing-the-queue-and-packed-readback)
 
-**Measure the browser completion floor.** Compare empty and copy-only control submissions with the profiling passes under the same Chrome completion and mapping schedule.
+The Chrome runner measures empty, one-copy, and two-copy controls alongside the full profiles. The case study compares their submission-to-map times and queue phases across both adapters and all four grids. [Completion controls](development-log.md#measuring-empty-and-copy-only-submissions)
+
+**Test a GPU-resident profile chart.** Draw the paused halite profiles directly from their GPU buffers and measure time to display against the current packed readback path.
 
 Deployment is deferred during local development.

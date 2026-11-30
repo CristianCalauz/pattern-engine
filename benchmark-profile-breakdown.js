@@ -6,7 +6,7 @@ import {
 import { profilePage } from './transport-copy-benchmark.js';
 
 // These functions are serialized into a disposable Chrome tab.
-function captureAdapter() {
+function captureAdapter(withControls) {
   const requestDevice = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = function (options) {
     const {
@@ -25,7 +25,13 @@ function captureAdapter() {
       backend,
       isFallbackAdapter,
     };
-    return requestDevice.call(this, options);
+    const pending = requestDevice.call(this, options);
+    if (withControls) {
+      pending.then((value) => {
+        globalThis.profileBreakdownDevice = value;
+      }, () => {});
+    }
+    return pending;
   };
 }
 
@@ -40,6 +46,29 @@ function captureReadback() {
   const get = GPUBuffer.prototype.getMappedRange;
   let active;
   let current;
+
+  function requestMap(sample, mode, request) {
+    if (mode === 'immediate') return request();
+    return sample.queue.onSubmittedWorkDone().then(() => {
+      sample.queueDoneAt = performance.now();
+      return request();
+    });
+  }
+
+  function intervals(sample, mode) {
+    const mappedAt = performance.now();
+    const { submittedAt, queueDoneAt } = sample;
+    const total = mappedAt - submittedAt;
+    const times = mode === 'immediate' ? [total] : [
+      queueDoneAt - submittedAt,
+      mappedAt - queueDoneAt,
+      total,
+    ];
+    if (!times.every((value) => Number.isFinite(value) && value >= 0)) {
+      throw new Error('Invalid profile readback timing');
+    }
+    return times;
+  }
 
   GPUDevice.prototype.createCommandEncoder = function (descriptor) {
     const encoder = create.call(this, descriptor);
@@ -71,6 +100,11 @@ function captureReadback() {
       if (current || !tracked.buffer || ![1, 2].includes(tracked.copies)) {
         throw new Error('Unexpected paired profile submission');
       }
+      if (active.controlQueue && this !== active.controlQueue) {
+        throw new Error(
+          'The controls and profile benchmark used different queues',
+        );
+      }
       current = { ...tracked, queue: this, submittedAt: performance.now() };
     }
     return submit.call(this, batch);
@@ -82,28 +116,15 @@ function captureReadback() {
       throw new Error('Multiple maps in a profile sample');
     }
     sample.mapRequested = true;
-    if (active.mode === 'immediate') return map.apply(this, args);
-    return sample.queue.onSubmittedWorkDone().then(() => {
-      sample.queueDoneAt = performance.now();
-      return map.apply(this, args);
-    });
+    return requestMap(sample, active.mode, () => map.apply(this, args));
   };
   GPUBuffer.prototype.getMappedRange = function (...args) {
     const range = get.apply(this, args);
     if (current?.buffer === this) {
-      const mappedAt = performance.now();
-      const { copies, submittedAt, queueDoneAt, mapRequested } = current;
+      const times = intervals(current, active.mode);
+      const { copies, mapRequested } = current;
       if (!mapRequested || range.byteLength !== this.size) {
         throw new Error('Unexpected mapped range');
-      }
-      const total = mappedAt - submittedAt;
-      const times = active.mode === 'immediate' ? [total] : [
-        queueDoneAt - submittedAt,
-        mappedAt - queueDoneAt,
-        total,
-      ];
-      if (!times.every((value) => Number.isFinite(value) && value >= 0)) {
-        throw new Error('Invalid profile readback timing');
       }
       active.samples.push({ copies, bytes: this.size, times });
       current = undefined;
@@ -112,8 +133,8 @@ function captureReadback() {
   };
 
   return {
-    start: (mode) => {
-      active = { mode, samples: [] };
+    start: (mode, controlQueue) => {
+      active = { mode, controlQueue, samples: [] };
     },
     stop: () => {
       if (current) throw new Error('Incomplete paired profile sample');
@@ -121,17 +142,148 @@ function captureReadback() {
       active = undefined;
       return samples;
     },
+    async measureControl(mode, queue, command, buffer, verify) {
+      const batch = [command];
+      const sample = { queue, submittedAt: performance.now() };
+      submit.call(queue, batch);
+      await requestMap(
+        sample,
+        mode,
+        () => map.call(buffer, GPUMapMode.READ, 0, buffer.size),
+      );
+      try {
+        const range = get.call(buffer, 0, buffer.size);
+        const times = intervals(sample, mode);
+        verify(new Uint8Array(range));
+        return times;
+      } finally {
+        buffer.unmap();
+      }
+    },
   };
 }
 
-async function runOnPage(page, capture, expected, iterations, paths) {
+async function measureControls(device, capture, workload, timing, mode) {
+  const bytes = timing.packed_readback_bytes;
+  const countBytes = workload.grid_edge * 4;
+  const flowBytes = bytes - countBytes;
+  const warmups = timing.warmup_samples_per_path;
+  const rounds = warmups + timing.measured_samples_per_path;
+  const initialByte = 139;
+  const resources = [];
+  function buffer(size, usage, value) {
+    const result = device.createBuffer({ size, usage, mappedAtCreation: true });
+    resources.push(result);
+    new Uint8Array(result.getMappedRange()).fill(value);
+    result.unmap();
+    return result;
+  }
+  const kinds = ['empty', 'one-copy', 'two-copies'];
+  try {
+    const staging = kinds.map(() =>
+      buffer(
+        bytes,
+        GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+        initialByte,
+      )
+    );
+    const sources = [0, 1].map((phase) => {
+      // Alternate patterns, and distinguish the two halves of the split copy.
+      const packed = 17 + phase;
+      const count = 31 + phase;
+      const flow = 73 + phase;
+      return {
+        packed,
+        count,
+        flow,
+        whole: buffer(bytes, GPUBufferUsage.COPY_SRC, packed),
+        counts: buffer(countBytes, GPUBufferUsage.COPY_SRC, count),
+        flows: buffer(flowBytes, GPUBufferUsage.COPY_SRC, flow),
+      };
+    });
+    await device.queue.onSubmittedWorkDone();
+    const reports = kinds.map((implementation) => ({
+      implementation,
+      samples_ms: [],
+    }));
+    for (let round = 0; round < rounds; round++) {
+      const { packed, count, flow, whole, counts, flows } = sources[round % 2];
+      const patterns = [[initialByte, initialByte], [packed, packed], [
+        count,
+        flow,
+      ]];
+      for (let offset = 0; offset < kinds.length; offset++) {
+        const index = (round + offset) % kinds.length;
+        const target = staging[index];
+        const encoder = device.createCommandEncoder();
+        if (index === 1) encoder.copyBufferToBuffer(whole, 0, target, 0, bytes);
+        if (index === 2) {
+          encoder.copyBufferToBuffer(counts, 0, target, 0, countBytes);
+          encoder.copyBufferToBuffer(flows, 0, target, countBytes, flowBytes);
+        }
+        const [countPattern, flowPattern] = patterns[index];
+        const verify = (data) => {
+          if (
+            data.length !== bytes ||
+            data.some((value, i) =>
+              value !== (i < countBytes ? countPattern : flowPattern)
+            )
+          ) {
+            throw new Error(
+              'Unexpected staging bytes in the ' + kinds[index] + ' control',
+            );
+          }
+        };
+        const sample = await capture.measureControl(
+          mode,
+          device.queue,
+          encoder.finish(),
+          target,
+          verify,
+        );
+        if (round >= warmups) reports[index].samples_ms.push(sample);
+      }
+    }
+    return reports;
+  } finally {
+    for (const resource of resources) resource.destroy();
+  }
+}
+
+async function runOnPage(
+  page,
+  capture,
+  measureControls,
+  expected,
+  iterations,
+  paths,
+  withControls,
+) {
   const { el, ready } = page();
   const { Lab } = await import('/pkg/pattern_engine.js');
   const measure = Lab.prototype.benchmark_paired_profiles;
   const timing = capture();
+  const device = globalThis.profileBreakdownDevice;
+  if (withControls && !device) {
+    throw new Error('No live device for the controls');
+  }
   let measured;
+  let controls;
+  let mode;
+  let controlOrder;
+  const runControls = () =>
+    measureControls(device, timing, expected.workload, expected.timing, mode);
   Lab.prototype.benchmark_paired_profiles = async function (rotation) {
+    if (controlOrder === 'before-profiles') controls = await runControls();
     const reports = await measure.call(this, rotation);
+    if (controlOrder === 'after-profiles') {
+      try {
+        controls = await runControls();
+      } catch (error) {
+        for (const report of reports) report.free();
+        throw error;
+      }
+    }
     measured = Array.from(reports, (report) => ({
       field_sha256: report.field_sha256,
       samples: report.sample_count,
@@ -178,7 +330,11 @@ async function runOnPage(page, capture, expected, iterations, paths) {
     const modes = repeat % 2
       ? ['after-queue', 'immediate']
       : ['immediate', 'after-queue'];
-    for (const mode of modes) {
+    for (const schedule of modes) {
+      mode = schedule;
+      controlOrder = withControls
+        ? (repeat % 2 ? 'after-profiles' : 'before-profiles')
+        : undefined;
       await ready(
         () => !el('restore-paired-profile').disabled,
         'restoring the saved field',
@@ -198,7 +354,7 @@ async function runOnPage(page, capture, expected, iterations, paths) {
         () => !el('run-profile-benchmark').disabled,
         'running the restored field',
       );
-      timing.start(mode);
+      timing.start(mode, device?.queue);
       measured = undefined;
       await clickUntil('run-profile-benchmark', [
         'live-profile-status',
@@ -251,19 +407,25 @@ async function runOnPage(page, capture, expected, iterations, paths) {
             (sample) => sample.times,
           ),
         })),
+        ...(withControls ? { control_order: controlOrder, controls } : {}),
       });
     }
   }
   return { adapter: globalThis.profileBreakdownAdapter, runs };
 }
 
-const [chrome, path, selection, ...extra] = Deno.args;
+const [chrome, path, ...options] = Deno.args;
+const adapterSelections = options.filter((option) =>
+  /^--adapter-luid=-?\d+,\d+$/.test(option)
+);
+const [selection] = adapterSelections;
+const withControls = options.includes('--controls');
 if (
-  !chrome || !path || extra.length ||
-  (selection && !/^--adapter-luid=-?\d+,\d+$/.test(selection))
+  !chrome || !path || adapterSelections.length > 1 ||
+  options.length !== Number(withControls) + Number(Boolean(selection))
 ) {
   throw new Error(
-    'Usage: benchmark-profile-breakdown.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW]',
+    'Usage: benchmark-profile-breakdown.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--controls]',
   );
 }
 const absolutePath = await Deno.realPath(path);
@@ -300,7 +462,8 @@ await withBenchmarkChrome(chrome, flags, async (send) => {
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: 'globalThis.profileBenchmarkGridEdge = ' +
       saved.workload.grid_edge +
-      '; if (navigator.gpu) (' + captureAdapter.toString() + ')();',
+      '; if (navigator.gpu) (' + captureAdapter.toString() + ')(' +
+      withControls + ');',
   });
   await send('Page.navigate', { url: 'http://127.0.0.1:8080/' });
   const locationDeadline = Date.now() + 10000;
@@ -326,9 +489,11 @@ await withBenchmarkChrome(chrome, flags, async (send) => {
   const argumentsForPage = [
     profilePage.toString(),
     captureReadback.toString(),
+    measureControls.toString(),
     JSON.stringify(saved),
     repeats,
     JSON.stringify(pairedProfilePaths.map((row) => row.id)),
+    withControls,
   ];
   const result = await evaluate(
     '(' + runOnPage.toString() + ')(' + argumentsForPage.join(', ') + ')',

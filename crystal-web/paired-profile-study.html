@@ -17,6 +17,7 @@
     <nav aria-label="Page sections">
       <a href="#results">Results</a>
       <a href="#readback">Readback</a>
+      <a href="#completion">Controls</a>
       <a href="#method">Method</a>
     </nav>
   </header>
@@ -78,6 +79,31 @@
         <p class="study-chart-note">All values are in milliseconds. Direct is the live mapping schedule. Deferred is the measured total when the map waits for the queue callback. Each cell is a median of five run medians.</p>
       </div>
       <a class="study-link study-readback-download" href="./paired-profile-breakdown-data.json" download>Download readback samples <span aria-hidden="true">↓</span></a>
+    </section>
+
+    <section class="study-section" id="completion" aria-labelledby="completion-title">
+      <div class="study-section-heading">
+        <h2 id="completion-title">Empty and copy-only submissions</h2>
+        <p id="study-completion-finding"></p>
+      </div>
+      <p class="study-readback-method">The empty submission maps a prefilled staging buffer. The copy controls transfer the same number of bytes as the profile passes. Every control checks the mapped bytes.</p>
+      <p id="study-completion-loading" role="status">Loading completion controls…</p>
+      <div id="study-completion-detail" hidden>
+        <div class="study-chart-controls study-completion-controls">
+          <label for="study-completion-adapter">Graphics adapter <select id="study-completion-adapter"></select></label>
+          <label for="study-completion-grid">Grid <select id="study-completion-grid"></select></label>
+        </div>
+        <figure class="study-chart study-completion-chart">
+          <figcaption><h3>Immediate mapping</h3><p>Queue submission through access to the mapped range</p></figcaption>
+          <div id="study-completion-chart"></div>
+        </figure>
+        <p class="study-chart-note">Bars show the median of five run medians. Whiskers span the lowest to highest run median.</p>
+        <details class="study-completion-phases">
+          <summary>Queue and mapping phases</summary>
+          <div id="study-completion-table"></div>
+        </details>
+      </div>
+      <a class="study-link study-readback-download" href="./paired-profile-completion-data.json" download>Download completion control samples <span aria-hidden="true">↓</span></a>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

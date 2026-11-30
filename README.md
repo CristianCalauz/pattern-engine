@@ -25,7 +25,7 @@ deno run --allow-net=127.0.0.1:8080 --allow-read=crystal-web,dist serve.js
 
 ## Paired-profile performance case study
 
-The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti and integrated Radeon graphics. It covers 33³, 64³, 65³, and 96³ halite fields, a 32 × 2 tile boundary analysis, and voxel differences across adapters. Download the timing reports and readback samples or restore an individual recipe in the lab. The charts and downloads work on browsers without WebGPU. [Open the local case study](http://127.0.0.1:8080/paired-profile-study.html) · [GeForce measurements](docs/development-log.md#measuring-matched-fields-for-the-portfolio-case-study) · [Radeon measurements](docs/development-log.md#repeating-the-study-on-integrated-radeon-graphics) · [Readback breakdown](docs/development-log.md#timing-the-queue-and-packed-readback)
+The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti and integrated Radeon graphics. It covers 33³, 64³, 65³, and 96³ halite fields, a 32 × 2 tile boundary analysis, and voxel differences across adapters. Download the timing reports, readback samples, and empty and copy-only controls or restore an individual recipe in the lab. The charts and downloads work on browsers without WebGPU. [Open the local case study](http://127.0.0.1:8080/paired-profile-study.html) · [GeForce measurements](docs/development-log.md#measuring-matched-fields-for-the-portfolio-case-study) · [Radeon measurements](docs/development-log.md#repeating-the-study-on-integrated-radeon-graphics) · [Readback breakdown](docs/development-log.md#timing-the-queue-and-packed-readback) · [Completion controls](docs/development-log.md#measuring-empty-and-copy-only-submissions)
 
 ### Reproduce the readback breakdown
 
@@ -36,6 +36,8 @@ deno run --allow-net=127.0.0.1 --allow-read="target,/path/to/saved-run.json" --a
 ```
 
 On Windows, append `--adapter-luid=HIGH,LOW` to select a specific local DXGI adapter. Use a saved run from the corresponding adapter so its restored fingerprint can match. [Adapter selection and recorded results](docs/development-log.md#repeating-the-study-on-integrated-radeon-graphics)
+
+Append `--controls` to also benchmark an empty command buffer, one staging copy, and two staging copies of the same total size. The runner verifies the packed bytes for each control. [Control measurements](docs/development-log.md#measuring-empty-and-copy-only-submissions)
 
 ## Verify and benchmark the 3D solver
 

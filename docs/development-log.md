@@ -981,3 +981,26 @@ Values below are medians of five run medians in milliseconds, with separate and 
 The deferred queue callback accounted for most of the elapsed time in every case. At 96³ on Radeon, immediate readback medians were 4.5 ms for separate passes and 3.9 ms for fusion. The run-median ranges overlapped at 4.0–4.8 ms and 3.1–4.3 ms. The 64³ GeForce run medians also varied widely, from 0.9 to 3.4 ms for separate passes and 0.5 to 2.7 ms for fusion. A control submission with the same completion and map schedule can help estimate the browser’s timing floor.
 
 Chrome verified the readback tables for both adapters, keyboard selection, the sample archive download, and the existing charts and lab link with WebGPU disabled. The page fit desktop and mobile widths down to 320 px. The original Chrome fused-profile runner passed at 65³ with standard timing settings, and all 18 Deno tests passed.
+
+### Measuring empty and copy-only submissions
+
+The readback runner’s `--controls` option compares three controls with the full profile paths in the same Chrome session. All five use the lab’s device, queue, and staging size for that grid. Each sample submits one command buffer. The empty submission maps a prefilled staging buffer. The one-copy control copies a packed source buffer. The two-copy control uses separate sources sized like the layer counts and interface totals and copies both into their usual ranges of the packed buffer.
+
+The new runs used the same four saved workloads on each GPU with standard headless Chrome 158.0.8127.37. The runner alternated which mapping schedule ran first and whether the controls ran before or after profiling. It rotated the three controls within each sample round. Both copy controls alternated their byte patterns so a stale buffer would fail validation, and the two-copy control used a distinct pattern for each range. All controls verified every mapped byte. The full profile runs reproduced their saved field fingerprints and passed their scalar checks. [Runner](../benchmark-profile-breakdown.js) · [Archive of 8,400 timed samples](../crystal-web/paired-profile-completion-data.json)
+
+Submission-to-mapped-access times below are in milliseconds, using immediate mapping and the median of five run medians.
+
+| Adapter | Grid | Empty | One staging copy | Two staging copies | Separate passes | Fused tile + merge |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| GeForce | 33³ | 0.2 | 2.9 | 3.0 | 3.0 | 3.0 |
+| GeForce | 64³ | 0.2 | 2.9 | 2.9 | 3.0 | 3.0 |
+| GeForce | 65³ | 0.2 | 2.8 | 3.0 | 3.0 | 3.0 |
+| GeForce | 96³ | 0.2 | 2.9 | 3.0 | 3.0 | 3.0 |
+| Radeon | 33³ | 0.2 | 2.9 | 3.0 | 3.0 | 3.0 |
+| Radeon | 64³ | 0.2 | 3.0 | 3.0 | 3.0 | 3.1 |
+| Radeon | 65³ | 0.2 | 3.0 | 3.0 | 3.0 | 3.0 |
+| Radeon | 96³ | 0.2 | 2.9 | 3.0 | 4.6 | 3.9 |
+
+In the deferred schedule, the empty queue callback arrived in a median of 0.1–0.2 ms. Copy-only callbacks took 2.7–2.9 ms, and mapping afterward took 0.1 ms. These intervals include browser queue and callback scheduling. Two copies tracked one copy closely at the 268–772-byte staging sizes. At 96³ on Radeon, the separate and fused profiles had immediate run-median ranges of 4.5–4.9 ms and 3.7–4.0 ms in this batch. The copy-only baseline stayed near 3 ms on that grid. [Control chart and queue phases](../crystal-web/paired-profile-study.html#completion)
+
+Chrome verified the control charts for both adapters, keyboard selection of the adapter and grid, the deferred timing table, and the complete sample download with WebGPU disabled. The page fit desktop and mobile layouts down to 320 px. The original two-path output and the new three-control output passed browser checks. All 18 Deno tests passed.
