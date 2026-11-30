@@ -736,3 +736,28 @@ Adding transport to the attachment count increased the GPU span by approximately
 Chrome checked all 65 interfaces against a scalar calculation from the same live GPU field at step 64. The largest error was `7.51e-7`. The chart marks the two faces surrounding the selected layer, and the bottom and top readings showed zero. During a held transport map, playback advanced and the two charts then caught up to the paused step together. The chart fit a 360 px viewport. Switching transport off stopped the extra dispatch.
 
 The Wasm build, 18 Rust tests, 11 Deno tests, native subgroup checks, and offscreen checks on both backends passed. Chrome passed the existing attachment chart, probe, recorded comparison, replay, and 15 solver benchmark combinations.
+
+### Sharing field loads between the height profiles
+
+The fused benchmark loads the center and six neighbors for each valid voxel in a 32 × 2 tile. The same center and Y− sample give the signed flux at the interface below that voxel. A workgroup tree accumulates the integer vote and floating-point flux together. The first pass writes one eight-byte record per tile. A second pass sums the records by layer, applies the diffusion coefficient, and packs the 64 counts and 65 interface totals into one 516-byte readback at 64³. The bottom face reflects through the clamped neighbor. The merge writes the top wall explicitly.
+
+The fused kernel eliminates the standalone transport pass’s two explicit field loads per interior vertical face. At 64³ that is 516,096 fewer field loads, about 22% of the separate paths’ explicit loads. It introduces 32 KiB of tile totals that the merge reads from storage. These counts describe shader accesses before caching and compiler optimization.
+
+The native benchmark compares fusion with both separate-pass schedules. The original schedule stages the counts between the passes. The second schedule issues both copies after the transport pass. All three copy 516 bytes. GPU timestamps cover the first compute pass through the final compute pass, including any intervening copy. The submit-to-complete timing also covers copies after the last pass. Each table cell is the range of medians across two 64³ runs on the RTX 5070 Ti, with three warm-ups and 21 timed samples per configuration. Direct3D 12 used DXC.
+
+| 64³ field | Backend | Separate, interleaved copy (µs) | Separate, copies last (µs) | Fused tiles (µs) |
+| --- | --- | ---: | ---: | ---: |
+| Nearby pair, fresh | Vulkan | 19.01 | 15.68–15.94 | 13.38–13.76 |
+| Nearby pair, step 96 | Vulkan | 18.85–18.88 | 15.78–15.81 | 14.05–14.59 |
+| Nearby pair, fresh | Direct3D 12 | 14.24–14.34 | 10.82 | 12.19–12.54 |
+| Nearby pair, step 96 | Direct3D 12 | 14.34–14.40 | 10.78 | 12.26–12.29 |
+| Single seed, fresh | Vulkan | 19.01–19.07 | 15.71–15.97 | 13.41–13.63 |
+| Single seed, step 96 | Vulkan | 18.85–19.14 | 15.84–15.97 | 13.12–14.40 |
+| Single seed, fresh | Direct3D 12 | 14.27–14.37 | 10.72–10.75 | 12.42–12.54 |
+| Single seed, step 96 | Direct3D 12 | 14.27–14.30 | 10.75–10.78 | 12.13–12.29 |
+
+Deferring the copies moved the count copy outside the timestamp window and shortened the measured GPU span by 2.9–3.7 µs. The full submit-to-complete medians were shorter in 13 of 16 paired runs with the two copies last. With the same copy placement, fusion shortened the Vulkan GPU span by 8–17% and lengthened the Direct3D 12 span by 13–17%. The 160³ Direct3D 12 comparison was within 0.26 µs. Fusion is available in the native benchmark. The live lab uses the separate dispatches while copy ordering awaits browser measurements.
+
+The scalar check matched every fused attachment count and validated signed totals at every interface. At 64³ the largest absolute fused flow error was `1.571e-6`. The bounds sweep covered 12³, 17³, 33³, 65³, 96³, 128³, and 160³, including partial X–Z tiles and layers with more than 64 tiles. Both walls stayed at exact zero. The synthetic fields exercised upward and downward flow, cancelling columns with positive and negative transfers, and zero attachment and exchange at saturation after active cases.
+
+The Wasm build, 18 Rust tests, 11 Deno tests, and the existing native attachment benchmark passed. Chrome passed the paired transport chart, attachment readback, point probe, recorded comparison, and all 15 solver benchmark combinations.

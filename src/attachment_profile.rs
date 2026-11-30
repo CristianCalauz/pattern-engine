@@ -7,6 +7,8 @@ use crate::gpu::Gpu;
 use crate::gpu::{self, buffer_binding, entry};
 
 #[cfg(not(target_arch = "wasm32"))]
+mod fused;
+#[cfg(not(target_arch = "wasm32"))]
 mod transport;
 #[cfg(not(target_arch = "wasm32"))]
 pub use transport::benchmark_transport;
@@ -274,7 +276,9 @@ impl LayerProfile {
 
     #[cfg(not(target_arch = "wasm32"))]
     async fn read<T: bytemuck::Pod>(&self, gpu: &Gpu) -> Result<Vec<T>, String> {
-        gpu.map_bytes(&self.readback).await.map(decode)
+        gpu.map_bytes(&self.readback)
+            .await
+            .map(|bytes| decode(&bytes))
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -307,12 +311,12 @@ impl LayerProfile {
         Ok(async move {
             let mapped = gpu::map_readback(&buffer).await;
             state.set(Readback::Idle);
-            mapped.map(decode)
+            mapped.map(|bytes| decode(&bytes))
         })
     }
 }
 
-fn decode<T: bytemuck::Pod>(bytes: Vec<u8>) -> Vec<T> {
+fn decode<T: bytemuck::Pod>(bytes: &[u8]) -> Vec<T> {
     bytes
         .chunks_exact(size_of::<T>())
         .map(bytemuck::pod_read_unaligned)
