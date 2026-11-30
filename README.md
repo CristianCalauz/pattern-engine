@@ -65,6 +65,8 @@ Choose **Adaptive** under **Steps per submission** to let Halite playback select
 
 While Halite is growing, **Playback rates** below the chamber shows completed steps and batches per second over the last two seconds. Select a live profile chart to see its update rate. Changing the batch, chart renderer, sample interval, or field starts a fresh measuring window. [Live rate measurements](docs/development-log.md#showing-live-halite-playback-rates)
 
+Open **Record playback** below the meter and select **Record 6 seconds** to rebuild the current seed settings at step 96 and time a six-second window. The chamber pauses at the end. The lab shows the two latest captures side by side and offers a JSON download for each, including the field recipe, view, playback settings, and completion samples. [Playback capture protocol](docs/development-log.md#recording-playback-runs-in-the-lab)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

@@ -7,6 +7,7 @@ import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
+import { captureStartStep, captureWindowMs, createPlaybackCapture, renderPlaybackCaptures } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
@@ -53,6 +54,11 @@ const playbackMeterState = el('playback-meter-state');
 const playbackStepsRate = el('playback-steps-rate');
 const playbackBatchesRate = el('playback-batches-rate');
 const playbackChartsRate = el('playback-charts-rate');
+const capturePanel = el('playback-capture');
+const recordPlayback = el('record-playback');
+const cancelPlayback = el('cancel-playback');
+const captureProgress = el('playback-capture-progress');
+const captureStatus = el('playback-capture-status');
 const liveGrid = el('live-grid');
 const liveGridStatus = el('live-grid-status');
 const salt = el('salt');
@@ -170,6 +176,8 @@ let sliceChanged = false;
 let adaptiveGrowth = createAdaptiveGrowth();
 let playbackRates;
 let nextPlaybackRefresh = 0;
+let playbackCapture;
+const playbackCaptures = [];
 let visible = true;
 let attachmentVisible = false;
 let activity;
@@ -197,9 +205,12 @@ function status() {
 }
 
 function updateControls() {
-  const disabled = !lab || Boolean(activity);
+  const disabled = !lab || Boolean(activity) || Boolean(playbackCapture);
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
   const halite = mineral.value === 'halite';
+  capturePanel.hidden = !lab || !halite;
+  recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
+  transportToggle.disabled = Boolean(playbackCapture);
   el('live-grid-control').hidden = !halite;
   liveGrid.disabled = disabled || !halite;
   el('growth-batch-control').hidden = !halite;
@@ -229,6 +240,7 @@ function updateControls() {
 
 function unavailable(error, message = 'Live WebGPU is unavailable on this device.') {
   lab = undefined;
+  finishPlaybackCapture(playbackCapture, 'Recording stopped. The graphics device disconnected.');
   resetPlaybackRates();
   playbackMeter.hidden = true;
   trialSettings = undefined;
@@ -318,7 +330,107 @@ function resetPlaybackHistory() {
 }
 
 growthBatch.addEventListener('change', resetPlaybackHistory);
-document.addEventListener('visibilitychange', resetPlaybackRates);
+document.addEventListener('visibilitychange', () => {
+  resetPlaybackRates();
+  if (document.hidden) finishPlaybackCapture(playbackCapture, 'Recording stopped. Keep the lab tab visible.');
+});
+
+function finishPlaybackCapture(task, message) {
+  if (!task || task !== playbackCapture) return;
+  playbackCapture = undefined;
+  growing = false;
+  if (attachmentProfile && attachmentProfile.requestedStep !== stepCount) {
+    attachmentProfile.nextAt = -Infinity;
+  }
+  resetPlaybackRates();
+  cancelPlayback.hidden = captureProgress.hidden = true;
+  captureStatus.textContent = message;
+  updateControls();
+  status();
+}
+
+function updatePlaybackCapture() {
+  const task = playbackCapture;
+  if (!task?.ready || activity) return;
+  if (!visible && !attachmentVisible) {
+    finishPlaybackCapture(task, 'Recording stopped. Keep the chamber in view.');
+    return;
+  }
+  if (!task.window) {
+    if (dirty || frameWork || sampleWork || attachmentWork) return;
+    const [dissolved, rotation, seed] = appliedFieldSettings;
+    const renderer = attachmentProfile?.mode ?? 'off';
+    const liveChart = renderer === 'readback' || renderer === 'resident';
+    const settings = {
+      measured_at: new Date().toISOString(),
+      runtime: { adapter: lab.adapter(), browser: navigator.userAgent },
+      workload: {
+        experiment: 'halite', grid_edge: haliteGridEdge, start_step: captureStartStep,
+        seed_layout: seed, initial_dissolved_level: dissolved, rotation_degrees: rotation,
+      },
+      view: {
+        mode: attachmentView ? 'attachment' : cut ? 'cutaway' : 'surface',
+        slice_percent: cut ? Number(slice.value) : null,
+        camera: { ...camera },
+        viewport_px: [canvas.width, canvas.height],
+      },
+      growth_batch: growthBatch.value === 'adaptive' ? 'adaptive' : Number(growthBatch.value),
+      chart: {
+        renderer,
+        sample_interval_ms: liveChart ? attachmentProfile.intervalMs : null,
+        viewport_px: liveChart ? liveProfileChart.resize() : null,
+        transport: renderer === 'interactive' && transportToggle.checked,
+      },
+    };
+    captureProgress.max = captureWindowMs / 1000;
+    captureProgress.value = 0;
+    captureProgress.hidden = false;
+    captureStatus.textContent = 'Recording…';
+    growing = true;
+    lastAdvance = -Infinity;
+    resetPlaybackHistory();
+    status();
+    task.window = createPlaybackCapture(settings, performance.now());
+    return;
+  }
+  const at = performance.now();
+  if (at >= task.window.endsAt) {
+    if (playbackCaptures.length === 2) playbackCaptures.shift();
+    playbackCaptures.push(task.window.report());
+    renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures);
+    finishPlaybackCapture(task, 'Recorded six seconds. The chamber is paused.');
+    return;
+  }
+  const progress = Math.floor((at - task.window.startedAt) / 250) / 4;
+  if (captureProgress.value !== progress) captureProgress.value = progress;
+}
+
+recordPlayback.addEventListener('click', async () => {
+  if (recordPlayback.disabled) return;
+  const task = playbackCapture = { ready: false };
+  growing = false;
+  cancelPlayback.hidden = false;
+  captureStatus.textContent = 'Preparing the starting field…';
+  if (!visible && !attachmentVisible) view.scrollIntoView({ block: 'start', behavior: 'instant' });
+  try {
+    await analyze('Preparing playback', async active => {
+      if (task !== playbackCapture) return;
+      resetField(active);
+      warmStart = false;
+      clearSampling();
+      attachmentReference = undefined;
+      resetAttachmentProfile();
+      await advanceHalite(active, captureStartStep, () => task === playbackCapture);
+      task.ready = task === playbackCapture;
+    });
+  } catch (error) {
+    finishPlaybackCapture(task, `Recording stopped. ${error}`);
+  }
+});
+
+cancelPlayback.addEventListener('click', () => {
+  finishPlaybackCapture(playbackCapture, 'Recording cancelled.');
+});
 
 function refreshPlaybackMeter(now) {
   if (now < nextPlaybackRefresh) return;
@@ -434,13 +546,15 @@ liveProfileInterval.addEventListener('change', () => {
   resetPlaybackRates();
 });
 
-function showLiveProfileStep(step, rates) {
+function showLiveProfileStep(step, rates, capture) {
   liveProfilePreview.dataset.ready = 'true';
   liveProfileStep.textContent = `Step ${format.format(step)}`;
   if (rates && rates === playbackRates) rates.chart(performance.now());
+  if (capture && capture === playbackCapture?.window) capture.chart(performance.now(), step);
 }
 
 function selectAttachmentLayer(layer) {
+  if (playbackCapture) return;
   const layers = attachmentProfile?.latest?.counts.length;
   if (!layers) return;
   slice.value = String(layerHeight(layer, layers));
@@ -457,7 +571,7 @@ transportToggle.addEventListener('change', () => {
   showAttachmentProfile();
 });
 
-function readAttachmentProfile(active, profile, step, transport, rates) {
+function readAttachmentProfile(active, profile, step, transport, rates, capture) {
   const read = transport
     ? active.read_paired_profiles()
     : active.read_attachment_profile().then(counts => [counts]);
@@ -465,7 +579,7 @@ function readAttachmentProfile(active, profile, step, transport, rates) {
     if (active !== lab || profile !== attachmentProfile) return;
     if (profile.mode === 'readback') {
       liveProfileChart.draw(counts, flow);
-      showLiveProfileStep(step, rates);
+      showLiveProfileStep(step, rates, capture);
       return;
     }
     profile.latest = { counts, flow, step };
@@ -479,6 +593,7 @@ function readAttachmentProfile(active, profile, step, transport, rates) {
 
 function updateFrame(now) {
   requestAnimationFrame(updateFrame);
+  updatePlaybackCapture();
   refreshPlaybackMeter(now);
   if (!lab || frameWork || sampleWork || activity || (!visible && !attachmentVisible)) return;
   const active = lab;
@@ -513,6 +628,7 @@ function updateFrame(now) {
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const frameStarted = adaptive ? performance.now() : 0;
     const rates = growing && !warmStart && trial === undefined ? playbackRates : undefined;
+    const capture = playbackCapture?.window;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
       transport && !resident, width, height);
@@ -527,6 +643,7 @@ function updateFrame(now) {
     frameWork = active.wait_for_frame().then(() => {
       if (active !== lab) return;
       if (steps && rates && rates === playbackRates) rates.growth(performance.now(), steps);
+      if (capture && capture === playbackCapture?.window) capture.growth(performance.now(), steps);
       if (adaptive && adaptive === adaptiveGrowth) {
         adaptive.complete(measure, steps, performance.now() - frameStarted);
         if (steps) {
@@ -537,7 +654,7 @@ function updateFrame(now) {
       canvas.hidden = false;
       poster.hidden = true;
       status();
-      if (resident && profile === attachmentProfile) showLiveProfileStep(sampledStep, rates);
+      if (resident && profile === attachmentProfile) showLiveProfileStep(sampledStep, rates, capture);
     }).catch(error => {
       if (active === lab) unavailable(error, 'The graphics device disconnected. Reload to retry.');
     })
@@ -545,7 +662,7 @@ function updateFrame(now) {
     if (measure) {
       profile.requestedStep = sampledStep;
       profile.nextAt = now + profile.intervalMs;
-      if (!resident) readAttachmentProfile(active, profile, sampledStep, transport, rates);
+      if (!resident) readAttachmentProfile(active, profile, sampledStep, transport, rates, capture);
     }
   } catch (error) {
     if (String(error).startsWith('Live profile chart:')) {
@@ -896,7 +1013,7 @@ function slicePoint(x, y) {
 }
 
 function selectSample(x, y) {
-  if (!lab || activity || !samplingView() || (attachmentView && reset)) return;
+  if (!lab || activity || playbackCapture || !samplingView() || (attachmentView && reset)) return;
   const selection = slicePoint(x, y);
   if (samplingLine()) {
     line.cursor = selection;
@@ -910,6 +1027,7 @@ function selectSample(x, y) {
 }
 
 function orbit(deltaYaw, deltaPitch) {
+  if (playbackCapture) return;
   clearSampling();
   camera.yaw = (camera.yaw + deltaYaw) % (2 * Math.PI);
   camera.pitch = Math.max(-1.23, Math.min(1.23, camera.pitch + deltaPitch));
@@ -917,6 +1035,7 @@ function orbit(deltaYaw, deltaPitch) {
 }
 
 function zoom(factor) {
+  if (playbackCapture) return;
   clearSampling();
   camera.distance = Math.max(1.78, Math.min(5.0, camera.distance * factor));
   dirty = true;
@@ -982,7 +1101,14 @@ canvas.addEventListener('keydown', event => {
   event.preventDefault();
 });
 
-new ResizeObserver(() => { clearSampling(); dirty = true; }).observe(view);
+new ResizeObserver(() => {
+  if (playbackCapture?.window) finishPlaybackCapture(playbackCapture, 'Recording stopped. The view changed size.');
+  clearSampling();
+  dirty = true;
+}).observe(view);
+globalThis.addEventListener('resize', () => {
+  if (playbackCapture?.window) finishPlaybackCapture(playbackCapture, 'Recording stopped. The view changed size.');
+});
 const viewerObserver = new IntersectionObserver(entries => {
   const wasVisible = visible || attachmentVisible;
   for (const entry of entries) {
@@ -1376,8 +1502,8 @@ function updateRestoreControls() {
   const restoring = Boolean(savedFieldRestore);
   const workload = savedProfileRun?.workload;
   const problem = workload && savedFieldRestoreProblem(workload);
-  restorePairedProfile.disabled = !workload || Boolean(activity) || restoring || Boolean(problem);
-  clearPairedProfile.disabled = loadPairedProfile.disabled = restoring;
+  restorePairedProfile.disabled = !workload || Boolean(activity) || Boolean(playbackCapture) || restoring || Boolean(problem);
+  clearPairedProfile.disabled = loadPairedProfile.disabled = restoring || Boolean(playbackCapture);
   const hint = el('paired-restore-hint');
   const resize = workload && workload.grid_edge !== haliteGridEdge;
   hint.textContent = problem ?? (resize ? `Restore will switch Halite to ${workload.grid_edge}³.` : '');
@@ -1400,6 +1526,23 @@ function applySavedField(workload) {
   resetSettings();
   updateLabels();
   showBenchmark();
+}
+
+async function advanceHalite(active, target, shouldContinue, reportProgress) {
+  try {
+    while (stepCount < target && shouldContinue()) {
+      const steps = Math.min(restoreBatchSteps, target - stepCount);
+      await active.advance_halite(steps);
+      stepCount += steps;
+      reportProgress?.(stepCount);
+      status();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  } catch (error) {
+    // The last submission may have changed the field before reporting an error.
+    reset = true;
+    throw error;
+  }
 }
 
 restorePairedProfile.addEventListener('click', async () => {
@@ -1434,21 +1577,10 @@ restorePairedProfile.addEventListener('click', async () => {
       if (resize) startFreshField(active, experimentParameters());
       else resetField(active);
       warmStart = false;
-      try {
-        while (stepCount < workload.step && !task.cancelled) {
-          const steps = Math.min(restoreBatchSteps, workload.step - stepCount);
-          await active.advance_halite(steps);
-          stepCount += steps;
-          progress.value = stepCount;
-          stepLabel.textContent = `${format.format(stepCount)} / ${target} steps`;
-          status();
-          await new Promise(resolve => setTimeout(resolve, 0));
-        }
-      } catch (error) {
-        // The last submission may have changed the field before reporting an error.
-        reset = true;
-        throw error;
-      }
+      await advanceHalite(active, workload.step, () => !task.cancelled, completed => {
+        progress.value = completed;
+        stepLabel.textContent = `${format.format(completed)} / ${target} steps`;
+      });
       showRestoreStatus(stepCount === workload.step
         ? `Restored halite at step ${target}. Run the profile benchmark to compare.`
         : `Restore cancelled. The chamber is paused at step ${format.format(stepCount)}.`);

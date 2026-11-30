@@ -80,6 +80,15 @@ h1 em { color: var(--amber); }
 .playback-meter dl > div { display: grid; grid-template-rows: 1fr auto; padding-left: 7px; border-left: 1px solid var(--line); }
 .playback-meter dt { font-size: 0.75rem; }
 .playback-meter dd { margin: 1px 0 0; color: var(--mint); font: 600 1.25rem/1.22 var(--mono); }
+.playback-capture { flex: 1 1 100%; min-width: 0; border-bottom: 1px solid var(--line); margin-bottom: 5px; padding-bottom: 7px; }
+.playback-capture summary { width: fit-content; cursor: pointer; color: var(--ink); font-weight: 580; }
+.playback-capture p, .playback-capture-actions, .playback-capture table { margin-top: 7px; }
+.playback-capture-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.playback-capture progress { flex: 1 1 7rem; min-width: 0; max-width: 20rem; accent-color: var(--mint); }
+.playback-capture table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--ink); }
+.playback-capture th, .playback-capture td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
+.playback-capture td { font-variant-numeric: tabular-nums; }
+#playback-capture-status:empty { display: none; }
 .attachment-summary { flex: 1 1 100%; min-width: 0; display: grid; gap: 7px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
 .interactive-attachment-profile, .live-paired-profile { display: grid; gap: 7px; min-width: 0; }
 .live-paired-controls { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; }

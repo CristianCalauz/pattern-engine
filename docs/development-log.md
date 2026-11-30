@@ -1191,3 +1191,13 @@ The meter below the live chamber reports completed growth steps, batches, and pr
 The meter uses the lab's existing completion callbacks and avoids extra GPU work. It excludes warm-up steps, benchmark work, and saved-field replay. Pausing, changing the batch or live chart settings, replacing the field, and scrolling the lab out of view clear the window. An older in-flight completion stays associated with its original window so it cannot change the new reading.
 
 Chrome checked the displayed values against independent traces of completed frames and displayed charts on both adapters. Example 160³ windows with eight-step batches and the GPU-resident chart showed 160 steps/s on the GeForce RTX 5070 Ti and 100 steps/s on integrated Radeon. The meter also matched the traces for packed readback and adaptive playback. The preview without WebGPU keeps the meter hidden. All 28 Deno tests passed.
+
+### Recording playback runs in the lab
+
+**Record 6 seconds** rebuilds the current Halite seed field, advances it to step 96 using the saved-field growth path, and renders the starting view before timing begins. The capture keeps the selected batch setting, chart, camera, and slice fixed. Adaptive playback starts with an empty timing history, so the measurement includes its initial promotion period. Visitors can cancel during preparation or recording. During recording, leaving the visible chamber or resizing the view stops the run and keeps previously completed captures.
+
+The JSON contains the six-second window, the field and playback settings, the canvas dimensions, and a timestamp for each completed growth batch and displayed chart update. Preparation, paused redraws, and callbacks at or after the deadline are outside the measured window. The chamber pauses at the end, and any queued frame can finish normally.
+
+The lab keeps the two most recent completed captures in the current session. It shows the change in steps per second for matching starting fields and views. The settings and rates of captures with different starting conditions remain visible in the table.
+
+Chrome checked the downloaded timestamps and totals against independent completion traces on GeForce RTX 5070 Ti and integrated Radeon. Example 160³ captures with the GPU-resident chart and eight-step batches recorded 160.0 steps/s on GeForce and 102.7 steps/s on Radeon. Chrome also verified keyboard start, cancellation during preparation and recording, offscreen and resize handling, and the comparison layout down to 320 px. The fallback view hides the control when WebGPU is unavailable. All 31 Deno tests passed.

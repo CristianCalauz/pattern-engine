@@ -48,6 +48,8 @@ The live Halite chamber offers 64³, 96³, 128³, and 160³ grids, and saved rec
 
 The live Halite meter reports rolling growth steps, batches, and chart updates per second from completed work. Visitors can compare batch and chart settings on their own adapters. [Playback rates](development-log.md#showing-live-halite-playback-rates)
 
-**Record comparable playback runs in the lab.** Capture rates over a fixed duration alongside the Halite grid, batch, and chart settings for repeatable comparisons.
+The lab records six-second Halite playback runs from step 96. It shows the two latest captures together and exports their settings and completion samples as JSON. [Playback capture protocol](development-log.md#recording-playback-runs-in-the-lab)
+
+**Compare saved playback captures.** Load a capture from another session or adapter and show its results alongside a matching local run.
 
 Deployment is deferred during local development.

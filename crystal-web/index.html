@@ -58,6 +58,17 @@
               <div><dt>Chart updates/s</dt><dd id="playback-charts-rate">—</dd></div>
             </dl>
           </section>
+          <details class="playback-capture" id="playback-capture" hidden>
+            <summary>Record playback</summary>
+            <p>Grow from the current seed settings to step 96, then record six seconds with the selected batch and chart.</p>
+            <div class="playback-capture-actions">
+              <button id="record-playback" type="button" disabled>Record 6 seconds</button>
+              <button id="cancel-playback" type="button" hidden>Cancel recording</button>
+              <progress id="playback-capture-progress" aria-label="Recording progress" max="6" value="0" hidden></progress>
+            </div>
+            <p role="status" id="playback-capture-status"></p>
+            <div id="playback-capture-results"></div>
+          </details>
           <div id="attachment-summary" class="attachment-summary" hidden>
             <div class="live-paired-controls">
               <label for="live-paired-renderer">Profile chart
