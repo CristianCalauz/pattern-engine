@@ -12,6 +12,7 @@ pub const MAX_SIZE: u32 = 160;
 pub const DEFAULT_SALT: f32 = 0.64;
 pub const DEFAULT_TURN: f32 = 18.0;
 pub(crate) const FLUORITE_MIN_GRADIENT: f32 = 1.25;
+const ATTACHMENT_MIN_SUPPORT: f32 = 0.08;
 
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,13 +263,19 @@ impl Model {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn attachment_profile(self, source: &[Cell]) -> Vec<u32> {
+    pub(crate) fn attachment_profile(self, source: &[Cell]) -> (Vec<u32>, usize) {
         let edge = self.size() as usize;
         let mut counts = vec![0; edge];
+        let mut skipped = 0;
         visit_cells(self.size(), source, |index, center, neighbors| {
             counts[(index / edge) % edge] += u32::from(self.update(center, neighbors).1);
+            let supported = center.solid > ATTACHMENT_MIN_SUPPORT
+                || neighbors
+                    .iter()
+                    .any(|cell| cell.solid > ATTACHMENT_MIN_SUPPORT);
+            skipped += usize::from(center.solid >= 1.0 || !supported);
         });
-        counts
+        (counts, skipped)
     }
 
     fn update(&self, center: Cell, neighbors: [Cell; 6]) -> (Cell, bool) {
@@ -336,7 +343,7 @@ impl Model {
         support: f32,
         min_gradient: f32,
     ) -> Option<f32> {
-        let contact = ((support - 0.08) / 0.92).max(0.0);
+        let contact = ((support - ATTACHMENT_MIN_SUPPORT) / 0.92).max(0.0);
         if available <= 0.0 || contact <= 0.0 || solid >= 1.0 {
             return None;
         }

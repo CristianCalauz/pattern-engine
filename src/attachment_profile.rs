@@ -31,9 +31,19 @@ pub(crate) fn field_layout(
 
 #[derive(Clone, Copy)]
 pub(crate) enum Reduction {
-    Tiled,
+    Tiled(ProfileDiffusion),
     #[cfg(not(target_arch = "wasm32"))]
     ByLayer,
+}
+
+#[derive(Clone, Copy)]
+#[repr(u8)]
+pub(crate) enum ProfileDiffusion {
+    AllCells = 0,
+    #[cfg(not(target_arch = "wasm32"))]
+    CheckSupport = 1,
+    #[cfg(not(target_arch = "wasm32"))]
+    DeferDissolvedLoads = 2,
 }
 
 pub(crate) struct AttachmentProfile {
@@ -52,16 +62,24 @@ impl AttachmentProfile {
         size: u32,
         reduction: Reduction,
     ) -> Self {
-        let (kernel, lanes, binding, groups_x, clear_output) = match reduction {
-            Reduction::Tiled => (
+        let (kernel, lanes, binding, groups_x, clear_output, diffusion) = match reduction {
+            Reduction::Tiled(diffusion) => (
                 "profile_attachment",
                 64,
                 0,
                 (size * size).div_ceil(64),
                 true,
+                diffusion,
             ),
             #[cfg(not(target_arch = "wasm32"))]
-            Reduction::ByLayer => ("profile_attachment_by_layer", 256, 1, 1, false),
+            Reduction::ByLayer => (
+                "profile_attachment_by_layer",
+                256,
+                1,
+                1,
+                false,
+                ProfileDiffusion::AllCells,
+            ),
         };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Attachment height reduction"),
@@ -89,7 +107,10 @@ impl AttachmentProfile {
             module: &shader,
             entry_point: Some(kernel),
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &[("ATTACHMENT_COUNT_LANES", f64::from(lanes))],
+                constants: &[
+                    ("ATTACHMENT_COUNT_LANES", f64::from(lanes)),
+                    ("PROFILE_DIFFUSION", f64::from(diffusion as u8)),
+                ],
                 ..Default::default()
             },
             cache: None,
@@ -209,8 +230,8 @@ pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
             entries: &[entry(0, &uniforms), entry(1, &volume)],
         });
         let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let reductions = [Reduction::Tiled, Reduction::ByLayer]
-            .map(|kind| AttachmentProfile::new(&gpu.device, &input_layout, size, kind));
+        let reductions =
+            KERNELS.map(|(kind, _)| AttachmentProfile::new(&gpu.device, &input_layout, size, kind));
         if let Some(error) = scope.pop().await {
             return Err(format!(
                 "An attachment reduction could not compile. {error}"
@@ -219,15 +240,16 @@ pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
 
         for (stage, steps) in [("Fresh", 0), ("Pre-grown", GROWN_STEPS)] {
             advance_cpu(model, &mut cells, &mut scratch, steps);
-            let expected = model.attachment_profile(&cells);
+            let (expected, skipped) = model.attachment_profile(&cells);
             gpu.queue
                 .write_buffer(&volume, 0, bytemuck::cast_slice(&cells));
             gpu.queue.submit([]);
             gpu.finish().await?;
-            let mut samples = [Vec::with_capacity(SAMPLES), Vec::with_capacity(SAMPLES)];
+            let mut samples = KERNELS.map(|_| Vec::with_capacity(SAMPLES));
             for round in 0..WARMUPS + SAMPLES {
-                // Alternate who goes first while profiling the same immutable snapshot.
-                for index in [round % 2, 1 - round % 2] {
+                // Rotate the order while profiling the same immutable snapshot.
+                for offset in 0..KERNELS.len() {
+                    let index = (round + offset) % KERNELS.len();
                     let profile = &reductions[index];
                     let (counts, sample) = measure(gpu, &field, profile, timer.as_ref()).await?;
                     if let Some(layer) = expected
@@ -237,7 +259,7 @@ pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
                     {
                         return Err(format!(
                             "{size}³ {stage}, {} layer {layer}: GPU {}, scalar {}",
-                            KERNELS[index], counts[layer], expected[layer]
+                            KERNELS[index].1, counts[layer], expected[layer]
                         ));
                     }
                     if round >= WARMUPS {
@@ -251,9 +273,14 @@ pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
                 expected.iter().sum::<u32>(),
                 size * size_of::<u32>() as u32
             );
-            for (label, samples) in KERNELS.iter().zip(samples) {
+            println!(
+                "  Scalar capacity and support gate · {skipped} / {} voxels ({:.2}%) skip diffusion",
+                cells.len(),
+                100.0 * skipped as f64 / cells.len() as f64
+            );
+            for ((_, label), samples) in KERNELS.iter().zip(samples) {
                 println!(
-                    "  {label:<16} GPU pass {:<23} dispatch wall {:<26} readback {}",
+                    "  {label:<19} GPU pass {:<23} dispatch wall {:<26} readback {}",
                     summary(samples.iter().filter_map(|sample| sample.pass_us)),
                     summary(samples.iter().map(|sample| sample.dispatch_us)),
                     summary(samples.iter().map(|sample| sample.readback_us))
@@ -265,7 +292,18 @@ pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-const KERNELS: [&str; 2] = ["Tiled (64)", "One layer (256)"];
+const KERNELS: [(Reduction, &str); 4] = [
+    (Reduction::Tiled(ProfileDiffusion::AllCells), "Tiled (64)"),
+    (
+        Reduction::Tiled(ProfileDiffusion::CheckSupport),
+        "Tiled gated (64)",
+    ),
+    (
+        Reduction::Tiled(ProfileDiffusion::DeferDissolvedLoads),
+        "Tiled staged (64)",
+    ),
+    (Reduction::ByLayer, "One layer (256)"),
+];
 
 #[cfg(not(target_arch = "wasm32"))]
 struct Sample {

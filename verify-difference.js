@@ -169,10 +169,12 @@ async function checkAttachmentProfiles(viewSources) {
     code: [...viewSources, reduction].join('\n'),
   });
   const reducers = await Promise.all([
-    ['profile_attachment', 64, 0],
-    ['profile_attachment_by_layer', 256, 1],
-  ].map(async ([entryPoint, lanes, binding]) => ({
-    entryPoint,
+    ['Tiled', 'profile_attachment', 64, 0, 0],
+    ['Tiled gated', 'profile_attachment', 64, 0, 1],
+    ['Tiled staged', 'profile_attachment', 64, 0, 2],
+    ['One layer', 'profile_attachment_by_layer', 256, 1, 0],
+  ].map(async ([name, entryPoint, lanes, binding, diffusion]) => ({
+    name,
     lanes,
     binding,
     pipeline: await device.createComputePipelineAsync({
@@ -180,7 +182,10 @@ async function checkAttachmentProfiles(viewSources) {
       compute: {
         module,
         entryPoint,
-        constants: { ATTACHMENT_COUNT_LANES: lanes },
+        constants: {
+          ATTACHMENT_COUNT_LANES: lanes,
+          PROFILE_DIFFUSION: diffusion,
+        },
       },
     }),
   })));
@@ -233,7 +238,7 @@ async function checkAttachmentProfiles(viewSources) {
       })
     );
     const variants = reducers.map(
-      ({ entryPoint, lanes, binding, pipeline }) => {
+      ({ name, lanes, binding, pipeline }) => {
         const output = device.createBuffer({
           size: profileBytes,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC |
@@ -253,7 +258,7 @@ async function checkAttachmentProfiles(viewSources) {
           })
         );
         return {
-          entryPoint,
+          name,
           output,
           outputGroup,
           fieldGroups,
@@ -283,7 +288,7 @@ async function checkAttachmentProfiles(viewSources) {
       }
       for (
         const {
-          entryPoint,
+          name,
           output,
           outputGroup,
           fieldGroups,
@@ -310,7 +315,7 @@ async function checkAttachmentProfiles(viewSources) {
         );
         if (layer >= 0) {
           throw new Error(
-            `${edge}³ ${stage}, ${entryPoint}, layer ${layer} counted ${
+            `${edge}³ ${stage}, ${name}, layer ${layer} counted ${
               actual[layer]
             } · expected ${expected[layer]}`,
           );
@@ -318,24 +323,39 @@ async function checkAttachmentProfiles(viewSources) {
       }
       return expected;
     };
+    const uniformCases = [
+      ['All eligible', 0.64, 0.5, edge ** 2],
+      ['Undersaturated', 0.06, 0.5, 0],
+      ['At saturation', 0.13, 0.5, 0],
+      ['Unsupported liquid', 0.64, 0, 0],
+      ['Support at threshold', 0.64, 0.08, 0],
+      ['Full solid', 0.64, 1, 0],
+    ];
+    for (const [stage, dissolved, solid, expected] of uniformCases) {
+      for (let i = 0; i < voxels.length; i += 2) {
+        voxels.set([dissolved, solid], i);
+      }
+      device.queue.writeBuffer(fields[current], 0, voxels);
+      const counts = await verify(stage);
+      if (!counts.every((count) => count === expected)) {
+        throw new Error(
+          `${edge}³ ${stage} counted ${counts} · expected ${expected}`,
+        );
+      }
+    }
     for (let i = 0; i < voxels.length; i += 2) voxels.set([0.64, 0.5], i);
+    // A cell on a reflecting wall starts below saturation and has enough inflow to attach.
+    const boundaryCell = Math.floor(edge / 2) * (edge ** 2 + edge);
+    voxels.set([0.06, 0], 2 * boundaryCell);
     device.queue.writeBuffer(fields[current], 0, voxels);
-    const full = await verify('all eligible');
-    for (let i = 0; i < voxels.length; i += 2) voxels[i] = 0.06;
-    device.queue.writeBuffer(fields[current], 0, voxels);
-    const empty = await verify('undersaturated');
-    if (
-      !full.every((value) => value === edge ** 2) ||
-      !empty.every((value) => value === 0)
-    ) {
+    const inflow = await verify('Diffusion supplies an empty wall cell');
+    if (!inflow.every((count) => count === edge ** 2)) {
       throw new Error(
-        `${edge}³ full and empty counts were ${full} and ${empty}`,
+        `${edge}³ diffused supply case should activate every voxel`,
       );
     }
     console.log(
-      `${edge}³ · ${edge} layers each counted ${
-        edge ** 2
-      } eligible and then zero`,
+      `${edge}³ · all reducers matched every layer on six uniform fields and the reflecting-wall inflow case`,
     );
 
     const center = (edge - 1) / 2;
@@ -384,7 +404,7 @@ async function checkAttachmentProfiles(viewSources) {
       previous = step;
       const counts = await verify(`step ${step}`);
       console.log(
-        `${edge}³ · step ${step} · both kernels matched all ${counts.length} layers · midplane ${
+        `${edge}³ · step ${step} · all reducers matched ${counts.length} layers · midplane ${
           counts[Math.floor(edge / 2)]
         } · peak ${Math.max(...counts)}`,
       );

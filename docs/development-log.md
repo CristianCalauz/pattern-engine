@@ -535,3 +535,28 @@ The Chrome comparison used the 64³ halite attachment view with the default seed
 The normal runs had the same growth cadence and delivered 24–25 profile maps each. Under the injected delay, playback continued at close to its normal cadence while the profile took about 185 ms to arrive. One delayed run with separate readback had a 149.6 ms frame gap, above its 54.2 ms 95th percentile.
 
 The release build, 18 Rust tests, 11 Deno tests, native height and fusion checks, and offscreen shader fixtures passed. Chrome passed the mapped-buffer test, existing chart and probe checks, line-profile replay, and all 15 benchmark combinations.
+
+### Skipping diffusion in the attachment reduction
+
+The native profile benchmark now includes two 64-lane reductions that gate diffusion on solid geometry. Both reject a full voxel first, then require support above 0.08 from the center or a face neighbor. The gated version loads each neighboring pair of solid and dissolved values before testing support. The staged version reads neighboring solid values first and fetches the dissolved values after the gate passes. Both use the shared transport stencil, including the reflecting faces and the strict comparison of diffused supply to saturation.
+
+The scalar model reports how many voxels fail the geometry gate. The GPU still dispatches the same tiles and performs their workgroup reductions. The reported percentages describe eligible skips at individual voxels. The benchmark uses the same fresh and step-96 fields, three warm-ups, 21 timed samples, and a rotating kernel order. All layer counts remain exact.
+
+GPU pass medians in µs on the RTX 5070 Ti for the first sweep. Each timing cell lists baseline, gated, and staged tiled reductions in that order. Direct3D 12 used DXC.
+
+| Grid | Field | Diffusion skipped | Vulkan | Direct3D 12 |
+| ---: | --- | ---: | ---: | ---: |
+| 33³ | Fresh | 96.43% | 4.54 / 4.45 / 4.54 | 2.43 / 2.24 / 2.34 |
+| 33³ | Pre-grown | 14.44% | 4.61 / 4.74 / 4.80 | 2.43 / 2.59 / 2.62 |
+| 64³ | Fresh | 98.21% | 6.82 / 7.20 / 6.98 | 8.32 / 7.58 / 7.33 |
+| 64³ | Pre-grown | 62.40% | 6.94 / 6.88 / 6.78 | 8.35 / 8.48 / 8.77 |
+| 96³ | Fresh | 98.84% | 14.40 / 14.98 / 14.82 | 20.64 / 18.34 / 16.64 |
+| 96³ | Pre-grown | 81.49% | 14.82 / 14.82 / 15.07 | 20.67 / 19.36 / 18.50 |
+| 128³ | Fresh | 99.14% | 27.30 / 29.38 / 29.47 | 45.95 / 40.74 / 36.64 |
+| 128³ | Pre-grown | 88.29% | 28.99 / 29.02 / 29.44 | 45.95 / 41.50 / 38.37 |
+
+The repeat Direct3D 12 sweep gave the same 128³ staged medians of 36.64 and 38.37 µs, about 20% and 16% shorter than the corresponding baseline passes. The Vulkan results stayed close at 64³ and favored the baseline on the fresh 128³ field. Direct3D 12 also favored the baseline at 64³ after 96 steps. The live profile keeps the baseline tiled reduction, and the native benchmark retains both variants.
+
+The offscreen verifier now checks 970 scalar layer counts per variant on each backend. The fixtures include full voxels, unsupported liquid, exact support and saturation thresholds, and a reflecting-wall voxel that starts undersaturated and becomes eligible after diffusion. The 12³, 17³, and 160³ native cases also matched on both backends.
+
+The WebAssembly release build, 18 Rust tests, 11 Deno tests, and native fusion checks passed. Chrome passed the attachment chart and point probe, mapped-buffer playback, line-profile and replay checks, and all 15 benchmark combinations.

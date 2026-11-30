@@ -1,13 +1,58 @@
 override ATTACHMENT_COUNT_LANES: u32 = 64u;
+override PROFILE_DIFFUSION: u32 = 0u;
+const DIFFUSE_ALL = 0u;
+const CHECK_SUPPORT_FIRST = 1u;
 
 @group(1) @binding(0) var<storage, read_write> attachment_counts: array<atomic<u32>>;
 @group(1) @binding(1) var<storage, read_write> layer_counts: array<u32>;
 
 var<workgroup> attachment_votes: array<u32, ATTACHMENT_COUNT_LANES>;
 
+fn has_layer_support(solid: f32, faces: array<f32, 6>) -> bool {
+    let support_x = max(faces[0], faces[1]);
+    let support_y = max(faces[2], faces[3]);
+    let support_z = max(faces[4], faces[5]);
+    return reaches_attachment(solid, true, max(max(solid, support_x), max(support_y, support_z)));
+}
+
+fn diffused_vote(center: SingleCell, neighbors: array<SingleCell, 6>) -> u32 {
+    // Keep the stencil's face order and compare the diffused amount directly to saturation.
+    let transport = diffuse_and_support(center, neighbors, view.material.z);
+    return select(0u, 1u, transport.x > view.material.w);
+}
+
 fn attachment_vote(index: u32, layer: u32, edge: u32) -> u32 {
     let q = vec3i(i32(index % edge), i32(layer), i32(index / edge));
-    return select(0u, 1u, attachment_voxel(q, view.material.zw).eligible);
+    if PROFILE_DIFFUSION == DIFFUSE_ALL {
+        return select(0u, 1u, attachment_voxel(q, view.material.zw).eligible);
+    }
+    let cell = cell_index(q);
+    let solid = field[cell].y;
+    if solid >= 1.0 { return 0u; }
+    let faces = attachment_face_indices(q);
+    if PROFILE_DIFFUSION == CHECK_SUPPORT_FIRST {
+        let neighbors = attachment_neighbors(faces);
+        let support = array(
+            neighbors[0].solid, neighbors[1].solid,
+            neighbors[2].solid, neighbors[3].solid,
+            neighbors[4].solid, neighbors[5].solid,
+        );
+        if !has_layer_support(solid, support) { return 0u; }
+        return diffused_vote(halite_voxel(cell), neighbors);
+    }
+    // Load dissolved material only for cells that pass the capacity and support checks.
+    let support = array(
+        field[faces[0]].y, field[faces[1]].y,
+        field[faces[2]].y, field[faces[3]].y,
+        field[faces[4]].y, field[faces[5]].y,
+    );
+    if !has_layer_support(solid, support) { return 0u; }
+    let neighbors = array(
+        SingleCell(field[faces[0]].x, support[0]), SingleCell(field[faces[1]].x, support[1]),
+        SingleCell(field[faces[2]].x, support[2]), SingleCell(field[faces[3]].x, support[3]),
+        SingleCell(field[faces[4]].x, support[4]), SingleCell(field[faces[5]].x, support[5]),
+    );
+    return diffused_vote(SingleCell(field[cell].x, solid), neighbors);
 }
 
 fn reduce_votes(lane: u32, vote: u32) {
