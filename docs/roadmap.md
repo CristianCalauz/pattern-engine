@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Measure active attachment during growth.** Count the halite voxels that meet the attachment conditions in fresh and pre-grown fields. Use the counts to connect the benchmark timings to where the solver does attachment work.
+**Show attachment activity in the halite cutaway.** Highlight voxels with enough dissolved supply and nearby solid support to reach attachment, so visitors can see how that region evolves during growth.
 
 Deployment is deferred during local development.

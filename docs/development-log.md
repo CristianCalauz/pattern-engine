@@ -435,3 +435,23 @@ The paired Vulkan repeat on the RTX 5070 Ti produced the following median GPU pa
 Direct had the lowest reported pre-grown median at every grid size in both Vulkan sweeps and on Direct3D 12, with a tie at 33³ in the Vulkan repeat. At 128³ on Direct3D 12, the direct median went from 0.802 to 0.824 ms and the 16 × 4 × 4 rectangular fused median went from 1.868 to 1.884 ms. The next experiment will count the cells that reach the attachment calculation in each starting field.
 
 The native fusion fixtures, 20 standard tuning variants and 26 pre-grown chamber tuning variants at 33³, 16 Rust tests, and nine file-format and comparison tests passed. Chrome passed all 15 benchmark combinations and the mobile fresh and pre-grown checks.
+
+### Measuring attachment activity
+
+The fusion benchmark counts attachment activity during the same untimed scalar pass that produces its reference field. A voxel counts when its dissolved supply after diffusion exceeds saturation, its local solid support exceeds 0.08, and its solid fraction leaves room for growth. The counter reads the attachment branch directly. Each logical update contributes once, including updates for which lattice orientation gives little directional enhancement.
+
+These counts start at scalar step 0 for fresh seeds and step 96 for pre-grown fields. The sample share is the total active updates divided by grid volume times 24. Each entry reads fresh → pre-grown.
+
+| Grid | Active voxels on first step | Active updates over 24 steps | Share of sample updates |
+| --- | ---: | ---: | ---: |
+| 33³ | 1,248 → 30,720 | 93,206 → 774,392 | 10.807% → 89.786% |
+| 64³ | 4,232 → 87,144 | 278,672 → 2,470,344 | 4.429% → 39.265% |
+| 96³ | 9,720 → 145,672 | 587,888 → 4,076,502 | 2.769% → 19.198% |
+| 128³ | 16,896 → 222,656 | 1,009,152 → 6,127,408 | 2.005% → 12.174% |
+| 160³ | 26,520 → 308,648 | 1,557,552 → 8,388,696 | 1.584% → 8.533% |
+
+At 128³ the active share rose from 2.005% to 12.174%. On the RTX 5070 Ti with Vulkan, the median direct GPU pass rose from 0.485 to 0.494 ms and the 16 × 4 × 4 rectangular fused pass rose from 0.749 to 0.773 ms. At 33³, nearly nine in ten pre-grown updates reached attachment and the direct median was 0.044 ms, up from 0.041 ms. The counts describe logical scalar updates. GPU workgroups distribute those updates across lanes, and fused kernels repeat some intermediate halo work. The next experiment will show where the attachment conditions hold in the chamber.
+
+All five grid sizes produced identical scalar counts across Vulkan and Direct3D 12 and in the repeated pre-grown sweep. Both backends reported zero field difference from direct GPU for every tiled and fused variant. The new scalar fixtures cover the support and saturation thresholds, full solid cells, diffusion into an initially undersaturated reflecting corner, and numerical equality with the ordinary scalar step.
+
+All 18 Rust tests, nine file-format and comparison tests, and the native fusion and shared-chamber checks passed. Chrome passed all 15 benchmark combinations and the mobile fresh and pre-grown checks.

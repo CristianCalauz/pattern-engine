@@ -230,6 +230,13 @@ async fn run_case<C: bytemuck::Pod + Default>(
 pub const TUNING_SAMPLES: usize = 11;
 
 #[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+pub struct AttachmentActivity {
+    pub first_active_voxels: usize,
+    pub active_updates: u64,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn tune_chamber(
     gpu: &Gpu,
     size: u32,
@@ -318,9 +325,15 @@ pub async fn tune(
     mineral: Mineral,
     kernels: &[&ComputeKernel],
 ) -> Result<Vec<Measurement>, String> {
-    tune_single(gpu, size, mineral, kernels, StartingField::Fresh, |_, _| {
-        Ok(())
-    })
+    tune_single(
+        gpu,
+        size,
+        mineral,
+        kernels,
+        StartingField::Fresh,
+        None,
+        |_, _| Ok(()),
+    )
     .await
 }
 
@@ -330,7 +343,7 @@ pub async fn tune_fusion(
     size: u32,
     kernels: &[&ComputeKernel],
     start: StartingField,
-) -> Result<(Vec<Measurement>, f32), String> {
+) -> Result<(Vec<Measurement>, f32, AttachmentActivity), String> {
     if !kernels
         .first()
         .is_some_and(|&kernel| std::ptr::eq(kernel, &gpu.direct))
@@ -340,12 +353,14 @@ pub async fn tune_fusion(
 
     let mut direct: Option<Vec<Cell>> = None;
     let mut max_direct_error = 0.0_f32;
+    let mut activity = AttachmentActivity::default();
     let measurements = tune_single(
         gpu,
         size,
         Mineral::Halite,
         kernels,
         start,
+        Some(&mut activity),
         |kernel, field| {
             if let Some(baseline) = direct.as_deref() {
                 let error = max_difference(baseline, field);
@@ -363,7 +378,7 @@ pub async fn tune_fusion(
         },
     )
     .await?;
-    Ok((measurements, max_direct_error))
+    Ok((measurements, max_direct_error, activity))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -373,6 +388,7 @@ async fn tune_single(
     mineral: Mineral,
     kernels: &[&ComputeKernel],
     start: StartingField,
+    activity: Option<&mut AttachmentActivity>,
     mut validate_gpu: impl FnMut(&ComputeKernel, &[Cell]) -> Result<(), String>,
 ) -> Result<Vec<Measurement>, String> {
     let model = Model::for_mineral(size, DEFAULT_TURN, mineral)?;
@@ -389,7 +405,18 @@ async fn tune_single(
         }
     }
     let mut reference = initial.clone();
-    advance_cpu(model, &mut reference, &mut scratch, STEPS);
+    if let Some(activity) = activity {
+        for step in 0..STEPS {
+            let active = model.step_with_attachment_count(&reference, &mut scratch);
+            if step == 0 {
+                activity.first_active_voxels = active;
+            }
+            activity.active_updates += active as u64;
+            std::mem::swap(&mut reference, &mut scratch);
+        }
+    } else {
+        advance_cpu(model, &mut reference, &mut scratch, STEPS);
+    }
     drop(scratch);
     let drift = inventory(&reference) / total - 1.0;
     if !drift.is_finite() || drift.abs() > MASS_TOLERANCE {

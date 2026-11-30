@@ -319,9 +319,19 @@ async fn run_fusion(
         benchmark::STEPS / 2,
     );
     for &grid in grids {
-        let (results, direct_error) = benchmark::tune_fusion(gpu, grid, &kernels, start).await?;
+        let (results, direct_error, activity) =
+            benchmark::tune_fusion(gpu, grid, &kernels, start).await?;
         print_tuning_grid(grid, &kernels, &results, 38)?;
         println!("Maximum field difference against direct GPU: {direct_error:.3e}");
+        let voxels = u64::from(grid).pow(3);
+        let updates = voxels * u64::from(benchmark::STEPS);
+        println!(
+            "Scalar attachment activity · first step {}/{voxels} voxels ({:.3}%) · sample {}/{updates} updates ({:.3}%)",
+            activity.first_active_voxels,
+            100.0 * activity.first_active_voxels as f64 / voxels as f64,
+            activity.active_updates,
+            100.0 * activity.active_updates as f64 / updates as f64,
+        );
     }
     Ok(())
 }

@@ -242,11 +242,26 @@ impl Model {
 
     pub fn step(self, source: &[Cell], destination: &mut [Cell]) {
         step_cells(self.size(), source, destination, |center, neighbors| {
-            self.update(center, neighbors)
+            self.update(center, neighbors).0
         });
     }
 
-    fn update(&self, center: Cell, neighbors: [Cell; 6]) -> Cell {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn step_with_attachment_count(
+        self,
+        source: &[Cell],
+        destination: &mut [Cell],
+    ) -> usize {
+        let mut count = 0;
+        step_cells(self.size(), source, destination, |center, neighbors| {
+            let (cell, active) = self.update(center, neighbors);
+            count += usize::from(active);
+            cell
+        });
+        count
+    }
+
+    fn update(&self, center: Cell, neighbors: [Cell; 6]) -> (Cell, bool) {
         let mut flux = 0.0;
         let mut support = center.solid;
         for neighbor in neighbors {
@@ -261,19 +276,21 @@ impl Model {
         } else {
             0.0
         };
-        let attached = self
-            .requested(
-                center.solid,
-                neighbors.map(|cell| cell.solid),
-                available,
-                support,
-                min_gradient,
-            )
-            .min(1.0 - center.solid);
-        Cell {
-            dissolved: dissolved - attached,
-            solid: center.solid + attached,
-        }
+        let request = self.attachment_request(
+            center.solid,
+            neighbors.map(|cell| cell.solid),
+            available,
+            support,
+            min_gradient,
+        );
+        let attached = request.unwrap_or(0.0).min(1.0 - center.solid);
+        (
+            Cell {
+                dissolved: dissolved - attached,
+                solid: center.solid + attached,
+            },
+            request.is_some(),
+        )
     }
 
     pub(crate) fn diffusion(&self) -> f32 {
@@ -297,9 +314,21 @@ impl Model {
         support: f32,
         min_gradient: f32,
     ) -> f32 {
+        self.attachment_request(solid, neighbors, available, support, min_gradient)
+            .unwrap_or(0.0)
+    }
+
+    fn attachment_request(
+        &self,
+        solid: f32,
+        neighbors: [f32; 6],
+        available: f32,
+        support: f32,
+        min_gradient: f32,
+    ) -> Option<f32> {
         let contact = ((support - 0.08) / 0.92).max(0.0);
         if available <= 0.0 || contact <= 0.0 || solid >= 1.0 {
-            return 0.0;
+            return None;
         }
         let [west, east, down, up, back, front] = neighbors;
         let normal = [west - east, down - up, back - front];
@@ -312,7 +341,7 @@ impl Model {
         };
         let requested =
             self.kinetics[2] * available * contact * self.attachment_factor(normal, min_gradient);
-        requested.min(available)
+        Some(requested.min(available))
     }
 
     fn attachment_factor(&self, normal: [f32; 3], min_gradient: f32) -> f32 {
@@ -341,7 +370,7 @@ pub(crate) fn step_cells<C: Copy>(
     size: u32,
     source: &[C],
     destination: &mut [C],
-    update: impl Fn(C, [C; 6]) -> C,
+    mut update: impl FnMut(C, [C; 6]) -> C,
 ) {
     let n = size as usize;
     let plane = n * n;
@@ -502,6 +531,50 @@ mod tests {
                 .zip(initial)
                 .all(|(end, start)| end.solid == start.solid)
         );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn attachment_count_requires_dissolved_supply_support_and_space() {
+        let model = Model::new(12, 18.0).unwrap();
+        let mut output = vec![Cell::default(); model.cell_count()];
+        for (dissolved, solid, expected) in [
+            (0.64, 0.0, 0),
+            (0.64, 0.08, 0),
+            (model.saturation(), 0.25, 0),
+            (0.64, 1.0, 0),
+            (0.64, 0.25, model.cell_count()),
+        ] {
+            let field = vec![Cell { dissolved, solid }; model.cell_count()];
+            assert_eq!(
+                model.step_with_attachment_count(&field, &mut output),
+                expected
+            );
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn attachment_count_uses_diffused_supply_and_reflecting_faces() {
+        let model = Model::new(12, 18.0).unwrap();
+        let mut field = vec![
+            Cell {
+                dissolved: 0.64,
+                solid: 0.0
+            };
+            model.cell_count()
+        ];
+        // Three face neighbors supply this initially unsaturated corner cell.
+        field[0] = Cell {
+            dissolved: 0.0,
+            solid: 0.5,
+        };
+        let mut counted = vec![Cell::default(); field.len()];
+        let mut reference = counted.clone();
+        model.step(&field, &mut reference);
+        assert_eq!(model.step_with_attachment_count(&field, &mut counted), 4);
+        assert!(counted[0].solid > field[0].solid);
+        assert_eq!(max_difference(&reference, &counted), 0.0);
     }
 
     #[test]
