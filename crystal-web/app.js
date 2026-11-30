@@ -1445,7 +1445,6 @@ async function start() {
     const engine = await import('./pkg/pattern_engine.js');
     await engine.default();
     calciteNormals = engine.calcite_facet_normals();
-    trialGridEdge = engine.shared_trial_grid_edge();
     trialSteps = engine.shared_trial_steps();
     profileSampleCount = engine.profile_sample_count();
     const protocol = engine.benchmark_protocol();
@@ -1457,7 +1456,9 @@ async function start() {
     }
     benchmarkSeedLevels = engine.benchmark_seed_levels;
     updateMaterial();
-    lab = await engine.create_lab(canvas, ...experimentParameters());
+    lab = await engine.create_lab(canvas, ...experimentParameters(), globalThis.profileBenchmarkGridEdge);
+    trialGridEdge = lab.grid_edge();
+    el('live-grid-edge').textContent = `${trialGridEdge}³ volume`;
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
     updateControls();
     showBenchmarkScaling();

@@ -20,7 +20,11 @@ export function profilePage() {
     el('rotation').value = String(protocol.rotation_degrees);
     el('salt').value = String(benchmark_seed_levels('halite')[0]);
     protocol.free();
-    return { Lab, grownSteps, edge: shared_trial_grid_edge() };
+    const edge = globalThis.profileBenchmarkGridEdge ?? shared_trial_grid_edge();
+    if (el('live-grid-edge').textContent !== edge + '³ volume') {
+      throw new Error('The live lab did not initialize at grid edge ' + edge);
+    }
+    return { Lab, grownSteps, edge };
   }
 
   async function seed(layout) {
@@ -107,14 +111,20 @@ export async function compareProfileReadback(
   if (!counts || !flow || !countReadback || !flowReadback || (measureMaps && !pairedReadback)) {
     throw new Error('The paired profile buffers were unavailable');
   }
-  if (measureMaps && pairedReadback.size !== counts.size + flow.size) {
-    throw new Error('The packed buffer size differs from the two profiles');
+  if (
+    counts.size !== edge * Uint32Array.BYTES_PER_ELEMENT ||
+    flow.size !== (edge + 1) * Float32Array.BYTES_PER_ELEMENT ||
+    (measureMaps && pairedReadback.size !== counts.size + flow.size)
+  ) {
+    throw new Error('The profile buffer sizes do not match grid edge ' + edge);
   }
 
+  const tileX = 32;
+  const tileZ = 2;
+  const tiles = [Math.ceil(edge / tileX), edge, Math.ceil(edge / tileZ)];
+  const mergeGroups = [1, edge, 1];
+  const flowGroups = [1, edge + 1, 1];
   async function compileFused() {
-    const tileX = 32;
-    const tileZ = 2;
-    const tiles = [Math.ceil(edge / tileX), edge, Math.ceil(edge / tileZ)];
     const partials = device.createBuffer({
       label: 'Benchmark fused tile totals',
       size: tiles[0] * tiles[1] * tiles[2] * 8,
@@ -156,7 +166,7 @@ export async function compareProfileReadback(
       group,
       output,
       count: { pipeline: tile, groups: tiles },
-      flow: { pipeline: merge, groups: [1, edge, 1] },
+      flow: { pipeline: merge, groups: mergeGroups },
     };
   }
 
@@ -328,6 +338,7 @@ export async function compareProfileReadback(
   const frame = Lab.prototype.frame;
   Lab.prototype.frame = function (...args) {
     if (sample && args[9] && args[10]) {
+      if (args[0] !== 0) throw new Error('Profile timing requires a paused field');
       args[11] = usePacked(sample.order);
       sample.start = performance.now();
     }
@@ -433,12 +444,13 @@ export async function compareProfileReadback(
       maxError = Math.max(error, maxError);
     }
     const layer = Number(el('attachment-chart').getAttribute('aria-valuenow'));
-    const displayedCount = Number(
-      el('attachment-count').textContent.split('/')[0].replaceAll(',', ''),
-    );
+    const [countLabel, capacityLabel] = el('attachment-count').textContent.split(' / ');
+    const displayedCount = Number(countLabel.replaceAll(',', ''));
+    const displayedCapacity = Number(capacityLabel?.split(' ')[0].replaceAll(',', ''));
     const displayedFlow = (id) => Number(el(id).textContent.replace('−', '-'));
     if (
       displayedCount !== current.counts[layer] ||
+      displayedCapacity !== edge ** 2 ||
       !(Math.abs(displayedFlow('transport-lower') - current.flow[layer]) <= 5.01e-7) ||
       !(Math.abs(displayedFlow('transport-upper') - current.flow[layer + 1]) <= 5.01e-7)
     ) {
@@ -454,8 +466,13 @@ export async function compareProfileReadback(
     await ready(() => Number.isFinite(current.chartMs), order + ' chart at step ' + step);
     sample = undefined;
     if (gpuErrors.length) throw new Error(gpuErrors.join('\n'));
-    if (compareFused && (!current.countCleared || current.dispatches.length !== 2)) {
-      throw new Error('Expected the common count clear and two profile dispatches for ' + order);
+    if (compareFused) {
+      const expected = [tiles, order === 'fused' ? mergeGroups : flowGroups];
+      if (
+        !current.countCleared || JSON.stringify(current.dispatches) !== JSON.stringify(expected)
+      ) {
+        throw new Error('Unexpected clear or dispatch geometry for ' + order + ' at edge ' + edge);
+      }
     }
     if (measureMaps) {
       const expected = usePacked(order) ? [pairedReadback] : [countReadback, flowReadback];
@@ -510,6 +527,9 @@ export async function compareProfileReadback(
         for (let i = 0; i < orders.length; i++) {
           const order = orders[(round + i) % orders.length];
           const result = await measure(order, step);
+          if (result.field !== first.field) {
+            throw new Error('The paused field changed during profile measurements');
+          }
           result.maxError = verify(result, expected);
           maxError = Math.max(maxError, result.maxError);
           if (compareMaps && result.flow.some((value, i) => !Object.is(value, first.flow[i]))) {

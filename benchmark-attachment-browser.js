@@ -374,18 +374,28 @@ async function cleanChrome(browser, scratch, profile) {
 const [chrome, ...options] = Deno.args;
 const modes = ['--copy-order', '--staging-maps', '--fused-profiles'];
 const selected = options.filter((option) => modes.includes(option));
-if (
-  !chrome || selected.length > 1 ||
-  options.some((option) => option !== '--latency-only' && !modes.includes(option))
-) {
-  throw new Error(
-    'Pass the Chrome executable path, optionally one of ' + modes.join(', ') +
-      ', and --latency-only',
-  );
-}
 const [benchmark] = selected;
 const comparePaired = Boolean(benchmark);
 const compareFused = benchmark === '--fused-profiles';
+const gridOptions = options.filter((option) => option.startsWith('--grid='));
+const [gridOption] = gridOptions;
+const grid = gridOption === undefined ? undefined : Number(gridOption.slice('--grid='.length));
+if (
+  !chrome || selected.length > 1 || gridOptions.length > 1 ||
+  options.some((option) =>
+    option !== '--latency-only' && !modes.includes(option) && option !== gridOption
+  )
+) {
+  throw new Error(
+    'Pass the Chrome executable path, optionally one of ' + modes.join(', ') +
+      ', --latency-only, and --grid=EDGE with --fused-profiles',
+  );
+}
+if (
+  gridOption && (!compareFused || !/^--grid=\d+$/.test(gridOption) || !(grid >= 12 && grid <= 160))
+) {
+  throw new Error('--grid=EDGE requires --fused-profiles and an integer edge from 12 to 160');
+}
 const detailedTimestamps = benchmark !== '--staging-maps' && !options.includes('--latency-only');
 const commonSources = ['attachment', 'single_transport', 'view_field'];
 const shaderNames = compareFused
@@ -436,7 +446,8 @@ try {
   const preloads = [captureAttachmentPipeline, captureVolumeGroups];
   if (comparePaired) preloads.push(captureProfileBuffers);
   await send('Page.addScriptToEvaluateOnNewDocument', {
-    source: '(' + captureAdapter.toString() + ')(' + !comparePaired + ');\n' +
+    source: (grid === undefined ? '' : 'globalThis.profileBenchmarkGridEdge = ' + grid + ';\n') +
+      '(' + captureAdapter.toString() + ')(' + !comparePaired + ');\n' +
       preloads.map((fn) => '(' + fn.toString() + ')();').join('\n'),
   });
   await send('Page.navigate', { url: 'http://127.0.0.1:8080/' });

@@ -247,6 +247,7 @@ impl SliceSampler {
 
 fn view_uniforms(
     [width, height]: [u32; 2],
+    size: u32,
     [yaw, pitch, distance]: [f32; 3],
     channel: u32,
     slice: f32,
@@ -259,7 +260,7 @@ fn view_uniforms(
         yaw,
         pitch,
         channel as f32,
-        SIZE as f32,
+        size as f32,
         slice,
         material[0],
         material[1],
@@ -341,7 +342,10 @@ pub async fn create_lab(
     mineral: String,
     calcite_level: f32,
     fluorite_level: f32,
+    size: Option<u32>,
 ) -> Result<Lab, JsValue> {
+    let size = size.unwrap_or(SIZE);
+    let halite = Model::new(size, rotation).map_err(js)?;
     let (width, height) = (canvas.width().max(1), canvas.height().max(1));
     let host = gpu::instance();
     let surface = host
@@ -350,14 +354,13 @@ pub async fn create_lab(
     let gpu = Gpu::open(&host, Some(&surface)).await.map_err(js)?;
     let mixed_kernels = gpu.mixed_kernels().await.map_err(js)?;
     let chamber_kernels = gpu.chamber_kernels().await.map_err(js)?;
-    let halite = Model::new(SIZE, rotation).map_err(js)?;
     let field = Field::new(&gpu, halite);
     let mixed_field =
-        Field::from_model::<MixedCell>(&gpu, SIZE, &MixedModel::new(SIZE, rotation).map_err(js)?);
+        Field::from_model::<MixedCell>(&gpu, size, &MixedModel::new(size, rotation).map_err(js)?);
     let chamber_field = Field::from_model::<ChamberCell>(
         &gpu,
-        SIZE,
-        &ChamberModel::new(SIZE, rotation).map_err(js)?,
+        size,
+        &ChamberModel::new(size, rotation).map_err(js)?,
     );
 
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -435,13 +438,13 @@ pub async fn create_lab(
     let attachment_profile = LayerProfile::new(
         &gpu.device,
         &layout,
-        SIZE,
+        size,
         Reduction::Rectangular {
             tile: [32, 2],
             cache_neighbors: false,
         },
     );
-    let transport_profile = LayerProfile::new(&gpu.device, &layout, SIZE, Reduction::Transport);
+    let transport_profile = LayerProfile::new(&gpu.device, &layout, size, Reduction::Transport);
     let paired_readback =
         PairedProfileReadback::new(&gpu.device, &attachment_profile, &transport_profile);
     let profile_endpoints = gpu::buffer(
@@ -506,6 +509,10 @@ impl Lab {
         self.gpu.label()
     }
 
+    pub fn grid_edge(&self) -> u32 {
+        self.single.field.size
+    }
+
     pub fn direct_workgroup(&self) -> String {
         self.gpu.direct.workgroup_label()
     }
@@ -523,9 +530,10 @@ impl Lab {
         calcite_level: f32,
         fluorite_level: f32,
     ) -> Result<(), JsValue> {
+        let size = self.grid_edge();
         self.experiment = match mineral {
             "mixed" => {
-                let model = MixedModel::new(SIZE, rotation).map_err(js)?;
+                let model = MixedModel::new(size, rotation).map_err(js)?;
                 let initial = model.seed([salt, calcite_level]).map_err(js)?;
                 self.mixed_initial = mixed::inventories(&initial);
                 self.mixed.field.set_model(&self.gpu, &model);
@@ -533,7 +541,7 @@ impl Lab {
                 Experiment::Mixed
             }
             "chamber" => {
-                let model = ChamberModel::new(SIZE, rotation).map_err(js)?;
+                let model = ChamberModel::new(size, rotation).map_err(js)?;
                 let initial = model
                     .seed([salt, calcite_level, fluorite_level])
                     .map_err(js)?;
@@ -544,7 +552,7 @@ impl Lab {
             }
             _ => {
                 let mineral = selected_mineral(mineral)?;
-                let model = Model::for_mineral(SIZE, rotation, mineral).map_err(js)?;
+                let model = Model::for_mineral(size, rotation, mineral).map_err(js)?;
                 self.single.field.reset(
                     &self.gpu,
                     model,
@@ -612,6 +620,7 @@ impl Lab {
         };
         let target = texture.texture.create_view(&Default::default());
         let mut encoder = self.gpu.encoder("Simulate and present minerals");
+        let size = self.grid_edge();
         let (mode, group, reference) = if let Some(scale) = difference_scale {
             if !scale.is_finite() || scale <= 0.0 {
                 return Err(js("The concentration difference scale must be positive."));
@@ -651,6 +660,7 @@ impl Lab {
         };
         let uniforms = view_uniforms(
             [self.config.width, self.config.height],
+            size,
             [yaw, pitch, distance],
             if attachment { ATTACHMENT_CUT } else { cut_mode },
             slice,
@@ -773,6 +783,7 @@ impl Lab {
         let [diffusion, saturation] = self.halite_transport;
         let uniforms = view_uniforms(
             dimensions,
+            self.grid_edge(),
             [yaw, pitch, distance],
             ATTACHMENT_CUT,
             slice,
@@ -847,6 +858,7 @@ impl Lab {
         let (mode, shared, isolated) = self.difference_fields(channel)?;
         let uniforms = view_uniforms(
             dimensions,
+            self.grid_edge(),
             [yaw, pitch, distance],
             channel,
             slice,
@@ -895,6 +907,7 @@ impl Lab {
         let (mode, shared, isolated) = self.difference_fields(channel)?;
         let uniforms = view_uniforms(
             [self.config.width, self.config.height],
+            self.grid_edge(),
             [0.0; 3],
             channel,
             slice,
@@ -965,7 +978,8 @@ impl Lab {
         mineral: String,
     ) -> Result<WasmCompetition, JsValue> {
         self.gpu.finish().await.map_err(js)?;
-        let model = Model::for_mineral(SIZE, rotation, selected_mineral(&mineral)?).map_err(js)?;
+        let model = Model::for_mineral(self.grid_edge(), rotation, selected_mineral(&mineral)?)
+            .map_err(js)?;
         let [alone, pair] = competition::compare(&self.gpu, model, salt, seed_layout(&layout)?)
             .await
             .map_err(js)?;
@@ -985,15 +999,16 @@ impl Lab {
         fluorite: f32,
     ) -> Result<Vec<f64>, JsValue> {
         self.gpu.finish().await.map_err(js)?;
+        let size = self.grid_edge();
         match mineral.as_str() {
             "mixed" => {
-                let model = MixedModel::new(SIZE, rotation).map_err(js)?;
+                let model = MixedModel::new(size, rotation).map_err(js)?;
                 let initial = model.seed([salt, calcite]).map_err(js)?;
                 let trials = competition::compare_shared(
                     &self.gpu,
                     &self.mixed_kernels[0],
                     &model,
-                    SIZE,
+                    size,
                     bytemuck::cast_slice(&initial),
                     competition::audit_mixed,
                 )
@@ -1002,13 +1017,13 @@ impl Lab {
                 Ok(self.install_trials(3, &trials))
             }
             "chamber" => {
-                let model = ChamberModel::new(SIZE, rotation).map_err(js)?;
+                let model = ChamberModel::new(size, rotation).map_err(js)?;
                 let initial = model.seed([salt, calcite, fluorite]).map_err(js)?;
                 let trials = competition::compare_shared(
                     &self.gpu,
                     &self.chamber_kernels[0],
                     &model,
-                    SIZE,
+                    size,
                     &initial,
                     chamber::measure,
                 )

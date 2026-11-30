@@ -8,6 +8,8 @@ The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fl
 
 The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel and the six signed exchanges that explain its supply after diffusion. The GPU counts eligible voxels in every layer in 32 × 2 tiles for an interactive height profile, with a pinned reference for comparing growth stages. An optional chart shows signed dissolved flow across horizontal interfaces from the same sample. The live browser copies both outputs into one staging buffer after the compute passes. Playback continues while the buffer is mapped. The native benchmark compares stripe widths, rectangular tiles with direct and cached neighbor loads, per-layer reductions, and two ways to skip diffusion. The native and Chrome benchmarks compare separate count and flow dispatches with a fused tile pass that shares field loads. The lab’s recorded comparisons illustrate the tile reductions and the field reads reused by fusion. Visitors can compare GPU time, chart latency, and validation across four 64³ halite fields, including on devices without WebGPU. [Browser staging-map results](development-log.md#mapping-the-paired-profiles-once) · [Native fusion results](development-log.md#sharing-field-loads-between-the-height-profiles) · [Chrome fusion results](development-log.md#benchmarking-fused-profiles-in-chrome) · [Chrome subgroup results](development-log.md#measuring-subgroups-in-chrome)
 
+The Chrome paired-profile runner measures separate and fused passes at custom grid edges. The scaling sweep covers full 32 × 2 tiles at 64³ and 96³, and partial tiles at 33³ and 65³. [Chrome scaling results](development-log.md#measuring-paired-profile-scaling-in-chrome)
+
 ## First milestone
 
 Grow a single halite crystal from a seed in a 3D volume of salt solution. A qualitative model will track diffusion in the liquid and direction-dependent attachment at the crystal surface. The viewer should let visitors orbit the crystal, inspect a cutaway of dissolved salt, and connect its cubic growth habit to a view of the ion lattice. [Experimental halite growth](https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/)
@@ -20,6 +22,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Measure how paired profiles scale in Chrome.** Compare the separate and fused passes on more grid sizes, including one with partial 32 × 2 tiles. Prepare each field before timing and validate both profiles at every size.
+**Show profile scaling in the lab.** Add the recorded grid sizes to the paired profile benchmark. Show how the tile dispatch changes at partial edges alongside the GPU span, chart latency, and scalar validation.
 
 Deployment is deferred during local development.

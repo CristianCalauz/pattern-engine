@@ -830,3 +830,34 @@ All 11 Deno tests passed. Chrome verified all four fields in the subgroup, copy-
 The stencil diagram marks the center and −Y neighbor. Attachment uses these cells as part of the seven-cell stencil, and the fused pass reuses them to calculate the lower face’s signed flow. The diagram sits beside the separate and fused dispatch sequences. Both paths use a single 516-byte staging map.
 
 Chrome matched every displayed timing range and error against the six recorded reports. Keyboard navigation, the 360 px layout, and a direct link with WebGPU disabled passed. The original attachment reduction panel, the live paired staging readback and chart updates, and all 11 Deno tests also passed.
+
+### Measuring paired profile scaling in Chrome
+
+The fused-profile benchmark accepts `--grid=EDGE` when it opens the disposable browser lab. The selected edge determines the field and staging buffer sizes and is passed to the shaders through a view uniform. The benchmark seeds each layout, pauses growth at the target step, and copies the paused field for the scalar reference before collecting samples. It checks that every timed pass reads the same GPU field with zero growth steps, that its dispatch matches the grid, and that the attachment chart reports the correct number of voxels per layer.
+
+The two paths each map `8 × edge + 4` bytes for the unsigned layer counts and signed interface totals. At 33³ and 65³, partial tiles at the X and Z boundaries contain unused lanes. The jump from 64³ to 65³ raises the per-layer dispatch from 64 to 99 tiles. At 96³ each tile is full, and the fused merge loops across 144 tile totals per layer with 64 lanes.
+
+Chrome 158.0.8127.37 ran on the RTX 5070 Ti with Direct3D 12. Each grid had three GPU timestamp runs and three standard-browser chart latency runs. Each run alternated the two paths, with three warm-ups and 21 timed samples per path and field. Initial dissolved level was 0.64 and seed rotation was 18°. The table shows ranges of run medians. The GPU span covers both compute passes, and chart latency includes the staging map and both chart updates.
+
+| Grid | Halite field | GPU span, µs separate / fused | Chart update, ms separate / fused | Max absolute flow error |
+| --- | --- | ---: | ---: | ---: |
+| 33³ | Nearby pair, step 0 | 6.69–6.85 / 4.96–5.02 | 2.80–4.00 / 2.50–3.10 | 8.905e-9 |
+| 33³ | Nearby pair, step 96 | 6.66–7.94 / 4.96–5.63 | 2.50–3.10 / 2.40–3.10 | 2.843e-7 |
+| 33³ | Single seed, step 0 | 6.75–7.01 / 4.99–5.38 | 2.00–3.30 / 2.10–3.40 | 5.434e-8 |
+| 33³ | Single seed, step 96 | 7.10–10.27 / 4.86–5.09 | 2.70–3.30 / 2.70–3.70 | 2.078e-7 |
+| 64³ | Nearby pair, step 0 | 11.26–12.00 / 9.09–9.15 | 2.50–3.30 / 2.50–3.30 | 5.239e-7 |
+| 64³ | Nearby pair, step 96 | 11.46–12.10 / 8.99–9.25 | 2.00–3.30 / 2.10–4.60 | 2.478e-6 |
+| 64³ | Single seed, step 0 | 11.49–12.42 / 8.90–9.15 | 1.90–2.80 / 1.80–2.60 | 6.045e-7 |
+| 64³ | Single seed, step 96 | 12.80–16.96 / 10.78–13.09 | 2.90–4.70 / 2.90–3.50 | 8.502e-7 |
+| 65³ | Nearby pair, step 0 | 14.34–14.72 / 12.10 | 2.50–3.40 / 2.40–3.20 | 4.011e-8 |
+| 65³ | Nearby pair, step 96 | 14.21–14.43 / 12.10–12.19 | 2.20–3.60 / 1.80–3.30 | 3.373e-6 |
+| 65³ | Single seed, step 0 | 14.27–14.50 / 11.94–12.35 | 2.00–3.70 / 2.00–3.00 | 3.053e-8 |
+| 65³ | Single seed, step 96 | 14.82–17.73 / 12.10–15.36 | 2.00–4.30 / 1.90–4.20 | 1.243e-6 |
+| 96³ | Nearby pair, step 0 | 24.74–25.15 / 21.70–21.76 | 2.50–2.90 / 2.30–2.50 | 8.685e-7 |
+| 96³ | Nearby pair, step 96 | 25.15–25.25 / 21.79–21.89 | 2.00–3.10 / 1.80–3.20 | 2.237e-6 |
+| 96³ | Single seed, step 0 | 24.93–32.54 / 22.14–35.36 | 1.90–3.50 / 1.90–3.00 | 1.238e-6 |
+| 96³ | Single seed, step 96 | 24.83–32.96 / 21.79–27.78 | 2.20–3.10 / 2.20–3.10 | 1.586e-6 |
+
+Fusion shortened the GPU span in 46 of 48 matched run and field comparisons. The median paired reduction was 28.2% at 33³, 22.3% at 64³, 15.6% at 65³, and 13.3% at 96³. The two slower measurements were a grown single seed at 64³ and a fresh single seed at 96³. Standard-browser chart medians ranged from 1.2 ms faster to 1.3 ms slower. Both WGSL paths matched every attachment layer count exactly and passed the scalar flow check at every interface. Both reflecting walls stayed at zero.
+
+The Wasm build and all 11 Deno tests passed. Standard Chrome validated both profiles at the supported bounds of 12³ and 160³. The four existing browser benchmark modes validated at the default 64³, and the live staging, saved profile replay, and 15 solver benchmark combinations passed.

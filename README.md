@@ -117,7 +117,9 @@ deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-
 
 Use `--staging-maps` in the same command to compare one packed map with two separate maps. This mode uses standard Chrome timing settings and verifies both arrays and the chart labels on each sampled field. [Browser staging-map measurements](docs/development-log.md#mapping-the-paired-profiles-once)
 
-Use `--fused-profiles` with `--allow-read=src/shaders,target` to benchmark the fused WGSL from the native benchmark in Chrome on the same live fields. Both paths copy 516 bytes into one staging buffer and use the production chart code. Add `--latency-only` to measure chart updates with standard browser settings. [Fused profile browser measurements](docs/development-log.md#benchmarking-fused-profiles-in-chrome)
+Use `--fused-profiles` with `--allow-read=src/shaders,target` to benchmark the fused WGSL from the native benchmark in Chrome on the same live fields. At 64³ both paths copy 516 bytes into one staging buffer and use the production chart code. Add `--latency-only` to measure chart updates with standard browser settings. [Fused profile browser measurements](docs/development-log.md#benchmarking-fused-profiles-in-chrome)
+
+Append `--grid=EDGE` to `--fused-profiles` to initialize its disposable lab at an integer edge from 12 to 160. The default is 64. Try 33, 64, 65, and 96 to compare partial and full 32 × 2 tiles. Each path reads the same paused field and maps one `8 × EDGE + 4`-byte buffer per sample. [Chrome profile scaling measurements](docs/development-log.md#measuring-paired-profile-scaling-in-chrome)
 
 Use `--transport-profile` to measure attachment counting, transport, and both profiles in one submission on identical fresh and step-96 fields. The paired runs compare separate dispatches with two staging-copy orders and a fused tile pass that shares field loads. It defaults to 64³ and accepts explicit grid edges. The benchmark checks exact attachment counts and compares signed transfer totals against a double-precision scalar reduction. [Fused profile comparison](docs/development-log.md#sharing-field-loads-between-the-height-profiles)
 
