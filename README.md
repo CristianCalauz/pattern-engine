@@ -99,6 +99,8 @@ Select **Compare profile passes** beside the transport chart to open the **Paire
 
 Select **Run profile benchmark** in that panel to pause the live halite chamber and measure both paths on its current field. Each path reports a median and range from queue submission through packed readback. The GPU span appears when the adapter returns usable timestamps for both passes in every timed sample. Every sample must match the scalar attachment counts and pass signed-flow validation. Select **Play** to resume growth. [Live profile benchmark](docs/development-log.md#running-the-paired-profile-comparison-on-the-current-gpu)
 
+Choose **Download run JSON** after a live profile run passes validation. The version 1 file captures the measured step, grid, seed settings, adapter, exact timing ranges, and scalar validation. It keeps the completed run’s settings even after the chamber changes. Both GPU ranges are `null` when timestamps cannot support the comparison. [Paired profile export](docs/development-log.md#exporting-a-live-paired-profile-run)
+
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
 
 **Diffusion by face** reports the dissolved amount before diffusion and the net exchange from all six neighbors. Positive values add dissolved material to the selected voxel and negative values take it away. Wall faces are marked and have exactly zero exchange. All values use the model’s dimensionless units.

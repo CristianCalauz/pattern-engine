@@ -879,3 +879,11 @@ The live result identifies the sampled step, grid, seed layout, and adapter. Its
 Standard Chrome showed submit-to-readback timings, and Chrome with detailed timestamps also showed both GPU spans. Browser instrumentation checked the two dispatches and one 516-byte map for every sample, including the warm-ups. A deliberately corrupted count suppressed the result, and a retry just after changing the seed layout measured the new step-0 field. Playback, the 360 px layout, the recorded-panel fallback, the existing paired chart checks, and all 15 solver benchmark combinations passed.
 
 The Wasm build, all 11 Deno tests, and all four fields in the existing 65³ Chrome command passed. The installed Windows linkers blocked the native regression build before it could run the tests.
+
+### Exporting a live paired profile run
+
+**Download run JSON** saves a validated `pattern-engine-paired-profile-benchmark` version 1 file. The benchmark captures the step and the settings last applied to the field, including any reset pending when the run starts. The same record drives the results panel and the file. Changing the growth controls after a run leaves that record tied to its measured field. Starting a new run clears the download until both paths pass validation again.
+
+The file records exact medians and sample ranges for submit-to-readback time in milliseconds and GPU compute span in microseconds. It also records the warm-up and sample counts, packed byte count, adapter name when exposed, WebGPU backend, and whether the device enabled timestamp queries. A missing adapter name or unavailable GPU span is stored as `null`. Validation records the exact layer and interface counts checked, both zero wall flows, and each path’s maximum absolute flow error.
+
+Chrome checked actual downloads at 64³ with standard settings and 65³ with detailed timestamp settings. The files matched the values returned by Wasm, including absent spans in the standard run. A mobile download after a reset matched the original file byte for byte. A failed run disabled the download, and a retry exported the new seed settings. The Wasm build, all 13 Deno tests, and Chrome regressions for live validation, recorded scaling, solver export, and profile replay passed.

@@ -5,6 +5,7 @@ import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchm
 import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
+import { createPairedProfileFile } from './paired-profile-file.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createTransportPlot } from './transport-profile.js';
 
@@ -16,6 +17,7 @@ const controls = el('controls');
 const run = el('run');
 const runSweep = el('run-sweep');
 const runProfileBenchmark = el('run-profile-benchmark');
+const downloadProfileBenchmark = el('download-live-profile-benchmark');
 const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
@@ -111,6 +113,8 @@ const viewedTrial = () => {
 const camera = { ...minerals[mineral.value].camera };
 let calciteNormals;
 let lab;
+let appliedFieldSettings;
+let completedProfileRun;
 let trialGridEdge;
 let trialSteps;
 let profileSampleCount;
@@ -223,7 +227,9 @@ function experimentParameters() {
 }
 
 function resetField(active) {
-  active.reset(...experimentParameters());
+  const settings = experimentParameters();
+  active.reset(...settings);
+  appliedFieldSettings = settings;
   stepCount = 0;
   dirty = true;
   reset = false;
@@ -1086,45 +1092,69 @@ async function measureBenchmark(active, size, experiment, field) {
   }
 }
 
-function profileTiming(median, min, max, unit) {
+function profileTiming({ median, min, max }, unit) {
   return `${median.toFixed(2)} ${unit} · ${min.toFixed(2)}–${max.toFixed(2)} ${unit}`;
+}
+
+function showProfileRun(run, layoutName) {
+  const result = el('live-profile-results');
+  const { workload, runtime, timing, validation, measurements } = run;
+  const paths = result.querySelectorAll('[data-live-profile-path]');
+  measurements.forEach((report, i) => {
+    const path = paths[i];
+    path.querySelector('[data-wall]').textContent = profileTiming(report.submit_to_readback_ms, 'ms');
+    const gpu = path.querySelector('[data-gpu]');
+    gpu.hidden = report.gpu_compute_span_us === null;
+    if (!gpu.hidden) gpu.querySelector('dd').textContent = profileTiming(report.gpu_compute_span_us, 'µs');
+    path.querySelector('[data-flow-error]').textContent = report.max_absolute_flow_error.toExponential(3);
+  });
+  const { name, backend } = runtime.adapter;
+  el('live-profile-field').textContent = `${workload.grid_edge}³ halite · ${layoutName} · Step ${format.format(workload.step)} · ${name ?? 'GPU adapter'} · ${backend}`;
+  el('live-profile-no-timestamps').hidden = measurements[0].gpu_compute_span_us !== null;
+  el('live-profile-status').textContent = `${timing.measured_samples_per_path} timed samples per path. All ${validation.exact_attachment_layers} counts matched exactly and all ${validation.signed_flow_interfaces} flow totals passed scalar validation. Both walls had zero flow.`;
+  result.hidden = false;
 }
 
 runProfileBenchmark.addEventListener('click', async () => {
   if (runProfileBenchmark.disabled) return;
   const message = el('live-profile-status');
-  const result = el('live-profile-results');
-  result.hidden = true;
+  el('live-profile-results').hidden = true;
+  completedProfileRun = undefined;
+  downloadProfileBenchmark.disabled = true;
   message.textContent = 'Measuring both paths…';
   growing = false;
   try {
     await analyze('Measuring profiles', async active => {
       if (reset) resetField(active);
-      const field = `${active.grid_edge()}³ halite · ${layout.selectedOptions[0].textContent} · Step ${format.format(stepCount)}`;
-      const measurements = await active.benchmark_paired_profiles(Number(rotation.value));
+      const [initialDissolvedLevel, rotationDegrees, seedLayout] = appliedFieldSettings;
+      const layoutName = Array.from(layout.options).find(option => option.value === seedLayout).textContent;
+      const step = stepCount;
+      const measurements = await active.benchmark_paired_profiles(rotationDegrees);
+      let adapter;
+      let run;
       try {
-        const hasGpu = measurements.every(report => Number.isFinite(report.median_gpu_us));
-        const paths = result.querySelectorAll('[data-live-profile-path]');
-        measurements.forEach((report, i) => {
-          const path = paths[i];
-          path.querySelector('[data-wall]').textContent = profileTiming(report.median_ms, report.min_ms, report.max_ms, 'ms');
-          const gpu = path.querySelector('[data-gpu]');
-          gpu.hidden = !hasGpu;
-          if (hasGpu) gpu.querySelector('dd').textContent = profileTiming(report.median_gpu_us, report.min_gpu_us, report.max_gpu_us, 'µs');
-          path.querySelector('[data-flow-error]').textContent = report.max_flow_error.toExponential(3);
+        adapter = active.paired_profile_adapter();
+        run = createPairedProfileFile({
+          gridEdge: active.grid_edge(), seedLayout, step, initialDissolvedLevel, rotationDegrees,
+          adapter, measurements, measuredAt: new Date().toISOString(),
         });
-        el('live-profile-field').textContent = `${field} · ${active.adapter()}`;
-        el('live-profile-no-timestamps').hidden = hasGpu;
-        const layers = active.grid_edge();
-        message.textContent = `${measurements[0].sample_count} timed samples per path. All ${layers} counts matched exactly and all ${layers + 1} flow totals passed scalar validation. Both walls had zero flow.`;
-        result.hidden = false;
       } finally {
+        adapter?.free();
         measurements.forEach(report => report.free());
       }
+      showProfileRun(run, layoutName);
+      completedProfileRun = run;
+      downloadProfileBenchmark.disabled = false;
     });
   } catch (error) {
     message.textContent = `Profile benchmark stopped. ${error}`;
   }
+});
+
+downloadProfileBenchmark.addEventListener('click', () => {
+  if (!completedProfileRun || downloadProfileBenchmark.disabled) return;
+  const { grid_edge, seed_layout, step } = completedProfileRun.workload;
+  downloadJson(`pattern-engine-paired-profiles-${grid_edge}-${seed_layout}-step-${step}.json`, completedProfileRun);
 });
 
 function cacheBenchmark(active, size, experiment, field, samples) {
@@ -1503,7 +1533,9 @@ async function start() {
     }
     benchmarkSeedLevels = engine.benchmark_seed_levels;
     updateMaterial();
-    lab = await engine.create_lab(canvas, ...experimentParameters(), globalThis.profileBenchmarkGridEdge);
+    const settings = experimentParameters();
+    lab = await engine.create_lab(canvas, ...settings, globalThis.profileBenchmarkGridEdge);
+    appliedFieldSettings = settings;
     trialGridEdge = lab.grid_edge();
     el('live-grid-edge').textContent = `${trialGridEdge}³ volume`;
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;

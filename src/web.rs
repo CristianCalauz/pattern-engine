@@ -5,6 +5,7 @@ use wasm_bindgen_futures::future_to_promise;
 use web_sys::HtmlCanvasElement;
 
 use crate::{
+    attachment_profile::browser::WasmPairedProfileAdapter,
     attachment_profile::{self, LayerProfile, PairedProfileReadback, Reduction, VIEW_FIELD_SHADER},
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
@@ -507,6 +508,10 @@ pub async fn create_lab(
 impl Lab {
     pub fn adapter(&self) -> String {
         self.gpu.label()
+    }
+
+    pub fn paired_profile_adapter(&self) -> WasmPairedProfileAdapter {
+        WasmPairedProfileAdapter::new(&self.gpu)
     }
 
     pub fn grid_edge(&self) -> u32 {

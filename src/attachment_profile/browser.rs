@@ -11,9 +11,32 @@ use crate::{
     model::{Cell, Model},
 };
 
+#[wasm_bindgen(getter_with_clone)]
+pub struct WasmPairedProfileAdapter {
+    pub name: String,
+    pub backend: String,
+    pub timestamp_query_enabled: bool,
+}
+
+impl WasmPairedProfileAdapter {
+    pub(crate) fn new(gpu: &Gpu) -> Self {
+        let info = gpu.adapter.get_info();
+        Self {
+            name: info.name,
+            backend: format!("{:?}", info.backend),
+            timestamp_query_enabled: gpu
+                .device
+                .features()
+                .contains(wgpu::Features::TIMESTAMP_QUERY),
+        }
+    }
+}
+
 #[wasm_bindgen]
 pub struct WasmPairedProfileMeasurement {
     pub sample_count: usize,
+    pub warmup_count: usize,
+    pub packed_readback_bytes: u32,
     pub min_ms: f64,
     pub median_ms: f64,
     pub max_ms: f64,
@@ -126,6 +149,8 @@ pub(crate) async fn measure(
         };
         WasmPairedProfileMeasurement {
             sample_count: SAMPLES,
+            warmup_count: WARMUPS,
+            packed_readback_bytes: staging.size() as u32,
             min_ms,
             median_ms,
             max_ms,
