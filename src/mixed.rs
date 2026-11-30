@@ -7,6 +7,10 @@ use crate::{
 };
 
 pub const DEFAULT_LEVELS: [f32; 2] = [0.64, 0.64];
+#[cfg(not(target_arch = "wasm32"))]
+pub const DENSE_CASE: (u32, f32, [f32; 2]) = (49, 41.0, [0.90, 0.88]);
+#[cfg(not(target_arch = "wasm32"))]
+pub const TRACE_STEPS: u32 = 160;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
@@ -216,6 +220,66 @@ pub async fn verify(
         ));
     }
     Ok((errors, drift))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub struct TraceMismatch {
+    pub step: u32,
+    pub voxel: [usize; 3],
+    pub component: &'static str,
+    pub field_error: f32,
+    pub same_input_error: f32,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn trace_dense(
+    gpu: &Gpu,
+    kernel: &ComputeKernel,
+) -> Result<(Option<TraceMismatch>, f32, [f64; 2]), String> {
+    let (edge, angle, levels) = DENSE_CASE;
+    let model = MixedModel::new(edge, angle)?;
+    let mut reference = model.seed(levels)?;
+    let totals = inventories(&reference);
+    let mut prior_gpu = reference.clone();
+    let mut scratch = vec![MixedCell::default(); reference.len()];
+    let mut field = Field::from_model::<MixedCell>(gpu, edge, &model);
+    field.upload(gpu, &reference);
+    let mut first = None;
+    let mut final_error = 0.0;
+    let n = edge as usize;
+    for step in 1..=TRACE_STEPS {
+        model.advance(&mut reference, &mut scratch, 1);
+        let mut encoder = gpu.encoder("Trace dense growth");
+        field.encode(&mut encoder, kernel, 1, None);
+        gpu.queue.submit([encoder.finish()]);
+        let next: Vec<MixedCell> = field.read_as(gpu).await?;
+        final_error = max_difference(&reference, &next);
+        if first.is_none() && final_error > FIELD_TOLERANCE {
+            let position = bytemuck::cast_slice::<_, f32>(&reference)
+                .iter()
+                .zip(bytemuck::cast_slice::<_, f32>(&next))
+                .position(|(a, b)| (a - b).abs() == final_error)
+                .expect("the difference was computed from these fields");
+            let voxel = position / 4;
+            model.advance(&mut prior_gpu, &mut scratch, 1);
+            first = Some(TraceMismatch {
+                step,
+                voxel: [voxel % n, (voxel / n) % n, voxel / (n * n)],
+                component: [
+                    "dissolved halite",
+                    "solid halite",
+                    "dissolved calcite",
+                    "solid calcite",
+                ][position % 4],
+                field_error: final_error,
+                same_input_error: max_difference(&prior_gpu, &next),
+            });
+        }
+        prior_gpu = next;
+    }
+    measure(totals, &reference)?;
+    let (_, drift) = measure(totals, &prior_gpu)?;
+    Ok((first, final_error, drift))
 }
 
 #[cfg(test)]

@@ -17,6 +17,10 @@ pub enum Kernel {
     Tiled,
     TiledStriped,
     #[cfg(not(target_arch = "wasm32"))]
+    TiledCached,
+    #[cfg(not(target_arch = "wasm32"))]
+    TiledConcentrations,
+    #[cfg(not(target_arch = "wasm32"))]
     TiledBox,
 }
 
@@ -36,6 +40,10 @@ impl Kernel {
             Self::DirectOffsets => "direct_offsets",
             Self::Tiled => "tiled",
             Self::TiledStriped => "tiled_striped",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::TiledCached => "tiled_cached",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::TiledConcentrations => "tiled_concentrations",
             #[cfg(not(target_arch = "wasm32"))]
             Self::TiledBox => "tiled_box",
         }
@@ -64,6 +72,8 @@ impl ComputeKernel {
             Kernel::DirectOffsets => "Direct offsets",
             Kernel::Tiled => "Tiled faces",
             Kernel::TiledStriped => "Tiled striped",
+            Kernel::TiledCached => "Tiled cached",
+            Kernel::TiledConcentrations => "Tiled concentrations",
             Kernel::TiledBox => "Tiled box",
         };
         let suffix = match self.mixed_transport {
@@ -80,7 +90,10 @@ impl ComputeKernel {
         let cells = x * y * z;
         let reads = match self.kind {
             Kernel::Direct | Kernel::DirectOffsets => 7 * cells,
-            Kernel::Tiled | Kernel::TiledStriped => cells + 2 * (x * y + x * z + y * z),
+            Kernel::Tiled
+            | Kernel::TiledStriped
+            | Kernel::TiledCached
+            | Kernel::TiledConcentrations => cells + 2 * (x * y + x * z + y * z),
             Kernel::TiledBox => (x + 2) * (y + 2) * (z + 2),
         };
         f64::from(reads) / f64::from(cells)
@@ -311,7 +324,9 @@ impl Gpu {
                     "\n",
                     include_str!("shaders/mixed_growth.wgsl"),
                     "\n",
-                    include_str!("shaders/growth_dispatch.wgsl")
+                    include_str!("shaders/growth_dispatch.wgsl"),
+                    "\n",
+                    include_str!("shaders/mixed_cached.wgsl")
                 ))),
             })
     }

@@ -25,12 +25,20 @@ fn occupied(cell: Cell) -> f32 {
     return cell.halite_solid + cell.calcite_solid;
 }
 
-fn liquid_fraction(cell: Cell) -> f32 {
-    return 1.0 - 0.92 * occupied(cell);
+fn solid_amounts(cell: Cell) -> vec2f {
+    return vec2f(cell.halite_solid, cell.calcite_solid);
+}
+
+fn dissolved_amounts(cell: Cell) -> vec2f {
+    return vec2f(cell.halite_dissolved, cell.calcite_dissolved);
+}
+
+fn liquid_fraction(solid: vec2f) -> f32 {
+    return 1.0 - 0.92 * (solid.x + solid.y);
 }
 
 fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) {
-    let dissolved = vec2f(center.halite_dissolved, center.calcite_dissolved);
+    let dissolved = dissolved_amounts(center);
     let diffusion = vec2f(model.halite.kinetics.x, model.calcite.kinetics.x);
     let neighbors = array(west, east, down, up, back, front);
     if (MIXED_TRANSPORT == LIQUID_SHORTCUT &&
@@ -40,21 +48,21 @@ fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, 
         var flux = vec2f(0.0);
         for (var i = 0u; i < 6u; i++) {
             let neighbor = neighbors[i];
-            flux += vec2f(neighbor.halite_dissolved, neighbor.calcite_dissolved) - dissolved;
+            flux += dissolved_amounts(neighbor) - dissolved;
         }
         let transported = dissolved + diffusion * flux;
         destination[index(p)] = Cell(transported.x, 0.0, transported.y, 0.0);
         return;
     }
-    let liquid = liquid_fraction(center);
+    let liquid = liquid_fraction(solid_amounts(center));
     var level = vec2f(0.0);
     if (MIXED_TRANSPORT != FACE_RATIO) { level = dissolved / liquid; }
     var flux = vec2f(0.0);
-    var support = vec2f(center.halite_solid, center.calcite_solid);
+    var support = solid_amounts(center);
     for (var i = 0u; i < 6u; i++) {
         let neighbor = neighbors[i];
-        let other_liquid = liquid_fraction(neighbor);
-        let other = vec2f(neighbor.halite_dissolved, neighbor.calcite_dissolved);
+        let other_liquid = liquid_fraction(solid_amounts(neighbor));
+        let other = dissolved_amounts(neighbor);
         let mobility = min(liquid, other_liquid);
         if (MIXED_TRANSPORT == FACE_RATIO) {
             // The smaller liquid fraction cancels one of the denominators.
@@ -66,15 +74,19 @@ fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, 
         } else {
             flux += mobility * (other / other_liquid - level);
         }
-        support = max(support, vec2f(neighbor.halite_solid, neighbor.calcite_solid));
+        support = max(support, solid_amounts(neighbor));
     }
-    let transported = dissolved + diffusion * flux;
+    let solids = array(solid_amounts(west), solid_amounts(east), solid_amounts(down), solid_amounts(up), solid_amounts(back), solid_amounts(front));
+    grow(p, center, solids, liquid, dissolved + diffusion * flux, support);
+}
+
+fn grow(p: vec3u, center: Cell, solids: array<vec2f, 6>, liquid: f32, transported: vec2f, support: vec2f) {
     let available = max(transported - liquid * vec2f(model.halite.kinetics.y, model.calcite.kinetics.y), vec2f(0.0));
     let h = requested(model.halite, center.halite_solid,
-        array(west.halite_solid, east.halite_solid, down.halite_solid, up.halite_solid, back.halite_solid, front.halite_solid),
+        array(solids[0].x, solids[1].x, solids[2].x, solids[3].x, solids[4].x, solids[5].x),
         available.x, support.x);
     let c = requested(model.calcite, center.calcite_solid,
-        array(west.calcite_solid, east.calcite_solid, down.calcite_solid, up.calcite_solid, back.calcite_solid, front.calcite_solid),
+        array(solids[0].y, solids[1].y, solids[2].y, solids[3].y, solids[4].y, solids[5].y),
         available.y, support.y);
     let capacity = max(1.0 - (center.halite_solid + center.calcite_solid), 0.0);
     var scale = 1.0;

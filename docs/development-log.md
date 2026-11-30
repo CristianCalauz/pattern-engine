@@ -136,3 +136,29 @@ The all-liquid shortcut made small gains on some shapes and lost time on others.
 A separate high-concentration test used a 49³ chamber, 41° rotation, and dissolved levels of 0.90 halite and 0.88 calcite. On Vulkan, the original direct and tiled kernels both had a maximum CPU–GPU difference of `3.97e-5` at step 60, `1.79e-3` at step 96, and `1.93e-3` at step 160. At step 96 the larger inventory drift was `1.39e-8`. The standard check now includes the 60-step case. The longer runs exceeded the existing `2e-4` field tolerance and remain a numerical investigation.
 
 The 11 Rust tests passed. The standard mixed checks passed on Vulkan and Direct3D 12, including the 60-step high-concentration case. The single-mineral checks and halite tuning command also passed on Vulkan. Chrome verified the rebuilt WebAssembly lab and all three browser benchmark sizes for each experiment.
+
+### Tracing dense growth and reusing concentrations
+
+The 49³ Vulkan trace crossed the `2e-4` tolerance at step 69, with a maximum difference of `2.36e-4`. The largest difference was at voxel `[3, 26, 9]` in the dissolved calcite field. Nearby halite solids had already diverged, changing the liquid fraction and therefore both transport rates. Replaying that step in Rust from the exact prior GPU field gave a maximum difference of `3.58e-7` across the chamber.
+
+Direct3D 12 with DXC crossed the tolerance at step 70 and had the same `3.58e-7` replay error. Both backends reached about `1.93e-3` maximum field difference after 160 steps. At that point the largest relative drift in either mineral was `5.76e-8`.
+
+We also ran 159 CPU steps from the GPU's first-step result. The first CPU and GPU outputs differed by `1.19e-7`, and the two CPU trajectories eventually differed by `1.08e-3`. When we disabled directional enhancement for halite in this control, the final CPU–GPU difference was `4.53e-6`. Disabling it for calcite left a `1.93e-3` difference. These controls identify halite's directional attachment as the main amplifier in this setup. The production model keeps that attachment rule and the original tolerance. `--mixed --trace` reproduces the trajectory check and the same-input replay. [WGSL floating-point evaluation](https://www.w3.org/TR/WGSL/#floating-point-evaluation)
+
+The cache experiment compared variants that use the same striped halo and the same transport and attachment equations. One adds two concentrations to each staged voxel. The other stages the two concentrations and two solid amounts and keeps the center's original dissolved amounts in the thread updating it. A full 16 × 4 × 4 group stages 544 cells. Either cache evaluates 544 vector concentration divisions at the source level, down from 1,792 for the original tiled update. The workgroup arrays reserve 15,552 bytes for the first cache and 10,368 bytes for the original and the second cache, including the unused corners of the padded tile.
+
+These are fresh-field median GPU pass times in milliseconds from the 105-variant Vulkan sweep on the RTX 5070 Ti. Each row compares the same 16 × 4 × 4 workgroup across all three layouts for 24 steps.
+
+| Grid | Original striped tile | Tile with added concentrations | Tile with concentrations replacing dissolved amounts |
+| --- | ---: | ---: | ---: |
+| 33³ | 0.064 | 0.068 | 0.066 |
+| 64³ | 0.193 | 0.222 | 0.203 |
+| 96³ | 0.607 | 0.707 | 0.637 |
+| 128³ | 1.846 | 1.952 | 1.838 |
+| 160³ | 4.184 | 4.482 | 4.371 |
+
+Replacing dissolved amounts recovers most of the time lost by the larger cache at 64³. The 128³ ranges overlap, and the original striped loader has the lower median at the other sizes in the matched comparison. The best 160³ cached variant used 8 × 8 × 4 workgroups and measured 4.015 ms, versus 4.075 ms for the same shape with the original striped loader. Those sample ranges also overlap. The live solver and standard benchmark keep their existing kernels, and the native tuning command includes both cache layouts.
+
+On the 64³ field prepared with 96 CPU steps, the same three tiled configurations took 0.194, 0.223, and 0.199 ms. The final 840 variant and workload combinations passed field and inventory validation. The largest field difference was `6.85e-7` and the largest relative inventory drift was `8.27e-9`. Both caches also passed the standard mixed checks on Vulkan and Direct3D 12, including partial workgroups, a zero-solute case for each mineral, and the 60-step high-concentration case.
+
+All 11 Rust tests passed. Chrome verified the rebuilt lab, all nine browser benchmark runs across the three experiments and grid sizes, the mixed cutaway and inventory report, and the mobile and fallback views.

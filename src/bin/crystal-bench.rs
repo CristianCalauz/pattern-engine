@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --trace | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -32,6 +32,7 @@ async fn run() -> Result<(), String> {
         (model::Mineral::Halite, arguments.as_slice())
     };
     let check = args == ["--check"];
+    let trace = shared && args == ["--trace"];
     let competition = args == ["--competition"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
     if shared && competition {
@@ -39,7 +40,7 @@ async fn run() -> Result<(), String> {
     }
     let grown = shared && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
     let grid_args = &args[usize::from(tuning) + usize::from(grown)..];
-    let grids = if check || competition || grid_args.is_empty() {
+    let grids = if check || trace || competition || grid_args.is_empty() {
         if tuning {
             vec![33, 64, 96, 128, 160]
         } else {
@@ -82,26 +83,66 @@ async fn run() -> Result<(), String> {
     if competition {
         return run_competition(&gpu, mineral).await;
     }
+    if trace {
+        let kernels = mixed_kernels.as_ref().expect("trace uses the mixed solver");
+        let (edge, angle, levels) = mixed::DENSE_CASE;
+        println!("{edge}³ · {angle}° · initial dissolved levels {levels:?}");
+        let (first, last_error, [halite, calcite]) = mixed::trace_dense(&gpu, &kernels[0]).await?;
+        if let Some(first) = first {
+            println!(
+                "First difference above {:.1e} at step {} · voxel {:?} · {} · field error {:.3e}",
+                benchmark::FIELD_TOLERANCE,
+                first.step,
+                first.voxel,
+                first.component,
+                first.field_error,
+            );
+            println!(
+                "One-step CPU replay from the same GPU input had a maximum difference of {:.3e}.",
+                first.same_input_error
+            );
+        } else {
+            println!("All steps stayed within the CPU–GPU field tolerance.");
+        }
+        println!(
+            "After {} steps · field error {last_error:.3e} · halite drift {halite:.3e} · calcite drift {calcite:.3e}",
+            mixed::TRACE_STEPS,
+        );
+        return Ok(());
+    }
     if check {
         if let Some(kernels) = &mixed_kernels {
+            let (dense_edge, dense_angle, dense_levels) = mixed::DENSE_CASE;
+            let cached = gpu
+                .compile_variants(
+                    &[
+                        (gpu::Kernel::TiledCached, [16, 4, 4]),
+                        (gpu::Kernel::TiledConcentrations, [16, 4, 4]),
+                    ],
+                    Some(gpu::MixedTransport::Original),
+                )
+                .await?;
+            let cached = cached
+                .try_into()
+                .ok()
+                .expect("one pipeline per cache layout");
             for (size, angle, steps, levels) in [
                 (12, 0.0, 1, mixed::DEFAULT_LEVELS),
                 (17, 33.0, 13, [0.64, 0.0]),
                 (32, 45.0, 50, [0.0, 0.90]),
                 (33, 18.0, 81, mixed::DEFAULT_LEVELS),
-                (49, 41.0, 60, [0.90, 0.88]),
+                (dense_edge, dense_angle, 60, dense_levels),
                 (64, 18.0, 120, mixed::DEFAULT_LEVELS),
             ] {
-                let ([direct, tiled], [halite, calcite]) = mixed::verify(
-                    &gpu,
-                    mixed::MixedModel::new(size, angle)?,
-                    kernels,
-                    levels,
-                    steps,
-                )
-                .await?;
+                let model = mixed::MixedModel::new(size, angle)?;
+                let ([direct, tiled], [halite, calcite]) =
+                    mixed::verify(&gpu, model, kernels, levels, steps).await?;
+                let ([raw_cache, concentrations], [halite_cache, calcite_cache]) =
+                    mixed::verify(&gpu, model, &cached, levels, steps).await?;
+                let halite = halite.max(halite_cache);
+                let calcite = calcite.max(calcite_cache);
                 println!(
-                    "{size}³ / {angle}° / {steps} steps: direct {direct:.3e}, tiled {tiled:.3e}, halite drift {halite:.3e}, calcite drift {calcite:.3e}"
+                    "{size}³ / {angle}° / {steps} steps: direct {direct:.3e}, tiled {tiled:.3e}, raw cache {raw_cache:.3e}, concentrations {concentrations:.3e}, halite drift {halite:.3e}, calcite drift {calcite:.3e}"
                 );
             }
             return Ok(());
@@ -257,7 +298,7 @@ async fn run_tuning(
     .flat_map(|kind| shapes.iter().map(move |&shape| (kind, shape)))
     .collect();
     let variant_count = if shared {
-        variants.len() * 3 + shapes.len()
+        variants.len() * 3 + 3 * shapes.len()
     } else {
         variants.len()
     };
@@ -278,12 +319,16 @@ async fn run_tuning(
             .zip(ratio)
             .flat_map(|((original, shortcut), ratio)| [original, shortcut, ratio])
             .collect();
-        let offsets: Vec<_> = shapes
-            .iter()
-            .map(|&shape| (Kernel::DirectOffsets, shape))
-            .collect();
+        let additional: Vec<_> = [
+            Kernel::DirectOffsets,
+            Kernel::TiledCached,
+            Kernel::TiledConcentrations,
+        ]
+        .into_iter()
+        .flat_map(|kind| shapes.iter().map(move |&shape| (kind, shape)))
+        .collect();
         compiled.extend(
-            gpu.compile_variants(&offsets, Some(MixedTransport::Original))
+            gpu.compile_variants(&additional, Some(MixedTransport::Original))
                 .await?,
         );
         compiled
