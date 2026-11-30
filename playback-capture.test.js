@@ -5,7 +5,9 @@ import {
   parsePlaybackCaptureFile,
   playbackCapturesMatch,
   playbackSlicePlan,
+  playbackSliceProtocol,
 } from './crystal-web/playback-capture.js';
+import { sliceFrameWait } from './crystal-web/playback-frame-trace.js';
 
 const settings = {
   measured_at: '2026-11-30T18:00:00Z',
@@ -464,4 +466,76 @@ Deno.test('the burst-aware Adaptive preset can replay single-step growth', () =>
     accepted = false;
   }
   if (accepted) throw new Error('Two-step burst cap accepted a one-step batch');
+});
+
+function tracedCapture(protocol) {
+  const capture = createPlaybackCapture(settings, 10000, protocol, {
+    traceFrames: true,
+  });
+  for (const time of [-1, 90, 115, 132, 150, 175, 192, 200, 205, 6000]) {
+    capture.trace.animation(10000 + time);
+  }
+  const prior = capture.trace.submit(10095, 10112, 4, true);
+  const input = capture.sliceInput(10130);
+  prior(10180);
+  capture.growth(10180, 4);
+  const redraw = capture.trace.submit(10193, 10200, 0, false);
+  input.submitted(10200);
+  redraw(10250);
+  input.complete(10250);
+  capture.trace.submit(15990, 15998, 2, false)(16000);
+  return capture.report();
+}
+
+Deno.test('traced steady and burst captures retain redraws and unfinished batches and compare with legacy captures', () => {
+  for (const protocol of ['steady', 'burst']) {
+    const report = tracedCapture(protocol);
+    const parsed = parsePlaybackCaptureFile(JSON.stringify(report));
+    const legacy = createPlaybackCapture(settings, 10000, protocol).report();
+    const waiting = sliceFrameWait(parsed, parsed.slice_inputs[0]);
+    if (
+      parsed.schema_version !== 5 ||
+      playbackSliceProtocol(parsed) !== protocol ||
+      !playbackCapturesMatch(parsed, legacy) ||
+      parsed.completed.growth_steps !== 4 ||
+      parsed.frame_trace.frames[1].steps !== 0 ||
+      parsed.frame_trace.frames[2].ready_ms !== null ||
+      parsed.frame_trace.animation_ms.length !== 8 ||
+      waiting.preparing !== 7 || waiting.submitted !== 50 ||
+      waiting.betweenFrames !== 13 || waiting.animationCallbacks !== 4
+    ) {
+      throw new Error('Trace exposed the wrong frame, window, or wait phases');
+    }
+  }
+});
+
+Deno.test('traced imports reject mismatched slice frames, growth samples, and overlapping frames', () => {
+  const file = tracedCapture('burst');
+  const { frames, animation_ms: animation } = file.frame_trace;
+  for (
+    const trace of [
+      { frames, animation_ms: [...animation, 120] },
+      { frames: frames.slice(1), animation_ms: animation },
+      {
+        frames: [frames[0], { ...frames[1], start_ms: 179 }, frames[2]],
+        animation_ms: animation,
+      },
+      {
+        frames: [frames[0], { ...frames[1], submitted_ms: 201 }, frames[2]],
+        animation_ms: animation,
+      },
+      {
+        frames: [frames[0], frames[1], { ...frames[2], ready_ms: 6000 }],
+        animation_ms: animation,
+      },
+    ]
+  ) {
+    try {
+      parsePlaybackCaptureFile(JSON.stringify({ ...file, frame_trace: trace }));
+    } catch (error) {
+      if (!error.message.includes('frame trace')) throw error;
+      continue;
+    }
+    throw new Error('Inconsistent frame trace accepted');
+  }
 });

@@ -6,6 +6,7 @@ import {
   tunedBurstBatch,
 } from './crystal-web/adaptive-growth.js';
 import {
+  hasPlaybackFrameTrace,
   isScriptedPlaybackCapture,
   parsePlaybackCaptureFile,
   playbackCapturesMatch,
@@ -22,6 +23,7 @@ const adapter = options.find((value) =>
 const compareBurst = options.includes('--compare-burst-adaptive');
 const sweepBurstCap = options.includes('--sweep-burst-cap');
 const compareBurstGate = options.includes('--compare-burst-gate');
+const traceFrames = options.includes('--trace-frames');
 const comparisons = Number(compareBurst) + Number(sweepBurstCap) +
   Number(compareBurstGate);
 const count = repeats
@@ -34,10 +36,11 @@ const count = repeats
 if (
   !chrome || !file || !Number.isSafeInteger(count) ||
   comparisons > 1 || options.length !==
-    Number(Boolean(repeats)) + Number(Boolean(adapter)) + comparisons
+    Number(Boolean(repeats)) + Number(Boolean(adapter)) + comparisons +
+      Number(traceFrames)
 ) {
   throw new Error(
-    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate]',
+    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate]',
   );
 }
 
@@ -195,31 +198,37 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
   for (let repeat = 0; repeat < count; repeat++) {
     for (let index = 0; index < batches.length; index++) {
       const batch = batches[(index + repeat) % batches.length];
-      await inLab(async ({ el, ready }, batch) => {
-        const growthBatch = el('growth-batch');
-        growthBatch.value = String(batch);
-        growthBatch.dispatchEvent(new Event('change', { bubbles: true }));
-        el('record-slice-playback').click();
-        await ready(() => {
-          const status = el('playback-capture-status').textContent;
-          if (status.startsWith('Recording stopped')) throw new Error(status);
-          return status.startsWith('Measured slice response');
-        }, 'the completed slice capture');
-        const download = [
-          ...el('playback-capture-results').querySelectorAll('button'),
-        ]
-          .find((button) =>
-            button.textContent === 'Download latest local JSON'
-          );
-        if (!download) {
-          throw new Error('Could not find the latest capture download.');
-        }
-        download.click();
-      }, batch);
+      await inLab(
+        async ({ el, ready }, batch, traceFrames) => {
+          const growthBatch = el('growth-batch');
+          growthBatch.value = String(batch);
+          growthBatch.dispatchEvent(new Event('change', { bubbles: true }));
+          el('trace-playback-frames').checked = traceFrames;
+          el('record-slice-playback').click();
+          await ready(() => {
+            const status = el('playback-capture-status').textContent;
+            if (status.startsWith('Recording stopped')) throw new Error(status);
+            return status.startsWith('Measured slice response');
+          }, 'the completed slice capture');
+          const download = [
+            ...el('playback-capture-results').querySelectorAll('button'),
+          ]
+            .find((button) =>
+              button.textContent === 'Download latest local JSON'
+            );
+          if (!download) {
+            throw new Error('Could not find the latest capture download.');
+          }
+          download.click();
+        },
+        batch,
+        traceFrames,
+      );
       const report = await readCapture(downloads);
       if (
         !playbackCapturesMatch(reference, report) ||
         report.growth_batch !== batch ||
+        hasPlaybackFrameTrace(report) !== traceFrames ||
         !['renderer', 'sample_interval_ms', 'transport'].every(
           (key) => report.chart[key] === reference.chart[key],
         ) ||

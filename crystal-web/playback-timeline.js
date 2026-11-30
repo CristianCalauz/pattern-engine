@@ -1,8 +1,10 @@
 import {
+  hasPlaybackFrameTrace,
   hasPlaybackSubmissionTimes,
   isScriptedPlaybackCapture,
   playbackSliceProtocol,
 } from './playback-capture.js';
+import { sliceFrameWait } from './playback-frame-trace.js';
 
 const zoomContextMs = 200;
 const minZoomMs = 500;
@@ -91,6 +93,12 @@ export function createPlaybackTimeline(target) {
     'capture-timeline-track capture-timeline-inputs',
   );
   const growthLane = element('div', 'capture-timeline-track');
+  const frameLabel = element(
+    'span',
+    'capture-timeline-label',
+    'Chamber frames',
+  );
+  const frameLane = element('div', 'capture-timeline-track');
   const chartLane = element('div', 'capture-timeline-track');
   const ticks = element('div', 'capture-timeline-ticks');
   plot.append(
@@ -98,6 +106,8 @@ export function createPlaybackTimeline(target) {
     sliceLane,
     element('span', 'capture-timeline-label', 'Growth batches'),
     growthLane,
+    frameLabel,
+    frameLane,
     element('span', 'capture-timeline-label', 'Chart updates'),
     chartLane,
     element('span', 'capture-timeline-label', 'Elapsed (s)'),
@@ -106,7 +116,9 @@ export function createPlaybackTimeline(target) {
   const caption = element('small', 'capture-timeline-caption');
   const summary = element('output', 'capture-timeline-summary');
   const phases = element('output', 'capture-timeline-phases');
-  target.append(controls, plot, caption, summary, phases);
+  const frameWait = element('output', 'capture-timeline-phases');
+  frameWait.dataset.frameWait = '';
+  target.append(controls, plot, caption, summary, phases, frameWait);
 
   let report;
   let inputs = [];
@@ -128,7 +140,11 @@ export function createPlaybackTimeline(target) {
     const width = (from, to) => percentage((to - from) / span);
     const range = input &&
       [Math.max(start, input.input_ms), Math.min(end, lastTime(input))];
-    for (const lane of [sliceLane, growthLane, chartLane]) {
+    const trace = hasPlaybackFrameTrace(report)
+      ? report.frame_trace
+      : undefined;
+    frameLabel.hidden = frameLane.hidden = !trace;
+    for (const lane of [sliceLane, growthLane, frameLane, chartLane]) {
       lane.replaceChildren();
       if (range && range[1] > range[0]) {
         const band = element('span', 'capture-timeline-band');
@@ -182,6 +198,33 @@ export function createPlaybackTimeline(target) {
         milliseconds(batch.ready_ms);
       growthLane.append(mark);
     }
+    for (const frame of trace?.frames ?? []) {
+      const submitted = frame.submitted_ms ?? report.window_ms;
+      const ready = frame.ready_ms ?? report.window_ms;
+      if (frame.start_ms > end || ready < start) continue;
+      const from = Math.max(start, frame.start_ms);
+      const to = Math.min(end, ready);
+      const mark = element('span', 'capture-timeline-frame');
+      mark.style.left = pin(from);
+      mark.style.width = width(from, to);
+      mark.style.setProperty(
+        '--preparing',
+        percentage(
+          to === from
+            ? 0
+            : (Math.min(to, Math.max(from, submitted)) - from) / (to - from),
+        ),
+      );
+      mark.toggleAttribute('data-unfinished', frame.ready_ms === null);
+      mark.title = (frame.steps ? count(frame.steps, 'step') : 'Redraw') +
+        (frame.sampled_chart ? ' with chart' : '') + ' · Start ' +
+        milliseconds(frame.start_ms) +
+        ' · Submitted ' +
+        (frame.submitted_ms === null ? '—' : milliseconds(frame.submitted_ms)) +
+        ' · Ready ' +
+        (frame.ready_ms === null ? '—' : milliseconds(frame.ready_ms));
+      frameLane.append(mark);
+    }
     for (const update of report.chart_updates) {
       if (!found(update.ready_ms)) continue;
       const mark = element('span', 'capture-timeline-chart');
@@ -205,7 +248,10 @@ export function createPlaybackTimeline(target) {
       (inputs.length
         ? sliceLegend + 'Hollow dots mark unfinished inputs. '
         : '') +
-      'Taller growth ticks mark larger batches.';
+      'Taller growth ticks mark larger batches.' +
+      (trace
+        ? ' Chamber frames show preparation in amber and submitted work in mint. Outlined frames were pending at the deadline.'
+        : '');
     const submitted = input?.frame_submitted_ms;
     phases.hidden = submitted == null;
     if (submitted != null) {
@@ -216,6 +262,15 @@ export function createPlaybackTimeline(target) {
         milliseconds(submitted - input.input_ms) +
         ' · Submission to completion ' + after;
     }
+    const waiting = trace && sliceFrameWait(report, input);
+    frameWait.hidden = !waiting;
+    frameWait.textContent = waiting
+      ? 'Before submission · Preparing frames ' +
+        milliseconds(waiting.preparing) +
+        ' · Awaiting prior frame callbacks ' + milliseconds(waiting.submitted) +
+        ' · Between frames ' + milliseconds(waiting.betweenFrames) +
+        ' · ' + count(waiting.animationCallbacks, 'animation callback')
+      : '';
     if (!input) {
       summary.textContent = isScriptedPlaybackCapture(report)
         ? 'No slice inputs were recorded.'
@@ -267,7 +322,7 @@ export function createPlaybackTimeline(target) {
   });
 
   return {
-    show(capture, inputIndex, { inspect = false } = {}) {
+    show(capture, inputIndex, { inspect = false, focus = inspect } = {}) {
       if (report === capture && !inspect) return;
       if (report !== capture) {
         report = capture;
@@ -303,7 +358,7 @@ export function createPlaybackTimeline(target) {
       if (inputs[inputIndex]) inputPicker.selectedIndex = inputIndex;
       if (inspect) windowPicker.value = 'input';
       draw();
-      if (inspect) inputPicker.focus({ preventScroll: true });
+      if (focus) inputPicker.focus({ preventScroll: true });
     },
   };
 }

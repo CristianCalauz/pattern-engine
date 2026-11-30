@@ -1,3 +1,4 @@
+import { adaptiveBurstPolicy } from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
 import { createPlaybackTimeline } from './playback-timeline.js';
 import { medianP95Phases, p95SlicePhases } from './slice-frame-metrics.js';
@@ -195,3 +196,71 @@ const observer = new IntersectionObserver(([entry]) => {
   loadTimingStudy();
 }, { rootMargin: '350px' });
 observer.observe(el('slice-frame-timing'));
+
+async function showBurstFrameTrace() {
+  const status = el('burst-frame-trace-status');
+  status.hidden = false;
+  try {
+    const response = await fetch(
+      new URL('./burst-frame-trace-study-data.json', import.meta.url),
+    );
+    if (!response.ok) throw new Error('Archive unavailable');
+    const { captures } = await response.json();
+    if (!captures.length) throw new Error('Archive contains no captures');
+    const runs = captures.map(({ repeat, report }) => {
+      let longestWait = -1;
+      let inputIndex;
+      report.slice_inputs.forEach((input, index) => {
+        if (input.frame_ready_ms === null) return;
+        const wait = input.frame_submitted_ms - input.input_ms;
+        if (wait <= longestWait) return;
+        longestWait = wait;
+        inputIndex = index;
+      });
+      return { repeat, report, longestWait, inputIndex };
+    });
+    const picker = el('burst-frame-trace-run');
+    const timeline = createPlaybackTimeline(el('burst-frame-trace-view'));
+    picker.replaceChildren(...runs.map(({ repeat, report }, index) => {
+      const label = adaptiveBurstPolicy(report.growth_batch)?.label ??
+        'Adaptive';
+      return new Option(`${label} · Repeat ${repeat}`, index);
+    }));
+    picker.selectedIndex = runs.reduce(
+      (worst, { longestWait }, index) =>
+        longestWait > runs[worst].longestWait ? index : worst,
+      0,
+    );
+    const showRun = () => {
+      const { report, inputIndex } = runs[picker.selectedIndex];
+      timeline.show(report, inputIndex, { inspect: true, focus: false });
+    };
+    picker.addEventListener('change', showRun);
+    el('burst-frame-trace-download').addEventListener('click', () => {
+      const { report, repeat } = runs[picker.selectedIndex];
+      downloadJson(
+        `pattern-engine-frame-trace-${report.growth_batch}-${repeat}.json`,
+        report,
+      );
+    });
+    showRun();
+    el('burst-frame-trace-results').hidden = false;
+    status.hidden = true;
+  } catch {
+    status.textContent =
+      'The frame traces could not be loaded. Reopen this panel to retry.';
+  }
+}
+
+const tracePanel = el('burst-frame-trace');
+let traceLoading = false;
+async function loadOpenTracePanel() {
+  if (
+    !tracePanel.open || traceLoading || !el('burst-frame-trace-results').hidden
+  ) return;
+  traceLoading = true;
+  await showBurstFrameTrace();
+  traceLoading = false;
+}
+tracePanel.addEventListener('toggle', loadOpenTracePanel);
+loadOpenTracePanel();

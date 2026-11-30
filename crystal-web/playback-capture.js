@@ -1,5 +1,9 @@
 import { adaptiveBurstPolicy, isAdaptiveBatch } from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
+import {
+  createPlaybackFrameTrace,
+  validPlaybackFrameTrace,
+} from './playback-frame-trace.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
 import {
   burstSlicePlan,
@@ -17,6 +21,7 @@ const fixedSchemaVersion = 1;
 const sliceSchemaVersion = 2;
 const sliceSubmissionSchemaVersion = 3;
 const burstSchemaVersion = 4;
+const frameTraceSchemaVersion = 5;
 const captureBurstPlan = burstSlicePlan(captureWindowMs);
 
 export function isScriptedPlaybackCapture(report) {
@@ -26,11 +31,17 @@ export function isScriptedPlaybackCapture(report) {
 
 export function hasPlaybackSubmissionTimes(report) {
   return report.schema_version === sliceSubmissionSchemaVersion ||
-    report.schema_version === burstSchemaVersion;
+    report.schema_version === burstSchemaVersion ||
+    hasPlaybackFrameTrace(report);
+}
+
+export function hasPlaybackFrameTrace(report) {
+  return report.schema_version === frameTraceSchemaVersion;
 }
 
 export function playbackSliceProtocol(report) {
   if (report.schema_version === burstSchemaVersion) return 'burst';
+  if (hasPlaybackFrameTrace(report)) return report.slice_protocol;
   return isScriptedPlaybackCapture(report) ? 'steady' : 'fixed';
 }
 
@@ -102,17 +113,26 @@ function summarizeSliceInputs(inputs, protocol) {
   };
 }
 
-export function createPlaybackCapture(settings, startedAt, protocol = 'fixed') {
+export function createPlaybackCapture(
+  settings,
+  startedAt,
+  protocol = 'fixed',
+  { traceFrames = false } = {},
+) {
   const slicePlan = playbackSlicePlan(protocol);
   const endsAt = startedAt + captureWindowMs;
   const growth = [];
   const charts = [];
   const slices = [];
+  const trace = traceFrames && slicePlan
+    ? createPlaybackFrameTrace(startedAt, captureWindowMs)
+    : undefined;
   const inside = (at) => at >= startedAt && at < endsAt;
   return {
     startedAt,
     endsAt,
     slicePlan,
+    trace,
     growth(at, steps) {
       if (steps > 0 && inside(at)) {
         growth.push({ ready_ms: at - startedAt, steps });
@@ -159,13 +179,15 @@ export function createPlaybackCapture(settings, startedAt, protocol = 'fixed') {
     report() {
       return {
         format: captureFormat,
-        schema_version: protocol === 'burst'
+        schema_version: trace
+          ? frameTraceSchemaVersion
+          : protocol === 'burst'
           ? burstSchemaVersion
           : slicePlan
           ? sliceSubmissionSchemaVersion
           : fixedSchemaVersion,
         ...settings,
-        ...(protocol === 'burst' && { slice_protocol: protocol }),
+        ...((trace || protocol === 'burst') && { slice_protocol: protocol }),
         window_ms: captureWindowMs,
         ...summarizeCapture(settings, growth, charts),
         growth_batches: growth.slice(),
@@ -174,6 +196,7 @@ export function createPlaybackCapture(settings, startedAt, protocol = 'fixed') {
           slice_inputs: slices.map((input) => ({ ...input })),
           slice_response: summarizeSliceInputs(slices, protocol),
         }),
+        ...(trace && { frame_trace: trace.report() }),
       };
     },
   };
@@ -249,7 +272,7 @@ export function parsePlaybackCaptureFile(text) {
       !isScriptedPlaybackCapture(file))
   ) {
     throw new Error(
-      'Choose a Pattern Engine playback capture with schema version 1, 2, 3, or 4.',
+      'Choose a Pattern Engine playback capture with schema version 1–5.',
     );
   }
   const { runtime, workload, view, chart } = file;
@@ -297,10 +320,10 @@ export function parsePlaybackCaptureFile(text) {
     : [file.growth_batch];
   const { growth_batches: growth, chart_updates: charts } = file;
   const allowsOneStep = adaptiveBurstPolicy(file.growth_batch)?.steps === 1;
+  const validSteps = (steps) =>
+    batches.includes(steps) || (allowsOneStep && steps === 1);
   if (
-    !validEvents(growth, (event) =>
-      batches.includes(event.steps) ||
-      (allowsOneStep && event.steps === 1)) ||
+    !validEvents(growth, (event) => validSteps(event.steps)) ||
     !validEvents(
       charts,
       (event, i) =>
@@ -315,6 +338,7 @@ export function parsePlaybackCaptureFile(text) {
     const protocol = playbackSliceProtocol(file);
     if (
       view.mode === 'surface' ||
+      !playbackSlicePlan(protocol) ||
       (protocol === 'burst' && file.slice_protocol !== 'burst') ||
       !validSliceInputs(
         file.slice_inputs,
@@ -325,6 +349,13 @@ export function parsePlaybackCaptureFile(text) {
       throw new Error('The capture has invalid scripted slice samples.');
     }
     expected.slice_response = summarizeSliceInputs(file.slice_inputs, protocol);
+  }
+  if (
+    hasPlaybackFrameTrace(file) && !validPlaybackFrameTrace(file, validSteps)
+  ) {
+    throw new Error(
+      'The frame trace does not match the recorded playback samples.',
+    );
   }
   if (
     Object.entries(expected).some(([group, values]) =>

@@ -87,9 +87,11 @@ Choose **Bursts · slow frames** to apply the one-step, 40 ms cap when recent fu
 
 The case study compares fixed and adaptive batches in 32 matched 160³ lab captures. Switch adapters to see throughput and p95 on shared axes, then download any repeat for replay in the lab. [Matched playback charts](http://127.0.0.1:8080/paired-profile-study.html#slice-response)
 
-Open **Inspect selected capture timeline** in the case study, or **Capture timeline** below the lab’s recorded results. The three tracks show slice response intervals, completed growth batches, and chart updates. Select an input and choose **Around selected input** to see its timing and the work that completed during the response. [Playback timeline](docs/development-log.md#inspecting-individual-playback-captures)
+Open **Inspect selected capture timeline** in the case study, or **Capture timeline** below the lab’s recorded results. The tracks show slice response intervals, completed growth batches, and chart updates. Select an input and choose **Around selected input** to see its timing and the work that completed during the response. [Playback timeline](docs/development-log.md#inspecting-individual-playback-captures)
 
 New scripted captures show **Input to submission** and **Submission to completion** for the selected slice. The timeline draws the first interval as a dashed line and the second as a solid line. [Frame submission timing](docs/development-log.md#separating-slice-response-at-frame-submission)
+
+Enable **Trace frames during slice measurements** to add chamber frame preparation, submission, and browser completion callbacks to the timeline. For a selected slice, the trace breaks down the time before its frame was submitted. Pass `--trace-frames` to the runner to record the same data on steady or burst captures. [Radeon frame traces](http://127.0.0.1:8080/paired-profile-study.html#burst-frame-trace) · [Trace experiment](docs/development-log.md#tracing-slice-stalls-on-radeon)
 
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 

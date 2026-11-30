@@ -80,6 +80,8 @@ The Radeon sweep compares four burst caps and hold windows with uncapped Adaptiv
 
 The lab’s **Bursts · slow frames** preset uses recent frame completion times to engage the cap. In matched runs, it retained GeForce throughput and improved Radeon median response compared with Adaptive. [Frame-time gate results](development-log.md#testing-when-the-burst-cap-should-engage)
 
-**Trace long stalls during bursts.** Record submission and completion for each growth batch to investigate gaps like the long Radeon repeat.
+The lab can trace growth and redraw frames through submission and completion. Eighteen matched Radeon captures show how time before submission can accumulate. The earlier 292.6 ms p95 spike did not recur. [Radeon stall traces](development-log.md#tracing-slice-stalls-on-radeon)
+
+**Compare the burst gate across grid sizes.** Use matched 96³, 128³, and 160³ workloads to find where the frame-time threshold trades growth throughput for faster slice response.
 
 Deployment is deferred during local development.

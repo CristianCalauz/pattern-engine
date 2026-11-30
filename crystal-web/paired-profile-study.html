@@ -502,6 +502,20 @@
         <p>The gate submitted zero one-step batches on GeForce and 15–16 per run on Radeon. One gated Radeon run reached 292.6 ms p95, with 284.6 ms before submission. The other five ranged from 24.7 to 33.2 ms.</p>
         <a class="study-link study-readback-download" href="./burst-gate-study-data.json" download>Download all 27 frame-time gate captures <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-frame-trace">
+        <summary>Tracing slice stalls on Radeon</summary>
+        <p>Across 18 traced runs, the longest input-to-submission wait among completed requests was 37.9 ms. Earlier submitted frames accounted for 22.8 ms of that wait. The prior 292.6 ms p95 spike did not recur.</p>
+        <p>Select a capture to inspect the completed slice request that waited longest for submission.</p>
+        <p id="burst-frame-trace-status" role="status" hidden>Loading the Radeon traces…</p>
+        <div id="burst-frame-trace-results" hidden>
+          <div class="study-chart-controls">
+            <label for="burst-frame-trace-run">Capture <select id="burst-frame-trace-run"></select></label>
+          </div>
+          <div id="burst-frame-trace-view"></div>
+          <button id="burst-frame-trace-download" class="study-link" type="button">Download selected trace <span aria-hidden="true">↓</span></button>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-frame-trace-study-data.json" download>Download all 18 Radeon frame traces <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

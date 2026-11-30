@@ -133,6 +133,16 @@
   transform: translateX(-50%);
 }
 
+.capture-timeline-frame {
+  position: absolute;
+  top: 10px;
+  height: 8px;
+  min-width: 1px;
+  background: linear-gradient(90deg, var(--amber) var(--preparing), var(--mint) var(--preparing));
+}
+
+.capture-timeline-frame[data-unfinished] { background: transparent; border: 1px dashed var(--muted); }
+
 .capture-timeline-chart {
   top: 50%;
   width: 5px;
