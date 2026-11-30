@@ -1511,3 +1511,24 @@ The 32 captures issued 2,304 slice requests and completed 1,540. The table gives
 On Radeon, combined evidence supplied 66 caps at 125 ms and 60 at 500 ms. Chart frames supplied 33 and 23 of those decisions. Ordinary evidence supplied 56 and 58 caps in its respective runs. Every one of those 114 cap links pointed to ordinary growth. At 125 ms the ordinary gate’s paired throughput change ranged from −9.8 to +25.5 steps/s. At 500 ms it completed fewer slice requests in every pair, by 1.4–8.3 percentage points. The paired p95 ranges included both gains and losses at both intervals. Both GeForce policies had a median of 150 steps/s. Two caps occurred in one combined GeForce run at 125 ms, both linked to ordinary frames. [Interactive comparison](../crystal-web/paired-profile-study.html#burst-ordinary-evidence-experiment) · [Raw traces](../crystal-web/burst-ordinary-evidence-study-data.json)
 
 Chrome verified the medians and ranges against the archive, the keyboard controls at 320 px, and both downloads. A Radeon replay restored the ordinary preset and kept chart updates active while recording only ordinary evidence. The existing cadence and combined-gate replay checks also passed. All 60 Deno tests passed.
+
+### Repeating the Radeon gate comparison
+
+The follow-up recorded 12 fresh matched pairs at each chart interval on the same 128³ Radeon workload. Four blocks ran in 125, 500, 500, 125 ms order. Each block alternated which gate ran first in its six pairs, with three pairs in each order. The runner used `--compare-gate-evidence --trace-frames --repeats=6` for each block. Each change is the ordinary-frame measurement minus its paired combined-gate measurement. The earlier four pairs per interval remain in their original archive.
+
+An initial trace exposed a second clock boundary in the importer. Chrome’s animation timestamp could be about 0.01 ns later than the separately sampled frame start after both were converted to capture-relative values. The validator now allows one nanosecond for clock rounding at the gate boundaries. The retained rejected file imported successfully after that change, and the recorded comparison restarted from its first block.
+
+The 48 fresh runs issued 3,456 slice requests and completed 2,220. The table compares the earlier and fresh paired medians. The last column counts fresh pairs with a lower, equal, or higher result under the ordinary gate, in that order. A lower p95 means faster response.
+
+| Chart interval | Measurement | Earlier median change | Fresh median change | Fresh range | Lower / equal / higher |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 125 ms | P95 slice response | +0.9 ms | +3.9 ms | −0.8 to +7.8 ms | 2 / 0 / 10 |
+| 125 ms | Completed inputs | −1 | −2 | −6 to +8 | 7 / 0 / 5 |
+| 125 ms | Growth throughput | +21.3 steps/s | −2.3 steps/s | −30.0 to +19.7 steps/s | 7 / 0 / 5 |
+| 500 ms | P95 slice response | −0.4 ms | +2.0 ms | −3.9 to +4.2 ms | 2 / 0 / 10 |
+| 500 ms | Completed inputs | −3 | 0 | −4 to +3 | 5 / 4 / 3 |
+| 500 ms | Growth throughput | −4.9 steps/s | +5.2 steps/s | −12.2 to +33.5 steps/s | 4 / 0 / 8 |
+
+Under the ordinary gate, fresh p95 was higher in 10 of 12 pairs at both intervals. The 125 ms throughput median changed sign between experiments, and the 500 ms completion median moved from three fewer inputs to a tie. At 500 ms the fresh throughput median was 5.2 steps/s higher alongside a 2.0 ms increase in p95. The paired plots and replay downloads retain all of the fresh observations. [Interactive paired comparison](../crystal-web/paired-profile-study.html#burst-paired-experiment) · [Raw traces](../crystal-web/burst-paired-study-data.json)
+
+Chrome verified every selected pair and all six plotted medians against the archive. It also checked keyboard navigation at 320 px, both individual downloads, the full archive, and a live 500 ms Radeon replay. All 63 Deno tests passed.

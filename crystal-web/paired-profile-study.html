@@ -13,6 +13,7 @@
   <script type="module" src="./paired-profile-study.js"></script>
   <script type="module" src="./slice-response-study.js"></script>
   <script type="module" src="./slice-frame-study.js"></script>
+  <script type="module" src="./burst-paired-study.js"></script>
 </head>
 <body class="study">
   <header class="site-bar wrap">
@@ -653,6 +654,42 @@
           </div>
         </div>
         <a class="study-link study-readback-download" href="./burst-ordinary-evidence-study-data.json" download>Download all 32 gate comparison traces <span aria-hidden="true">↓</span></a>
+      </details>
+      <details class="study-chart study-experiment" id="burst-paired-experiment">
+        <summary>Repeating the Radeon gate comparison</summary>
+        <p>The ordinary gate had higher p95 in 10 of 12 fresh pairs at each interval. The median increase was 3.9 ms at 125 ms and 2.0 ms at 500 ms.</p>
+        <p>Each dot is one of 12 fresh pairs per interval. Changes subtract the unrounded combined result from the ordinary-frame result. Diamonds mark the median.</p>
+        <p id="burst-paired-status" role="status" hidden>Loading Radeon burst pairs…</p>
+        <div id="burst-paired-results" hidden>
+          <div class="study-paired-charts">
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>P95 slice response (ms)</h3></figcaption>
+              <div id="burst-paired-p95"></div>
+            </figure>
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Completed slice inputs</h3></figcaption>
+              <div id="burst-paired-completed"></div>
+            </figure>
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Growth throughput (steps/s)</h3></figcaption>
+              <div id="burst-paired-throughput"></div>
+            </figure>
+          </div>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-paired-interval">Chart interval <select id="burst-paired-interval"></select></label>
+            <label for="burst-paired-pair">Pair <select id="burst-paired-pair"></select></label>
+          </div>
+          <table class="study-table study-breakdown-table">
+            <caption class="sr-only">Raw measurements and signed changes for the selected pair</caption>
+            <thead><tr><th scope="col">Metric</th><th scope="col">Combined</th><th scope="col">Ordinary</th><th scope="col">Change</th></tr></thead>
+            <tbody id="burst-paired-rows"></tbody>
+          </table>
+          <div class="study-actions">
+            <button id="burst-paired-download-combined" class="study-link" type="button">Download combined trace <span aria-hidden="true">↓</span></button>
+            <button id="burst-paired-download-ordinary" class="study-link" type="button">Download ordinary trace <span aria-hidden="true">↓</span></button>
+          </div>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-paired-study-data.json" download>Download all 48 Radeon traces <span aria-hidden="true">↓</span></a>
       </details>
     </section>
 

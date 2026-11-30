@@ -650,11 +650,24 @@ Deno.test('gate trace import tolerates rounding when rebasing a frame at the cut
   parsePlaybackCaptureFile(JSON.stringify(report));
 });
 
+Deno.test('gate trace import accepts sub-nanosecond animation clock rounding', () => {
+  const report = gateTraceCapture();
+  const cap = report.frame_trace.frames[1];
+  cap.decision_ms = cap.start_ms + 1.1920929e-8;
+  parsePlaybackCaptureFile(JSON.stringify(report));
+});
+
 Deno.test('a gate trace rejects missing, stale, and ineligible evidence', () => {
   const report = gateTraceCapture();
   const [first, firstCap, chart, lastCap] = report.frame_trace.frames;
   for (
     const frames of [
+      [
+        first,
+        { ...firstCap, decision_ms: firstCap.start_ms + 0.1 },
+        chart,
+        lastCap,
+      ],
       [first, firstCap, chart, { ...lastCap, gate_source: 0 }],
       [first, firstCap, chart, { ...lastCap, gate_source: null }],
       [first, firstCap, chart, {

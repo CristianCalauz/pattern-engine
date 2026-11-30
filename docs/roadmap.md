@@ -90,6 +90,8 @@ Gate traces link each capped frame to its latest qualifying slow frame. Ordinary
 
 The ordinary-frame preset uses the same cap and arms it from ordinary growth timing. At 125 ms on Radeon it had a higher throughput median with similar p95, though pairwise throughput changes varied. At 500 ms it completed fewer slice requests in all four matched repeats. [Ordinary-frame comparison](development-log.md#comparing-ordinary-and-combined-burst-evidence)
 
-**Check whether the Radeon trade-off repeats.** Expand the matched comparison at both chart intervals and track paired changes in p95, completed inputs, and throughput.
+The follow-up recorded 12 fresh pairs per interval on Radeon. The ordinary gate had higher p95 in 10 pairs at both intervals. The 125 ms throughput median changed sign between experiments, and the 500 ms completion median moved from three fewer inputs to a tie. [Paired repeat results](development-log.md#repeating-the-radeon-gate-comparison)
+
+**Make paired gate comparisons available in the lab.** Run both policies from the same saved setup and show the signed changes in p95, completion, and growth throughput together.
 
 Deployment is deferred during local development.

@@ -1,7 +1,7 @@
 import { isBurstGateEvidence, slowFrameHoldMs } from './adaptive-growth.js';
 
-// Subtracting the capture origin can round a timestamp at a policy cutoff.
-const clockToleranceMs = 1e-8;
+// Animation timestamps and capture-relative clock samples can round differently.
+const clockToleranceMs = 1e-6; // One nanosecond.
 
 export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
   const animation = [];
@@ -87,7 +87,7 @@ export function validPlaybackFrameTrace(report, validSteps, gatePolicy) {
       if (steps === 1) {
         if (
           lastEvidence < 0 || source !== lastEvidence || !inWindow(decision) ||
-          decision > start ||
+          decision - start > clockToleranceMs ||
           decision - trace.frames[source].ready_ms >
             slowFrameHoldMs + clockToleranceMs
         ) return false;
