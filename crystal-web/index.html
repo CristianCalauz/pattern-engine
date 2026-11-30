@@ -69,7 +69,10 @@
           <div id="profile-readout" class="probe-readout" hidden>
             <p id="profile-status" role="status"></p>
             <div id="profile-result" hidden>
-              <ul class="profile-key" aria-label="Plot legend"><li>Shared</li><li>Alone</li><li>Difference</li></ul>
+              <div class="profile-header">
+                <ul class="profile-key" aria-label="Plot legend"><li>Shared</li><li>Alone</li><li>Difference</li></ul>
+                <button id="download-profile" type="button">Download JSON</button>
+              </div>
               <canvas id="profile-chart" class="profile-chart" role="img" aria-label="Shared and isolated concentrations and their signed difference along the selected line"></canvas>
               <label class="profile-sample" for="profile-sample">Sample along line
                 <input id="profile-sample" type="range" min="0" max="0" step="1" value="0">

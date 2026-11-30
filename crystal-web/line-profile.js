@@ -5,6 +5,48 @@ const left = 51;
 const right = 18;
 const tickFormat = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 
+export function downloadProfile(
+  { trial, mineral, sliceY, start, end, values },
+) {
+  const sampleCount = values.length / 4;
+  const documentData = {
+    format: 'pattern-engine-line-profile',
+    schema_version: 1,
+    trial,
+    profile: {
+      mineral,
+      slice_y: sliceY,
+      start: { x: start.x, z: start.z },
+      end: { x: end.x, z: end.z },
+      sample_count: sampleCount,
+      difference_convention: 'shared - isolated',
+    },
+    units: {
+      position: 'normalized chamber units',
+      distance: 'chamber units',
+      concentration: 'dimensionless',
+    },
+    samples: Array.from({ length: sampleCount }, (_, i) => {
+      const [distance, shared, isolated, difference] = values.subarray(
+        4 * i,
+        4 * (i + 1),
+      );
+      return { distance, shared, isolated, difference };
+    }),
+  };
+  const data = new Blob([JSON.stringify(documentData, null, 2), '\n'], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `pattern-engine-${trial.preset}-${mineral}-profile.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function axisLimit(value) {
   const power = 10 ** Math.floor(Math.log10(value));
   return [1, 2, 5, 10].find((step) => step * power >= value) * power;

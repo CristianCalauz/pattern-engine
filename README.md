@@ -80,6 +80,8 @@ Click or tap the map to read both concentrations, their signed difference, and e
 
 Select **Line profile** in the difference view and pick points A and B. The GPU samples 64 evenly spaced positions between the endpoints. The plots share a distance axis in chamber units, with zero distance at A. Move over the chart or use **Sample along line** to read the values at an individual position. With keyboard focus on the viewer, **Shift + arrows** move the cursor and **Enter** places an endpoint.
 
+Select **Download JSON** to save the completed profile. The versioned file records the chamber preset, grid edge, step count, rotation, and initial dissolved levels used for the matched trials. It also records the mineral, slice Y, and both endpoints in chamber coordinates. The `samples` array preserves the GPU’s `distance`, `shared`, `isolated`, and `difference` values in order from A to B. The difference is shared minus isolated.
+
 Run the offscreen shader check with Deno to compare rendered pixels, point probes, and complete 64-sample profiles against a scalar calculation.
 
 ```sh

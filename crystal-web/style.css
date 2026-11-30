@@ -89,7 +89,8 @@ h1 em { color: var(--amber); }
 .probe-values dt { font-size: 0.79rem; }
 .probe-values dd { margin: 3px 0 0; color: var(--ink); font: clamp(0.77rem, 2.35vw, 0.93rem) var(--mono); }
 .probe-values .probe-liquid { color: var(--muted); font: 0.77rem/1.4 system-ui, sans-serif; }
-.profile-key { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 8px 0 6px; padding: 0; }
+.profile-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0 6px; }
+.profile-key { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0; padding: 0; }
 .profile-key li { display: inline-flex; align-items: center; gap: 6px; }
 .profile-key li::before { content: ''; width: 17px; border-top: 2px solid #b1e2c1; }
 .profile-key li:nth-child(2)::before { border-top: 2px dashed #92bce6; }

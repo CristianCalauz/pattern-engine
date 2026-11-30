@@ -1,4 +1,4 @@
-import { createProfilePlot } from './line-profile.js';
+import { createProfilePlot, downloadProfile } from './line-profile.js';
 
 const el = id => document.getElementById(id);
 const view = el('view');
@@ -32,7 +32,6 @@ const format = new Intl.NumberFormat('en');
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 const warmSteps = 64;
-const trialSteps = 120;
 const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', mixed: 'mixed', chamber: 'mixed' };
 const minerals = {
   halite: {
@@ -80,6 +79,9 @@ const viewedTrial = () => {
 const camera = { ...minerals[mineral.value].camera };
 let calciteNormals;
 let lab;
+let trialGridEdge;
+let trialSteps;
+let trialSettings;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
 let stepCount = 0;
@@ -124,6 +126,7 @@ function updateControls() {
 
 function unavailable(error, message = 'Live WebGPU is unavailable on this device.') {
   lab = undefined;
+  trialSettings = undefined;
   clearSampling();
   el('state').textContent = 'Simulation preview';
   el('dot').classList.remove('live');
@@ -213,6 +216,7 @@ function updateLabels() {
 
 function resetSettings() {
   reset = true;
+  trialSettings = undefined;
   clearSampling();
   trialView.value = 'live';
   el('trial-view-control').hidden = el('shared-trials').hidden = true;
@@ -326,6 +330,9 @@ function setSamplingTool(useLine) {
 }
 el('sample-point').addEventListener('click', () => setSamplingTool(false));
 el('sample-line').addEventListener('click', () => setSamplingTool(true));
+el('download-profile').addEventListener('click', () => {
+  if (!profileReadout.hidden && !profileResult.hidden && line.result) downloadProfile(line.result);
+});
 
 function probeStatus(message) {
   el('probe-status').textContent = message;
@@ -370,7 +377,7 @@ async function placeLinePoint(active, picks, selection, values) {
   const point = { selection, x: values[5], z: values[6] };
   if (!picks.start || picks.end) {
     picks.start = point;
-    picks.end = undefined;
+    picks.end = picks.result = undefined;
     positionMarker(el('profile-start'), selection);
     el('profile-end').hidden = el('profile-segment').hidden = profileResult.hidden = true;
     profilePlot.clear();
@@ -383,10 +390,14 @@ async function placeLinePoint(active, picks, selection, values) {
     return;
   }
   message.textContent = 'Sampling the line…';
-  const result = await active.profile_difference(start.x, start.z, point.x, point.z,
-    Number(channel.value), Number(slice.value) / 100);
+  const mineralIndex = Number(channel.value);
+  const sliceY = Number(slice.value) / 100;
+  const trial = trialSettings;
+  const selected = sharedPhases()[mineralIndex - 1];
+  const result = await active.profile_difference(start.x, start.z, point.x, point.z, mineralIndex, sliceY);
   if (active !== lab || picks !== line) return;
   picks.end = point;
+  picks.result = { trial, mineral: selected, sliceY, start, end: point, values: result };
   positionMarker(el('profile-end'), selection);
   const segment = el('profile-segment');
   const rect = canvas.getBoundingClientRect();
@@ -900,12 +911,23 @@ function renderSharedTrials(results) {
 compareShared.addEventListener('click', async () => {
   if (compareShared.disabled) return;
   const [halite, angle, , experiment, calcite, fluorite] = experimentParameters();
-  sharedTrialStatus.textContent = `Running the shared chamber and ${sharedPhases().length} isolated controls…`;
+  const phases = sharedPhases();
+  const dissolved = [halite, calcite, fluorite];
+  const settings = {
+    preset: experiment,
+    grid_edge: trialGridEdge,
+    steps: trialSteps,
+    rotation_degrees: angle,
+    initial_dissolved_levels: Object.fromEntries(phases.map((phase, i) => [phase, dissolved[i]])),
+    solver: 'direct-webgpu',
+  };
+  sharedTrialStatus.textContent = `Running the shared chamber and ${phases.length} isolated controls…`;
   try {
     await analyze('Comparing minerals', async active => {
       if (reset) resetField(active);
       const results = await active.compare_shared_growth(halite, angle, experiment, calcite, fluorite);
       renderSharedTrials(results);
+      trialSettings = settings;
       sharedTrialStatus.textContent = 'Material balances passed for all trials.';
       dirty = true;
     });
@@ -974,6 +996,8 @@ async function start() {
     const engine = await import('./pkg/pattern_engine.js');
     await engine.default();
     calciteNormals = engine.calcite_facet_normals();
+    trialGridEdge = engine.shared_trial_grid_edge();
+    trialSteps = engine.shared_trial_steps();
     updateMaterial();
     lab = await engine.create_lab(canvas, ...experimentParameters());
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;

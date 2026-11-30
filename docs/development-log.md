@@ -295,3 +295,13 @@ The concentration and signed-difference plots share a distance axis. The line sa
 The Deno verifier compares all 64 samples in each of seven fixtures against the scalar reference. The largest difference across Vulkan and Direct3D 12 was `1.28e-7`. The diagonal test line and an input with different concentrations across vertical layers exercise distance, interpolation, and slice height. The point-probe and rendered pixel checks and all 16 Rust tests also passed.
 
 Chrome verified that both endpoints matched the point probe to the displayed precision. In the 64³ two-mineral calcite trial, the sampled line measured 0.843 chamber units, with a difference of +0.741872 at A and +0.010022 at B. The browser checks covered outside and repeated endpoints, rapid keyboard picks followed by a live inventory check, touch at 390 and 320 pixels, and a flat profile with zero dissolved fluorite. The earlier probe, difference map, 15 browser benchmarks, and preview fallback passed again.
+
+### Downloading a line profile with its trial settings
+
+The **Download JSON** button saves the completed line as a `pattern-engine-line-profile` document with schema version 1. The browser captures the preset, rotation, and initial dissolved levels when the matched trials run. WebAssembly supplies the solver’s grid edge and step count. The profile records the selected mineral, normalized slice Y, and A and B locations in chamber coordinates so replay can use the same world-space line.
+
+The export serializes the original 64 GPU sample records in A-to-B order. Each record contains distance from A, both concentrations, and the signed difference. It keeps the floating-point sample precision independently of the chart’s rounded readout and color range. The browser creates the download from the existing profile data and ties it to the selected line.
+
+Chrome downloaded a non-default two-mineral calcite profile on desktop and a three-mineral profile with zero dissolved fluorite from a 320-pixel touch viewport. Fresh GPU labs replayed each file from its recipe and reproduced all 64 sample records exactly on this machine. A second desktop download was byte-for-byte identical after changing the color range and chart selection. The download became available after point B and disappeared when the slice changed.
+
+The 16 Rust tests and the existing Chrome checks for line profiles, point probes, growth trials, and browser benchmarks also passed.

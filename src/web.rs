@@ -48,6 +48,16 @@ pub fn calcite_facet_normals() -> Vec<f32> {
         .collect()
 }
 
+#[wasm_bindgen]
+pub fn shared_trial_grid_edge() -> u32 {
+    SIZE
+}
+
+#[wasm_bindgen]
+pub fn shared_trial_steps() -> u32 {
+    competition::STEPS
+}
+
 enum Experiment {
     Single(Mineral),
     Mixed,
