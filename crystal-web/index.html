@@ -32,6 +32,10 @@
           <img id="poster" class="still" src="./specimen.jpg" alt="Two halite crystals growing in one chamber">
           <canvas id="scene" tabindex="0" aria-label="Orbitable halite simulation" aria-describedby="view-help" hidden></canvas>
           <span id="probe-marker" class="probe-marker" aria-hidden="true" hidden></span>
+          <span id="profile-cursor" class="probe-marker profile-cursor" aria-hidden="true" hidden></span>
+          <span id="profile-segment" class="profile-segment" aria-hidden="true" hidden></span>
+          <span id="profile-start" class="profile-endpoint" aria-hidden="true" hidden>A</span>
+          <span id="profile-end" class="profile-endpoint" aria-hidden="true" hidden>B</span>
           <div class="viewport-top"><span class="state"><i id="dot" aria-hidden="true"></i><span id="state">Starting WebGPU</span></span><span class="grid-label">64³ volume</span></div>
           <div id="legend" class="legend" hidden>
             <span id="legend-halite"><i class="legend-solid"></i> <span id="legend-material">Solid</span></span>
@@ -50,6 +54,10 @@
               <span><output id="difference-high">+0.10</output><small>Higher in shared</small></span>
             </div>
           </div>
+          <div id="slice-tools" class="slice-tools modes" role="group" aria-label="Slice sampling tool" hidden>
+            <button type="button" id="sample-point" aria-pressed="true">Point probe</button>
+            <button type="button" id="sample-line" aria-pressed="false">Line profile</button>
+          </div>
           <div id="probe-readout" class="probe-readout" role="status" aria-atomic="true" hidden>
             <p id="probe-status"></p>
             <dl id="probe-values" class="probe-values" hidden>
@@ -57,6 +65,17 @@
               <div><dt>Alone</dt><dd id="probe-alone"></dd><dd id="probe-alone-liquid" class="probe-liquid"></dd></div>
               <div><dt>Difference</dt><dd id="probe-delta"></dd></div>
             </dl>
+          </div>
+          <div id="profile-readout" class="probe-readout" hidden>
+            <p id="profile-status" role="status"></p>
+            <div id="profile-result" hidden>
+              <ul class="profile-key" aria-label="Plot legend"><li>Shared</li><li>Alone</li><li>Difference</li></ul>
+              <canvas id="profile-chart" class="profile-chart" role="img" aria-label="Shared and isolated concentrations and their signed difference along the selected line"></canvas>
+              <label class="profile-sample" for="profile-sample">Sample along line
+                <input id="profile-sample" type="range" min="0" max="0" step="1" value="0">
+              </label>
+              <p id="profile-reading" class="profile-reading"></p>
+            </div>
           </div>
           <span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span>
           <span class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span>

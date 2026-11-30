@@ -78,7 +78,9 @@ Select **Map difference** to see the shared dissolved concentration minus the is
 
 Click or tap the map to read both concentrations, their signed difference, and each trial’s local effective liquid fraction. The marker shows the sampled pixel and the readout gives its X and Z coordinates on the slice in chamber units from −1 to +1. With keyboard focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Changing the color range preserves the sample. Choose another point after moving the camera, changing the slice, or selecting another mineral.
 
-Run the offscreen shader check with Deno to compare rendered pixels and probe values against a scalar calculation for both signs, zero, clipping, and interpolation.
+Select **Line profile** in the difference view and pick points A and B. The GPU samples 64 evenly spaced positions between the endpoints. The plots share a distance axis in chamber units, with zero distance at A. Move over the chart or use **Sample along line** to read the values at an individual position. With keyboard focus on the viewer, **Shift + arrows** move the cursor and **Enter** places an endpoint.
+
+Run the offscreen shader check with Deno to compare rendered pixels, point probes, and complete 64-sample profiles against a scalar calculation.
 
 ```sh
 deno run --allow-read=src/shaders/view.wgsl verify-difference.js

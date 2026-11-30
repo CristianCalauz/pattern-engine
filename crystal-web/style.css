@@ -77,12 +77,27 @@ h1 em { color: var(--amber); }
 .difference-ticks output { color: var(--ink); font: 0.86rem var(--mono); }
 .difference-ticks small { display: block; font-size: 0.78rem; }
 .probe-marker { position: absolute; z-index: 1; width: 19px; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--ink); border-radius: 50%; box-shadow: 0 0 0 1px #0b1814, inset 0 0 0 1px #0b1814; pointer-events: none; }
+.profile-cursor { border-style: dashed; }
+.profile-segment, .profile-endpoint { position: absolute; z-index: 1; pointer-events: none; }
+.profile-segment { height: 2px; background: var(--ink); box-shadow: 0 0 0 1px #10201b; transform-origin: left center; }
+.profile-endpoint { transform: translate(-50%, -50%); z-index: 2; min-width: 21px; padding: 2px 4px; border: 1px solid var(--ink); border-radius: 4px; background: #14231d; color: var(--ink); text-align: center; font: 0.75rem var(--mono); }
+.slice-tools { flex: 1 1 100%; justify-content: start; margin-bottom: 6px; }
+.slice-tools.modes button { flex: 0 1 auto; }
 .probe-readout { flex: 1 1 100%; min-width: 0; padding: 0 0 9px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 .probe-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; }
 .probe-values div { min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--background); }
 .probe-values dt { font-size: 0.79rem; }
 .probe-values dd { margin: 3px 0 0; color: var(--ink); font: clamp(0.77rem, 2.35vw, 0.93rem) var(--mono); }
 .probe-values .probe-liquid { color: var(--muted); font: 0.77rem/1.4 system-ui, sans-serif; }
+.profile-key { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 8px 0 6px; padding: 0; }
+.profile-key li { display: inline-flex; align-items: center; gap: 6px; }
+.profile-key li::before { content: ''; width: 17px; border-top: 2px solid #b1e2c1; }
+.profile-key li:nth-child(2)::before { border-top: 2px dashed #92bce6; }
+.profile-key li:nth-child(3)::before { border-color: #eec18a; }
+.profile-chart { display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); }
+.profile-sample { display: grid; gap: 1px; margin-top: 5px; }
+.profile-sample input { width: 100%; margin: 0; min-height: 24px; accent-color: var(--mint); }
+.profile-reading { color: var(--ink); font: 0.78rem/1.5 var(--mono); overflow-wrap: anywhere; }
 .times { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
 .times output { color: var(--ink); font-weight: 600; min-width: 3ch; }
 #trial-view-control { display: flex; align-items: center; gap: 8px; }

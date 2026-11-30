@@ -14,6 +14,8 @@ use crate::{
 
 const SIZE: u32 = 64;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
+const PROFILE_SAMPLES: usize = 64;
+const PROFILE_BYTES: u64 = std::mem::size_of::<[[f32; 4]; PROFILE_SAMPLES]>() as u64;
 
 fn js(error: impl ToString) -> JsValue {
     JsValue::from_str(&error.to_string())
@@ -70,7 +72,9 @@ pub struct Lab {
     render_layout: wgpu::BindGroupLayout,
     reference_layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
-    probe: DifferenceProbe,
+    probe: TrialSampler,
+    profile: TrialSampler,
+    profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
 }
 
@@ -85,57 +89,71 @@ struct TrialViews {
     references: Vec<wgpu::BindGroup>,
 }
 
-struct DifferenceProbe {
+struct TrialSampler {
     pipeline: wgpu::ComputePipeline,
     output: wgpu::Buffer,
     readback: wgpu::Buffer,
     group: wgpu::BindGroup,
 }
 
-impl DifferenceProbe {
+impl TrialSampler {
     fn new(
         device: &wgpu::Device,
-        view: &wgpu::BindGroupLayout,
-        isolated: &wgpu::BindGroupLayout,
+        [view, isolated]: [&wgpu::BindGroupLayout; 2],
         shader: &wgpu::ShaderModule,
+        kernel: &str,
+        bytes: u64,
+        endpoints: Option<&wgpu::Buffer>,
     ) -> Self {
-        let result_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Difference probe result"),
-            entries: &[buffer_binding(
-                0,
+        let mut entries = vec![buffer_binding(
+            0,
+            wgpu::ShaderStages::COMPUTE,
+            wgpu::BufferBindingType::Storage { read_only: false },
+        )];
+        if endpoints.is_some() {
+            entries.push(buffer_binding(
+                1,
                 wgpu::ShaderStages::COMPUTE,
-                wgpu::BufferBindingType::Storage { read_only: false },
-            )],
+                wgpu::BufferBindingType::Uniform,
+            ));
+        }
+        let result_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some(kernel),
+            entries: &entries,
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Difference probe layout"),
+            label: Some(kernel),
             bind_group_layouts: &[Some(view), Some(isolated), Some(&result_layout)],
             immediate_size: 0,
         });
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("Sample the difference cutaway"),
+            label: Some(kernel),
             layout: Some(&layout),
             module: shader,
-            entry_point: Some("probe_difference"),
+            entry_point: Some(kernel),
             compilation_options: Default::default(),
             cache: None,
         });
         let output = gpu::buffer(
             device,
-            "Difference probe result",
-            PROBE_BYTES,
+            "Trial sample output",
+            bytes,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
         let readback = gpu::buffer(
             device,
-            "Difference probe readback",
-            PROBE_BYTES,
+            "Trial sample readback",
+            bytes,
             wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         );
+        let mut buffers = vec![entry(0, &output)];
+        if let Some(endpoints) = endpoints {
+            buffers.push(entry(1, endpoints));
+        }
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Difference probe output"),
+            label: Some(kernel),
             layout: &result_layout,
-            entries: &[entry(0, &output)],
+            entries: &buffers,
         });
         Self {
             pipeline,
@@ -143,6 +161,29 @@ impl DifferenceProbe {
             readback,
             group,
         }
+    }
+
+    async fn sample(
+        &self,
+        gpu: &Gpu,
+        shared: &wgpu::BindGroup,
+        isolated: &wgpu::BindGroup,
+    ) -> Result<Vec<u8>, JsValue> {
+        let mut encoder = gpu.encoder("Sample trial fields");
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Sample the difference cutaway"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, shared, &[]);
+            pass.set_bind_group(1, isolated, &[]);
+            pass.set_bind_group(2, &self.group, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+        encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
+        gpu.queue.submit([encoder.finish()]);
+        gpu.map_bytes(&self.readback).await.map_err(js)
     }
 }
 
@@ -313,7 +354,28 @@ pub async fn create_lab(
         config.format,
         "difference",
     );
-    let probe = DifferenceProbe::new(&gpu.device, &layout, &reference_layout, &shader);
+    let probe = TrialSampler::new(
+        &gpu.device,
+        [&layout, &reference_layout],
+        &shader,
+        "probe_difference",
+        PROBE_BYTES,
+        None,
+    );
+    let profile_endpoints = gpu::buffer(
+        &gpu.device,
+        "Line profile endpoints",
+        16,
+        wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+    );
+    let profile = TrialSampler::new(
+        &gpu.device,
+        [&layout, &reference_layout],
+        &shader,
+        "profile_difference",
+        PROFILE_BYTES,
+        Some(&profile_endpoints),
+    );
     if let Some(error) = scope.pop().await {
         return Err(js(error));
     }
@@ -335,6 +397,8 @@ pub async fn create_lab(
         reference_layout,
         view,
         probe,
+        profile,
+        profile_endpoints,
         trials: None,
     };
     lab.reset(
@@ -549,21 +613,7 @@ impl Lab {
         self.gpu
             .queue
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
-        let mut encoder = self.gpu.encoder("Probe concentration difference");
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("Read one point on the cutaway"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.probe.pipeline);
-            pass.set_bind_group(0, shared, &[]);
-            pass.set_bind_group(1, isolated, &[]);
-            pass.set_bind_group(2, &self.probe.group, &[]);
-            pass.dispatch_workgroups(1, 1, 1);
-        }
-        encoder.copy_buffer_to_buffer(&self.probe.output, 0, &self.probe.readback, 0, PROBE_BYTES);
-        self.gpu.queue.submit([encoder.finish()]);
-        let bytes = self.gpu.map_bytes(&self.probe.readback).await.map_err(js)?;
+        let bytes = self.probe.sample(&self.gpu, shared, isolated).await?;
         let [
             shared,
             alone,
@@ -579,6 +629,48 @@ impl Lab {
         } else {
             Vec::new()
         })
+    }
+
+    pub async fn profile_difference(
+        &mut self,
+        x0: f32,
+        z0: f32,
+        x1: f32,
+        z1: f32,
+        channel: u32,
+        slice: f32,
+    ) -> Result<Vec<f32>, JsValue> {
+        let endpoints = [x0, z0, x1, z1];
+        // Ray intersections can round a few ulps outside the chamber bounds.
+        if !endpoints
+            .into_iter()
+            .all(|value| (-1.000_001..=1.000_001).contains(&value))
+            || !(-1.0..=1.0).contains(&slice)
+            || (x1 - x0).hypot(z1 - z0) < 1e-5
+        {
+            return Err(js("Choose two distinct points on the slice."));
+        }
+        let (mode, shared, isolated) = self.difference_fields(channel)?;
+        let uniforms = view_uniforms(
+            [self.config.width, self.config.height],
+            [0.0; 3],
+            mode,
+            channel,
+            slice,
+            0.0,
+            [0.0; 2],
+        );
+        self.gpu
+            .queue
+            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        self.gpu
+            .queue
+            .write_buffer(&self.profile_endpoints, 0, bytemuck::cast_slice(&endpoints));
+        let bytes = self.profile.sample(&self.gpu, shared, isolated).await?;
+        Ok(bytes
+            .chunks_exact(std::mem::size_of::<f32>())
+            .map(bytemuck::pod_read_unaligned)
+            .collect())
     }
 
     pub async fn benchmark(

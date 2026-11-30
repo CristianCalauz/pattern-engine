@@ -4,15 +4,13 @@ struct View {
     material: vec4f, // mineral/chamber mode, difference scale, probe pixel X/Y
 }
 
-struct ProbeResult {
-    concentrations: vec4f, // shared, alone, difference, hit flag
-    location: vec4f,       // shared liquid fraction, alone liquid fraction, X, Z
-}
+const PROFILE_SAMPLES = 64u;
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> field: array<vec2f>;
 @group(1) @binding(0) var<storage, read> isolated_field: array<vec2f>;
-@group(2) @binding(0) var<storage, read_write> probe: ProbeResult;
+@group(2) @binding(0) var<storage, read_write> samples: array<vec4f>;
+@group(2) @binding(1) var<uniform> endpoints: vec4f; // start X/Z, end X/Z
 
 @vertex fn triangle(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     let corners = array(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3));
@@ -282,11 +280,20 @@ fn probe_difference() {
     let ray = chamber_ray(view.material.zw);
     let slice = slice_distance(ray);
     if (!hits_slice(ray, slice)) {
-        probe = ProbeResult(vec4f(0.0), vec4f(0.0));
+        samples[0] = vec4f(0.0);
+        samples[1] = vec4f(0.0);
         return;
     }
     let point = ray.camera + ray.direction * slice;
     let values = sample_trials(point);
-    probe.concentrations = vec4f(values.xy, values.x - values.y, 1.0);
-    probe.location = vec4f(values.zw, point.xz);
+    samples[0] = vec4f(values.xy, values.x - values.y, 1.0);
+    samples[1] = vec4f(values.zw, point.xz);
+}
+
+@compute @workgroup_size(PROFILE_SAMPLES)
+fn profile_difference(@builtin(local_invocation_index) i: u32) {
+    let step = f32(i) / f32(PROFILE_SAMPLES - 1u);
+    let point = mix(endpoints.xy, endpoints.zw, step);
+    let values = sample_trials(vec3f(point.x, view.angle.w, point.y));
+    samples[i] = vec4f(step * distance(endpoints.xy, endpoints.zw), values.xy, values.x - values.y);
 }

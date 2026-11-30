@@ -2,6 +2,10 @@ const size = 33;
 const bytesPerRow = 256;
 const distance = 2.58;
 const probeBytes = 8 * Float32Array.BYTES_PER_ELEMENT;
+const profileSamples = 64;
+const profileBytes = profileSamples * 4 * Float32Array.BYTES_PER_ELEMENT;
+const endpoints = new Float32Array([-.38, -.17, .42, .28]);
+const sliceHeight = .23;
 const neutral = [37, 53, 48];
 const less = [116, 191, 255];
 const more = [255, 185, 113];
@@ -66,33 +70,35 @@ const cases = [
   },
 ];
 
-function fields({ count, mineral, shared, alone }) {
+function fields({ count, mineral, shared, alone, offsetX }) {
   const chamber = new Float32Array(8 * count * 2);
   const control = new Float32Array(chamber.length);
   for (let voxel = 0; voxel < 8; voxel++) {
     const x = voxel % 2;
+    const layer = offsetX ? .06 * ((voxel >> 1) & 1) : 0;
     const chamberSolid = .20 + .30 * x;
     const controlSolid = .08 + .20 * x;
     for (let phase = 0; phase < count; phase++) {
       const index = 2 * (voxel * count + phase);
-      const level = phase === mineral ? shared[x] : .12 + .21 * phase;
+      const level = phase === mineral ? shared[x] + layer : .12 + .21 * phase;
       chamber[index] = level * (1 - .92 * chamberSolid);
       chamber[index + 1] = chamberSolid / count;
     }
     const index = 2 * (voxel * count + mineral);
-    control[index] = alone[x] * (1 - .92 * controlSolid);
+    control[index] = (alone[x] - layer) * (1 - .92 * controlSolid);
     control[index + 1] = controlSolid;
   }
   return [chamber, control];
 }
 
-function referenceSample(data, { count, mineral }, x) {
+function referenceSample(data, { count, mineral }, [x, y, z]) {
   // At yaw zero on the middle row, pixel X maps to world X = distance * offset / size.
-  // The 2³ field uses X + 0.5 for the x interpolation weight and 0.5 for y and z.
+  // Within the inner 2³ footprint, each coordinate plus 0.5 is its interpolation weight.
   let dissolved = 0;
   let solid = 0;
   for (let voxel = 0; voxel < 8; voxel++) {
-    const weight = (voxel % 2 === 0 ? 0.5 - x : 0.5 + x) / 4;
+    const weight = (voxel & 1 ? 0.5 + x : 0.5 - x) *
+      (voxel & 2 ? 0.5 + y : 0.5 - y) * (voxel & 4 ? 0.5 + z : 0.5 - z);
     dissolved += weight * data[2 * (voxel * count + mineral)];
     for (let phase = 0; phase < count; phase++) {
       solid += weight * data[2 * (voxel * count + phase) + 1];
@@ -149,6 +155,10 @@ try {
     layout: 'auto',
     compute: { module, entryPoint: 'probe_difference' },
   });
+  const profilePipeline = await device.createComputePipelineAsync({
+    layout: 'auto',
+    compute: { module, entryPoint: 'profile_difference' },
+  });
   const texture = device.createTexture({
     size: [size, size],
     format: 'rgba8unorm',
@@ -171,6 +181,22 @@ try {
     layout: probePipeline.getBindGroupLayout(2),
     entries: [{ binding: 0, resource: { buffer: sample } }],
   });
+  const lineOutput = device.createBuffer({
+    size: profileBytes,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+  });
+  const lineReadback = device.createBuffer({
+    size: profileBytes,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  const lineInput = upload(endpoints, GPUBufferUsage.UNIFORM);
+  const lineGroup = device.createBindGroup({
+    layout: profilePipeline.getBindGroupLayout(2),
+    entries: [
+      { binding: 0, resource: { buffer: lineOutput } },
+      { binding: 1, resource: { buffer: lineInput } },
+    ],
+  });
   function recordProbe(encoder, [shared, alone]) {
     const pass = encoder.beginComputePass();
     pass.setPipeline(probePipeline);
@@ -182,12 +208,62 @@ try {
     encoder.copyBufferToBuffer(sample, 0, sampleReadback, 0, probeBytes);
   }
 
+  async function checkProfile(test, input, uniforms, chamber, control) {
+    device.queue.writeBuffer(uniforms, 28, new Float32Array([sliceHeight]));
+    const [shared, alone] = trialGroups(
+      profilePipeline,
+      uniforms,
+      chamber,
+      control,
+    );
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(profilePipeline);
+    pass.setBindGroup(0, shared);
+    pass.setBindGroup(1, alone);
+    pass.setBindGroup(2, lineGroup);
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    encoder.copyBufferToBuffer(lineOutput, 0, lineReadback, 0, profileBytes);
+    device.queue.submit([encoder.finish()]);
+    await lineReadback.mapAsync(GPUMapMode.READ);
+    const actual = new Float32Array(lineReadback.getMappedRange()).slice();
+    lineReadback.unmap();
+
+    const [x0, z0, x1, z1] = endpoints;
+    const length = Math.hypot(x1 - x0, z1 - z0);
+    let error = 0;
+    for (let i = 0; i < profileSamples; i++) {
+      const step = i / (profileSamples - 1);
+      const p = [x0 + (x1 - x0) * step, sliceHeight, z0 + (z1 - z0) * step];
+      const [cShared] = referenceSample(input[0], test, p);
+      const [cAlone] = referenceSample(input[1], test, p);
+      const expected = [step * length, cShared, cAlone, cShared - cAlone];
+      error = Math.max(
+        error,
+        ...expected.map((value, j) => Math.abs(value - actual[4 * i + j])),
+      );
+    }
+    if (!(error <= 1e-6)) {
+      throw new Error(`${test.name} line profile error ${error}`);
+    }
+    return error;
+  }
+
   for (const test of cases) {
     const input = fields(test);
     const offsetX = test.offsetX ?? 0;
     const worldX = distance * offsetX / size;
-    const [sharedValue, sharedLiquid] = referenceSample(input[0], test, worldX);
-    const [aloneValue, aloneLiquid] = referenceSample(input[1], test, worldX);
+    const [sharedValue, sharedLiquid] = referenceSample(input[0], test, [
+      worldX,
+      0,
+      0,
+    ]);
+    const [aloneValue, aloneLiquid] = referenceSample(input[1], test, [
+      worldX,
+      0,
+      0,
+    ]);
     const delta = sharedValue - aloneValue;
     const expectedProbe = [
       sharedValue,
@@ -296,13 +372,22 @@ try {
         throw new Error('A point outside the slice returned probe data.');
       }
     }
+    const profileError = await checkProfile(
+      test,
+      input,
+      uniforms,
+      chamber,
+      control,
+    );
     uniforms.destroy();
     chamber.destroy();
     control.destroy();
     console.log(
       `${test.name} · difference ${delta.toFixed(5)} · RGB ${
         pixel.slice(0, 3)
-      } · probe error ${probeError.toExponential(2)}`,
+      } · probe error ${probeError.toExponential(2)} · 64-point error ${
+        profileError.toExponential(2)
+      }`,
     );
   }
 } finally {
