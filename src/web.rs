@@ -437,8 +437,15 @@ pub async fn create_lab(
         1,
         None,
     );
-    let attachment_profile =
-        AttachmentProfile::new(&gpu.device, &layout, SIZE, Reduction::Rectangular([32, 2]));
+    let attachment_profile = AttachmentProfile::new(
+        &gpu.device,
+        &layout,
+        SIZE,
+        Reduction::Rectangular {
+            tile: [32, 2],
+            cache_neighbors: false,
+        },
+    );
     let profile_endpoints = gpu::buffer(
         &gpu.device,
         "Line profile endpoints",

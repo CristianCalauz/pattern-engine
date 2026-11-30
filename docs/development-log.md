@@ -626,3 +626,26 @@ The browser now uses 32 × 2. It tied or improved on the stripe in each nearby-p
 The offscreen fixture places two empty voxels on different layers. Five contributing faces raise the wall voxel to 0.15 dissolved supply and four raise the corner voxel to 0.12, putting them on opposite sides of the 0.13 threshold. The corner sits in the last tile on both axes. All ten configurations matched the scalar counts on both backends, including the partial tiles at 33³ and the native cases at 12³, 17³, and 160³.
 
 Chrome confirmed the selected rectangle dispatched 2 × 64 × 32 workgroups and preserved the attachment chart and playback while a readback stayed mapped. The WebAssembly release build, 18 Rust tests, 11 Deno tests, native fusion regressions, and all 15 Chrome benchmark combinations passed. Chrome also passed the point probe, line profiles, and replay.
+
+### Caching attachment face neighbors
+
+The native benchmark now stages the X–Z plane and its four border strips in workgroup memory for 32 × 2 and 16 × 4 tiles. Lanes outside a partial tile fill clamped cells so adjacent valid lanes see the correct reflected neighbor. The workgroup synchronizes before reading the cached plane. Each valid lane then loads its two Y neighbors directly and applies the shared six-face stencil in the same order.
+
+A full 64-lane direct tile issues 448 explicit storage reads, seven per voxel. The 32 × 2 cache issues 260 reads from storage, including 68 border reads and 128 Y-neighbor reads. The 16 × 4 cache issues 232 reads. These are counts of individual shader loads. The GPU pass also includes shared-memory accesses and synchronization.
+
+The native sweeps used fresh and step-96 scalar fields, three warm-ups, and 21 recorded samples per configuration on the RTX 5070 Ti. Values below are the ranges of GPU pass medians in µs across two 64³ nearby-pair sweeps. Direct3D 12 used DXC.
+
+| 64³ nearby pair | 32 × 2 direct | 32 × 2 cached | 16 × 4 direct | 16 × 4 cached |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan fresh | 6.78–6.94 | 6.98–7.01 | 6.66–6.78 | 6.62–7.14 |
+| Vulkan pre-grown | 6.66 | 6.88 | 6.75–6.85 | 6.66–6.88 |
+| Direct3D 12 fresh | 8.19 | 11.36–11.46 | 8.22–8.26 | 10.88 |
+| Direct3D 12 pre-grown | 8.22–8.26 | 11.39 | 8.19–8.26 | 10.94–10.98 |
+
+The 32 × 2 cache issued 42% fewer explicit storage reads per full tile. Its nearby-pair passes took 38–40% longer on Direct3D 12 and 0.07–0.22 µs longer on Vulkan. The 16 × 4 result varied on Vulkan and took longer in all four nearby-pair comparisons on Direct3D 12. The browser uses the direct 32 × 2 layout.
+
+The single-seed sweeps also covered 33³, 64³, 96³, and 128³. For 128³ pre-grown, the first 32 × 2 comparison went from 27.36 to 33.60 µs on Vulkan and from 44.96 to 71.01 µs on Direct3D 12. Repeat sweeps confirmed the longer cached passes at 96³ and 128³ on both backends.
+
+The offscreen verifier now checks 1,067 layer counts per configuration and backend. Its seam fixture places a lone support voxel at X = 32 and Z = 2, where adjacent cells need data from another tile. At 33³ this source also lies on a reflecting face in a partial tile. All twelve configurations matched the scalar counts.
+
+The native 12³, 17³, and 160³ cases and fusion checks passed on both backends. The WebAssembly release build, 18 Rust tests, 11 Deno tests, and all 15 Chrome benchmark combinations passed. Chrome also confirmed the direct 32 × 2 dispatch, attachment playback during readback, point and line probes, and replay.

@@ -1,6 +1,8 @@
 override ATTACHMENT_COUNT_LANES: u32 = 64u;
 override ATTACHMENT_TILE_X: u32 = 16u;
 override ATTACHMENT_TILE_Z: u32 = 4u;
+override ATTACHMENT_CACHE_ROW = ATTACHMENT_TILE_X + 2u;
+override ATTACHMENT_CACHE_CELLS = ATTACHMENT_CACHE_ROW * (ATTACHMENT_TILE_Z + 2u);
 override PROFILE_DIFFUSION: u32 = 0u;
 const DIFFUSE_ALL = 0u;
 const CHECK_SUPPORT_FIRST = 1u;
@@ -9,6 +11,7 @@ const CHECK_SUPPORT_FIRST = 1u;
 @group(1) @binding(1) var<storage, read_write> layer_counts: array<u32>;
 
 var<workgroup> attachment_votes: array<u32, ATTACHMENT_COUNT_LANES>;
+var<workgroup> attachment_cache: array<SingleCell, ATTACHMENT_CACHE_CELLS>;
 
 fn has_layer_support(solid: f32, faces: array<f32, 6>) -> bool {
     let support_x = max(faces[0], faces[1]);
@@ -93,6 +96,47 @@ fn profile_attachment_rect(@builtin(global_invocation_id) id: vec3u, @builtin(lo
     var vote = 0u;
     if (id.x < edge && id.z < edge) {
         vote = attachment_vote(vec3i(id));
+    }
+    count_tile(id.y, lane, vote);
+}
+
+@compute @workgroup_size(ATTACHMENT_TILE_X, 1, ATTACHMENT_TILE_Z)
+fn profile_attachment_rect_cached(
+    @builtin(global_invocation_id) id: vec3u,
+    @builtin(local_invocation_id) local: vec3u,
+    @builtin(local_invocation_index) lane: u32,
+) {
+    let q = vec3i(id);
+    let row = ATTACHMENT_CACHE_ROW;
+    let i = (local.z + 1u) * row + local.x + 1u;
+    // Overhang lanes fill clamped cells before the barrier so edge voxels can reuse them.
+    attachment_cache[i] = halite_voxel(cell_index(q));
+    if (local.x == 0u) {
+        attachment_cache[i - 1u] = halite_voxel(cell_index(q - vec3i(1, 0, 0)));
+    }
+    if (local.x == ATTACHMENT_TILE_X - 1u) {
+        attachment_cache[i + 1u] = halite_voxel(cell_index(q + vec3i(1, 0, 0)));
+    }
+    if (local.z == 0u) {
+        attachment_cache[i - row] = halite_voxel(cell_index(q - vec3i(0, 0, 1)));
+    }
+    if (local.z == ATTACHMENT_TILE_Z - 1u) {
+        attachment_cache[i + row] = halite_voxel(cell_index(q + vec3i(0, 0, 1)));
+    }
+    workgroupBarrier();
+
+    var vote = 0u;
+    let edge = u32(view.angle.z);
+    if (id.x < edge && id.z < edge) {
+        let center = attachment_cache[i];
+        let neighbors = array(
+            attachment_cache[i - 1u], attachment_cache[i + 1u],
+            halite_voxel(cell_index(q - vec3i(0, 1, 0))),
+            halite_voxel(cell_index(q + vec3i(0, 1, 0))),
+            attachment_cache[i - row], attachment_cache[i + row],
+        );
+        let transport = diffuse_and_support(center, neighbors, view.material.z);
+        vote = select(0u, 1u, reaches_attachment(center.solid, transport.x > view.material.w, transport.y));
     }
     count_tile(id.y, lane, vote);
 }

@@ -33,7 +33,10 @@ pub(crate) fn field_layout(
 pub(crate) enum Reduction {
     #[cfg(not(target_arch = "wasm32"))]
     Tiled(u32, ProfileDiffusion),
-    Rectangular([u32; 2]),
+    Rectangular {
+        tile: [u32; 2],
+        cache_neighbors: bool,
+    },
     #[cfg(not(target_arch = "wasm32"))]
     ByLayer,
 }
@@ -73,8 +76,15 @@ impl AttachmentProfile {
                 [(size * size).div_ceil(lanes), size, 1],
                 diffusion,
             ),
-            Reduction::Rectangular([x, z]) => (
-                "profile_attachment_rect",
+            Reduction::Rectangular {
+                tile: [x, z],
+                cache_neighbors,
+            } => (
+                if cache_neighbors {
+                    "profile_attachment_rect_cached"
+                } else {
+                    "profile_attachment_rect"
+                },
                 [x, z],
                 0,
                 [size.div_ceil(x), size, size.div_ceil(z)],
@@ -317,7 +327,7 @@ pub async fn benchmark(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-const KERNELS: [(Reduction, &str); 10] = [
+const KERNELS: [(Reduction, &str); 12] = [
     (
         Reduction::Tiled(32, ProfileDiffusion::AllCells),
         "Tiled (32)",
@@ -326,9 +336,41 @@ const KERNELS: [(Reduction, &str); 10] = [
         Reduction::Tiled(64, ProfileDiffusion::AllCells),
         "Tiled (64)",
     ),
-    (Reduction::Rectangular([32, 2]), "Rect (32x2)"),
-    (Reduction::Rectangular([16, 4]), "Rect (16x4)"),
-    (Reduction::Rectangular([8, 8]), "Rect (8x8)"),
+    (
+        Reduction::Rectangular {
+            tile: [32, 2],
+            cache_neighbors: false,
+        },
+        "Rect (32x2)",
+    ),
+    (
+        Reduction::Rectangular {
+            tile: [32, 2],
+            cache_neighbors: true,
+        },
+        "Cached (32x2)",
+    ),
+    (
+        Reduction::Rectangular {
+            tile: [16, 4],
+            cache_neighbors: false,
+        },
+        "Rect (16x4)",
+    ),
+    (
+        Reduction::Rectangular {
+            tile: [16, 4],
+            cache_neighbors: true,
+        },
+        "Cached (16x4)",
+    ),
+    (
+        Reduction::Rectangular {
+            tile: [8, 8],
+            cache_neighbors: false,
+        },
+        "Rect (8x8)",
+    ),
     (
         Reduction::Tiled(128, ProfileDiffusion::AllCells),
         "Tiled (128)",

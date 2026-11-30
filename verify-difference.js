@@ -175,6 +175,12 @@ async function checkAttachmentProfiles(viewSources) {
     ...[[32, 2], [16, 4], [8, 8]].map((
       [x, z],
     ) => [`Rect (${x}x${z})`, 'profile_attachment_rect', x * z, 0, 0, [x, z]]),
+    ...[[32, 2], [16, 4]].map((
+      [x, z],
+    ) => [`Cached (${x}x${z})`, 'profile_attachment_rect_cached', x * z, 0, 0, [
+      x,
+      z,
+    ]]),
     ['Tiled gated', 'profile_attachment', 64, 0, 1],
     ['Tiled staged', 'profile_attachment', 64, 0, 2],
     ['One layer', 'profile_attachment_by_layer', 256, 1, 0],
@@ -375,6 +381,26 @@ async function checkAttachmentProfiles(viewSources) {
     console.log(
       `${edge}³ · all reducers matched every layer on six uniform fields and the wall and corner inflow case`,
     );
+
+    for (let i = 0; i < voxels.length; i += 2) voxels.set([0.4, 0], i);
+    // The support source crosses the X seam of a 32-wide tile and the Z seam of a 2-row tile.
+    const supportCell = (2 * edge + mid) * edge + 32;
+    voxels.set([0.2, 0.5], 2 * supportCell);
+    device.queue.writeBuffer(fields[current], 0, voxels);
+    const seams = await verify('Support across tile seams');
+    if (
+      !seams.every((count, layer) =>
+        count ===
+          (layer === mid
+            ? (edge === 33 ? 4 : 5)
+            : Number(Math.abs(layer - mid) === 1))
+      )
+    ) {
+      throw new Error(
+        `${edge}³ seam fixture should count the support voxel and each valid face neighbor`,
+      );
+    }
+    console.log(`${edge}³ · all reducers matched support across tile seams`);
 
     const center = (edge - 1) / 2;
     for (let i = 0; i < edge ** 3; i++) {
