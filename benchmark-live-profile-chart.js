@@ -12,22 +12,35 @@ const repeats = options.filter((value) => /^--repeats=[1-9]\d*$/.test(value));
 const selectedIntervals = options.filter((value) =>
   /^--interval=(125|250|500)$/.test(value)
 );
-const sweep = options.includes('--sweep-intervals');
+const selectedBatches = options.filter((value) =>
+  /^--batch=(2|4|8)$/.test(value)
+);
+const sweepIntervals = options.includes('--sweep-intervals');
+const sweepBatches = options.includes('--sweep-batches');
 if (
   !chrome || !recipe || adapters.length > 1 || repeats.length > 1 ||
-  selectedIntervals.length > 1 || (sweep && selectedIntervals.length) ||
+  selectedIntervals.length > 1 ||
+  (sweepIntervals && selectedIntervals.length) ||
+  selectedBatches.length > 1 || (sweepBatches && selectedBatches.length) ||
   adapters.length + repeats.length + selectedIntervals.length +
-        Number(sweep) !== options.length
+        selectedBatches.length + Number(sweepIntervals) +
+        Number(sweepBatches) !== options.length
 ) {
   throw new Error(
-    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3] [--interval=125|250|500 or --sweep-intervals]',
+    'Usage: benchmark-live-profile-chart.js CHROME SAVED_RUN_JSON [--adapter-luid=HIGH,LOW] [--repeats=3] [--interval=125|250|500 or --sweep-intervals] [--batch=2|4|8 or --sweep-batches]',
   );
 }
 const path = await Deno.realPath(recipe);
 const saved = parsePairedProfileFile(await Deno.readTextFile(path));
-const intervals = sweep
+const intervals = sweepIntervals
   ? [125, 250, 500]
   : [Number(selectedIntervals[0]?.split('=')[1] ?? 250)];
+const batches = sweepBatches
+  ? [2, 4, 8]
+  : [Number(selectedBatches[0]?.split('=')[1] ?? 2)];
+const playbackSettings = batches.flatMap((batch) =>
+  intervals.map((interval) => ({ batch, interval }))
+);
 const count = repeats.length ? Number(repeats[0].split('=')[1]) : 3;
 if (!Number.isSafeInteger(count)) {
   throw new Error('Pass a safe integer to --repeats.');
@@ -52,7 +65,7 @@ function captureAdapter() {
 }
 
 // The lab still owns scheduling, rendering, and reading its chart samples.
-async function observePlayback(page, startStep, repeats, duration, intervals) {
+async function observePlayback(page, startStep, repeats, duration, settings) {
   const { el, ready } = page();
   const { Lab } = await import('/pkg/pattern_engine.js');
   const frame = Lab.prototype.frame;
@@ -61,6 +74,7 @@ async function observePlayback(page, startStep, repeats, duration, intervals) {
   const slice = el('slice');
   const renderer = el('live-paired-renderer');
   const intervalControl = el('live-paired-interval');
+  const batchControl = el('growth-batch');
   const play = el('play');
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const nextFrame = () =>
@@ -128,12 +142,12 @@ async function observePlayback(page, startStep, repeats, duration, intervals) {
     const paths = repeat % 2
       ? ['resident', 'readback']
       : ['readback', 'resident'];
-    const first = repeat % intervals.length;
-    const ordered = [...intervals.slice(first), ...intervals.slice(0, first)];
-    const conditions = ordered.flatMap((interval) =>
-      paths.map((path) => ({ interval, path }))
+    const first = repeat % settings.length;
+    const ordered = [...settings.slice(first), ...settings.slice(0, first)];
+    const conditions = ordered.flatMap((setting) =>
+      paths.map((path) => ({ ...setting, path }))
     );
-    for (const { interval, path } of conditions) {
+    for (const { interval, batch, path } of conditions) {
       await ready(
         () => !el('restore-paired-profile').disabled,
         'the saved workload',
@@ -153,6 +167,7 @@ async function observePlayback(page, startStep, repeats, duration, intervals) {
       }
       intervalControl.value = String(interval);
       intervalControl.dispatchEvent(new Event('change', { bubbles: true }));
+      batchControl.value = String(batch);
       renderer.value = path;
       renderer.dispatchEvent(new Event('change', { bubbles: true }));
       slice.value = '0';
@@ -200,7 +215,11 @@ async function observePlayback(page, startStep, repeats, duration, intervals) {
       active = undefined;
       if (
         renderer.value !== path || Number(intervalControl.value) !== interval ||
-        frames.some((shot) => shot.chart && shot.chart !== path) ||
+        Number(batchControl.value) !== batch ||
+        frames.some((shot) =>
+          (shot.chart && shot.chart !== path) ||
+          (shot.steps && shot.steps !== batch)
+        ) ||
         !frames.length || !updates.length || el('view-error').hidden === false
       ) {
         throw new Error('Playback did not complete on the selected path');
@@ -209,6 +228,7 @@ async function observePlayback(page, startStep, repeats, duration, intervals) {
         repeat: repeat + 1,
         renderer: path,
         sample_interval_ms: interval,
+        growth_batch_steps: batch,
         viewport,
         window_ms: windowMs,
         frames,
@@ -273,7 +293,7 @@ await withBenchmarkChrome(chrome, flags, async (send) => {
       saved.workload.step,
       count,
       durationMs,
-      JSON.stringify(intervals),
+      JSON.stringify(playbackSettings),
     ].join(', ') + ')',
   );
   const { product } = await send('Browser.getVersion');

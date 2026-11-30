@@ -44,6 +44,7 @@ const profileFile = el('profile-file');
 const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
+const growthBatch = el('growth-batch');
 const salt = el('salt');
 const haliteMinimumDissolved = salt.min;
 const calciteLevel = el('calcite-level');
@@ -184,6 +185,8 @@ function updateControls() {
   const disabled = !lab || Boolean(activity);
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
   const halite = mineral.value === 'halite';
+  el('growth-batch-control').hidden = !halite;
+  growthBatch.disabled = disabled || !halite;
   runProfileBenchmark.disabled = disabled || !halite;
   runResidentChart.disabled = disabled || !halite;
   liveProfileRenderer.disabled = liveProfileInterval.disabled = disabled || !halite;
@@ -395,7 +398,8 @@ function updateFrame(now) {
   const active = lab;
   try {
     const trial = viewedTrial();
-    let steps = trial === undefined && growing && now - lastAdvance >= 40 ? 2 : 0;
+    const advance = trial === undefined && growing && now - lastAdvance >= 40;
+    let steps = advance ? (mineral.value === 'halite' ? Number(growthBatch.value) : 2) : 0;
     if (reset) {
       resetField(active);
       steps = 0;

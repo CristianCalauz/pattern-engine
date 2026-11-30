@@ -1069,3 +1069,26 @@ The third Radeon packed-readback window at 500 ms completed eight charts and abo
 The separate Radeon 500 ms repeat added three windows per renderer. All 180 slice inputs completed, and the largest gap between completed frames was 70 ms. Its cutaway p95 medians were 31.3 ms for packed readback and 27.9 ms for GPU-resident, with ranges of 27.6–37.8 ms and 25.8–29.4 ms. The download contains both batches, including the original stalled window.
 
 Chrome verified interval changes during playback on both renderers, keyboard selection, the paused chart, and the transition back to the interactive chart. The live controls fit a 360 px viewport. The case-study charts and complete archive worked at desktop and mobile widths down to 320 px with WebGPU disabled. The default runner still measured both renderers at 250 ms, and all 20 Deno tests passed.
+
+### Batching growth during chart playback
+
+**Steps per submission** in the Halite chamber sets the playback batch to two, four, or eight steps. The control applies to the next eligible growth submission, using the same 40 ms scheduling threshold. The two-step option is the default. Changing the control during pause keeps the current growth step.
+
+The Chrome runner accepts `--batch=2|4|8` and `--sweep-batches`. The growth-batch sweep holds the chart interval at 250 ms. Each six-second window begins with the chart populated on the restored 96³ halite field at step 96, using nearby seeds, a 0.64 initial dissolved level, and an 18° rotation. The runner alternates renderer order and rotates the batch order across repeats. It sends the same 30 slice inputs in each window. [Playback runner](../benchmark-live-profile-chart.js)
+
+The report counts completed simulation steps and completed growth submissions per second. Cutaway latency is measured from each slice input to the first completed frame using the requested slice. Larger batches advance the field further in the same wall-clock window. The timings therefore include the changing halite field and the frame work under each setting.
+
+Each adapter ran three windows per batch size and renderer, for 36 windows in standard headless Chrome 158.0.8127.37. All 1,080 slice inputs reached a completed frame. Values show packed readback followed by GPU-resident. Throughput is the median across windows. The latency column gives the median and range of the window p95 values. [Growth-batch charts](../crystal-web/paired-profile-study.html#growth-batches) · [Playback telemetry](../crystal-web/live-profile-batch-data.json)
+
+| Adapter | Steps per submission | Growth steps/s | Cutaway p95 (ms) |
+| --- | ---: | ---: | ---: |
+| GeForce RTX 5070 Ti | 2 | 40.00 / 40.00 | 20.6 [19.6–21.8] / 20.4 [19.4–21.5] |
+| GeForce RTX 5070 Ti | 4 | 79.98 / 80.00 | 21.5 [20.5–22.3] / 20.2 [20.1–21.3] |
+| GeForce RTX 5070 Ti | 8 | 159.99 / 159.99 | 19.6 [19.1–22.0] / 19.1 [19.0–20.8] |
+| Integrated Radeon | 2 | 39.99 / 40.00 | 26.9 [26.8–26.9] / 28.0 [28.0–29.4] |
+| Integrated Radeon | 4 | 80.00 / 80.00 | 30.9 [29.5–31.2] / 29.9 [29.3–30.1] |
+| Integrated Radeon | 8 | 159.95 / 159.90 | 38.9 [37.6–39.0] / 39.5 [38.4–40.0] |
+
+Growth submission medians stayed near 20/s, and chart medians stayed near 3.7 updates/s. The larger batches advanced more simulation steps in each completed submission. The GeForce cutaway ranges overlapped between the two-step and eight-step cases. On Radeon they separated, with an increase of about 12 ms in p95 for packed readback and 11.5 ms for the resident chart.
+
+All three batch sizes produced identical voxel bytes within each adapter at step 144. The SHA-256 fingerprint began with `37996355acf1` on the GeForce and `009dae3bd8cf` on Radeon. Chrome verified changing the batch during playback, holding the paused field, keyboard controls, and 360 px lab layout. The case-study charts and downloads worked down to 320 px with WebGPU disabled. The existing interval command still used the two-step default, and all 21 Deno tests passed.

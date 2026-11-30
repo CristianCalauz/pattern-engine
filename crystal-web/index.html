@@ -492,6 +492,14 @@
             <button type="button" id="play" class="primary" aria-pressed="false">Play</button>
             <button type="button" id="reset">Restart</button>
           </div>
+          <div class="control" id="growth-batch-control">
+            <label for="growth-batch">Steps per submission</label>
+            <select id="growth-batch">
+              <option value="2">2 steps</option>
+              <option value="4">4 steps</option>
+              <option value="8">8 steps</option>
+            </select>
+          </div>
           <div class="replay-control">
             <button type="button" id="replay-profile" disabled>Replay JSON</button>
             <input type="file" id="profile-file" accept=".json,application/json" hidden>

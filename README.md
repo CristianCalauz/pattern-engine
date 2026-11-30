@@ -53,6 +53,8 @@ The playback runner accepts `--adapter-luid=HIGH,LOW` on Windows and `--repeats=
 
 **Sample interval** sets the live chart period to 125, 250, or 500 ms. The default is 250 ms. Append `--interval=125` to measure one setting or `--sweep-intervals` to measure all three. The report includes chart and growth rates and the cutaway latency percentiles. [Interval sweep results](docs/development-log.md#varying-the-live-chart-sample-interval)
 
+Halite’s **Steps per submission** control sets the playback batch to 2, 4, or 8, with 2 as the default. Append `--batch=4` to measure one batch size or `--sweep-batches` to compare all three. The report counts completed growth steps and submissions separately. [Growth-batch results](docs/development-log.md#batching-growth-during-chart-playback)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

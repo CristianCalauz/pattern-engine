@@ -54,3 +54,29 @@ Deno.test('a window with only unfinished inputs reports unavailable latency', ()
     );
   }
 });
+
+Deno.test('playback groups equal intervals by growth batch and counts growth submissions', () => {
+  const play = (growth_batch_steps, frames) => ({
+    growth_batch_steps,
+    sample_interval_ms: 250,
+    renderer: 'resident',
+    window_ms: 1000,
+    chart_updates: [],
+    frames: frames.map((steps) => ({ steps })),
+    cutaway_inputs: [],
+  });
+  const [baseline, larger] = summarizePlaybackRuns([
+    play(undefined, [0, 2, 2]),
+    play(8, [8, 0, 8, 8]),
+  ]);
+  if (
+    baseline.growth_batch_steps !== 2 ||
+    baseline.growth_steps_per_second.median !== 4 ||
+    baseline.growth_submissions_per_second.median !== 2 ||
+    larger.growth_batch_steps !== 8 ||
+    larger.growth_steps_per_second.median !== 24 ||
+    larger.growth_submissions_per_second.median !== 3
+  ) {
+    throw new Error('Growth batches were combined or counted incorrectly.');
+  }
+});

@@ -290,6 +290,14 @@
   --chart-label: 6ch;
 }
 
+.study-batch-chart {
+  --chart-label: 7ch;
+}
+
+.study-batch-throughput {
+  --chart-value: 11ch;
+}
+
 .study-completion-row > span:first-child {
   grid-row: auto;
 }

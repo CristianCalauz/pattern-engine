@@ -36,6 +36,8 @@ The Halite cutaway can draw both live profile paths during growth. The playback 
 
 The live charts support 125, 250, and 500 ms sampling. The 96³ sweep measured the completed chart rate and cutaway latency on both GPUs, including a separate repeat of the stalled Radeon condition. [Interval sweep](development-log.md#varying-the-live-chart-sample-interval)
 
-**Compare growth batch sizes during playback.** Measure how two, four, and eight steps per submission affect growth throughput and cutaway latency with live charts active.
+Halite playback supports two, four, and eight steps per submission. The 96³ sweep measures growth throughput, chart cadence, and cutaway response at each setting on both GPUs. [Growth-batch comparison](development-log.md#batching-growth-during-chart-playback)
+
+**Measure where larger grids saturate playback.** Compare the same growth batches at 128³ and 160³ to see when completed submissions slow and cutaway latency rises.
 
 Deployment is deferred during local development.
