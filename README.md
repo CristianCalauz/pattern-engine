@@ -63,6 +63,8 @@ Append `--frame-timings` to record GPU pass durations and frame completion times
 
 Choose **Adaptive** under **Steps per submission** to let Halite playback select 2, 4, or 8 steps from recent frame timings. The control shows the last completed batch. Append `--batch=adaptive` to time it alone or `--compare-adaptive` to include all three fixed batches in the same run. [Adaptive playback charts](http://127.0.0.1:8080/paired-profile-study.html#adaptive-batches) · [Adaptive playback study](docs/development-log.md#adapting-halite-growth-batches)
 
+While Halite is growing, **Playback rates** below the chamber shows completed steps and batches per second over the last two seconds. Select a live profile chart to see its update rate. Changing the batch, chart renderer, sample interval, or field starts a fresh measuring window. [Live rate measurements](docs/development-log.md#showing-live-halite-playback-rates)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

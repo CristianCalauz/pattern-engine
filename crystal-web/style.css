@@ -72,6 +72,14 @@ h1 em { color: var(--amber); }
 .cool { --amber: #acd9fb; }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
+.playback-meter { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 9px 12px; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); }
+.playback-meter-heading { flex: 1 0 8rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1px 10px; }
+.playback-meter h3 { color: var(--ink); font-size: 0.9rem; }
+#playback-meter-state { font: 0.77rem var(--mono); }
+.playback-meter dl { flex: 3 0 min(100%, 15rem); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.playback-meter dl > div { display: grid; grid-template-rows: 1fr auto; padding-left: 7px; border-left: 1px solid var(--line); }
+.playback-meter dt { font-size: 0.75rem; }
+.playback-meter dd { margin: 1px 0 0; color: var(--mint); font: 600 1.25rem/1.22 var(--mono); }
 .attachment-summary { flex: 1 1 100%; min-width: 0; display: grid; gap: 7px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
 .interactive-attachment-profile, .live-paired-profile { display: grid; gap: 7px; min-width: 0; }
 .live-paired-controls { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; }

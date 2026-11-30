@@ -7,6 +7,7 @@ import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
+import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
 import { createTransportPlot } from './transport-profile.js';
@@ -47,6 +48,11 @@ const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const growthBatch = el('growth-batch');
 const adaptiveGrowthStatus = el('adaptive-growth-status');
+const playbackMeter = el('playback-meter');
+const playbackMeterState = el('playback-meter-state');
+const playbackStepsRate = el('playback-steps-rate');
+const playbackBatchesRate = el('playback-batches-rate');
+const playbackChartsRate = el('playback-charts-rate');
 const liveGrid = el('live-grid');
 const liveGridStatus = el('live-grid-status');
 const salt = el('salt');
@@ -162,6 +168,8 @@ let lastAdvance = -Infinity;
 let dirty = true;
 let sliceChanged = false;
 let adaptiveGrowth = createAdaptiveGrowth();
+let playbackRates;
+let nextPlaybackRefresh = 0;
 let visible = true;
 let attachmentVisible = false;
 let activity;
@@ -221,6 +229,8 @@ function updateControls() {
 
 function unavailable(error, message = 'Live WebGPU is unavailable on this device.') {
   lab = undefined;
+  resetPlaybackRates();
+  playbackMeter.hidden = true;
   trialSettings = undefined;
   clearSampling();
   attachmentReference = undefined;
@@ -289,19 +299,53 @@ function syncLiveGrid(active) {
 function startFreshField(active, settings) {
   appliedFieldSettings = settings;
   stepCount = 0;
-  resetAdaptiveGrowth();
+  resetPlaybackHistory();
   syncLiveGrid(active);
   dirty = true;
   reset = false;
 }
 
-function resetAdaptiveGrowth() {
+function resetPlaybackRates() {
+  playbackRates = undefined;
+  nextPlaybackRefresh = 0;
+}
+
+function resetPlaybackHistory() {
+  resetPlaybackRates();
   adaptiveGrowth = createAdaptiveGrowth();
   adaptiveGrowthStatus.hidden = growthBatch.value !== 'adaptive';
   adaptiveGrowthStatus.textContent = 'Starts at 2 steps';
 }
 
-growthBatch.addEventListener('change', resetAdaptiveGrowth);
+growthBatch.addEventListener('change', resetPlaybackHistory);
+document.addEventListener('visibilitychange', resetPlaybackRates);
+
+function refreshPlaybackMeter(now) {
+  if (now < nextPlaybackRefresh) return;
+  nextPlaybackRefresh = now + 250;
+  const enabled = Boolean(lab && mineral.value === 'halite');
+  if (playbackMeter.hidden === enabled) playbackMeter.hidden = !enabled;
+  if (!enabled) {
+    playbackRates = undefined;
+    return;
+  }
+  const playing = growing && !activity && !document.hidden &&
+    (visible || attachmentVisible) && viewedTrial() === undefined;
+  const at = performance.now();
+  playbackRates = playing ? playbackRates ?? createPlaybackRates(at) : undefined;
+  const rates = playbackRates?.read(at);
+  const charts = attachmentProfile && attachmentProfile.mode !== 'interactive' ? rates?.charts : undefined;
+  const status = rates ? `Last ${playbackWindowMs / 1000} s` : playing ? 'Measuring…' : 'Paused';
+  const values = [
+    [playbackMeterState, status],
+    [playbackStepsRate, rates?.steps.toFixed(1) ?? '—'],
+    [playbackBatchesRate, rates?.batches.toFixed(1) ?? '—'],
+    [playbackChartsRate, charts?.toFixed(1) ?? '—'],
+  ];
+  for (const [node, value] of values) {
+    if (node.textContent !== value) node.textContent = value;
+  }
+}
 
 function showAttachmentProfile() {
   if (attachmentProfile && attachmentProfile.mode !== 'interactive') return;
@@ -360,7 +404,7 @@ function resetAttachmentProfile() {
 
 function selectAttachmentChart(mode) {
   attachmentChartMode = liveProfileRenderer.value = mode;
-  resetAdaptiveGrowth();
+  resetPlaybackHistory();
   resetAttachmentProfile();
 }
 
@@ -387,11 +431,13 @@ liveProfileInterval.addEventListener('change', () => {
   // Recalculate the deadline from the most recent sample. A forced refresh remains due immediately.
   profile.nextAt += nextInterval - profile.intervalMs;
   profile.intervalMs = nextInterval;
+  resetPlaybackRates();
 });
 
-function showLiveProfileStep(step) {
+function showLiveProfileStep(step, rates) {
   liveProfilePreview.dataset.ready = 'true';
   liveProfileStep.textContent = `Step ${format.format(step)}`;
+  if (rates && rates === playbackRates) rates.chart(performance.now());
 }
 
 function selectAttachmentLayer(layer) {
@@ -411,7 +457,7 @@ transportToggle.addEventListener('change', () => {
   showAttachmentProfile();
 });
 
-function readAttachmentProfile(active, profile, step, transport) {
+function readAttachmentProfile(active, profile, step, transport, rates) {
   const read = transport
     ? active.read_paired_profiles()
     : active.read_attachment_profile().then(counts => [counts]);
@@ -419,7 +465,7 @@ function readAttachmentProfile(active, profile, step, transport) {
     if (active !== lab || profile !== attachmentProfile) return;
     if (profile.mode === 'readback') {
       liveProfileChart.draw(counts, flow);
-      showLiveProfileStep(step);
+      showLiveProfileStep(step, rates);
       return;
     }
     profile.latest = { counts, flow, step };
@@ -433,6 +479,7 @@ function readAttachmentProfile(active, profile, step, transport) {
 
 function updateFrame(now) {
   requestAnimationFrame(updateFrame);
+  refreshPlaybackMeter(now);
   if (!lab || frameWork || sampleWork || activity || (!visible && !attachmentVisible)) return;
   const active = lab;
   try {
@@ -465,6 +512,7 @@ function updateFrame(now) {
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const frameStarted = adaptive ? performance.now() : 0;
+    const rates = growing && !warmStart && trial === undefined ? playbackRates : undefined;
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
       transport && !resident, width, height);
@@ -478,6 +526,7 @@ function updateFrame(now) {
     // Register the frame completion fence before starting the independent map.
     frameWork = active.wait_for_frame().then(() => {
       if (active !== lab) return;
+      if (steps && rates && rates === playbackRates) rates.growth(performance.now(), steps);
       if (adaptive && adaptive === adaptiveGrowth) {
         adaptive.complete(measure, steps, performance.now() - frameStarted);
         if (steps) {
@@ -488,7 +537,7 @@ function updateFrame(now) {
       canvas.hidden = false;
       poster.hidden = true;
       status();
-      if (resident && profile === attachmentProfile) showLiveProfileStep(sampledStep);
+      if (resident && profile === attachmentProfile) showLiveProfileStep(sampledStep, rates);
     }).catch(error => {
       if (active === lab) unavailable(error, 'The graphics device disconnected. Reload to retry.');
     })
@@ -496,7 +545,7 @@ function updateFrame(now) {
     if (measure) {
       profile.requestedStep = sampledStep;
       profile.nextAt = now + profile.intervalMs;
-      if (!resident) readAttachmentProfile(active, profile, sampledStep, transport);
+      if (!resident) readAttachmentProfile(active, profile, sampledStep, transport, rates);
     }
   } catch (error) {
     if (String(error).startsWith('Live profile chart:')) {
@@ -518,6 +567,7 @@ function updateLabels() {
 
 function resetSettings() {
   reset = true;
+  resetPlaybackRates();
   liveGridStatus.hidden = true;
   if (!savedFieldRestore) showRestoreStatus('');
   trialSettings = undefined;
@@ -584,6 +634,7 @@ slice.addEventListener('input', changeSlice);
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => {
   growing = !growing;
+  resetPlaybackRates();
   if (growing) showRestoreStatus('');
   if (!growing && attachmentProfile && attachmentProfile.requestedStep !== stepCount) {
     attachmentProfile.nextAt = -Infinity;
@@ -593,7 +644,7 @@ play.addEventListener('click', () => {
 
 function setCut(value, showAttachment = false) {
   clearSampling();
-  if (cut !== value || showAttachment !== attachmentView) resetAdaptiveGrowth();
+  if (cut !== value || showAttachment !== attachmentView) resetPlaybackHistory();
   cut = value;
   const nextAttachmentView = cut && showAttachment && mineral.value === 'halite';
   if (nextAttachmentView !== attachmentView) {
@@ -933,10 +984,12 @@ canvas.addEventListener('keydown', event => {
 
 new ResizeObserver(() => { clearSampling(); dirty = true; }).observe(view);
 const viewerObserver = new IntersectionObserver(entries => {
+  const wasVisible = visible || attachmentVisible;
   for (const entry of entries) {
     if (entry.target === view) visible = entry.isIntersecting;
     else attachmentVisible = entry.isIntersecting;
   }
+  if (wasVisible !== (visible || attachmentVisible)) resetPlaybackRates();
 });
 viewerObserver.observe(view);
 viewerObserver.observe(attachmentSummary);
@@ -1236,6 +1289,7 @@ function renderBenchmark({ size, fields, workgroups }) {
 async function analyze(label, work) {
   const active = lab;
   activity = label;
+  resetPlaybackRates();
   updateControls();
   status();
   try {
@@ -1247,6 +1301,7 @@ async function analyze(label, work) {
     await work(active);
   } finally {
     activity = undefined;
+    resetPlaybackRates();
     updateControls();
     status();
   }

@@ -46,6 +46,8 @@ Adaptive Halite growth uses recent frame completion times and prioritizes slice 
 
 The live Halite chamber offers 64³, 96³, 128³, and 160³ grids, and saved recipes can switch to their recorded grid before growing. The playback study offers individual downloads for its 128³ and 160³ fields on both adapters. [Grid selection and recipe restore](development-log.md#selecting-larger-halite-grids)
 
-**Show live Halite playback throughput.** Use completed growth submissions, steps, and chart updates to let visitors compare batch settings on their own adapters.
+The live Halite meter reports rolling growth steps, batches, and chart updates per second from completed work. Visitors can compare batch and chart settings on their own adapters. [Playback rates](development-log.md#showing-live-halite-playback-rates)
+
+**Record comparable playback runs in the lab.** Capture rates over a fixed duration alongside the Halite grid, batch, and chart settings for repeatable comparisons.
 
 Deployment is deferred during local development.

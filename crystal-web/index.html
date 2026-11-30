@@ -47,6 +47,17 @@
           </div>
         </div>
         <figcaption>
+          <section class="playback-meter" id="playback-meter" aria-labelledby="playback-meter-title" hidden>
+            <div class="playback-meter-heading">
+              <h3 id="playback-meter-title">Playback rates</h3>
+              <span id="playback-meter-state">Paused</span>
+            </div>
+            <dl>
+              <div><dt>Steps/s</dt><dd id="playback-steps-rate">—</dd></div>
+              <div><dt>Batches/s</dt><dd id="playback-batches-rate">—</dd></div>
+              <div><dt>Chart updates/s</dt><dd id="playback-charts-rate">—</dd></div>
+            </dl>
+          </section>
           <div id="attachment-summary" class="attachment-summary" hidden>
             <div class="live-paired-controls">
               <label for="live-paired-renderer">Profile chart
