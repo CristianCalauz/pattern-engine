@@ -693,3 +693,11 @@ Each run alternated the order of the variants for three warm-ups and 21 measured
 The largest GPU pass savings were on the fresh single seed, about 0.9 µs or 15–16%. Readback and chart update times varied by tenths of a millisecond between runs. The nearby pair at step 96 showed both faster and slower chart updates with subgroups. These measurements support keeping subgroups in the benchmark while retaining the workgroup tree in the live lab.
 
 All 11 Deno tests and the offscreen verifier passed on Vulkan and Direct3D 12. Uninstrumented Chrome passed the attachment chart, point probe, playback during profile readback, and all 15 solver benchmark combinations.
+
+### Showing the attachment reduction benchmark in the lab
+
+**Compare reductions** opens a disclosure below the live viewer. Its four 64³ halite fields use the recorded Chrome results, labeled with the RTX 5070 Ti and Direct3D 12 backend. Selecting a field updates the eligible voxel total and the two timing charts. The GPU pass and chart update each use a separate zero-based scale that stays fixed as the field changes. The solid bar reaches the lowest run median and the fainter end reaches the highest.
+
+The worked example gives both kernels the same 32 × 2 tile with five eligible voxels. The workgroup tree writes one sum of five after six workgroup barriers. The direct subgroup kernel adds three and two to the same layer with zero workgroup barriers. The recorded benchmark remains accessible when the viewer falls back to its still image.
+
+Chrome checked all four workloads against the six recorded comparison runs and preserved the pinned live profile while switching fields. Keyboard navigation moved focus from the live chart link to the disclosure. The comparison fit a 360 px viewport and rendered with WebGPU disabled. All 11 Deno tests and 15 solver benchmark combinations passed, along with the live height profile, probe, and playback during readback.

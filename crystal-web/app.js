@@ -1,3 +1,4 @@
+import { mountAttachmentBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
@@ -39,6 +40,7 @@ const attachment = el('attachment');
 const attachmentSummary = el('attachment-summary');
 const pinAttachment = el('pin-attachment');
 const drawAttachmentProfile = createAttachmentPlot(el('attachment-chart'), selectAttachmentLayer);
+mountAttachmentBenchmark(el('attachment-benchmark'), el('compare-attachment-reductions'));
 const grid = el('bench-size');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');

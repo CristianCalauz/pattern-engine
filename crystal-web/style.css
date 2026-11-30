@@ -75,8 +75,75 @@ h1 em { color: var(--amber); }
 .attachment-summary { flex: 1 1 100%; min-width: 0; display: grid; gap: 7px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
 .attachment-chart-heading, .attachment-reading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; }
 .attachment-chart-heading h3 { color: var(--ink); font-size: 0.96rem; }
+.attachment-chart-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.attachment-chart-actions a { color: var(--mint); text-underline-offset: 0.2em; }
 .attachment-reading strong { display: inline-block; margin-left: 5px; color: var(--mint); font: 0.86rem var(--mono); }
 .attachment-reading > span:last-child { color: var(--amber); }
+.attachment-benchmark {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin-block: 8px 3px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--background);
+}
+.attachment-benchmark summary {
+  width: auto;
+  padding: 10px 13px;
+  color: var(--ink);
+  font-size: 0.94rem;
+  font-weight: 630;
+  scroll-margin-top: 16px;
+}
+.attachment-benchmark summary::marker { color: var(--mint); }
+.attachment-benchmark summary:hover { color: var(--mint); }
+.attachment-benchmark-body { display: grid; gap: 12px; padding: 12px 13px 14px; border-top: 1px solid var(--line); }
+.attachment-benchmark-body p { margin: 0; }
+.attachment-benchmark-header { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.attachment-benchmark-header strong { color: var(--ink); font-size: 1rem; }
+.attachment-benchmark-header label { display: grid; gap: 3px; max-width: 100%; font-weight: 580; }
+.attachment-benchmark-header select {
+  width: 100%;
+  min-width: 0;
+  appearance: none;
+  padding-right: 27px;
+  background: linear-gradient(45deg, transparent 50%, var(--muted) 51%) right 14px center/4px 4px no-repeat,
+    linear-gradient(135deg, var(--muted) 50%, transparent 51%) right 10px center/4px 4px no-repeat, var(--raised);
+}
+.attachment-benchmark-validation { padding: 7px 9px; border-left: 2px solid var(--mint); background: #1b2a22; }
+.attachment-benchmark-validation strong { color: var(--mint); font-family: var(--mono); }
+.attachment-timings, .attachment-vote-kernels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 10px; }
+.attachment-timing { padding: 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); }
+.attachment-timing h3, .attachment-vote-example h3 { color: var(--ink); font-size: 0.96rem; }
+.attachment-timing > p, .attachment-timing-note { font-size: 0.82rem; }
+.attachment-timing-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; align-items: baseline; margin-top: 7px; }
+.attachment-timing-row strong { color: var(--ink); font: 0.84rem var(--mono); white-space: nowrap; }
+.attachment-timing-track {
+  --bar-color: var(--amber);
+  position: relative;
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--raised);
+}
+[data-kernel='subgroup'] .attachment-timing-track { --bar-color: var(--mint); }
+.attachment-timing-track::before, .attachment-timing-track::after { content: ''; position: absolute; inset: 0 auto 0 0; background: var(--bar-color); }
+.attachment-timing-track::before { width: var(--upper); opacity: 0.45; }
+.attachment-timing-track::after { width: var(--lower); }
+.attachment-timing-axis { display: flex; justify-content: space-between; margin-top: 4px; font: 0.77rem var(--mono); }
+.attachment-vote-example { padding-top: 10px; border-top: 1px solid var(--line); }
+.attachment-vote-grid { display: grid; gap: 3px; max-width: 32rem; margin-top: 8px; }
+.attachment-vote-grid > div {
+  display: grid;
+  grid-template-columns: repeat(32, minmax(0, 1fr));
+  height: 8px;
+  background: linear-gradient(to right, var(--line) 1px, var(--raised) 1px) left top/3.125% 100%;
+}
+.attachment-vote-grid i { grid-column: var(--lane); grid-row: 1; margin-left: 1px; background: var(--mint); }
+.attachment-vote-kernels { margin: 8px 0 0; }
+.attachment-vote-kernels dt { color: var(--ink); font-weight: 630; }
+.attachment-vote-kernels dd { margin: 0; }
 .difference-legend { flex: 1 1 100%; max-width: 100%; margin: 3px 0 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .difference-legend strong { color: var(--ink); font-weight: 600; }
 .difference-ramp { height: 9px; margin: 6px 0 4px; border: 1px solid #52675c; border-radius: 3px; background: linear-gradient(90deg, #74bfff, #253530, #ffb971); }
