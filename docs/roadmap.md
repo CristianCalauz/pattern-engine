@@ -4,7 +4,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 ## Current baseline
 
-The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth, maps their signed concentration difference, and samples both fields at a point or along a line. Line profiles can be saved and replayed with their trial settings and per-series error checks. The native benchmark and browser use the same WGSL growth kernels. The browser compares fresh and pre-grown fields and charts median wall and GPU pass times and sample ranges across grid sizes. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth, maps their signed concentration difference, and samples both fields at a point or along a line. Line profiles can be saved and replayed with their trial settings and per-series error checks. The native benchmark and browser use the same WGSL growth kernels. The browser measures fresh and pre-grown fields at one grid size or sweeps all three in one action. The scaling chart shows median wall and GPU pass times and sample ranges. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
 ## First milestone
 
@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Run a scaling sweep in one action.** Benchmark 33³, 64³, and 96³ for the selected experiment and starting field. Report progress and add each validated measurement to the chart as it finishes.
+**Export browser benchmark results.** Save the scaling measurements with the experiment, starting field, grid sizes, timing method, and validation results so they can be cited or compared after closing the lab.
 
 Deployment is deferred during local development.

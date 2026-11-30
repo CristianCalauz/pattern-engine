@@ -8,6 +8,7 @@ const canvas = el('scene');
 const poster = el('poster');
 const controls = el('controls');
 const run = el('run');
+const runSweep = el('run-sweep');
 const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
@@ -119,7 +120,7 @@ function status() {
 
 function updateControls() {
   const disabled = !lab || Boolean(activity);
-  controls.disabled = run.disabled = grid.disabled = startingField.disabled = disabled;
+  controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
   compare.disabled = disabled || layout.value === 'single';
   compareShared.disabled = disabled || !sharedChamber();
   replayButton.disabled = disabled;
@@ -256,7 +257,7 @@ mineral.addEventListener('change', () => {
   showBenchmark();
 });
 grid.addEventListener('change', showBenchmark);
-startingField.addEventListener('change', showBenchmarkScaling);
+startingField.addEventListener('change', showBenchmark);
 slice.addEventListener('input', () => { clearSampling(); updateLabels(); dirty = true; });
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => { growing = !growing; status(); });
@@ -765,16 +766,22 @@ function showBenchmarkScaling() {
 }
 
 function showBenchmark() {
+  const report = renderBenchmarkSelection();
+  benchStatus.textContent = report
+    ? `${minerals[mineral.value].name} · ${report.size}³ grid · ${report.lastMeasured} measured`
+    : 'Run the benchmark to compare this device’s results.';
+}
+
+function renderBenchmarkSelection() {
   const report = benchmarkReports.get(`${mineral.value}/${grid.value}`);
   if (report) {
     renderBenchmark(report);
-    benchStatus.textContent = `${minerals[mineral.value].name} · ${report.size}³ grid · ${report.lastMeasured} measured`;
   } else {
     el('results').hidden = true;
     el('bench-reports').replaceChildren();
-    benchStatus.textContent = 'Run the benchmark to compare this device’s results.';
   }
   showBenchmarkScaling();
+  return report;
 }
 
 function reportCard(field, results, workload, longest, workgroups) {
@@ -842,40 +849,85 @@ async function analyze(label, work) {
   }
 }
 
+async function measureBenchmark(active, size, experiment, field) {
+  const results = await active.benchmark(size, experiment, field === 'grown');
+  try {
+    return results.map(result => {
+      const { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid } = result;
+      return { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid };
+    });
+  } finally {
+    results.forEach(result => result.free());
+  }
+}
+
+function cacheBenchmark(active, size, experiment, field, samples) {
+  const key = `${experiment}/${size}`;
+  const report = benchmarkReports.get(key) ?? {
+    size,
+    fields: {},
+    workgroups: [null, active.direct_workgroup(), active.tiled_workgroup()],
+  };
+  report.fields[field] = samples;
+  report.lastMeasured = benchmarkFields[field].name;
+  benchmarkReports.set(key, report);
+}
+
 run.addEventListener('click', async () => {
   if (run.disabled) return;
   const size = Number(grid.value);
-  const selected = mineral.value;
-  const key = `${selected}/${grid.value}`;
+  const experiment = mineral.value;
   const field = startingField.value;
-  const grown = field === 'grown';
   showBenchmark();
-  benchStatus.textContent = grown
+  benchStatus.textContent = field === 'grown'
     ? `Preparing and measuring the pre-grown field on ${size}³ voxels…`
     : `Measuring the fresh field on ${size}³ voxels…`;
   try {
     await analyze('Measuring solver', async active => {
-      const results = await active.benchmark(size, selected, grown);
-      try {
-        const report = benchmarkReports.get(key) ?? {
-          size,
-          fields: {},
-          workgroups: [null, active.direct_workgroup(), active.tiled_workgroup()],
-        };
-        report.fields[field] = results.map(result => {
-          const { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid } = result;
-          return { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid };
-        });
-        report.lastMeasured = benchmarkFields[field].name;
-        benchmarkReports.set(key, report);
-        showBenchmark();
-      } finally {
-        results.forEach(result => result.free());
-      }
+      const samples = await measureBenchmark(active, size, experiment, field);
+      cacheBenchmark(active, size, experiment, field, samples);
+      showBenchmark();
     });
   } catch (error) {
     benchStatus.textContent = `The benchmark stopped. ${error}`;
   }
+});
+
+runSweep.addEventListener('click', async () => {
+  if (runSweep.disabled) return;
+  const experiment = mineral.value;
+  const field = startingField.value;
+  const workload = `${minerals[experiment].name} · ${benchmarkFields[field].name}`;
+  const sizes = Array.from(grid.options, option => Number(option.value));
+  const failed = [];
+  let validated = 0;
+  let current;
+  let outcome = 'Sweep complete.';
+  let reason = '';
+
+  try {
+    await analyze('Measuring scaling', async active => {
+      const measuring = field === 'grown' ? 'Preparing and measuring' : 'Measuring';
+      for (const [i, size] of sizes.entries()) {
+        current = size;
+        benchStatus.textContent = `${workload} · ${measuring} ${size}³ (${i + 1} of ${sizes.length})…`;
+        const samples = await measureBenchmark(active, size, experiment, field);
+        if (samples.every(result => result.valid)) {
+          cacheBenchmark(active, size, experiment, field, samples);
+          validated += 1;
+          renderBenchmarkSelection();
+        } else {
+          failed.push(`${size}³`);
+        }
+      }
+    });
+  } catch (error) {
+    const at = current === undefined ? '' : ` at ${current}³`;
+    outcome = `Sweep stopped${at}.`;
+    reason = ` ${error}`;
+  }
+  const validation = failed.length ? ` Validation failed at ${failed.join(', ')}.` : '';
+  benchStatus.textContent = `${workload} · ${outcome} ${validated} of ${sizes.length} grids validated.${validation}${reason}`;
 });
 
 function renderComparison(result, name) {

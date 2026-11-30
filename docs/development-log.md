@@ -321,3 +321,13 @@ Chrome reproduced all 64 samples from a previously exported calcite profile exac
 In one local Chrome run with a fresh halite seed, scalar CPU wall time rose from 10.40 ms at 33³ to 62.50 ms at 64³ and 286.40 ms at 96³. Direct GPU wall time was 3.00, 3.20, and 3.90 ms. At 96³, the direct compute pass had a 0.26 ms median and a 0.20–0.33 ms range. The tiled pass had a 0.33 ms median and a 0.26–0.39 ms range. The 33³ grid supplied wall timings only in this run. The two timing views let the smaller differences between the kernels remain visible alongside the larger CPU-to-GPU wall-time comparison.
 
 Chrome checked that chart values match the per-grid reports, switching experiments and starting fields restores the corresponding cached timings, and wall time works with adapter timestamps disabled. The chart fits 390- and 320-pixel viewports, and its timing toggle works from the keyboard. All 15 existing browser grid and experiment combinations passed validation, along with 16 Rust tests and four profile file tests.
+
+### Running the browser scaling sweep
+
+**Run scaling sweep** measures 33³, 64³, and 96³ in order for the chosen experiment and starting field. It uses the same Rust benchmark as a single-grid run. The live simulation and other GPU jobs wait until the sweep finishes, so rendering and analysis jobs stay outside the timing windows. Progress names the current grid and whether its starting field needs preparation.
+
+Each validated result updates the chart immediately and becomes available in its grid’s detailed report. A failed validation keeps the earlier cache entry and the sweep continues to the next grid. If a measurement throws an error, the sweep stops at that grid and keeps the validated entries already recorded. The status reports the number of grids validated during that sweep.
+
+Chrome completed a fresh halite sweep and a pre-grown three-mineral sweep at 320 pixels. It saw each new chart group before the next measurement finished and confirmed the sweep kept the selected grid and live simulation step. An injected validation failure at 64³ preserved the earlier result for that grid while 33³ and 96³ updated. A separate interruption at 64³ kept the completed 33³ result, and a subsequent single-grid run filled 64³.
+
+All 15 existing single-grid benchmark combinations, the scaling-chart regression checks, 16 Rust tests, and four profile file tests passed.
