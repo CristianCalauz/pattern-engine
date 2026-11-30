@@ -41,6 +41,7 @@ nav a:hover, nav a:focus-visible { color: var(--ink); }
 .eyebrow .mineral-tag { opacity: 1; padding: 0; }
 .eyebrow b { font-weight: inherit; text-transform: none; }
 [data-mineral='calcite'] { --amber: #acd9fb; }
+[data-mineral='fluorite'] { --amber: #d2b2f7; }
 h1, .section-heading h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; letter-spacing: -0.068em; }
 h1 { margin: 8px 0 1px -0.042em; font-size: clamp(3.9rem, 7.4vw, 7.7rem); line-height: 0.96; }
 h1 em { color: var(--amber); }
@@ -64,6 +65,7 @@ h1 em { color: var(--amber); }
 .legend-solid, .legend-gradient { display: inline-block; width: 12px; height: 8px; border-radius: 2px; background: var(--amber); }
 .legend-gradient { width: 28px; background: linear-gradient(90deg, #463f73, #56c89a); }
 .cool { --amber: #acd9fb; }
+.violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
 .times { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
 .times output { color: var(--ink); font-weight: 600; min-width: 3ch; }
@@ -118,6 +120,9 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .competition-values dt { color: var(--muted); font-size: 0.87rem; }
 .competition-values dd { margin: 3px 0 0; color: var(--amber); font: 1.08rem var(--mono); }
 .competition-values small { color: var(--muted); font-size: 0.81rem; }
+@media (min-width: 620px) {
+  .competition-values.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 details { margin-top: 15px; }
 summary { width: fit-content; cursor: pointer; font-size: 0.88rem; }
 details p { max-width: 76ch; margin-top: 7px; }
@@ -131,6 +136,7 @@ details p { max-width: 76ch; margin-top: 7px; }
 .sodium { background: #efb571; }
 .chloride { background: #79cfae; }
 .facet { background: #9ac7e6; }
+.octahedral { background: #cc9cf1; }
 .lattice-panel .axis { border-radius: 0; width: 13px; height: 0; border-top: 2px dashed #f2c495; vertical-align: middle; }
 .model-notes h3:not(:first-child) { margin-top: 14px; }
 .model-notes p { margin-top: 5px; max-width: 62ch; }

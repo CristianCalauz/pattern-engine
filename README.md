@@ -1,6 +1,6 @@
 # Pattern Engine
 
-Pattern Engine grows halite and calcite in 3D, alone or in a shared chamber. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
+Pattern Engine grows halite, calcite, and fluorite in 3D, alone or in a shared chamber. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
@@ -33,11 +33,15 @@ cargo run --locked --release --bin crystal-bench -- --tune
 cargo run --locked --release --bin crystal-bench -- --competition
 cargo run --locked --release --bin crystal-bench -- --calcite --check
 cargo run --locked --release --bin crystal-bench -- --calcite 64
+cargo run --locked --release --bin crystal-bench -- --fluorite --check
+cargo run --locked --release --bin crystal-bench -- --fluorite --competition
 cargo run --locked --release --bin crystal-bench -- --mixed --check
 cargo run --locked --release --bin crystal-bench -- --mixed --trace
 cargo run --locked --release --bin crystal-bench -- --mixed 33 64 96 128
 cargo run --locked --release --bin crystal-bench -- --mixed --tune
 cargo run --locked --release --bin crystal-bench -- --mixed --tune --grown 64 96 128
+cargo run --locked --release --bin crystal-bench -- --chamber --check
+cargo run --locked --release --bin crystal-bench -- --chamber 33 64 96 128
 ```
 
 The CPU tests cover growth in a closed volume, undersaturation, attachment direction, crystal orientation, and competition for solid space and diffusion in the mixed chamber. The native GPU checks compare both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative inventory drift. The mixed benchmark reports the larger of the two per-mineral drift magnitudes. The browser benchmark uses the selected experiment with fixed initial levels and rotation.
@@ -48,21 +52,23 @@ The mixed tuning sweep compares seven workgroup shapes across the four original 
 
 `--mixed --trace` runs the dense 49³ experiment for 160 steps with both the original attachment rule and the current mixed model. If the CPU and GPU trajectories exceed the field tolerance, it replays one CPU step from the exact GPU input to measure agreement on an identical field. The trace also reports both inventory drifts and the final field difference.
 
-Each voxel stores dissolved and solid amounts in the same normalized units. Exchanges across each face are equal and opposite. Boundary faces have zero flux. The attachment rule transfers dissolved material to the solid and slows growth near the selected facet normals. Halite uses perpendicular directions for a cube. Calcite uses three oblique directions for the `{104}` rhombohedral habit. The calcite field represents an effective dissolved CaCO₃ inventory. Both models use dimensionless growth rates, and the surface colors distinguish them in the viewer. [Calcite growth experiments](https://pmc.ncbi.nlm.nih.gov/articles/PMC5638089/)
+Each voxel stores dissolved and solid amounts in the same normalized units. Exchanges across each face are equal and opposite. Boundary faces have zero flux. The attachment rule transfers dissolved material to the solid and slows growth near the selected facet normals. Halite uses perpendicular directions for a cube, calcite uses three oblique directions for the `{104}` rhombohedral habit, and fluorite uses four opposite `{111}` pairs for an octahedron. The models use dimensionless growth rates. [Calcite growth experiments](https://pmc.ncbi.nlm.nih.gov/articles/PMC5638089/) · [Fluorite habit experiments](https://www.sciencedirect.com/science/article/abs/pii/S0022024898011488)
 
 ## Compare crystal growth
 
 Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab runs two fresh 120-step trials at the chosen dissolved level and lattice rotation. Both start with the same left seed in the same position. One trial adds a second seed of the same mineral on the right. The measured gain is the change in solid material in the left half of the volume. Both trials report inventory conservation. The native `--competition` command checks the default level and rotation against the CPU reference and both GPU paths. See the [halite comparison results](docs/development-log.md#neighboring-crystals-in-one-chamber) and the [calcite model notes](docs/development-log.md#calcite-as-a-second-mineral).
 
-## Grow both minerals together
+## Grow minerals together
 
 Select **Halite + calcite** for a gold halite seed and a blue calcite seed in one chamber. Set each initial dissolved level independently. In **Cutaway**, switch **Dissolved field** to see where each feedstock is depleted. **Check inventory** reads the active GPU field and reports dissolved amount, solid amount, gain since restart, and relative drift for each mineral at the sampled step.
+
+Select **Three-mineral chamber** to add violet fluorite. Its six-float voxel stores one dissolved and solid pair per mineral, giving a 24-byte stride. The two-mineral experiment uses a 16-byte stride. Both chambers use the same GPU dispatch and striped face loader. The three-mineral preset uses 75% of the individual attachment rates and damps weak gradients for halite and fluorite. The native `--chamber` benchmark compares the scalar CPU, direct GPU, and tiled GPU over 24 steps using that preset.
 
 The mixed stencil stores two dissolved and two solid amounts per voxel. For total solid fraction `s`, it uses a dimensionless effective liquid fraction `p = 1 − 0.92s`. The residual 8% represents unresolved transport in fully occupied voxels. Along each face, the concentration difference `d_neighbor / p_neighbor − d_here / p_here` is weighted by the smaller liquid fraction and a diffusion coefficient of `0.15`. The same exchange enters the two voxels with opposite signs. Each mineral requests attachment from its own excess above the local saturation threshold. If their combined request exceeds `1 − s`, both requests shrink by the same factor. This couples transport and growth through the shared geometry and gives each mineral its own material balance.
 
 In the mixed chamber, weak gradients in halite’s solid field get less directional enhancement. For gradient magnitude `g` and largest absolute facet projection `a`, the directional term uses `max(g − a, 0) / max(g, 1.25)`. Strong gradients keep the original facet response. The threshold comes from a numerical sweep of dense chambers at several orientations. [Attachment experiment](docs/development-log.md#damping-weak-halite-gradients)
 
-The model uses effective dissolved NaCl and CaCO₃ inventories with dimensionless saturation thresholds. Quantitative brine chemistry calls for ion activities, speciation, and an activity model suitable for the salinity. [USGS PHREEQC documentation](https://water.usgs.gov/water-resources/software/PHREEQC/documentation/phreeqc3-html/phreeqc3-2.htm)
+The model uses separately conserved effective NaCl, CaCO₃, and CaF₂ inventories with dimensionless saturation thresholds. Real calcite and fluorite precipitation can interact through dissolved calcium and solution conditions. Quantitative brine chemistry calls for ion activities, speciation, and an activity model suitable for the salinity. [Fluorite and calcium carbonate experiments](https://www.mdpi.com/2075-4701/10/8/988) · [USGS PHREEQC documentation](https://water.usgs.gov/water-resources/software/PHREEQC/documentation/phreeqc3-html/phreeqc3-2.htm)
 
 ## 2D reaction–diffusion prototype
 

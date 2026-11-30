@@ -8,6 +8,17 @@ use crate::model::{Cell, Model};
 pub const BASE_WORKGROUP: [u32; 3] = [8, 4, 4];
 const DIRECT_WORKGROUP: [u32; 3] = [32, 2, 2];
 const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
+const MIXED_SHADER: &str = concat!(
+    include_str!("shaders/attachment.wgsl"),
+    "\n",
+    include_str!("shaders/chamber_transport.wgsl"),
+    "\n",
+    include_str!("shaders/mixed_growth.wgsl"),
+    "\n",
+    include_str!("shaders/growth_dispatch.wgsl"),
+    "\n",
+    include_str!("shaders/mixed_cached.wgsl")
+);
 
 #[derive(Debug, Clone, Copy)]
 pub enum Kernel {
@@ -291,8 +302,38 @@ impl Gpu {
     }
 
     pub async fn mixed_kernels(&self) -> Result<[ComputeKernel; 2], String> {
+        self.shared_kernels("Two-mineral growth", MIXED_SHADER)
+            .await
+    }
+
+    pub async fn chamber_kernels(&self) -> Result<[ComputeKernel; 2], String> {
+        self.shared_kernels(
+            "Three-mineral growth",
+            concat!(
+                include_str!("shaders/attachment.wgsl"),
+                "\n",
+                include_str!("shaders/chamber_transport.wgsl"),
+                "\n",
+                include_str!("shaders/chamber_growth.wgsl"),
+                "\n",
+                include_str!("shaders/growth_dispatch.wgsl")
+            ),
+        )
+        .await
+    }
+
+    async fn shared_kernels(
+        &self,
+        label: &str,
+        shader: &'static str,
+    ) -> Result<[ComputeKernel; 2], String> {
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = self.mixed_module();
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(shader)),
+            });
         let direct = compile(
             &self.device,
             &module,
@@ -310,24 +351,17 @@ impl Gpu {
             None,
         );
         if let Some(error) = scope.pop().await {
-            return Err(format!("Shared-chamber shader validation failed. {error}"));
+            return Err(format!("{label} shader validation failed. {error}"));
         }
         Ok([direct, tiled])
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn mixed_module(&self) -> wgpu::ShaderModule {
         self.device
             .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Shared-chamber diffusion and attachment"),
-                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
-                    include_str!("shaders/attachment.wgsl"),
-                    "\n",
-                    include_str!("shaders/mixed_growth.wgsl"),
-                    "\n",
-                    include_str!("shaders/growth_dispatch.wgsl"),
-                    "\n",
-                    include_str!("shaders/mixed_cached.wgsl")
-                ))),
+                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(MIXED_SHADER)),
             })
     }
 

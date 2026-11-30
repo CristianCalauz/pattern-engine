@@ -1,7 +1,7 @@
 struct View {
     viewport: vec4f, // width, height, orbit distance, yaw
     angle: vec4f,    // pitch, cutaway channel (0 for surface), grid size, slice position
-    material: vec4f, // mineral index and padding
+    material: vec4f, // 0–2 for a single mineral, 3–4 for the shared chambers
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -17,19 +17,33 @@ fn at(q: vec3i) -> vec4f {
     let p = vec3u(clamp(q, vec3i(0), vec3i(size - 1)));
     let n = u32(size);
     let index = (p.z * n + p.y) * n + p.x;
-    if (view.material.x == 2.0) { return vec4f(field[2u * index], field[2u * index + 1u]); }
-    return vec4f(field[index], vec2f(0.0));
+    let mode = u32(view.material.x);
+    if (mode >= 3u) {
+        let stride = mode - 1u;
+        let halite = field[stride * index];
+        let calcite = field[stride * index + 1u];
+        var fluorite = vec2f(0.0);
+        if (stride == 3u) { fluorite = field[stride * index + 2u]; }
+        let amounts = vec3f(halite.x, calcite.x, fluorite.x);
+        let channel = u32(max(view.angle.y - 1.0, 0.0));
+        return vec4f(halite.y, calcite.y, fluorite.y, amounts[channel]);
+    }
+    let data = field[index];
+    var composition = vec3f(0.0);
+    composition[mode] = data.y;
+    return vec4f(composition, data.x);
 }
 
 fn solid(data: vec4f) -> f32 {
-    return data.y + data.w;
+    return data.x + data.y + data.z;
 }
 
-fn calcite_fraction(data: vec4f) -> f32 {
-    if (view.material.x == 2.0) {
-        return data.w / max(solid(data), 1e-6);
-    }
-    return view.material.x;
+fn proportions(data: vec4f) -> vec3f {
+    return data.xyz / max(solid(data), 1e-6);
+}
+
+fn phase_color(parts: vec3f, halite: vec3f, calcite: vec3f, fluorite: vec3f) -> vec3f {
+    return parts.x * halite + parts.y * calcite + parts.z * fluorite;
 }
 
 fn grid_point(p: vec3f) -> vec3f {
@@ -74,10 +88,10 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
     let reflection = max(dot(normal, normalize(key - direction)), 0.0);
     let rim = pow(1.0 - clamp(dot(normal, -direction), 0.0, 1.0), 3.0);
     let bands = 0.5 + 0.5 * sin(45.0 * (abs(p.y) + 0.17 * p.x - 0.1 * p.z));
-    let calcite = calcite_fraction(sample_field(p));
-    let deep = mix(vec3f(0.51, 0.30, 0.16), vec3f(0.31, 0.49, 0.66), calcite);
-    let pale = mix(vec3f(0.87, 0.69, 0.47), vec3f(0.71, 0.86, 0.98), calcite);
-    let highlight = mix(vec3f(0.95, 0.79, 0.55), vec3f(0.81, 0.94, 1.0), calcite);
+    let parts = proportions(sample_field(p));
+    let deep = phase_color(parts, vec3f(0.51, 0.30, 0.16), vec3f(0.31, 0.49, 0.66), vec3f(0.36, 0.17, 0.52));
+    let pale = phase_color(parts, vec3f(0.87, 0.69, 0.47), vec3f(0.71, 0.86, 0.98), vec3f(0.77, 0.56, 0.96));
+    let highlight = phase_color(parts, vec3f(0.95, 0.79, 0.55), vec3f(0.81, 0.94, 1.0), vec3f(0.92, 0.76, 1.0));
     let stone = mix(deep, pale, diffuse);
     return stone * (0.50 + 0.38 * diffuse + 0.05 * bands) +
         vec3f(0.20, 0.34, 0.36) * bounce + highlight * pow(reflection, 14.0) * 0.38 +
@@ -119,9 +133,9 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
     if (cut_visible) {
         let p = camera + direction * cut_at;
         let data = sample_field(p);
-        var dissolved = data.x;
-        if (view.material.x == 2.0) {
-            dissolved = select(data.x, data.z, view.angle.y == 2.0) / (1.0 - 0.92 * solid(data));
+        var dissolved = data.w;
+        if (view.material.x >= 3.0) {
+            dissolved /= 1.0 - 0.92 * solid(data);
         }
         let amount = clamp(dissolved / 0.90, 0.0, 1.0);
         let low = vec3f(0.12, 0.13, 0.32);
@@ -129,9 +143,9 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
         let contour = 0.04 * smoothstep(0.80, 1.0, cos(amount * 80.0));
         color = mix(low, high, amount) * 0.79 + contour;
         if (solid(data) >= 0.38) {
-            let calcite = calcite_fraction(data);
-            let inside = mix(vec3f(0.59, 0.34, 0.17), vec3f(0.28, 0.52, 0.67), calcite);
-            let edge = mix(vec3f(0.98, 0.84, 0.57), vec3f(0.78, 0.92, 1.0), calcite);
+            let parts = proportions(data);
+            let inside = phase_color(parts, vec3f(0.59, 0.34, 0.17), vec3f(0.28, 0.52, 0.67), vec3f(0.43, 0.23, 0.62));
+            let edge = phase_color(parts, vec3f(0.98, 0.84, 0.57), vec3f(0.78, 0.92, 1.0), vec3f(0.89, 0.64, 1.0));
             return vec4f(mix(inside, edge, solid(data)), 1);
         }
     }

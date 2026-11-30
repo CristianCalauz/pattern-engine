@@ -1,5 +1,6 @@
 use web_time::Instant;
 
+use crate::chamber::{self, ChamberCell, ChamberModel};
 use crate::gpu::{ComputeKernel, Field, Gpu, Timer};
 use crate::mixed::{self, Inventory, MixedCell, MixedModel};
 use crate::model::{
@@ -99,6 +100,31 @@ pub async fn run_mixed(
         [&kernels[0], &kernels[1]],
         |source, scratch| model.advance(source, scratch, STEPS),
         |reference, output| validate_mixed(totals, reference, output),
+    )
+    .await
+}
+
+pub async fn run_chamber(
+    gpu: &Gpu,
+    size: u32,
+    kernels: &[ComputeKernel; 2],
+) -> Result<Benchmark, String> {
+    let model = ChamberModel::new(size, DEFAULT_TURN)?;
+    let initial = model.seed(chamber::DEFAULT_LEVELS)?;
+    let totals = chamber::inventories(&initial);
+    run_case(
+        gpu,
+        Field::from_model::<ChamberCell>(gpu, size, &model),
+        &initial,
+        [&kernels[0], &kernels[1]],
+        |source, scratch| model.advance(source, scratch, STEPS),
+        |reference, output| {
+            let (_, drift) = chamber::measure(totals, output)?;
+            Ok((
+                chamber::max_difference(reference, output),
+                drift.into_iter().map(f64::abs).fold(0.0, f64::max),
+            ))
+        },
     )
     .await
 }

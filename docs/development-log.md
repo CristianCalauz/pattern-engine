@@ -179,3 +179,32 @@ The side-by-side dense trace now stays within the `2e-4` field tolerance through
 The expanded mixed check ran four kernels on both backends, including the 160-step 49³ case and a 200-step 64³ case at dissolved levels of 0.90 for both minerals. The worst field difference was `8.67e-5` and the largest relative inventory drift was `6.33e-8`. All 105 tuning variants passed at 64³ on Vulkan. Median direct and tiled GPU pass times were 0.187 and 0.192 ms over five samples of 24 steps at 64³, close to the previous Vulkan baseline. The 12 Rust tests and the separate halite and calcite GPU checks passed.
 
 The updated Chrome render still shows distinct gold and blue crystal faces at the contact between the two minerals. We regenerated the mixed preview from that run. Chrome validated all nine browser benchmarks, both cutaway channels, and the mobile and fallback views. At step 160 in a separate 64³ run at 41° with levels of 0.90 and 0.88, the browser’s inventory report measured relative drift of `2.25e-8` for halite and `8.40e-9` for calcite.
+
+### Fluorite and the three-mineral chamber
+
+We chose fluorite for its octahedral habit. Four body diagonals of the cubic lattice give the eight `{111}` face normals in opposing pairs. The seed is the intersection of those eight half-spaces, and the solver attaches most slowly along the same normals. A violet palette distinguishes fluorite in the renderer. A new preset places one seed of each mineral in a triangle, with independent dissolved-level sliders and cutaway channels. [Fluorite habit experiments](https://www.sciencedirect.com/science/article/abs/pii/S0022024898011488) · [Handbook of Mineralogy](https://www.handbookofmineralogy.org/pdfs/fluorite.pdf)
+
+The three effective solutes compete through a common liquid fraction and a common limit on solid volume. A voxel with simultaneous requests divides its remaining capacity in proportion to the three requests, transferring the assigned amount from each mineral’s own dissolved field. Real fluorite and calcite chemistry can depend on calcium and carbonate activities. The chamber uses geometric competition and separately conserved, dimensionless amounts. [Fluorite and calcium carbonate experiments](https://www.mdpi.com/2075-4701/10/8/988)
+
+The 24-byte state stores three dissolved and solid pairs. The two-mineral state still uses 16 bytes per voxel. The three-mineral tiled kernel shares the same striped halo loader and the same 16 × 4 × 4 workgroup as the two-mineral tiled kernel. Its padded tile occupies 15,552 bytes of workgroup memory. [WebGPU limits](https://www.w3.org/TR/webgpu/#limits)
+
+Initial high-concentration runs exceeded the `2e-4` CPU–GPU field tolerance in some 160-step cases even though the three inventories balanced. We tested gradient damping and attachment rates at several orientations on Vulkan and Direct3D 12. The adopted preset uses a minimum normal magnitude of 1.25 for halite and fluorite, and uses 75% of each mineral’s individual attachment rate. Slower attachment reduces the rate at which the three phases close liquid pathways in dense neighborhoods.
+
+Both GPU kernels passed all eight three-mineral checks on Vulkan and Direct3D 12, including partial workgroups, zero dissolved supply for each mineral in turn, and dense 160-step runs. Across both backends the largest absolute field difference was `1.19e-4` and the largest relative inventory drift was `3.55e-8`. The 15 Rust tests passed, including octahedral seed geometry and a voxel where three requests share the last available solid capacity.
+
+Standalone fluorite uses the same 1.25 gradient threshold. An undamped nearby pair diverged beyond the field tolerance over 120 steps. With damping, the worst Vulkan field difference across the pair trials was `7.12e-6`. The left seed gained 1.57% less solid with a nearby neighbor and 0.32% less with a wide pair than in its matching isolated trial.
+
+Early Vulkan prototypes spent about 6.4 ms in the direct GPU pass at 64³. Explicit phase requests, a shared reciprocal, and pair-addressed storage each left that timing close to 6.4 ms in preliminary runs. The final shader copies a voxel when it and its six neighbors are liquid with exactly equal concentrations. Those neighborhoods have zero flux and zero attachment. With that path and the final preset, the table shows median GPU pass times in milliseconds for 24 steps over five measured samples on the RTX 5070 Ti. The presets include different seed arrangements and the third transport and attachment calculation.
+
+| Grid | Two minerals direct | Two minerals tiled | Three minerals direct | Three minerals tiled |
+| --- | ---: | ---: | ---: | ---: |
+| 33³ | 0.074 | 0.064 | 0.639 | 0.674 |
+| 64³ | 0.187 | 0.191 | 1.645 | 1.727 |
+| 96³ | 0.559 | 0.600 | 4.117 | 3.542 |
+| 128³ | 1.619 | 1.783 | 6.978 | 6.330 |
+
+In that 64³ three-mineral benchmark, the scalar CPU took 308.704 ms and the direct GPU wall time was 1.724 ms. The direct GPU pass took about 8.8 times as long as the two-mineral pass at that size on Vulkan. The 50% increase in bytes per voxel is one change in the workload, alongside the additional arithmetic and different occupied regions.
+
+On Direct3D 12 with DXC at 64³, the direct GPU pass took 0.200 ms for two minerals and 0.220 ms for three. The tiled passes took 0.384 ms and 0.514 ms. The same three-mineral shader therefore gave a much smaller penalty on Direct3D 12. The cause of the Vulkan gap remains open.
+
+Chrome passed all 15 benchmark combinations across five experiments and three grid sizes. It reproduced the fluorite pair result, showed zero new fluorite growth when its dissolved supply was set to zero, and balanced all three inventories through step 162 with all dissolved levels at 0.90. The largest relative drift in that browser snapshot was `6.03e-9`. We captured fresh fluorite and three-mineral previews from the live renderer. Chrome also verified the cutaway controls, mobile layout, and preview fallback. The final Chrome session timed the 64³ two-mineral scalar reference at 286.4 ms, above 178.7 ms in the earlier session. Those sessions were separate, and the reference timing needs a matched comparison to establish the effect of the model changes.

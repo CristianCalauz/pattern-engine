@@ -9,6 +9,8 @@ struct Cell {
 
 fn edge() -> u32 { return model.grid.x; }
 
+fn read_cell(i: u32) -> Cell { return source[i]; }
+
 fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) {
     let neighbors = array(west, east, down, up, back, front);
     var flux = 0.0;
@@ -22,6 +24,7 @@ fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, 
     let dissolved = center.dissolved + model.kinetics.x * flux;
     let available = max(dissolved - model.kinetics.y, 0.0);
     let nearby = array(west.solid, east.solid, down.solid, up.solid, back.solid, front.solid);
-    let attached = min(requested(model, center.solid, nearby, available, support, 0.0), 1.0 - center.solid);
+    let min_gradient = select(0.0, 1.25, model.grid.y == 2u);
+    let attached = min(requested(model, center.solid, nearby, available, support, min_gradient), 1.0 - center.solid);
     destination[index(p)] = Cell(dissolved - attached, center.solid + attached);
 }

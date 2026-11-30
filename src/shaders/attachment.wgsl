@@ -1,7 +1,7 @@
 struct Model {
     grid: vec4u,
     kinetics: vec4f,
-    facets: array<vec4f, 3>,
+    facets: array<vec4f, 4>,
 }
 
 fn into_crystal(model: Model, normal: vec3f, min_gradient: f32) -> f32 {
@@ -17,7 +17,10 @@ fn into_crystal(model: Model, normal: vec3f, min_gradient: f32) -> f32 {
         projections = vec3f(dot(first.xyz, normal), dot(model.facets[1].xyz, normal), dot(model.facets[2].xyz, normal));
     }
     let local = abs(projections);
-    let peak = max(max(local.x, local.y), local.z);
+    var peak = max(max(local.x, local.y), local.z);
+    if (model.grid.y == 2u) {
+        peak = max(peak, abs(dot(model.facets[3].xyz, normal)));
+    }
     var misalignment: f32;
     if (magnitude < min_gradient) {
         misalignment = (magnitude - peak) / min_gradient;

@@ -7,7 +7,7 @@ use crate::{
 };
 
 pub const DEFAULT_LEVELS: [f32; 2] = [0.64, 0.64];
-const HALITE_MIN_GRADIENT: f32 = 1.25;
+pub(crate) const HALITE_MIN_GRADIENT: f32 = 1.25;
 #[cfg(not(target_arch = "wasm32"))]
 pub const DENSE_CASE: (u32, f32, [f32; 2]) = (49, 41.0, [0.90, 0.88]);
 #[cfg(not(target_arch = "wasm32"))]
@@ -24,8 +24,20 @@ pub struct MixedCell {
 
 impl MixedCell {
     fn liquid(self) -> f32 {
-        // Leave residual transport through a fully occupied voxel.
-        1.0 - 0.92 * (self.halite_solid + self.calcite_solid)
+        liquid_fraction(self.halite_solid + self.calcite_solid)
+    }
+}
+
+pub(crate) fn liquid_fraction(solid: f32) -> f32 {
+    // Leave residual transport through a fully occupied voxel.
+    1.0 - 0.92 * solid
+}
+
+pub(crate) fn attachment_scale(capacity: f32, requested: f32) -> f32 {
+    if requested > capacity {
+        capacity / requested
+    } else {
+        1.0
     }
 }
 
@@ -55,8 +67,12 @@ impl MixedModel {
     pub fn seed(self, [halite, calcite]: [f32; 2]) -> Result<Vec<MixedCell>, String> {
         let edge = self.size() as f32;
         let offset = (edge * 0.17).round();
-        let left = self.halite.seed_at(halite, &[-offset], edge * 0.075)?;
-        let right = self.calcite.seed_at(calcite, &[offset], edge * 0.09)?;
+        let left = self
+            .halite
+            .seed_at(halite, &[[-offset, 0.0]], edge * 0.075)?;
+        let right = self
+            .calcite
+            .seed_at(calcite, &[[offset, 0.0]], edge * 0.09)?;
         Ok(left
             .into_iter()
             .zip(right)
@@ -84,7 +100,7 @@ impl MixedModel {
         }
     }
 
-    fn update(self, center: MixedCell, neighbors: [MixedCell; 6]) -> MixedCell {
+    fn update(&self, center: MixedCell, neighbors: [MixedCell; 6]) -> MixedCell {
         let liquid = center.liquid();
         let halite_level = center.halite_dissolved / liquid;
         let calcite_level = center.calcite_dissolved / liquid;
@@ -117,11 +133,7 @@ impl MixedModel {
             calcite_support,
             0.0,
         );
-        let scale = if h + c > capacity {
-            capacity / (h + c)
-        } else {
-            1.0
-        };
+        let scale = attachment_scale(capacity, h + c);
         let halite_attached = h * scale;
         let calcite_attached = c * scale;
         MixedCell {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a18">
-  <meta name="description" content="Grow halite and calcite from solution and benchmark the 3D solver on your GPU.">
+  <meta name="description" content="Grow halite, calcite, and fluorite from solution and benchmark the 3D solver on your GPU.">
   <title>Crystal Growth Lab · Pattern Engine</title>
   <link rel="icon" href="./specimen.jpg" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
@@ -23,7 +23,7 @@
         <p class="eyebrow"><span id="mineral-tag" class="mineral-tag">Halite</span> <span aria-hidden="true">·</span> <b id="formula">NaCl</b></p>
         <h1 id="title">Crystal <em>growth</em></h1>
       </div>
-      <p>Grow halite and calcite apart or in one chamber. Compare their facets, then cut through the solution to see where each crystal uses dissolved material.</p>
+      <p>Grow halite, calcite, and fluorite alone or together. Compare their facets, then cut through the solution to see where each crystal uses dissolved material.</p>
     </section>
 
     <section id="lab" class="studio" aria-label="Crystal growth lab">
@@ -35,6 +35,7 @@
           <div id="legend" class="legend" hidden>
             <span><i class="legend-solid"></i> <span id="legend-material">Solid</span></span>
             <span id="legend-calcite" hidden><i class="legend-solid cool"></i> Calcite</span>
+            <span id="legend-fluorite" hidden><i class="legend-solid violet"></i> Fluorite</span>
             <span id="legend-solute"><i class="legend-gradient"></i> <span id="legend-channel">Dissolved material</span></span>
           </div>
         </div>
@@ -46,11 +47,13 @@
         <fieldset id="controls" disabled>
           <legend class="sr-only">Growth settings</legend>
           <div class="control layout-control">
-            <label for="mineral">Mineral</label>
+            <label for="mineral">Experiment</label>
             <select id="mineral">
               <option value="halite" selected>Halite · NaCl</option>
               <option value="calcite">Calcite · CaCO₃</option>
+              <option value="fluorite">Fluorite · CaF₂</option>
               <option value="mixed">Halite + calcite</option>
+              <option value="chamber">Three-mineral chamber</option>
             </select>
           </div>
           <div class="control layout-control">
@@ -71,6 +74,10 @@
             <div class="label-row"><label for="calcite-level">Dissolved calcite</label><output id="calcite-value" for="calcite-level">0.64</output></div>
             <input id="calcite-level" type="range" min="0" max="0.90" step="0.01" value="0.64" disabled>
           </div>
+          <div id="fluorite-control" class="control violet" hidden>
+            <div class="label-row"><label for="fluorite-level">Dissolved fluorite</label><output id="fluorite-value" for="fluorite-level">0.64</output></div>
+            <input id="fluorite-level" type="range" min="0" max="0.90" step="0.01" value="0.64" disabled>
+          </div>
           <div class="control">
             <div class="label-row"><label for="rotation">Lattice rotation</label><output id="rotation-value" for="rotation">18°</output></div>
             <input id="rotation" type="range" min="0" max="45" step="1" value="18">
@@ -90,7 +97,7 @@
             </div>
             <div class="control slice layout-control" id="channel-control" hidden>
               <label for="channel">Dissolved field</label>
-              <select id="channel"><option value="1">Halite</option><option value="2">Calcite</option></select>
+              <select id="channel"><option value="1">Halite</option><option value="2">Calcite</option><option id="fluorite-channel" value="3" hidden disabled>Fluorite</option></select>
             </div>
           </div>
         </fieldset>
@@ -112,11 +119,13 @@
         <p id="competition-status" class="bench-status" role="status">Both trials start fresh with the current dissolved level and rotation.</p>
         <div id="inventory-results" hidden>
           <div class="result-heading"><strong id="inventory-title"></strong><span>Amounts in model units</span></div>
-          <dl class="competition-values">
+          <dl id="inventory-values" class="competition-values">
             <div><dt>Halite dissolved</dt><dd id="halite-dissolved"></dd></div>
             <div class="cool"><dt>Calcite dissolved</dt><dd id="calcite-dissolved"></dd></div>
+            <div class="violet fluorite-inventory" hidden><dt>Fluorite dissolved</dt><dd id="fluorite-dissolved"></dd></div>
             <div><dt>Halite solid</dt><dd id="halite-solid"></dd><small id="halite-gain"></small></div>
             <div class="cool"><dt>Calcite solid</dt><dd id="calcite-solid"></dd><small id="calcite-gain"></small></div>
+            <div class="violet fluorite-inventory" hidden><dt>Fluorite solid</dt><dd id="fluorite-solid"></dd><small id="fluorite-gain"></small></div>
           </dl>
           <p id="inventory-drift" class="validation"></p>
         </div>
@@ -159,7 +168,8 @@
           <figcaption>
             <span id="halite-key"><span><i class="sodium"></i> Sodium ion</span><span><i class="chloride"></i> Chloride ion</span></span>
             <span id="calcite-key" hidden><span><i class="facet"></i> {104} faces</span><span><i class="axis"></i> Threefold axis</span></span>
-            <span id="mixed-key" hidden><span><i class="sodium"></i> Halite lattice</span><span><i class="facet"></i> Calcite habit</span></span>
+            <span id="fluorite-key" hidden><span><i class="octahedral"></i> {111} faces</span></span>
+            <span id="mixed-key" hidden><span><i class="sodium"></i> Halite lattice</span><span><i class="facet"></i> Calcite habit</span><span id="fluorite-mixed-key" hidden><i class="octahedral"></i> Fluorite habit</span></span>
           </figcaption>
         </figure>
         <article class="panel model-notes">

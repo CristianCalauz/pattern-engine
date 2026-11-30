@@ -11,12 +11,14 @@ pub const MIN_SIZE: u32 = 12;
 pub const MAX_SIZE: u32 = 160;
 pub const DEFAULT_SALT: f32 = 0.64;
 pub const DEFAULT_TURN: f32 = 18.0;
+pub(crate) const FLUORITE_MIN_GRADIENT: f32 = 1.25;
 
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mineral {
     Halite = 0,
     Calcite = 1,
+    Fluorite = 2,
 }
 
 impl Mineral {
@@ -24,24 +26,42 @@ impl Mineral {
         match self {
             Self::Halite => "Halite",
             Self::Calcite => "Calcite",
+            Self::Fluorite => "Fluorite",
         }
     }
 
-    pub fn facet_normals(self, degrees: f32) -> [[f32; 3]; 3] {
+    pub fn facet_normals(self, degrees: f32) -> Vec<[f32; 3]> {
         let radians = degrees.to_radians();
         let (sin, cos) = radians.sin_cos();
         match self {
-            Self::Halite => [[cos, 0.0, sin], [0.0, 1.0, 0.0], [-sin, 0.0, cos]],
+            Self::Halite => vec![[cos, 0.0, sin], [0.0, 1.0, 0.0], [-sin, 0.0, cos]],
             Self::Calcite => {
                 // {10-14} in the hexagonal setting. The basal reciprocal length
                 // is 2/(sqrt(3)*a), with axial component l/c.
                 let basal = 2.0 / (3.0_f32.sqrt() * 4.991);
                 let axial = 4.0 / 17.066;
                 let scale = basal.hypot(axial);
-                std::array::from_fn(|i| {
-                    let (sin, cos) = (radians + i as f32 * std::f32::consts::TAU / 3.0).sin_cos();
-                    [basal * cos / scale, axial / scale, basal * sin / scale]
-                })
+                (0..3)
+                    .map(|i| {
+                        let (sin, cos) =
+                            (radians + i as f32 * std::f32::consts::TAU / 3.0).sin_cos();
+                        [basal * cos / scale, axial / scale, basal * sin / scale]
+                    })
+                    .collect()
+            }
+            Self::Fluorite => {
+                // Four body diagonals represent the eight opposite {111} planes.
+                let scale = 1.0 / 3.0_f32.sqrt();
+                [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)]
+                    .into_iter()
+                    .map(|(x, z)| {
+                        [
+                            (cos * x - sin * z) * scale,
+                            scale,
+                            (sin * x + cos * z) * scale,
+                        ]
+                    })
+                    .collect()
             }
         }
     }
@@ -80,7 +100,7 @@ pub struct Model {
     // Diffusion, equilibrium, attachment and orientation sensitivity.
     kinetics: [f32; 4],
     // Each unit normal represents a pair of opposite faces.
-    facets: [[f32; 4]; 3],
+    facets: [[f32; 4]; 4],
 }
 
 impl Model {
@@ -97,21 +117,24 @@ impl Model {
         let kinetics = match mineral {
             Mineral::Halite => [0.15, 0.13, 0.30, 2.7],
             Mineral::Calcite => [0.15, 0.13, 0.24, 1.3],
+            Mineral::Fluorite => [0.15, 0.13, 0.27, 1.75],
         };
+        let mut facets = [[0.0; 4]; 4];
+        for (plane, [x, y, z]) in facets.iter_mut().zip(mineral.facet_normals(degrees)) {
+            *plane = [x, y, z, 0.0];
+        }
         Ok(Self {
             grid: [size, mineral as u32, 0, 0],
             kinetics,
-            facets: mineral
-                .facet_normals(degrees)
-                .map(|[x, y, z]| [x, y, z, 0.0]),
+            facets,
         })
     }
 
     fn mineral(&self) -> Mineral {
-        if self.grid[1] == Mineral::Calcite as u32 {
-            Mineral::Calcite
-        } else {
-            Mineral::Halite
+        match self.grid[1] {
+            1 => Mineral::Calcite,
+            2 => Mineral::Fluorite,
+            _ => Mineral::Halite,
         }
     }
 
@@ -124,17 +147,21 @@ impl Model {
     }
 
     pub fn seed(self, dissolved: f32) -> Result<Vec<Cell>, String> {
-        let fraction = if self.mineral() == Mineral::Halite {
-            0.16
-        } else {
-            0.13
+        let fraction = match self.mineral() {
+            Mineral::Halite => 0.16,
+            Mineral::Calcite => 0.13,
+            Mineral::Fluorite => 0.12,
         };
-        self.seed_at(dissolved, &[0.0], self.size() as f32 * fraction)
+        self.seed_at(dissolved, &[[0.0, 0.0]], self.size() as f32 * fraction)
     }
 
     pub fn seed_layout(self, dissolved: f32, layout: SeedLayout) -> Result<Vec<Cell>, String> {
         match layout.pair_offset(self.size()) {
-            Some(offset) => self.seed_at(dissolved, &[-offset, offset], self.pair_half_width()),
+            Some(offset) => self.seed_at(
+                dissolved,
+                &[[-offset, 0.0], [offset, 0.0]],
+                self.pair_half_width(),
+            ),
             None => self.seed(dissolved),
         }
     }
@@ -147,22 +174,22 @@ impl Model {
         let offset = layout
             .pair_offset(self.size())
             .ok_or("Select a pair layout for comparison.")?;
-        self.seed_at(dissolved, &[-offset], self.pair_half_width())
+        self.seed_at(dissolved, &[[-offset, 0.0]], self.pair_half_width())
     }
 
     fn pair_half_width(self) -> f32 {
-        let fraction = if self.mineral() == Mineral::Halite {
-            0.09
-        } else {
-            0.065
+        let fraction = match self.mineral() {
+            Mineral::Halite => 0.09,
+            Mineral::Calcite => 0.065,
+            Mineral::Fluorite => 0.058,
         };
         self.size() as f32 * fraction
     }
 
-    fn projections(&self, [x, y, z]: [f32; 3]) -> [f32; 3] {
+    fn projections(&self, [x, y, z]: [f32; 3]) -> [f32; 4] {
         if self.mineral() == Mineral::Halite {
             let [cos, _, sin, _] = self.facets[0];
-            [cos * x + sin * z, y, -sin * x + cos * z]
+            [cos * x + sin * z, y, -sin * x + cos * z, 0.0]
         } else {
             self.facets.map(|[a, b, c, _]| a * x + b * y + c * z)
         }
@@ -171,7 +198,7 @@ impl Model {
     pub(crate) fn seed_at(
         self,
         dissolved: f32,
-        offsets: &[f32],
+        offsets: &[[f32; 2]],
         half: f32,
     ) -> Result<Vec<Cell>, String> {
         if !(0.0..=0.90).contains(&dissolved) {
@@ -188,10 +215,10 @@ impl Model {
                     let dy = y as f32 - center;
                     let dz = z as f32 - center;
                     let mut solid: f32 = 0.0;
-                    for offset in offsets {
-                        let dx = x as f32 - center - offset;
-                        let [x_plane, y_plane, z_plane] =
-                            self.projections([dx, dy, dz]).map(f32::abs);
+                    for &[offset_x, offset_z] in offsets {
+                        let dx = x as f32 - center - offset_x;
+                        let [x_plane, y_plane, z_plane, fourth] =
+                            self.projections([dx, dy, dz - offset_z]).map(f32::abs);
                         let fill = if is_halite {
                             let [qx, qy, qz] =
                                 [x_plane, y_plane, z_plane].map(|plane| plane - (half - bevel));
@@ -199,8 +226,7 @@ impl Model {
                             let inside = qx.max(qy).max(qz).min(0.0);
                             0.5 + bevel - (inside + outside)
                         } else {
-                            // Intersection of the six half-spaces gives a rhombohedron.
-                            0.5 + half - x_plane.max(y_plane).max(z_plane)
+                            0.5 + half - x_plane.max(y_plane).max(z_plane).max(fourth)
                         };
                         solid = solid.max(fill.clamp(0.0, 1.0));
                     }
@@ -230,13 +256,18 @@ impl Model {
         }
         let dissolved = center.dissolved + self.diffusion() * flux;
         let available = (dissolved - self.saturation()).max(0.0);
+        let min_gradient = if self.mineral() == Mineral::Fluorite {
+            FLUORITE_MIN_GRADIENT
+        } else {
+            0.0
+        };
         let attached = self
             .requested(
                 center.solid,
                 neighbors.map(|cell| cell.solid),
                 available,
                 support,
-                0.0,
+                min_gradient,
             )
             .min(1.0 - center.solid);
         Cell {
@@ -251,6 +282,11 @@ impl Model {
 
     pub(crate) fn saturation(&self) -> f32 {
         self.kinetics[1]
+    }
+
+    pub(crate) fn with_attachment_scale(mut self, scale: f32) -> Self {
+        self.kinetics[2] *= scale;
+        self
     }
 
     pub(crate) fn requested(
@@ -284,8 +320,8 @@ impl Model {
         if magnitude < 1e-6 {
             return 1.0;
         }
-        let [a, b, c] = self.projections(normal).map(f32::abs);
-        let peak = a.max(b).max(c);
+        let [a, b, c, d] = self.projections(normal).map(f32::abs);
+        let peak = a.max(b).max(c).max(d);
         // Weak gradients give an unreliable direction. Fade their directional
         // enhancement toward zero without changing the rate at a sharp front.
         let misalignment = if magnitude < min_gradient {
@@ -482,6 +518,25 @@ mod tests {
         assert!(
             model.attachment_factor(facets[0], 0.0) < model.attachment_factor([0.0, 1.0, 0.0], 0.0)
         );
+    }
+
+    #[test]
+    fn fluorite_seed_uses_all_four_pairs_of_octahedral_faces() {
+        let normals = Mineral::Fluorite.facet_normals(23.0);
+        assert_eq!(normals.len(), 4);
+        for (i, normal) in normals.iter().enumerate() {
+            assert!((length(*normal) - 1.0).abs() < 1e-6);
+            for other in &normals[..i] {
+                let alignment: f32 = normal.iter().zip(other).map(|(x, y)| x * y).sum();
+                assert!((alignment.abs() - 1.0 / 3.0).abs() < 1e-6);
+            }
+        }
+        let edge = 49;
+        let model = Model::for_mineral(edge, 0.0, Mineral::Fluorite).unwrap();
+        let field = model.seed(DEFAULT_SALT).unwrap();
+        let sample = |x, y, z| field[((z * edge + y) * edge + x) as usize].solid;
+        assert!(sample(32, 24, 24) > 0.9);
+        assert_eq!(sample(32, 32, 24), 0.0);
     }
 
     #[test]

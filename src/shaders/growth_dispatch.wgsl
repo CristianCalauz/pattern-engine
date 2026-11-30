@@ -12,7 +12,7 @@ fn index(p: vec3u) -> u32 {
 
 fn at(p: vec3i) -> Cell {
     let bounded = clamp(p, vec3i(0), vec3i(i32(edge()) - 1));
-    return source[index(vec3u(bounded))];
+    return read_cell(index(vec3u(bounded)));
 }
 
 @compute @workgroup_size(X, Y, Z)
@@ -34,10 +34,10 @@ fn direct_offsets(@builtin(global_invocation_id) id: vec3u) {
     let below = id > vec3u(0u);
     let above = id + vec3u(1u) < vec3u(n);
     // A missing neighbor is the center cell, which gives zero flux at the wall.
-    update(id, source[i],
-        source[i - select(0u, 1u, below.x)], source[i + select(0u, 1u, above.x)],
-        source[i - select(0u, n, below.y)], source[i + select(0u, n, above.y)],
-        source[i - select(0u, plane, below.z)], source[i + select(0u, plane, above.z)]);
+    update(id, read_cell(i),
+        read_cell(i - select(0u, 1u, below.x)), read_cell(i + select(0u, 1u, above.x)),
+        read_cell(i - select(0u, n, below.y)), read_cell(i + select(0u, n, above.y)),
+        read_cell(i - select(0u, plane, below.z)), read_cell(i + select(0u, plane, above.z)));
 }
 
 fn center_index(lane: vec3u) -> u32 {

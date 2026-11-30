@@ -8,6 +8,7 @@ const compare = el('compare');
 const play = el('play');
 const salt = el('salt');
 const calciteLevel = el('calcite-level');
+const fluoriteLevel = el('fluorite-level');
 const channel = el('channel');
 const rotation = el('rotation');
 const mineral = el('mineral');
@@ -18,7 +19,7 @@ const format = new Intl.NumberFormat('en');
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 const warmSteps = 64;
-const layouts = { halite: 'near', calcite: 'single', mixed: 'mixed' };
+const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', mixed: 'mixed', chamber: 'mixed' };
 const minerals = {
   halite: {
     name: 'Halite', formula: 'NaCl', habit: 'Three perpendicular pairs of faces make up the cubic seed. The lattice view shows alternating sodium and chloride ions.',
@@ -32,6 +33,13 @@ const minerals = {
     poster: './calcite.jpg', alt: 'A simulated calcite crystal with oblique facets',
     camera: { yaw: 0.27, pitch: 0.49, distance: 1.94 },
   },
+  fluorite: {
+    name: 'Fluorite', formula: 'CaF₂', title: 'Fluorite’s octahedral habit',
+    habit: 'Fluorite can grow with eight triangular {111} faces. Four pairs of opposing face normals slow attachment along those directions in the model.',
+    study: 'https://www.sciencedirect.com/science/article/abs/pii/S0022024898011488', studyLabel: 'Read the fluorite growth study',
+    poster: './fluorite.jpg', alt: 'A violet simulated fluorite crystal with triangular facets',
+    camera: { yaw: 0.27, pitch: 0.39, distance: 2.09 },
+  },
   mixed: {
     name: 'Halite + calcite', formula: 'NaCl · CaCO₃', title: 'Two habits, one chamber',
     habit: 'Each mineral attaches from its own dissolved inventory. Growing crystals reduce the space available for diffusion and share the remaining capacity for solid growth. The dissolved levels are dimensionless proxies for saturation.',
@@ -39,8 +47,16 @@ const minerals = {
     poster: './mixed.jpg', alt: 'Gold halite and blue calcite growing in a shared chamber',
     camera: { yaw: 0.28, pitch: 0.41, distance: 2.40 },
   },
+  chamber: {
+    name: 'Three-mineral chamber', formula: 'NaCl · CaCO₃ · CaF₂', title: 'Three habits, one chamber',
+    habit: 'Halite, calcite, and fluorite each draw from a separate dissolved supply. Growth restricts both the liquid pathways and the space left for other crystals. The dissolved levels are dimensionless.',
+    study: 'https://pubs.usgs.gov/tm/06/a43/', studyLabel: 'Read about aqueous speciation and saturation',
+    poster: './chamber.jpg', alt: 'Gold halite, blue calcite, and violet fluorite growing together',
+    camera: { yaw: 0.10, pitch: 0.56, distance: 2.58 },
+  },
 };
-const mixed = () => mineral.value === 'mixed';
+const threeMinerals = () => mineral.value === 'chamber';
+const sharedChamber = () => mineral.value === 'mixed' || threeMinerals();
 const camera = { ...minerals[mineral.value].camera };
 let calciteNormals;
 let lab;
@@ -62,7 +78,7 @@ function status() {
   play.textContent = growing ? 'Pause' : 'Play';
   play.setAttribute('aria-pressed', String(growing));
   el('step').value = format.format(stepCount);
-  el('seed-count').textContent = layout.value === 'single' ? '1 seed' : '2 seeds';
+  el('seed-count').textContent = threeMinerals() ? '3 seeds' : layout.value === 'single' ? '1 seed' : '2 seeds';
 }
 
 function updateControls() {
@@ -102,8 +118,13 @@ function sizeCanvas() {
   }
 }
 
+function experimentParameters() {
+  return [Number(salt.value), Number(rotation.value), layout.value, mineral.value,
+    Number(calciteLevel.value), Number(fluoriteLevel.value)];
+}
+
 function resetField(active) {
-  active.reset(Number(salt.value), Number(rotation.value), layout.value, mineral.value, Number(calciteLevel.value));
+  active.reset(...experimentParameters());
   stepCount = 0;
   dirty = true;
   reset = false;
@@ -123,7 +144,7 @@ function updateFrame(now) {
     }
     if (!dirty && !steps) return;
     sizeCanvas();
-    const cutMode = cut ? (mixed() ? Number(channel.value) : 1) : 0;
+    const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     if (!active.frame(steps, camera.yaw, camera.pitch, camera.distance, cutMode, Number(slice.value) / 100)) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
@@ -142,6 +163,7 @@ function updateFrame(now) {
 function updateLabels() {
   el('salt-value').value = Number(salt.value).toFixed(2);
   el('calcite-value').value = Number(calciteLevel.value).toFixed(2);
+  el('fluorite-value').value = Number(fluoriteLevel.value).toFixed(2);
   el('rotation-value').value = `${rotation.value}°`;
   el('slice-value').value = `${slice.value}%`;
 }
@@ -150,14 +172,14 @@ function resetSettings() {
   reset = true;
   el('competition-results').hidden = true;
   el('inventory-results').hidden = true;
-  el('competition-status').textContent = mixed() ? 'Read both fields from the current simulation step.'
+  el('competition-status').textContent = sharedChamber() ? 'Read each inventory from the current simulation step.'
     : layout.value === 'single'
     ? 'Choose a pair layout to compare its growth.'
     : 'Both trials start fresh with the current dissolved level and rotation.';
   updateControls();
 }
 
-for (const slider of [salt, calciteLevel, rotation]) {
+for (const slider of [salt, calciteLevel, fluoriteLevel, rotation]) {
   slider.addEventListener('input', updateLabels);
   slider.addEventListener('change', resetSettings);
 }
@@ -182,16 +204,17 @@ function setCut(value) {
   el('cut').setAttribute('aria-pressed', String(cut));
   el('surface').setAttribute('aria-pressed', String(!cut));
   el('slice-control').hidden = !cut;
-  el('channel-control').hidden = !cut || !mixed();
+  el('channel-control').hidden = !cut || !sharedChamber();
   updateLegend();
   dirty = true;
 }
 function updateLegend() {
-  el('legend').hidden = !cut && !mixed();
-  el('legend-material').textContent = mixed() ? 'Halite' : 'Solid';
-  el('legend-calcite').hidden = !mixed();
+  el('legend').hidden = !cut && !sharedChamber();
+  el('legend-material').textContent = sharedChamber() ? 'Halite' : 'Solid';
+  el('legend-calcite').hidden = !sharedChamber();
+  el('legend-fluorite').hidden = !threeMinerals();
   el('legend-solute').hidden = !cut;
-  el('legend-channel').textContent = mixed() ? `Dissolved ${channel.selectedOptions[0].text.toLowerCase()}` : 'Dissolved material';
+  el('legend-channel').textContent = sharedChamber() ? `Dissolved ${channel.selectedOptions[0].text.toLowerCase()}` : 'Dissolved material';
 }
 el('surface').addEventListener('click', () => setCut(false));
 el('cut').addEventListener('click', () => setCut(true));
@@ -331,10 +354,38 @@ function drawCalciteHabit(ctx) {
   });
 }
 
+function drawFluoriteHabit(ctx) {
+  const faces = [];
+  const project = ([x, y, z]) => {
+    const depth = 0.52 * x + 0.85 * z;
+    return [235 + 93 * (0.85 * x - 0.52 * z), 125 - 98 * (0.90 * y - 0.44 * depth), 0.44 * y + 0.90 * depth];
+  };
+  for (const x of [-1, 1]) {
+    for (const y of [-1, 1]) {
+      for (const z of [-1, 1]) {
+        const points = [[x, 0, 0], [0, y, 0], [0, 0, z]].map(project);
+        faces.push({ points, depth: points.reduce((sum, p) => sum + p[2], 0), light: 54 + 9 * y - 5 * x + 3 * z });
+      }
+    }
+  }
+  for (const { points, light } of faces.sort((a, b) => a.depth - b.depth)) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = `hsl(274 46% ${light}%)`;
+    ctx.fill();
+    ctx.strokeStyle = '#e2c9fa';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+}
+
 function updateMaterial() {
   const specimen = minerals[mineral.value];
   const isCalcite = mineral.value === 'calcite';
-  const shared = mixed();
+  const isFluorite = mineral.value === 'fluorite';
+  const shared = sharedChamber();
+  const three = threeMinerals();
   document.documentElement.dataset.mineral = mineral.value;
   el('mineral-tag').textContent = specimen.name;
   el('formula').textContent = specimen.formula;
@@ -345,17 +396,31 @@ function updateMaterial() {
   el('mineral-study').href = specimen.study;
   el('mineral-study').textContent = specimen.studyLabel;
   canvas.setAttribute('aria-label', `Orbitable ${specimen.name.toLowerCase()} simulation`);
-  el('lattice').setAttribute('aria-label', shared
-    ? 'A halite unit cell on the left and a calcite rhombohedron on the right.'
-    : isCalcite
-      ? 'An idealized calcite rhombohedron with six equivalent facets and a marked threefold axis.'
-      : 'A rock-salt unit cell with alternating sodium and chloride ions. Six chloride ions surround the sodium ion at the center.');
-  el('halite-key').hidden = isCalcite || shared;
+  const diagramLabels = {
+    halite: 'A rock-salt unit cell with alternating sodium and chloride ions.',
+    calcite: 'A calcite rhombohedron with six equivalent facets and a marked threefold axis.',
+    fluorite: 'A fluorite octahedron with eight triangular faces.',
+    mixed: 'A halite unit cell and a calcite rhombohedron.',
+    chamber: 'A halite unit cell, a calcite rhombohedron, and a fluorite octahedron.',
+  };
+  el('lattice').setAttribute('aria-label', diagramLabels[mineral.value]);
+  el('halite-key').hidden = mineral.value !== 'halite';
   el('calcite-key').hidden = !isCalcite;
+  el('fluorite-key').hidden = !isFluorite;
   el('mixed-key').hidden = !shared;
+  el('fluorite-mixed-key').hidden = !three;
   const ctx = el('lattice').getContext('2d');
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  if (shared) {
+  if (three) {
+    for (const [i, draw] of [drawLattice, drawCalciteHabit, drawFluoriteHabit].entries()) {
+      if (draw === drawCalciteHabit && !calciteNormals) continue;
+      ctx.save();
+      ctx.translate(-44 + i * 155, 62);
+      ctx.scale(0.52, 0.52);
+      draw(ctx);
+      ctx.restore();
+    }
+  } else if (shared) {
     ctx.save();
     ctx.translate(-45, 39);
     ctx.scale(0.69, 0.69);
@@ -365,15 +430,22 @@ function updateMaterial() {
     ctx.restore();
   } else if (isCalcite) {
     if (calciteNormals) drawCalciteHabit(ctx);
+  } else if (isFluorite) {
+    drawFluoriteHabit(ctx);
   } else {
     drawLattice(ctx);
   }
   layout.disabled = shared;
   el('calcite-control').hidden = calciteLevel.disabled = !shared;
+  el('fluorite-control').hidden = fluoriteLevel.disabled = !three;
+  el('fluorite-channel').hidden = el('fluorite-channel').disabled = !three;
+  if (!three && channel.value === '3') channel.value = '1';
+  for (const row of document.querySelectorAll('.fluorite-inventory')) row.hidden = !three;
+  el('inventory-values').classList.toggle('three', three);
   salt.min = shared ? '0' : '0.06';
   el('salt-label').textContent = shared ? 'Dissolved halite' : 'Initial dissolved level';
   el('growth-link').textContent = shared ? 'Inventory' : 'Competition';
-  el('competition-title').textContent = shared ? 'Track both minerals' : 'Growing together';
+  el('competition-title').textContent = three ? 'Track all three minerals' : shared ? 'Track both minerals' : 'Growing together';
   el('growth-description').textContent = shared
     ? 'See how much material has become solid and check that each mineral balances across the closed chamber.'
     : 'How much material does a crystal gain when it has a neighbor? Compare the selected pair with the same left seed growing alone.';
@@ -491,21 +563,25 @@ function renderComparison(result, name) {
 
 compare.addEventListener('click', async () => {
   if (compare.disabled) return;
-  if (mixed()) {
+  if (sharedChamber()) {
     const message = el('competition-status');
     el('inventory-results').hidden = true;
     message.textContent = 'Reading the current GPU field…';
     try {
       await analyze('Checking inventories', async active => {
         if (reset) resetField(active);
-        const [hd, hs, hg, hr, cd, cs, cg, cr] = await active.mixed_inventory();
-        for (const [name, dissolved, solid, gain] of [['halite', hd, hs, hg], ['calcite', cd, cs, cg]]) {
+        const readback = await active.mixed_inventory();
+        const phases = threeMinerals() ? ['halite', 'calcite', 'fluorite'] : ['halite', 'calcite'];
+        const drifts = [];
+        for (const [i, name] of phases.entries()) {
+          const [dissolved, solid, gain, drift] = readback.subarray(4 * i, 4 * i + 4);
           el(`${name}-dissolved`).textContent = amounts.format(dissolved);
           el(`${name}-solid`).textContent = amounts.format(solid);
           el(`${name}-gain`).textContent = `${amounts.format(gain)} added since restart`;
+          drifts.push(`${name} ${Math.abs(drift).toExponential(2)}`);
         }
         el('inventory-title').textContent = `Step ${format.format(stepCount)}`;
-        el('inventory-drift').textContent = `Balance passed · halite ${Math.abs(hr).toExponential(2)} · calcite ${Math.abs(cr).toExponential(2)} relative drift`;
+        el('inventory-drift').textContent = `Balance passed · ${drifts.join(' · ')} relative drift`;
         el('inventory-results').hidden = false;
         message.textContent = 'Each balance compares dissolved plus solid material with the amount at restart.';
       });
@@ -545,7 +621,7 @@ async function start() {
     await engine.default();
     calciteNormals = engine.calcite_facet_normals();
     updateMaterial();
-    lab = await engine.create_lab(canvas, Number(salt.value), Number(rotation.value), layout.value, mineral.value, Number(calciteLevel.value));
+    lab = await engine.create_lab(canvas, ...experimentParameters());
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
     updateControls();
     requestAnimationFrame(updateFrame);

@@ -4,7 +4,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 ## Current baseline
 
-The local WebGPU lab grows cubic halite and rhombohedral calcite separately or together. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The mixed chamber has one seed per mineral and two independently conserved inventories that share the available liquid and solid space. It damps halite’s directional enhancement where the solid gradient is weak. Its cutaway switches between dissolved fields, and an inventory check reads the live GPU volume. The native benchmark and browser use the same WGSL growth kernels. The native mixed tuning sweep compares 105 variants on fresh or grown fields, including two ways to cache dissolved concentrations. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The cutaway and live inventory report expose each mineral’s dissolved field and balance. The native benchmark and browser use the same WGSL growth kernels. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
 ## First milestone
 
@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Add a third mineral.** Choose a mineral with a documented habit distinct from cubic halite and rhombohedral calcite. Extend the shared stencil and renderer to account for its solute, solid, and facet directions. Check the three independent balances and measure the performance cost of the wider state.
+**Profile the three-mineral stencil.** Compare Vulkan and Direct3D 12 at matched grid sizes, then test storage layouts and workgroup shapes against the validated three-mineral baseline. Use per-kernel GPU timings to find where the additional time comes from.
 
 Deployment is deferred during local development.

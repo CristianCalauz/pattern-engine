@@ -12,31 +12,34 @@ fn main() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 async fn run() -> Result<(), String> {
-    use pattern_engine::{benchmark, gpu, mixed, model};
+    use pattern_engine::{benchmark, chamber, gpu, mixed, model};
 
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --trace | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
         return Ok(());
     }
     let shared = arguments.first().is_some_and(|arg| arg == "--mixed");
-    let (mineral, args) = if arguments.first().is_some_and(|arg| arg == "--calcite") {
-        (model::Mineral::Calcite, &arguments[1..])
-    } else if shared {
-        (model::Mineral::Halite, &arguments[1..])
-    } else {
-        (model::Mineral::Halite, arguments.as_slice())
+    let three = arguments.first().is_some_and(|arg| arg == "--chamber");
+    let (mineral, args) = match arguments.first().map(String::as_str) {
+        Some("--calcite") => (model::Mineral::Calcite, &arguments[1..]),
+        Some("--fluorite") => (model::Mineral::Fluorite, &arguments[1..]),
+        _ if shared || three => (model::Mineral::Halite, &arguments[1..]),
+        _ => (model::Mineral::Halite, arguments.as_slice()),
     };
     let check = args == ["--check"];
     let trace = shared && args == ["--trace"];
     let competition = args == ["--competition"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
-    if shared && competition {
+    if (shared || three) && competition {
         return Err("The competition trial compares seeds of the same mineral. See --help.".into());
+    }
+    if three && tuning {
+        return Err("Use --chamber with --check or grid sizes. See --help.".into());
     }
     let grown = shared && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
     let grid_args = &args[usize::from(tuning) + usize::from(grown)..];
@@ -67,7 +70,9 @@ async fn run() -> Result<(), String> {
         adapter.driver,
         adapter.driver_info
     );
-    if shared {
+    if three {
+        println!("Minerals Halite + Calcite + Fluorite");
+    } else if shared {
         println!("Minerals Halite + Calcite");
     } else {
         println!("Mineral {}", mineral.name());
@@ -77,6 +82,11 @@ async fn run() -> Result<(), String> {
     }
     let mixed_kernels = if shared {
         Some(gpu.mixed_kernels().await?)
+    } else {
+        None
+    };
+    let chamber_kernels = if three {
+        Some(gpu.chamber_kernels().await?)
     } else {
         None
     };
@@ -118,6 +128,31 @@ async fn run() -> Result<(), String> {
         return Ok(());
     }
     if check {
+        if let Some(kernels) = &chamber_kernels {
+            for (size, angle, steps, levels) in [
+                (12, 0.0, 1, chamber::DEFAULT_LEVELS),
+                (17, 33.0, 22, [0.64, 0.64, 0.0]),
+                (32, 45.0, 63, [0.0, 0.44, 0.85]),
+                (33, 27.0, 90, [0.85, 0.0, 0.85]),
+                (49, 41.0, 160, [0.90, 0.88, 0.90]),
+                (64, 18.0, 120, chamber::DEFAULT_LEVELS),
+                (64, 18.0, 160, [0.90; 3]),
+                (64, 37.0, 160, [0.86, 0.90, 0.80]),
+            ] {
+                let ([direct, tiled], [h, c, f]) = chamber::verify(
+                    &gpu,
+                    chamber::ChamberModel::new(size, angle)?,
+                    kernels,
+                    levels,
+                    steps,
+                )
+                .await?;
+                println!(
+                    "{size}³ / {angle}° / {steps} steps · direct {direct:.3e}, tiled {tiled:.3e} · halite drift {h:.3e}, calcite drift {c:.3e}, fluorite drift {f:.3e}"
+                );
+            }
+            return Ok(());
+        }
         if let Some(kernels) = &mixed_kernels {
             let (dense_edge, dense_angle, dense_levels) = mixed::DENSE_CASE;
             let cached = gpu
@@ -173,6 +208,7 @@ async fn run() -> Result<(), String> {
     );
     let [direct, tiled] = mixed_kernels
         .as_ref()
+        .or(chamber_kernels.as_ref())
         .map_or([&gpu.direct, &gpu.tiled], |kernels| {
             [&kernels[0], &kernels[1]]
         });
@@ -182,7 +218,9 @@ async fn run() -> Result<(), String> {
         tiled.workgroup_label()
     );
     for grid in grids {
-        let results = if let Some(kernels) = &mixed_kernels {
+        let results = if let Some(kernels) = &chamber_kernels {
+            benchmark::run_chamber(&gpu, grid, kernels).await?
+        } else if let Some(kernels) = &mixed_kernels {
             benchmark::run_mixed(&gpu, grid, kernels).await?
         } else {
             benchmark::run(&gpu, grid, mineral).await?
@@ -264,7 +302,9 @@ async fn run_competition(
             }
         }
         if field_error > FIELD_TOLERANCE {
-            return Err(format!("{label} CPU–GPU field validation failed."));
+            return Err(format!(
+                "{label} CPU–GPU field validation failed with error {field_error:.3e}."
+            ));
         }
         let change = 100.0 * (gains[1] / gains[0] - 1.0);
         println!(

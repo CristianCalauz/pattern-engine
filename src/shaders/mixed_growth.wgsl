@@ -22,6 +22,8 @@ override MIXED_TRANSPORT = ORIGINAL;
 
 fn edge() -> u32 { return model.halite.grid.x; }
 
+fn read_cell(i: u32) -> Cell { return source[i]; }
+
 fn occupied(cell: Cell) -> f32 {
     return cell.halite_solid + cell.calcite_solid;
 }
@@ -35,7 +37,7 @@ fn dissolved_amounts(cell: Cell) -> vec2f {
 }
 
 fn liquid_fraction(solid: vec2f) -> f32 {
-    return 1.0 - 0.92 * (solid.x + solid.y);
+    return pore_fraction(solid.x + solid.y);
 }
 
 fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) {
@@ -90,9 +92,7 @@ fn grow(p: vec3u, center: Cell, solids: array<vec2f, 6>, liquid: f32, transporte
         array(solids[0].y, solids[1].y, solids[2].y, solids[3].y, solids[4].y, solids[5].y),
         available.y, support.y, 0.0);
     let capacity = max(1.0 - (center.halite_solid + center.calcite_solid), 0.0);
-    var scale = 1.0;
-    if (h + c > capacity) { scale = capacity / (h + c); }
-    let attached = scale * vec2f(h, c);
+    let attached = attachment_scale(capacity, h + c) * vec2f(h, c);
     destination[index(p)] = Cell(
         transported.x - attached.x, center.halite_solid + attached.x,
         transported.y - attached.y, center.calcite_solid + attached.y);
