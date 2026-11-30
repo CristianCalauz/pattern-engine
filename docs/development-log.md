@@ -869,3 +869,13 @@ The paired profile benchmark now has independent grid and field controls. All 16
 The dispatch card shows X and Z workgroups per layer and the size of the packed staging map. Compare 64³ and 65³ to see the jump from 64 to 99 tiles per layer. The two rows of 32 lanes show where the corner tile falls inside the field. The 64³ and 96³ corner tiles use all 64 lanes. At 33³ and 65³, only one lane in the corner tile is inside the field.
 
 Chrome verified the timings, validation, and dispatch geometry for all 16 combinations against the 24 scaling reports. Keyboard navigation, layouts down to 320 px, and the recorded panel with WebGPU disabled passed. The existing attachment reduction panel, live paired staging, and all 11 Deno tests also passed.
+
+### Running the paired profile comparison on the current GPU
+
+**Run profile benchmark** pauses the halite chamber and waits for pending frame, probe, and chart work. Rust reads the current field once to calculate the scalar reference. Both GPU paths bind that same field and use one packed staging buffer, with two copies after the separate passes and one copy after the fused merge. They alternate order across three warm-ups and 21 timed samples per path. The fused shaders compile before sampling, and every sample checks exact layer counts and signed interface totals, including zero flux at both reflecting walls.
+
+The live result identifies the sampled step, grid, seed layout, and adapter. Its wall metric starts at submission and ends when the packed readback is available in Rust. When the browser provides ordered, positive timestamps for both passes in all samples, the panel also shows the span covering those passes. Timestamp resolution and scalar checks sit outside the wall clock interval. The recorded comparison uses its original chart-update metric and remains accessible with WebGPU disabled.
+
+Standard Chrome showed submit-to-readback timings, and Chrome with detailed timestamps also showed both GPU spans. Browser instrumentation checked the two dispatches and one 516-byte map for every sample, including the warm-ups. A deliberately corrupted count suppressed the result, and a retry just after changing the seed layout measured the new step-0 field. Playback, the 360 px layout, the recorded-panel fallback, the existing paired chart checks, and all 15 solver benchmark combinations passed.
+
+The Wasm build, all 11 Deno tests, and all four fields in the existing 65³ Chrome command passed. The installed Windows linkers blocked the native regression build before it could run the tests.

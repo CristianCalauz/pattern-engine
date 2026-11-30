@@ -215,6 +215,39 @@
           <details id="paired-profile-benchmark" class="attachment-benchmark paired-profile-benchmark">
             <summary id="paired-profile-benchmark-title">Paired profile benchmark</summary>
             <div class="attachment-benchmark-body">
+              <section class="live-profile-benchmark" aria-labelledby="live-profile-title">
+                <div class="live-profile-header">
+                  <div>
+                    <h3 id="live-profile-title">Measure your GPU</h3>
+                    <p id="live-profile-hint">Run both paths on the current halite field.</p>
+                  </div>
+                  <button id="run-profile-benchmark" class="primary" type="button" disabled>Run profile benchmark</button>
+                </div>
+                <p id="live-profile-status" role="status"></p>
+                <div id="live-profile-results" hidden>
+                  <p id="live-profile-field"></p>
+                  <div class="live-profile-paths">
+                    <section class="attachment-timing" aria-labelledby="live-profile-separate">
+                      <h3 id="live-profile-separate">Separate passes</h3>
+                      <dl class="live-profile-timings" data-live-profile-path>
+                        <div><dt>Submit to readback</dt><dd data-wall></dd></div>
+                        <div data-gpu><dt>GPU compute span</dt><dd></dd></div>
+                        <div><dt>Max absolute flow error</dt><dd data-flow-error></dd></div>
+                      </dl>
+                    </section>
+                    <section class="attachment-timing" aria-labelledby="live-profile-fused">
+                      <h3 id="live-profile-fused">Fused tile + merge</h3>
+                      <dl class="live-profile-timings" data-live-profile-path>
+                        <div><dt>Submit to readback</dt><dd data-wall></dd></div>
+                        <div data-gpu><dt>GPU compute span</dt><dd></dd></div>
+                        <div><dt>Max absolute flow error</dt><dd data-flow-error></dd></div>
+                      </dl>
+                    </section>
+                  </div>
+                  <p class="attachment-timing-note">Median and sample range. Submit to readback includes compute, copies, and the staging map.</p>
+                  <p id="live-profile-no-timestamps" class="attachment-timing-note" hidden>GPU timestamps were unavailable or too coarse for these passes.</p>
+                </div>
+              </section>
               <div class="attachment-benchmark-header">
                 <p><strong>Recorded on GeForce RTX 5070 Ti</strong><br>Halite · Chrome 158 · Direct3D 12</p>
                 <div class="profile-benchmark-filters">

@@ -953,6 +953,59 @@ impl Lab {
         Ok(list)
     }
 
+    pub async fn benchmark_paired_profiles(&self, rotation: f32) -> Result<js_sys::Array, JsValue> {
+        if !matches!(self.experiment, Experiment::Single(Mineral::Halite)) {
+            return Err(js(
+                "Select the live halite chamber to compare layer profiles.",
+            ));
+        }
+        self.gpu.finish().await.map_err(js)?;
+        let model = Model::new(self.grid_edge(), rotation).map_err(js)?;
+        let cells = self.single.field.read(&self.gpu).await.map_err(js)?;
+        let view = gpu::buffer(
+            &self.gpu.device,
+            "Paired benchmark view",
+            self.view.size(),
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        );
+        let [diffusion, saturation] = self.halite_transport;
+        let uniforms = view_uniforms(
+            [1, 1],
+            self.grid_edge(),
+            [0.0; 3],
+            ATTACHMENT_CUT,
+            0.0,
+            [0.0, 0.0, diffusion, saturation],
+        );
+        self.gpu
+            .queue
+            .write_buffer(&view, 0, bytemuck::cast_slice(&uniforms));
+        self.gpu.queue.submit([]);
+        self.gpu.finish().await.map_err(js)?;
+        let field = volume_binding(
+            &self.gpu.device,
+            &self.render_layout,
+            &view,
+            &self.single.field.buffers[self.single.field.index],
+        );
+        let measurements = attachment_profile::browser::measure(
+            &self.gpu,
+            &self.render_layout,
+            &field,
+            model,
+            &cells,
+            &self.attachment_profile,
+            &self.transport_profile,
+        )
+        .await
+        .map_err(js)?;
+        let result = js_sys::Array::new();
+        for measurement in measurements {
+            result.push(&measurement.into());
+        }
+        Ok(result)
+    }
+
     pub async fn mixed_inventory(&self) -> Result<Vec<f64>, JsValue> {
         match self.experiment {
             Experiment::Single(_) => Err(js("Select a shared chamber to check its inventories.")),

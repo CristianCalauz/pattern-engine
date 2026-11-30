@@ -750,6 +750,15 @@ pub struct Timer {
 
 impl Timer {
     pub fn new(gpu: &Gpu) -> Option<Self> {
+        Self::with_queries(gpu, 2)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn paired(gpu: &Gpu) -> Option<Self> {
+        Self::with_queries(gpu, 4)
+    }
+
+    fn with_queries(gpu: &Gpu, count: u32) -> Option<Self> {
         if !gpu
             .device
             .features()
@@ -760,18 +769,19 @@ impl Timer {
         let query = gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
             label: Some("Compute pass timestamps"),
             ty: wgpu::QueryType::Timestamp,
-            count: 2,
+            count,
         });
+        let bytes = u64::from(count) * 8;
         let resolve = buffer(
             &gpu.device,
             "Timestamp resolve",
-            16,
+            bytes,
             wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
         );
         let readback = buffer(
             &gpu.device,
             "Timestamp readback",
-            16,
+            bytes,
             wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         );
         Some(Self {
@@ -782,24 +792,46 @@ impl Timer {
     }
 
     pub fn writes(&self) -> wgpu::ComputePassTimestampWrites<'_> {
+        self.pass_writes(0)
+    }
+
+    pub(crate) fn pass_writes(&self, pass: u32) -> wgpu::ComputePassTimestampWrites<'_> {
         wgpu::ComputePassTimestampWrites {
             query_set: &self.query,
-            beginning_of_pass_write_index: Some(0),
-            end_of_pass_write_index: Some(1),
+            beginning_of_pass_write_index: Some(2 * pass),
+            end_of_pass_write_index: Some(2 * pass + 1),
         }
     }
 
-    pub async fn read_ms(&self, gpu: &Gpu) -> Result<Option<f64>, String> {
+    async fn read_queries(&self, gpu: &Gpu) -> Result<Vec<u8>, String> {
         let mut encoder = gpu.encoder("Resolve GPU timestamp");
-        encoder.resolve_query_set(&self.query, 0..2, &self.resolve, 0);
-        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.readback, 0, 16);
+        encoder.resolve_query_set(&self.query, 0..self.query.count(), &self.resolve, 0);
+        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.readback, 0, self.resolve.size());
         gpu.queue.submit([encoder.finish()]);
-        let bytes = gpu.map_bytes(&self.readback).await?;
+        gpu.map_bytes(&self.readback).await
+    }
+
+    pub async fn read_ms(&self, gpu: &Gpu) -> Result<Option<f64>, String> {
+        let bytes = self.read_queries(gpu).await?;
         let first = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
         let last = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
         Ok(last
             .checked_sub(first)
             .filter(|ticks| *ticks > 0)
             .map(|ticks| ticks as f64 * f64::from(gpu.queue.get_timestamp_period()) / 1e6))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) async fn read_pair_us(&self, gpu: &Gpu) -> Result<Option<f64>, String> {
+        let bytes = self.read_queries(gpu).await?;
+        let [start, first_end, second_start, end] = std::array::from_fn(|i| {
+            u64::from_le_bytes(bytes[i * 8..(i + 1) * 8].try_into().unwrap())
+        });
+        if start >= first_end || first_end > second_start || second_start >= end {
+            return Ok(None);
+        }
+        Ok(Some(
+            (end - start) as f64 * f64::from(gpu.queue.get_timestamp_period()) / 1e3,
+        ))
     }
 }

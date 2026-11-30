@@ -6,16 +6,16 @@ use std::{cell::Cell, rc::Rc};
 use crate::gpu::Gpu;
 use crate::gpu::{self, buffer_binding, entry};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod browser;
 mod fused;
 #[cfg(not(target_arch = "wasm32"))]
 mod transport;
+mod validation;
 #[cfg(not(target_arch = "wasm32"))]
 pub use transport::benchmark_transport;
 
-#[cfg(not(target_arch = "wasm32"))]
 const WARMUPS: usize = 3;
-#[cfg(not(target_arch = "wasm32"))]
 const SAMPLES: usize = 21;
 
 pub(crate) const VIEW_FIELD_SHADER: &str = concat!(

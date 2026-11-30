@@ -15,6 +15,7 @@ const poster = el('poster');
 const controls = el('controls');
 const run = el('run');
 const runSweep = el('run-sweep');
+const runProfileBenchmark = el('run-profile-benchmark');
 const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
@@ -154,6 +155,11 @@ function status() {
 function updateControls() {
   const disabled = !lab || Boolean(activity);
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
+  const halite = mineral.value === 'halite';
+  runProfileBenchmark.disabled = disabled || !halite;
+  el('live-profile-hint').textContent = !lab
+    ? 'A WebGPU adapter is required to run this comparison.'
+    : halite ? 'Measures the current halite field and pauses growth.' : 'Select Halite to measure the current field.';
   loadBenchmark.disabled = clearBenchmark.disabled = disabled;
   updateBenchmarkDownload();
   compare.disabled = disabled || layout.value === 'single';
@@ -1079,6 +1085,47 @@ async function measureBenchmark(active, size, experiment, field) {
     results.forEach(result => result.free());
   }
 }
+
+function profileTiming(median, min, max, unit) {
+  return `${median.toFixed(2)} ${unit} · ${min.toFixed(2)}–${max.toFixed(2)} ${unit}`;
+}
+
+runProfileBenchmark.addEventListener('click', async () => {
+  if (runProfileBenchmark.disabled) return;
+  const message = el('live-profile-status');
+  const result = el('live-profile-results');
+  result.hidden = true;
+  message.textContent = 'Measuring both paths…';
+  growing = false;
+  try {
+    await analyze('Measuring profiles', async active => {
+      if (reset) resetField(active);
+      const field = `${active.grid_edge()}³ halite · ${layout.selectedOptions[0].textContent} · Step ${format.format(stepCount)}`;
+      const measurements = await active.benchmark_paired_profiles(Number(rotation.value));
+      try {
+        const hasGpu = measurements.every(report => Number.isFinite(report.median_gpu_us));
+        const paths = result.querySelectorAll('[data-live-profile-path]');
+        measurements.forEach((report, i) => {
+          const path = paths[i];
+          path.querySelector('[data-wall]').textContent = profileTiming(report.median_ms, report.min_ms, report.max_ms, 'ms');
+          const gpu = path.querySelector('[data-gpu]');
+          gpu.hidden = !hasGpu;
+          if (hasGpu) gpu.querySelector('dd').textContent = profileTiming(report.median_gpu_us, report.min_gpu_us, report.max_gpu_us, 'µs');
+          path.querySelector('[data-flow-error]').textContent = report.max_flow_error.toExponential(3);
+        });
+        el('live-profile-field').textContent = `${field} · ${active.adapter()}`;
+        el('live-profile-no-timestamps').hidden = hasGpu;
+        const layers = active.grid_edge();
+        message.textContent = `${measurements[0].sample_count} timed samples per path. All ${layers} counts matched exactly and all ${layers + 1} flow totals passed scalar validation. Both walls had zero flow.`;
+        result.hidden = false;
+      } finally {
+        measurements.forEach(report => report.free());
+      }
+    });
+  } catch (error) {
+    message.textContent = `Profile benchmark stopped. ${error}`;
+  }
+});
 
 function cacheBenchmark(active, size, experiment, field, samples) {
   const key = `${experiment}/${size}`;

@@ -120,7 +120,7 @@ h1 em { color: var(--amber); }
 }
 .attachment-benchmark-validation { padding: 7px 9px; border-left: 2px solid var(--mint); background: #1b2a22; }
 .attachment-benchmark-validation strong { color: var(--mint); font-family: var(--mono); }
-.attachment-timings, .attachment-vote-kernels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 10px; }
+.attachment-timings, .attachment-vote-kernels, .live-profile-paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 10px; }
 .attachment-timing { padding: 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); }
 .attachment-timing h3, .attachment-vote-example h3 { color: var(--ink); font-size: 0.96rem; }
 .attachment-timing > p, .attachment-timing-note { font-size: 0.82rem; }
@@ -159,6 +159,14 @@ h1 em { color: var(--amber); }
 .paired-profile-benchmark .attachment-timing-row strong { font-size: inherit; }
 .paired-profile-benchmark .attachment-benchmark-validation { max-width: none; }
 .paired-profile-benchmark .attachment-benchmark-validation strong { white-space: nowrap; }
+.live-profile-benchmark { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.live-profile-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.live-profile-header h3 { color: var(--ink); font-size: 1rem; }
+.live-profile-header p, #live-profile-status, #live-profile-field { font-size: 0.875rem; }
+#live-profile-status:empty { display: none; }
+#live-profile-results { display: grid; gap: 6px; }
+.live-profile-timings { display: grid; gap: 6px; margin: 7px 0 0; font-size: 0.875rem; }
+.live-profile-timings dd { margin: 0; color: var(--ink); font-family: var(--mono); }
 .profile-benchmark-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; max-width: 100%; font-size: 0.875rem; }
 .profile-grid-options { border: 0; padding: 0; min-width: 0; }
 .profile-grid-options legend { padding: 0 0 3px; font-weight: 580; }

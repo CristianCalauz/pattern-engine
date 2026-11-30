@@ -10,6 +10,8 @@ The live halite attachment cutaway shows which voxels reach the solver’s attac
 
 The Chrome paired-profile runner measures separate and fused passes at custom grid edges. The lab shows the 33³, 64³, 65³, and 96³ results on shared timing scales with field-specific validation. The dispatch diagram shows the difference between full and partial 32 × 2 corner tiles. [Chrome scaling results](development-log.md#measuring-paired-profile-scaling-in-chrome)
 
+The paired-profile panel can also benchmark both paths on the current adapter using the same paused halite field and packed readback. Each sample is checked against a scalar reference before the timings are shown. [Live profile benchmark](development-log.md#running-the-paired-profile-comparison-on-the-current-gpu)
+
 ## First milestone
 
 Grow a single halite crystal from a seed in a 3D volume of salt solution. A qualitative model will track diffusion in the liquid and direction-dependent attachment at the crystal surface. The viewer should let visitors orbit the crystal, inspect a cutaway of dissolved salt, and connect its cubic growth habit to a view of the ion lattice. [Experimental halite growth](https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/)
@@ -22,6 +24,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Run the paired-profile comparison on the visitor’s GPU.** Sample separate and fused passes on the same paused halite field. Validate both profiles and report the timings available on that adapter.
+**Make live paired-profile runs shareable.** Export timings, adapter details, field settings, and validation results for a completed run.
 
 Deployment is deferred during local development.

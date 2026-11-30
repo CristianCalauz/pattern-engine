@@ -262,7 +262,6 @@ impl Model {
         count
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn attachment_profile(self, source: &[Cell]) -> (Vec<u32>, usize) {
         let edge = self.size() as usize;
         let mut counts = vec![0; edge];

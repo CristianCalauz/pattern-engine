@@ -1,7 +1,11 @@
 use std::borrow::Cow;
 
-use super::{VIEW_FIELD_SHADER, decode};
-use crate::gpu::{self, Gpu, buffer_binding, entry};
+use super::VIEW_FIELD_SHADER;
+#[cfg(not(target_arch = "wasm32"))]
+use super::decode;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::gpu::Gpu;
+use crate::gpu::{self, buffer_binding, entry};
 
 const TILE_X: u32 = 32;
 const TILE_Z: u32 = 2;
@@ -11,6 +15,7 @@ pub(super) struct FusedProfile {
     merge_pass: wgpu::ComputePipeline,
     buffers: wgpu::BindGroup,
     output: wgpu::Buffer,
+    #[cfg(not(target_arch = "wasm32"))]
     readback: wgpu::Buffer,
     tiles: [u32; 3],
 }
@@ -35,6 +40,7 @@ impl FusedProfile {
             bytes,
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
         );
+        #[cfg(not(target_arch = "wasm32"))]
         let readback = gpu::buffer(
             device,
             "Fused count and flow readback",
@@ -87,6 +93,7 @@ impl FusedProfile {
             merge_pass: compile("profile_merge_tiles"),
             buffers,
             output,
+            #[cfg(not(target_arch = "wasm32"))]
             readback,
             tiles,
         }
@@ -116,9 +123,18 @@ impl FusedProfile {
             pass.set_bind_group(1, &self.buffers, &[]);
             pass.dispatch_workgroups(x, y, z);
         }
-        encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
     }
 
+    pub(super) fn copy_to(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::Buffer) {
+        encoder.copy_buffer_to_buffer(&self.output, 0, target, 0, self.output.size());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn stage_sample(&self, encoder: &mut wgpu::CommandEncoder) {
+        self.copy_to(encoder, &self.readback);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) async fn read(&self, gpu: &Gpu) -> Result<(Vec<u32>, Vec<f32>), String> {
         let bytes = gpu.map_bytes(&self.readback).await?;
         let count_bytes = self.tiles[1] as usize * size_of::<u32>();
