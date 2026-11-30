@@ -36,11 +36,13 @@ cargo run --locked --release --bin crystal-bench -- --calcite 64
 cargo run --locked --release --bin crystal-bench -- --fluorite --check
 cargo run --locked --release --bin crystal-bench -- --fluorite --competition
 cargo run --locked --release --bin crystal-bench -- --mixed --check
+cargo run --locked --release --bin crystal-bench -- --mixed --competition
 cargo run --locked --release --bin crystal-bench -- --mixed --trace
 cargo run --locked --release --bin crystal-bench -- --mixed 33 64 96 128
 cargo run --locked --release --bin crystal-bench -- --mixed --tune
 cargo run --locked --release --bin crystal-bench -- --mixed --tune --grown 64 96 128
 cargo run --locked --release --bin crystal-bench -- --chamber --check
+cargo run --locked --release --bin crystal-bench -- --chamber --competition
 cargo run --locked --release --bin crystal-bench -- --chamber 33 64 96 128
 cargo run --locked --release --bin crystal-bench -- --chamber --tune 33 64 96 128
 cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 33 64 96 128
@@ -69,6 +71,8 @@ Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab ru
 Select **Halite + calcite** for a gold halite seed and a blue calcite seed in one chamber. Set each initial dissolved level independently. In **Cutaway**, switch **Dissolved field** to see where each feedstock is depleted. **Check inventory** reads the active GPU field and reports dissolved amount, solid amount, gain since restart, and relative drift for each mineral at the sampled step.
 
 Select **Three-mineral chamber** to add violet fluorite. Its six-float voxel stores one dissolved and solid pair per mineral, giving a 24-byte stride. The two-mineral experiment uses a 16-byte stride. Both chambers use the same GPU dispatch and striped face loader. The three-mineral preset uses 75% of the individual attachment rates and damps weak gradients for halite and fluorite. The native `--chamber` benchmark compares the scalar CPU, direct GPU, and tiled GPU over 24 steps using that preset.
+
+Select **Compare minerals** in either shared chamber to run one shared trial and one isolated control per mineral. All trials run for 120 steps at the chosen rotation. An isolated control copies that mineral’s seed from the shared starting field and distributes its original dissolved supply uniformly across the new pore volume. The report gives solid gain and relative inventory drift for both runs. Select **Inspect cutaway** on a mineral’s card, then switch between **Shared trial** and that mineral’s isolated field in the viewer. **Live chamber** returns to the live simulation. The native `--competition` checks use the default dissolved levels and rotation and compare every trial field against the CPU with both GPU kernels.
 
 The mixed stencil stores two dissolved and two solid amounts per voxel. For total solid fraction `s`, it uses a dimensionless effective liquid fraction `p = 1 − 0.92s`. The residual 8% represents unresolved transport in fully occupied voxels. Along each face, the concentration difference `d_neighbor / p_neighbor − d_here / p_here` is weighted by the smaller liquid fraction and a diffusion coefficient of `0.15`. The same exchange enters the two voxels with opposite signs. Each mineral requests attachment from its own excess above the local saturation threshold. If their combined request exceeds `1 − s`, both requests shrink by the same factor. This couples transport and growth through the shared geometry and gives each mineral its own material balance.
 

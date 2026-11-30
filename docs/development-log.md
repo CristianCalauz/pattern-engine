@@ -245,3 +245,23 @@ The browser benchmark now has two starting fields for all five experiments. The 
 Visitors can run each workload separately. When both have been measured for an experiment and grid edge, the lab shows the reports side by side on desktop and stacked on narrow screens. The cards share a wall-time scale and report GPU pass timestamps when the adapter provides them. Each card displays its validation result, the maximum CPU–GPU field difference, and the largest relative drift across its mineral inventories. Measurements stay in memory for the current page session, so switching between grids restores the matching results. The benchmark uses its own fields and pauses live simulation work while measuring.
 
 Chrome WebGPU passed all 30 combinations of five experiments, three grid edges, and two starting fields. The largest CPU–GPU field difference was `8.34e-7`, and the largest relative inventory drift was `5.41e-8`. The browser checks confirmed that the live step counter stayed fixed during timing, switching grids and experiments restored the matching reports, and the cards stacked on mobile. The 15 Rust tests and native Vulkan benchmark smoke checks for the single-, two-, and three-mineral paths also passed.
+
+### Matched growth trials for shared chambers
+
+The shared experiment starts all seeds together. Each isolated control copies its mineral’s solid field from the shared input and removes the other mineral fields. The isolated chamber then has more pore volume. Dividing the shared trial’s initial dissolved inventory by that volume gives a uniform starting concentration for the control. This matches total supply and keeps the initial seed shape, position, orientation, chamber dimensions, and attachment model the same. The control can start at a slightly lower concentration because the same amount occupies more liquid space.
+
+The browser runs the three or four fields for 120 steps with the existing direct WGSL kernel. It checks all mineral inventories on readback and retains one final GPU buffer per trial for the viewer. Selecting a stored field binds that buffer to the renderer and displays step 120. The camera, slice, and concentration scale carry over so the same mineral can be inspected in both fields. The live simulation resumes from its own field when selected again.
+
+At 64³, 18° rotation, and initial dissolved levels of 0.64, the direct GPU runs produced the following solid gains in model units. The percentages are specific to these settings and the modeled pore and attachment rules.
+
+| Chamber | Mineral | Alone | Shared | Change |
+| --- | --- | ---: | ---: | ---: |
+| Two minerals | Halite | 26,165.415 | 30,133.637 | +15.17% |
+| Two minerals | Calcite | 6,582.934 | 5,537.570 | −15.88% |
+| Three minerals | Halite | 15,098.589 | 16,606.759 | +9.99% |
+| Three minerals | Calcite | 4,482.279 | 4,424.013 | −1.30% |
+| Three minerals | Fluorite | 8,103.912 | 8,789.975 | +8.47% |
+
+Vulkan and Direct3D 12 reproduced the displayed solid gains. Both shipped kernels passed the CPU field checks for every trial on both backends. The largest field difference was `3.73e-6`, and the largest reported direct GPU inventory drift was `2.94e-8`. The 16 Rust tests passed, including a check that isolated controls match the seed voxel by voxel, conserve the matched dissolved supply, and keep the inactive fields empty.
+
+Chrome reproduced both default comparisons, showed zero solid gain in both fluorite trials with zero dissolved fluorite, and passed the inventory checks at 41° and dissolved levels of 0.90, 0.88, and 0.90. Fluorite gained 18.36% less in the shared field at those settings. The cutaway checks captured distinct isolated and shared fields at the same camera and slice. The live inventory and step stayed independent of the frozen view. Growth comparisons, 15 browser benchmarks, preview fallback, and trial cards at 390 and 320 pixels also passed.

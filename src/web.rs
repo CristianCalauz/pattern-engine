@@ -65,12 +65,32 @@ pub struct Lab {
     experiment: Experiment,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
+    render_layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
+    trials: Option<TrialViews>,
 }
 
 struct Scene {
     field: Field,
     groups: [wgpu::BindGroup; 2],
+}
+
+struct TrialViews {
+    mode: u32,
+    groups: Vec<wgpu::BindGroup>,
+}
+
+fn volume_binding(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    view: &wgpu::Buffer,
+    volume: &wgpu::Buffer,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Crystal volume view"),
+        layout,
+        entries: &[entry(0, view), entry(1, volume)],
+    })
 }
 
 #[wasm_bindgen]
@@ -129,13 +149,8 @@ pub async fn create_lab(
             ],
         });
     let scene = |field: Field| {
-        let groups = std::array::from_fn(|i| {
-            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Current crystal volume"),
-                layout: &layout,
-                entries: &[entry(0, &view), entry(1, &field.buffers[i])],
-            })
-        });
+        let groups =
+            std::array::from_fn(|i| volume_binding(&gpu.device, &layout, &view, &field.buffers[i]));
         Scene { field, groups }
     };
     let single = scene(field);
@@ -197,7 +212,9 @@ pub async fn create_lab(
         experiment: Experiment::Single(Mineral::Halite),
         config,
         pipeline,
+        render_layout: layout,
         view,
+        trials: None,
     };
     lab.reset(
         salt,
@@ -263,6 +280,7 @@ impl Lab {
                 Experiment::Single(mineral)
             }
         };
+        self.trials = None;
         Ok(())
     }
 
@@ -283,6 +301,7 @@ impl Lab {
         distance: f32,
         cut_mode: u32,
         slice: f32,
+        trial: Option<u32>,
     ) -> Result<bool, JsValue> {
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture)
@@ -301,10 +320,27 @@ impl Lab {
             }
         };
         let target = texture.texture.create_view(&Default::default());
-        let (scene, kernel, mode) = match self.experiment {
-            Experiment::Single(mineral) => (&mut self.single, &self.gpu.direct, mineral as u32),
-            Experiment::Mixed => (&mut self.mixed, &self.mixed_kernels[0], 3),
-            Experiment::Chamber => (&mut self.chamber, &self.chamber_kernels[0], 4),
+        let mut encoder = self.gpu.encoder("Simulate and present minerals");
+        let (mode, group) = if let Some(index) = trial {
+            self.trials
+                .as_ref()
+                .and_then(|trials| {
+                    trials
+                        .groups
+                        .get(index as usize)
+                        .map(|group| (trials.mode, group))
+                })
+                .ok_or_else(|| js("This growth trial is unavailable."))?
+        } else {
+            let (scene, kernel, mode) = match self.experiment {
+                Experiment::Single(mineral) => (&mut self.single, &self.gpu.direct, mineral as u32),
+                Experiment::Mixed => (&mut self.mixed, &self.mixed_kernels[0], 3),
+                Experiment::Chamber => (&mut self.chamber, &self.chamber_kernels[0], 4),
+            };
+            scene
+                .field
+                .encode(&mut encoder, kernel, steps.min(128), None);
+            (mode, &scene.groups[scene.field.index])
         };
         let uniforms = [
             self.config.width as f32,
@@ -323,10 +359,6 @@ impl Lab {
         self.gpu
             .queue
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
-        let mut encoder = self.gpu.encoder("Simulate and present minerals");
-        scene
-            .field
-            .encode(&mut encoder, kernel, steps.min(128), None);
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: &target,
@@ -343,7 +375,7 @@ impl Lab {
                 ..Default::default()
             });
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &scene.groups[scene.field.index], &[]);
+            pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit([encoder.finish()]);
@@ -416,6 +448,87 @@ impl Lab {
             paired: pair.solid_gain,
             salt_drift: alone.salt_drift.abs().max(pair.salt_drift.abs()),
         })
+    }
+
+    pub async fn compare_shared_growth(
+        &mut self,
+        salt: f32,
+        rotation: f32,
+        mineral: String,
+        calcite: f32,
+        fluorite: f32,
+    ) -> Result<Vec<f64>, JsValue> {
+        self.gpu.finish().await.map_err(js)?;
+        match mineral.as_str() {
+            "mixed" => {
+                let model = MixedModel::new(SIZE, rotation).map_err(js)?;
+                let initial = model.seed([salt, calcite]).map_err(js)?;
+                let trials = competition::compare_shared(
+                    &self.gpu,
+                    &self.mixed_kernels[0],
+                    &model,
+                    SIZE,
+                    bytemuck::cast_slice(&initial),
+                    competition::audit_mixed,
+                )
+                .await
+                .map_err(js)?;
+                Ok(self.install_trials(3, &trials))
+            }
+            "chamber" => {
+                let model = ChamberModel::new(SIZE, rotation).map_err(js)?;
+                let initial = model.seed([salt, calcite, fluorite]).map_err(js)?;
+                let trials = competition::compare_shared(
+                    &self.gpu,
+                    &self.chamber_kernels[0],
+                    &model,
+                    SIZE,
+                    &initial,
+                    chamber::measure,
+                )
+                .await
+                .map_err(js)?;
+                Ok(self.install_trials(4, &trials))
+            }
+            _ => Err(js("Select a shared chamber to compare minerals.")),
+        }
+    }
+}
+
+impl Lab {
+    fn install_trials<const N: usize>(
+        &mut self,
+        mode: u32,
+        trials: &[competition::SharedTrial<N>],
+    ) -> Vec<f64> {
+        let rows = trials[0]
+            .minerals
+            .iter()
+            .zip(&trials[1..])
+            .enumerate()
+            .flat_map(|(i, (shared, control))| {
+                let alone = control.minerals[i];
+                [
+                    alone.solid_gain,
+                    shared.solid_gain,
+                    alone.salt_drift,
+                    shared.salt_drift,
+                ]
+            })
+            .collect();
+        let groups = trials
+            .iter()
+            .map(|trial| {
+                volume_binding(
+                    &self.gpu.device,
+                    &self.render_layout,
+                    &self.view,
+                    &trial.buffer,
+                )
+            })
+            .collect();
+        self.trials = Some(TrialViews { mode, groups });
+        rows
     }
 }
 

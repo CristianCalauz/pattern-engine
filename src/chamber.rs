@@ -111,8 +111,8 @@ fn solid(cell: &ChamberCell) -> f32 {
     cell[0].solid + cell[1].solid + cell[2].solid
 }
 
-pub fn inventories(field: &[ChamberCell]) -> [Inventory; 3] {
-    let mut totals = [Inventory::default(); 3];
+pub fn inventories<const N: usize>(field: &[[Cell; N]]) -> [Inventory; N] {
+    let mut totals = [Inventory::default(); N];
     for cell in field {
         for (phase, total) in cell.iter().zip(&mut totals) {
             total.dissolved += f64::from(phase.dissolved);

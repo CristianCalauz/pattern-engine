@@ -5,6 +5,9 @@ const poster = el('poster');
 const controls = el('controls');
 const run = el('run');
 const compare = el('compare');
+const compareShared = el('compare-shared');
+const trialView = el('trial-view');
+const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const salt = el('salt');
 const calciteLevel = el('calcite-level');
@@ -21,6 +24,7 @@ const format = new Intl.NumberFormat('en');
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 const warmSteps = 64;
+const trialSteps = 120;
 const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', mixed: 'mixed', chamber: 'mixed' };
 const minerals = {
   halite: {
@@ -59,6 +63,8 @@ const minerals = {
 };
 const threeMinerals = () => mineral.value === 'chamber';
 const sharedChamber = () => mineral.value === 'mixed' || threeMinerals();
+const sharedPhases = () => threeMinerals() ? ['halite', 'calcite', 'fluorite'] : ['halite', 'calcite'];
+const viewedTrial = () => trialView.value === 'live' ? undefined : Number(trialView.value);
 const camera = { ...minerals[mineral.value].camera };
 let calciteNormals;
 let lab;
@@ -76,18 +82,25 @@ const benchmarkReports = new Map();
 
 function status() {
   if (!lab) return;
-  el('state').textContent = activity ?? (growing ? 'Growing' : 'Paused');
-  el('dot').classList.toggle('live', growing && !activity);
+  const trial = viewedTrial();
+  const state = trial === undefined ? (growing ? 'Growing' : 'Paused') : trialView.selectedOptions[0].textContent;
+  el('state').textContent = activity ?? state;
+  el('dot').classList.toggle('live', growing && !activity && trial === undefined);
   play.textContent = growing ? 'Pause' : 'Play';
   play.setAttribute('aria-pressed', String(growing));
-  el('step').value = format.format(stepCount);
-  el('seed-count').textContent = threeMinerals() ? '3 seeds' : layout.value === 'single' ? '1 seed' : '2 seeds';
+  el('step').value = format.format(trial === undefined ? stepCount : trialSteps);
+  el('seed-count').textContent = trial > 0 || layout.value === 'single' ? '1 seed' : threeMinerals() ? '3 seeds' : '2 seeds';
 }
 
 function updateControls() {
   const disabled = !lab || Boolean(activity);
   controls.disabled = run.disabled = grid.disabled = startingField.disabled = disabled;
   compare.disabled = disabled || layout.value === 'single';
+  compareShared.disabled = disabled || !sharedChamber();
+  trialView.disabled = disabled || el('trial-view-control').hidden;
+  play.disabled = viewedTrial() !== undefined;
+  channel.disabled = viewedTrial() > 0;
+  for (const button of document.querySelectorAll('.inspect-trial')) button.disabled = disabled;
 }
 
 function unavailable(error, message = 'Live WebGPU is unavailable on this device.') {
@@ -107,6 +120,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('view-error').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
   el('competition-status').textContent = 'A WebGPU adapter is required for the growth comparison.';
+  sharedTrialStatus.textContent = 'A WebGPU adapter is required for the mineral trials.';
   if (error) console.info('Pattern Engine', error);
 }
 
@@ -138,7 +152,8 @@ function updateFrame(now) {
   if (!lab || frameWork || activity || !visible) return;
   const active = lab;
   try {
-    let steps = growing && now - lastAdvance >= 40 ? 2 : 0;
+    const trial = viewedTrial();
+    let steps = trial === undefined && growing && now - lastAdvance >= 40 ? 2 : 0;
     if (reset) {
       resetField(active);
       steps = 0;
@@ -148,7 +163,7 @@ function updateFrame(now) {
     if (!dirty && !steps) return;
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
-    if (!active.frame(steps, camera.yaw, camera.pitch, camera.distance, cutMode, Number(slice.value) / 100)) return;
+    if (!active.frame(steps, camera.yaw, camera.pitch, camera.distance, cutMode, Number(slice.value) / 100, trial)) return;
     if (steps) lastAdvance = now;
     stepCount += steps;
     dirty = false;
@@ -173,13 +188,17 @@ function updateLabels() {
 
 function resetSettings() {
   reset = true;
+  trialView.value = 'live';
+  el('trial-view-control').hidden = el('shared-trials').hidden = true;
+  sharedTrialStatus.textContent = 'Run matched trials to compare mineral growth.';
   el('competition-results').hidden = true;
   el('inventory-results').hidden = true;
-  el('competition-status').textContent = sharedChamber() ? 'Read each inventory from the current simulation step.'
-    : layout.value === 'single'
+  el('competition-status').hidden = sharedChamber();
+  el('competition-status').textContent = layout.value === 'single'
     ? 'Choose a pair layout to compare its growth.'
     : 'Both trials start fresh with the current dissolved level and rotation.';
   updateControls();
+  updateLegend();
 }
 
 for (const slider of [salt, calciteLevel, fluoriteLevel, rotation]) {
@@ -212,10 +231,12 @@ function setCut(value) {
   dirty = true;
 }
 function updateLegend() {
+  const trial = viewedTrial();
   el('legend').hidden = !cut && !sharedChamber();
   el('legend-material').textContent = sharedChamber() ? 'Halite' : 'Solid';
-  el('legend-calcite').hidden = !sharedChamber();
-  el('legend-fluorite').hidden = !threeMinerals();
+  el('legend-halite').hidden = trial > 1;
+  el('legend-calcite').hidden = !sharedChamber() || (trial > 0 && trial !== 2);
+  el('legend-fluorite').hidden = !threeMinerals() || (trial > 0 && trial !== 3);
   el('legend-solute').hidden = !cut;
   el('legend-channel').textContent = sharedChamber() ? `Dissolved ${channel.selectedOptions[0].text.toLowerCase()}` : 'Dissolved material';
 }
@@ -225,6 +246,15 @@ channel.addEventListener('change', () => {
   updateLegend();
   dirty = true;
 });
+function showTrial() {
+  const trial = viewedTrial();
+  if (trial > 0) channel.value = String(trial);
+  updateControls();
+  updateLegend();
+  status();
+  dirty = true;
+}
+trialView.addEventListener('change', showTrial);
 
 function orbit(deltaYaw, deltaPitch) {
   camera.yaw = (camera.yaw + deltaYaw) % (2 * Math.PI);
@@ -442,19 +472,23 @@ function updateMaterial() {
   el('calcite-control').hidden = calciteLevel.disabled = !shared;
   el('fluorite-control').hidden = fluoriteLevel.disabled = !three;
   el('fluorite-channel').hidden = el('fluorite-channel').disabled = !three;
+  el('fluorite-trial').hidden = el('fluorite-trial').disabled = !three;
   if (!three && channel.value === '3') channel.value = '1';
   for (const row of document.querySelectorAll('.fluorite-inventory')) row.hidden = !three;
   el('inventory-values').classList.toggle('three', three);
   salt.min = shared ? '0' : '0.06';
   el('salt-label').textContent = shared ? 'Dissolved halite' : 'Initial dissolved level';
-  el('growth-link').textContent = shared ? 'Inventory' : 'Competition';
-  el('competition-title').textContent = three ? 'Track all three minerals' : shared ? 'Track both minerals' : 'Growing together';
+  el('growth-link').textContent = shared ? 'Growth trials' : 'Competition';
+  el('competition-title').textContent = shared ? 'Compare mineral growth' : 'Growing together';
   el('growth-description').textContent = shared
-    ? 'See how much material has become solid and check that each mineral balances across the closed chamber.'
+    ? 'Measure how much solid each mineral gains alone and alongside other seeds. Use the cutaway to inspect the final dissolved fields.'
     : 'How much material does a crystal gain when it has a neighbor? Compare the selected pair with the same left seed growing alone.';
-  el('growth-metric').textContent = shared ? 'Material balance' : 'Competition for solute';
-  el('growth-detail').textContent = shared ? 'Dissolved and solid amounts for each mineral.' : 'New solid material in the left half after 120 steps, in model units.';
+  el('growth-metric').textContent = shared ? 'Matched 120-step trials' : 'Competition for solute';
+  el('growth-detail').textContent = shared ? 'Uses your current dissolved levels and lattice rotation.' : 'New solid material in the left half after 120 steps, in model units.';
   compare.textContent = shared ? 'Check inventory' : 'Compare growth';
+  compare.classList.toggle('primary', !shared);
+  el('competition-status').hidden = shared;
+  compareShared.hidden = sharedTrialStatus.hidden = !shared;
   setCut(cut);
   updateLabels();
 }
@@ -598,17 +632,75 @@ function renderComparison(result, name) {
   el('competition-results').hidden = false;
 }
 
+function solidGainChange(alone, shared) {
+  if (alone <= 1e-6) return shared > 1e-6 ? 'Only the shared trial gained solid' : 'No solid gained in either trial';
+  const change = 100 * (shared / alone - 1);
+  if (Math.abs(change) < 0.005) return 'Both trials gained about the same amount';
+  return `${Math.abs(change).toFixed(2)}% ${change < 0 ? 'less' : 'more'} in the shared trial`;
+}
+
+function renderSharedTrials(results) {
+  const cards = sharedPhases().map((phase, i) => {
+    const [alone, shared, aloneDrift, sharedDrift] = results.subarray(4 * i, 4 * i + 4);
+    const card = el('shared-trial-template').content.firstElementChild.cloneNode(true);
+    const name = minerals[phase].name;
+    card.dataset.mineral = phase;
+    if (i === 1) card.classList.add('cool');
+    if (i === 2) card.classList.add('violet');
+    card.querySelector('h4').textContent = name;
+    card.querySelector('.trial-change').textContent = solidGainChange(alone, shared);
+    const maxGain = Math.max(alone, shared);
+    for (const [run, gain, drift] of [['alone', alone, aloneDrift], ['shared', shared, sharedDrift]]) {
+      const row = card.querySelector(`[data-run="${run}"]`);
+      row.querySelector('output').value = amounts.format(gain);
+      row.querySelector('.trial-meter span').style.width = `${maxGain ? 100 * gain / maxGain : 0}%`;
+      row.querySelector('small').textContent = `Drift ${Math.abs(drift).toExponential(2)}`;
+    }
+    const inspect = card.querySelector('.inspect-trial');
+    inspect.setAttribute('aria-label', `Inspect dissolved ${name.toLowerCase()} cutaway`);
+    inspect.addEventListener('click', () => {
+      trialView.value = '0';
+      channel.value = String(i + 1);
+      showTrial();
+      setCut(true);
+      canvas.focus({ preventScroll: true });
+      view.scrollIntoView({ block: 'center' });
+    });
+    return card;
+  });
+  el('shared-trial-rows').replaceChildren(...cards);
+  el('shared-trials').hidden = el('trial-view-control').hidden = false;
+}
+
+compareShared.addEventListener('click', async () => {
+  if (compareShared.disabled) return;
+  const [halite, angle, , experiment, calcite, fluorite] = experimentParameters();
+  sharedTrialStatus.textContent = `Running the shared chamber and ${sharedPhases().length} isolated controls…`;
+  try {
+    await analyze('Comparing minerals', async active => {
+      if (reset) resetField(active);
+      const results = await active.compare_shared_growth(halite, angle, experiment, calcite, fluorite);
+      renderSharedTrials(results);
+      sharedTrialStatus.textContent = 'Material balances passed for all trials.';
+      dirty = true;
+    });
+  } catch (error) {
+    sharedTrialStatus.textContent = `The mineral comparison stopped. ${error}`;
+  }
+});
+
 compare.addEventListener('click', async () => {
   if (compare.disabled) return;
   if (sharedChamber()) {
     const message = el('competition-status');
     el('inventory-results').hidden = true;
-    message.textContent = 'Reading the current GPU field…';
+    message.hidden = false;
+    message.textContent = 'Reading the live GPU field…';
     try {
       await analyze('Checking inventories', async active => {
         if (reset) resetField(active);
         const readback = await active.mixed_inventory();
-        const phases = threeMinerals() ? ['halite', 'calcite', 'fluorite'] : ['halite', 'calcite'];
+        const phases = sharedPhases();
         const drifts = [];
         for (const [i, name] of phases.entries()) {
           const [dissolved, solid, gain, drift] = readback.subarray(4 * i, 4 * i + 4);
@@ -617,7 +709,7 @@ compare.addEventListener('click', async () => {
           el(`${name}-gain`).textContent = `${amounts.format(gain)} added since restart`;
           drifts.push(`${name} ${Math.abs(drift).toExponential(2)}`);
         }
-        el('inventory-title').textContent = `Step ${format.format(stepCount)}`;
+        el('inventory-title').textContent = `Live step ${format.format(stepCount)}`;
         el('inventory-drift').textContent = `Balance passed · ${drifts.join(' · ')} relative drift`;
         el('inventory-results').hidden = false;
         message.textContent = 'Each balance compares dissolved plus solid material with the amount at restart.';

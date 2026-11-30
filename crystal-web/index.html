@@ -33,13 +33,21 @@
           <canvas id="scene" tabindex="0" aria-label="Orbitable halite simulation" aria-describedby="view-help" hidden></canvas>
           <div class="viewport-top"><span class="state"><i id="dot" aria-hidden="true"></i><span id="state">Starting WebGPU</span></span><span class="grid-label">64³ volume</span></div>
           <div id="legend" class="legend" hidden>
-            <span><i class="legend-solid"></i> <span id="legend-material">Solid</span></span>
+            <span id="legend-halite"><i class="legend-solid"></i> <span id="legend-material">Solid</span></span>
             <span id="legend-calcite" hidden><i class="legend-solid cool"></i> Calcite</span>
             <span id="legend-fluorite" hidden><i class="legend-solid violet"></i> Fluorite</span>
             <span id="legend-solute"><i class="legend-gradient"></i> <span id="legend-channel">Dissolved material</span></span>
           </div>
         </div>
-        <figcaption><span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span><span class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span></figcaption>
+        <figcaption>
+          <span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span>
+          <span class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span>
+          <label id="trial-view-control" hidden>View field
+            <select id="trial-view" disabled>
+              <option value="live">Live chamber</option><option value="0">Shared trial</option><option value="1">Halite alone</option><option value="2">Calcite alone</option><option id="fluorite-trial" value="3" hidden disabled>Fluorite alone</option>
+            </select>
+          </label>
+        </figcaption>
       </figure>
 
       <aside class="controls">
@@ -114,7 +122,10 @@
       <div class="panel">
         <div class="benchmark-bar">
           <div><h3 id="growth-metric">Competition for solute</h3><p id="growth-detail">New solid material in the left half after 120 steps, in model units.</p></div>
-          <button type="button" id="compare" class="primary" disabled>Compare growth</button>
+          <div class="bench-controls">
+            <button type="button" id="compare" class="primary" disabled>Compare growth</button>
+            <button type="button" id="compare-shared" class="primary" disabled hidden>Compare minerals</button>
+          </div>
         </div>
         <p id="competition-status" class="bench-status" role="status">Both trials start fresh with the current dissolved level and rotation.</p>
         <div id="inventory-results" hidden>
@@ -137,6 +148,23 @@
           </dl>
           <p id="competition-drift" class="validation"></p>
         </div>
+        <p id="shared-trials-status" class="bench-status" role="status" hidden></p>
+        <div id="shared-trials" hidden>
+          <div class="result-heading"><strong>Solid gained after 120 steps</strong><span>Amounts in model units</span></div>
+          <div id="shared-trial-rows" class="shared-trial-rows"></div>
+          <details><summary>How the controls match</summary><p>Each isolated trial keeps that mineral’s seed shape, location, rotation, and total dissolved supply. Removing the other seeds opens liquid space. The control distributes the same supply uniformly through that space. All trials use the shared solver and the same run length.</p></details>
+        </div>
+        <template id="shared-trial-template">
+          <section class="trial-card">
+            <h4></h4>
+            <p class="trial-change"></p>
+            <dl class="trial-gains">
+              <div data-run="alone"><dt>Alone</dt><dd><output></output><span class="trial-meter" aria-hidden="true"><span></span></span><small></small></dd></div>
+              <div data-run="shared"><dt>Shared</dt><dd><output></output><span class="trial-meter" aria-hidden="true"><span></span></span><small></small></dd></div>
+            </dl>
+            <button type="button" class="inspect-trial">Inspect cutaway</button>
+          </section>
+        </template>
       </div>
     </section>
 

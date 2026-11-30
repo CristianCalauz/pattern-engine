@@ -1,6 +1,10 @@
+use std::borrow::Cow;
+
 use crate::{
     benchmark::MASS_TOLERANCE,
+    chamber::inventories,
     gpu::{ComputeKernel, Field, Gpu},
+    mixed::{self, Inventory, liquid_fraction},
     model::{Cell, Model, SeedLayout, inventory},
 };
 
@@ -62,10 +66,18 @@ pub async fn evolve_gpu(
     initial: &[Cell],
 ) -> Result<Vec<Cell>, String> {
     field.reset(gpu, model, initial);
+    finish_trial(gpu, field, kernel).await
+}
+
+async fn finish_trial<C: bytemuck::Pod>(
+    gpu: &Gpu,
+    field: &mut Field,
+    kernel: &ComputeKernel,
+) -> Result<Vec<C>, String> {
     let mut encoder = gpu.encoder("Compare crystal growth");
     field.encode(&mut encoder, kernel, STEPS, None);
     gpu.queue.submit([encoder.finish()]);
-    field.read(gpu).await
+    field.read_as(gpu).await
 }
 
 pub async fn compare(
@@ -87,6 +99,143 @@ pub async fn compare(
         &evolve_gpu(gpu, &mut field, &gpu.direct, model, &pair).await?,
     )?;
     Ok([alone_trial, pair_trial])
+}
+
+pub type SharedAudit<const N: usize> =
+    fn([Inventory; N], &[[Cell; N]]) -> Result<([Inventory; N], [f64; N]), String>;
+
+pub fn audit_mixed(
+    initial: [Inventory; 2],
+    field: &[[Cell; 2]],
+) -> Result<([Inventory; 2], [f64; 2]), String> {
+    mixed::measure(initial, bytemuck::cast_slice(field))
+}
+
+pub fn shared_inputs<const N: usize>(
+    shared: &[[Cell; N]],
+) -> impl Iterator<Item = Cow<'_, [[Cell; N]]>> {
+    let isolated = inventories(shared)
+        .into_iter()
+        .enumerate()
+        .map(move |(i, inventory)| {
+            // Removing the other seeds opens pores. Rebalance the same dissolved inventory
+            // across the new pore volume so the control starts at a uniform concentration.
+            let pores: f64 = shared
+                .iter()
+                .map(|voxel| f64::from(liquid_fraction(voxel[i].solid)))
+                .sum();
+            let concentration = inventory.dissolved / pores;
+            let field = shared
+                .iter()
+                .map(|voxel| {
+                    let solid = voxel[i].solid;
+                    let dissolved = (concentration * f64::from(liquid_fraction(solid))) as f32;
+                    let mut cell = [Cell::default(); N];
+                    cell[i] = Cell { dissolved, solid };
+                    cell
+                })
+                .collect();
+            Cow::Owned(field)
+        });
+    std::iter::once(Cow::Borrowed(shared)).chain(isolated)
+}
+
+pub fn shared_gains<const N: usize>(
+    initial: [Inventory; N],
+    output: &[[Cell; N]],
+    audit: SharedAudit<N>,
+) -> Result<[Trial; N], String> {
+    let (current, drift) = audit(initial, output)?;
+    Ok(std::array::from_fn(|i| Trial {
+        solid_gain: current[i].solid - initial[i].solid,
+        salt_drift: drift[i],
+    }))
+}
+
+pub async fn evolve_shared<const N: usize>(
+    gpu: &Gpu,
+    field: &mut Field,
+    kernel: &ComputeKernel,
+    initial: &[[Cell; N]],
+) -> Result<Vec<[Cell; N]>, String>
+where
+    [Cell; N]: bytemuck::Pod,
+{
+    field.upload(gpu, initial);
+    finish_trial(gpu, field, kernel).await
+}
+
+#[cfg(target_arch = "wasm32")]
+pub struct SharedTrial<const N: usize> {
+    pub minerals: [Trial; N],
+    pub buffer: wgpu::Buffer,
+}
+
+#[cfg(target_arch = "wasm32")]
+pub async fn compare_shared<const N: usize>(
+    gpu: &Gpu,
+    kernel: &ComputeKernel,
+    model: &impl bytemuck::Pod,
+    edge: u32,
+    initial: &[[Cell; N]],
+    audit: SharedAudit<N>,
+) -> Result<Vec<SharedTrial<N>>, String>
+where
+    [Cell; N]: bytemuck::Pod,
+{
+    let mut trials = Vec::with_capacity(N + 1);
+    for input in shared_inputs(initial) {
+        let mut field = Field::from_model::<[Cell; N]>(gpu, edge, model);
+        let output = evolve_shared(gpu, &mut field, kernel, &input).await?;
+        trials.push(SharedTrial {
+            minerals: shared_gains(inventories(&input), &output, audit)?,
+            buffer: field.buffers[field.index].clone(),
+        });
+    }
+    Ok(trials)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn verify_shared<const N: usize>(
+    gpu: &Gpu,
+    kernels: &[ComputeKernel; 2],
+    model: &impl bytemuck::Pod,
+    edge: u32,
+    initial: &[[Cell; N]],
+    audit: SharedAudit<N>,
+    cpu_output: impl Fn(&[[Cell; N]]) -> Vec<[Cell; N]>,
+) -> Result<(Vec<[Trial; N]>, f32), String>
+where
+    [Cell; N]: bytemuck::Pod,
+{
+    use crate::{benchmark::FIELD_TOLERANCE, model::max_difference};
+
+    let mut trials = Vec::with_capacity(N + 1);
+    let mut max_error: f32 = 0.0;
+    let mut field = Field::from_model::<[Cell; N]>(gpu, edge, model);
+    for (i, input) in shared_inputs(initial).enumerate() {
+        let totals = inventories(&input);
+        let reference = cpu_output(&input);
+        shared_gains(totals, &reference, audit)?;
+        for (index, kernel) in kernels.iter().enumerate() {
+            let output = evolve_shared(gpu, &mut field, kernel, &input).await?;
+            let error = max_difference(
+                bytemuck::cast_slice(&reference),
+                bytemuck::cast_slice(&output),
+            );
+            if error > FIELD_TOLERANCE {
+                return Err(format!(
+                    "Shared growth trial {i} exceeded the field tolerance with error {error:.3e}."
+                ));
+            }
+            let gains = shared_gains(totals, &output, audit)?;
+            if index == 0 {
+                trials.push(gains);
+            }
+            max_error = max_error.max(error);
+        }
+    }
+    Ok((trials, max_error))
 }
 
 #[cfg(test)]
@@ -128,5 +277,39 @@ mod tests {
             gains[0] > gains[1] + 0.005,
             "relative growth changes: {gains:?}"
         );
+    }
+
+    #[test]
+    fn isolated_controls_match_seed_and_dissolved_inventory() {
+        fn check<const N: usize>(field: &[[Cell; N]]) {
+            let original = inventories(field);
+            for (i, input) in shared_inputs(field).skip(1).enumerate() {
+                let inventory = inventories(&input);
+                assert_eq!(original[i].solid, inventory[i].solid);
+                assert!(
+                    (inventory[i].dissolved - original[i].dissolved).abs()
+                        <= 1e-7 * original[i].dissolved
+                );
+                let first = input[0][i].dissolved / liquid_fraction(input[0][i].solid);
+                for (start, control) in field.iter().zip(input.iter()) {
+                    assert_eq!(start[i].solid, control[i].solid);
+                    let concentration = control[i].dissolved / liquid_fraction(control[i].solid);
+                    assert!((first - concentration).abs() <= 2.0 * f32::EPSILON);
+                    assert!(control.iter().enumerate().all(|(j, cell)| j == i
+                        || (cell.dissolved == 0.0 && cell.solid == 0.0)));
+                }
+            }
+        }
+
+        let mixed = mixed::MixedModel::new(33, 27.0)
+            .unwrap()
+            .seed([0.85, 0.60])
+            .unwrap();
+        check(bytemuck::cast_slice::<_, [Cell; 2]>(&mixed));
+        let chamber = crate::chamber::ChamberModel::new(49, 41.0)
+            .unwrap()
+            .seed([0.90, 0.88, 0.0])
+            .unwrap();
+        check(&chamber);
     }
 }

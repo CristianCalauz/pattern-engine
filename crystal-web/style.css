@@ -69,6 +69,7 @@ h1 em { color: var(--amber); }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
 .times { display: flex; align-items: center; gap: 7px; text-transform: uppercase; }
 .times output { color: var(--ink); font-weight: 600; min-width: 3ch; }
+#trial-view-control { display: flex; align-items: center; gap: 8px; }
 
 .controls { padding: 20px; }
 .controls h2 { font-size: 1.23rem; letter-spacing: -0.025em; }
@@ -125,6 +126,18 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .competition-values dt { color: var(--muted); font-size: 0.87rem; }
 .competition-values dd { margin: 3px 0 0; color: var(--amber); font: 1.08rem var(--mono); }
 .competition-values small { color: var(--muted); font-size: 0.81rem; }
+.shared-trial-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 12px; }
+.trial-card { min-width: 0; display: grid; align-content: start; padding: clamp(13px, 2vw, 20px); background: var(--background); border: 1px solid var(--line); border-radius: 8px; }
+.trial-card h4 { color: var(--amber); margin: 0; font-size: 1.08rem; }
+.trial-change { margin-top: 2px; color: var(--muted); font-size: 0.89rem; }
+.trial-gains { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.trial-gains dt { color: var(--muted); font-size: 0.87rem; }
+.trial-gains dd { margin: 3px 0 0; }
+.trial-gains output { font: 1rem var(--mono); }
+.trial-gains small { display: block; margin-top: 5px; color: var(--muted); font-size: 0.78rem; }
+.trial-meter { display: block; margin-top: 5px; height: 4px; background: var(--raised); border-radius: 3px; }
+.trial-meter span { display: block; height: 100%; border-radius: inherit; background: var(--amber); }
+.inspect-trial { justify-self: start; }
 @media (min-width: 620px) {
   .competition-values.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

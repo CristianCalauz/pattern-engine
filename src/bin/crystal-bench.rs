@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -35,9 +35,6 @@ async fn run() -> Result<(), String> {
     let trace = shared && args == ["--trace"];
     let competition = args == ["--competition"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
-    if (shared || three) && competition {
-        return Err("The competition trial compares seeds of the same mineral. See --help.".into());
-    }
     let grown = (shared || three) && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
     let grid_args = &args[usize::from(tuning) + usize::from(grown)..];
     let grids = if check || trace || competition || grid_args.is_empty() {
@@ -91,6 +88,9 @@ async fn run() -> Result<(), String> {
         None
     };
     if competition {
+        if let Some(kernels) = chamber_kernels.as_ref().or(mixed_kernels.as_ref()) {
+            return run_shared_competition(&gpu, kernels, three).await;
+        }
         return run_competition(&gpu, mineral).await;
     }
     if trace {
@@ -314,6 +314,96 @@ async fn run_competition(
         );
     }
     Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn run_shared_competition(
+    gpu: &pattern_engine::gpu::Gpu,
+    kernels: &[pattern_engine::gpu::ComputeKernel; 2],
+    three: bool,
+) -> Result<(), String> {
+    use pattern_engine::{chamber, competition, mixed, model::DEFAULT_TURN};
+
+    const EDGE: u32 = 64;
+    let steps = competition::STEPS;
+    println!("{EDGE}³ · {steps} steps · solid material gained on the direct GPU path");
+    if three {
+        let model = chamber::ChamberModel::new(EDGE, DEFAULT_TURN)?;
+        let initial = model.seed(chamber::DEFAULT_LEVELS)?;
+        let (trials, error) = competition::verify_shared(
+            gpu,
+            kernels,
+            &model,
+            EDGE,
+            &initial,
+            chamber::measure,
+            |input| {
+                let mut field = input.to_vec();
+                model.advance(
+                    &mut field,
+                    &mut vec![Default::default(); input.len()],
+                    steps,
+                );
+                field
+            },
+        )
+        .await?;
+        print_shared_trials(&trials, error);
+    } else {
+        let model = mixed::MixedModel::new(EDGE, DEFAULT_TURN)?;
+        let initial = model.seed(mixed::DEFAULT_LEVELS)?;
+        let (trials, error) = competition::verify_shared(
+            gpu,
+            kernels,
+            &model,
+            EDGE,
+            bytemuck::cast_slice(&initial),
+            competition::audit_mixed,
+            |input| {
+                let mut field: Vec<_> = bytemuck::cast_slice::<_, mixed::MixedCell>(input).to_vec();
+                model.advance(
+                    &mut field,
+                    &mut vec![Default::default(); input.len()],
+                    steps,
+                );
+                field.into_iter().map(bytemuck::cast).collect()
+            },
+        )
+        .await?;
+        print_shared_trials(&trials, error);
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn print_shared_trials<const N: usize>(
+    trials: &[[pattern_engine::competition::Trial; N]],
+    error: f32,
+) {
+    for (i, name) in ["Halite", "Calcite", "Fluorite"]
+        .into_iter()
+        .take(N)
+        .enumerate()
+    {
+        let alone = trials[i + 1][i];
+        let shared = trials[0][i];
+        let change = if alone.solid_gain > 1e-6 {
+            format!(
+                "{:+.2}%",
+                100.0 * (shared.solid_gain / alone.solid_gain - 1.0)
+            )
+        } else {
+            "—".into()
+        };
+        println!(
+            "{name:8} alone {:.3} · shared {:.3} · change {change} · drift alone {:.2e}, shared {:.2e}",
+            alone.solid_gain,
+            shared.solid_gain,
+            alone.salt_drift.abs(),
+            shared.salt_drift.abs()
+        );
+    }
+    println!("CPU–GPU field error across both kernels {error:.2e}");
 }
 
 #[cfg(not(target_arch = "wasm32"))]
