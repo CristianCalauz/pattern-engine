@@ -26,6 +26,8 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Break down submit-to-readback time.** Measure the interval through queue completion and the time spent mapping the packed staging buffer. Use the same saved workloads to see where the compute savings carry through on each adapter.
+The readback breakdown measures queue completion and a deferred packed map on both GPUs. It archives 3,360 timed samples across the saved fields and shows which part of the deferred schedule accounts for most elapsed time. [Readback measurements](development-log.md#timing-the-queue-and-packed-readback)
+
+**Measure the browser completion floor.** Compare empty and copy-only control submissions with the profiling passes under the same Chrome completion and mapping schedule.
 
 Deployment is deferred during local development.

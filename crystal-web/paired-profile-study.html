@@ -16,6 +16,7 @@
     <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Pattern Engine</a>
     <nav aria-label="Page sections">
       <a href="#results">Results</a>
+      <a href="#readback">Readback</a>
       <a href="#method">Method</a>
     </nav>
   </header>
@@ -60,6 +61,23 @@
         </div>
         <p class="study-chart-note">Bars show the median of five run medians. Whiskers span the lowest to highest run median. Each adapter has its own zero-based axes. GPU spans use detailed Chrome timestamps. Readback uses standard Chrome settings.</p>
       </div>
+    </section>
+
+    <section class="study-section" id="readback" aria-labelledby="readback-title">
+      <div class="study-section-heading">
+        <h2 id="readback-title">Where readback waits</h2>
+        <p>Most elapsed time passed before the queue callback arrived. In the deferred experiment, the median map after that callback took 0.1–0.2 ms on both GPUs.</p>
+      </div>
+      <p class="study-readback-method">The live benchmark maps immediately after submission. The diagnostic waits for the browser’s queue-completion callback before requesting the same map. The queue interval includes GPU work, staging copies, and callback delivery.</p>
+      <p id="study-readback-loading" role="status">Loading the readback breakdown…</p>
+      <div id="study-readback-detail" hidden>
+        <div class="study-chart-controls">
+          <label for="study-readback-adapter">Graphics adapter <select id="study-readback-adapter"></select></label>
+        </div>
+        <div id="study-readback-tables" class="study-charts"></div>
+        <p class="study-chart-note">All values are in milliseconds. Direct is the live mapping schedule. Deferred is the measured total when the map waits for the queue callback. Each cell is a median of five run medians.</p>
+      </div>
+      <a class="study-link study-readback-download" href="./paired-profile-breakdown-data.json" download>Download readback samples <span aria-hidden="true">↓</span></a>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

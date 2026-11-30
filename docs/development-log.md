@@ -958,3 +958,26 @@ The adapters produced different SHA-256 fingerprints at all four sizes. Separate
 Each timing pair profiled a byte-identical field on its own adapter. The cross-adapter timings come from the same growth recipes with the voxel differences above. The case study adds an adapter selector, the field difference table, and downloads for both series. Each adapter view has zero-based timing axes sized to its measured ranges. [Case study](../crystal-web/paired-profile-study.html)
 
 Chrome verified both sets of chart values, the voxel table, keyboard selection, both archives, and an individual Radeon report download with WebGPU disabled. The page fit the 1280, 768, 360, and 320 px layouts. All 18 Deno tests passed.
+
+### Timing the queue and packed readback
+
+The new Chrome runner uses the lab’s paired-profile benchmark and the saved fingerprint for each adapter. It records the direct schedule from queue submission through access to the mapped staging range. In the deferred schedule, it calls `onSubmittedWorkDone()` before requesting the map, records when the callback arrives, and then measures access to the mapped range. WebGPU orders a completion callback after maps that were already requested on the queue, so the deferred schedule gives the queue and map distinct observation points. The queue interval includes GPU work, staging copies, and delivery of the browser callback. [Benchmark runner](../benchmark-profile-breakdown.js) · [WebGPU promise ordering](https://www.w3.org/TR/webgpu/#promise-ordering)
+
+Each adapter and grid used five runs with each map schedule in standard headless Chrome 158.0.8127.37. The first schedule alternated each repeat. Each run restored its saved step-96 field, reproduced the fingerprint, and passed scalar validation in all 21 timed samples per path after three warm-ups. Each sample copied to one `8 × edge + 4`-byte staging buffer and mapped it once. The 3,360 retained samples record the JavaScript timings and each run’s Wasm median. The largest difference between the JavaScript and Wasm total medians was 0.2 ms. [Sample archive](../crystal-web/paired-profile-breakdown-data.json)
+
+Values below are medians of five run medians in milliseconds, with separate and fused passes shown in that order. Each column has its own median, including the measured deferred total.
+
+| Adapter | Grid | Direct total | Queue callback | Map after callback | Deferred total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| GeForce | 33³ | 2.9 / 3.0 | 3.0 / 3.0 | 0.1 / 0.1 | 3.1 / 3.1 |
+| GeForce | 64³ | 2.9 / 2.6 | 2.9 / 2.9 | 0.2 / 0.2 | 3.0 / 3.0 |
+| GeForce | 65³ | 2.9 / 2.9 | 2.9 / 2.9 | 0.2 / 0.2 | 3.1 / 3.1 |
+| GeForce | 96³ | 3.0 / 3.0 | 3.0 / 3.0 | 0.1 / 0.1 | 3.2 / 3.1 |
+| Radeon | 33³ | 3.1 / 3.0 | 3.0 / 3.0 | 0.2 / 0.1 | 3.2 / 3.2 |
+| Radeon | 64³ | 3.0 / 3.0 | 3.0 / 3.0 | 0.1 / 0.1 | 3.2 / 3.1 |
+| Radeon | 65³ | 3.0 / 3.0 | 3.0 / 3.0 | 0.1 / 0.1 | 3.1 / 3.2 |
+| Radeon | 96³ | 4.5 / 3.9 | 4.0 / 3.8 | 0.2 / 0.2 | 4.4 / 3.9 |
+
+The deferred queue callback accounted for most of the elapsed time in every case. At 96³ on Radeon, immediate readback medians were 4.5 ms for separate passes and 3.9 ms for fusion. The run-median ranges overlapped at 4.0–4.8 ms and 3.1–4.3 ms. The 64³ GeForce run medians also varied widely, from 0.9 to 3.4 ms for separate passes and 0.5 to 2.7 ms for fusion. A control submission with the same completion and map schedule can help estimate the browser’s timing floor.
+
+Chrome verified the readback tables for both adapters, keyboard selection, the sample archive download, and the existing charts and lab link with WebGPU disabled. The page fit desktop and mobile widths down to 320 px. The original Chrome fused-profile runner passed at 65³ with standard timing settings, and all 18 Deno tests passed.

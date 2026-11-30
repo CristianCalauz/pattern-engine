@@ -21,12 +21,17 @@ function element(tag, text, className) {
   return node;
 }
 
+function timingRange(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return { median: sorted[Math.floor(sorted.length / 2)], min: sorted[0], max: sorted.at(-1) };
+}
+
 function timings(grid, mode, metric) {
   return pairedProfilePaths.map(({ id, label }) => {
     const values = grid[mode].map(run =>
       run.measurements.find(row => row.implementation === id)[metric].median
-    ).sort((a, b) => a - b);
-    return { label, median: values[Math.floor(values.length / 2)], min: values[0], max: values.at(-1) };
+    );
+    return { label, ...timingRange(values) };
   });
 }
 
@@ -93,8 +98,8 @@ function showFields(grids) {
   el('study-field').hidden = false;
 }
 
-async function loadReports(adapter) {
-  const response = await fetch('./' + adapter.file);
+async function loadReports(file) {
+  const response = await fetch('./' + file);
   if (!response.ok) throw new Error('Recorded reports could not be loaded.');
   return await response.json();
 }
@@ -112,7 +117,7 @@ function showAdapter(adapter, { grids }) {
 }
 
 async function showStudy() {
-  const [geforce, radeon] = await Promise.all(adapters.map(loadReports));
+  const [geforce, radeon] = await Promise.all(adapters.map(adapter => loadReports(adapter.file)));
   const selector = el('study-adapter');
   for (const adapter of adapters) selector.add(new Option(adapter.label, adapter.id));
   const reports = { geforce, radeon };
@@ -133,6 +138,61 @@ async function showStudy() {
   el('study-results').hidden = false;
 }
 
+const readbackColumns = [
+  { label: 'Direct', schedule: 'immediate', index: 0 },
+  { label: 'Queue', schedule: 'after-queue', index: 0 },
+  { label: 'Map', schedule: 'after-queue', index: 1 },
+  { label: 'Deferred', schedule: 'after-queue', index: 2 },
+];
+
+function readbackTable(grids, { id, label }) {
+  const panel = element('section', '', 'study-chart');
+  const table = element('table', '', 'study-table study-breakdown-table');
+  table.createCaption().append(element('span', label + ' readback timing in milliseconds', 'sr-only'));
+  const heading = table.createTHead().insertRow();
+  for (const name of ['Grid', ...readbackColumns.map(column => column.label)]) {
+    const cell = element('th', name);
+    cell.scope = 'col';
+    heading.append(cell);
+  }
+  const body = table.createTBody();
+  for (const { workload, runs } of grids) {
+    const row = body.insertRow();
+    const edge = element('th', workload.grid_edge + '³');
+    edge.scope = 'row';
+    row.append(edge);
+    for (const { schedule, index } of readbackColumns) {
+      const medians = runs.filter(run => run.map_schedule === schedule).map(run => {
+        const { samples_ms } = run.paths.find(path => path.implementation === id);
+        return timingRange(samples_ms.map(sample => sample[index])).median;
+      });
+      const { min, median, max } = timingRange(medians);
+      const cell = row.insertCell();
+      cell.textContent = median.toFixed(1);
+      cell.title = `Run medians ${min.toFixed(1)}–${max.toFixed(1)} ms`;
+      cell.append(element('span', ` ms, range ${min.toFixed(1)} to ${max.toFixed(1)} ms`, 'sr-only'));
+    }
+  }
+  panel.append(element('h3', label), table);
+  return panel;
+}
+
+async function showReadbackBreakdown() {
+  const { grids_by_adapter: reports } = await loadReports('paired-profile-breakdown-data.json');
+  const selector = el('study-readback-adapter');
+  for (const adapter of adapters) selector.add(new Option(adapter.label, adapter.id));
+  const update = () => el('study-readback-tables').replaceChildren(
+    ...pairedProfilePaths.map(path => readbackTable(reports[selector.value], path)),
+  );
+  selector.addEventListener('change', update);
+  update();
+  el('study-readback-loading').hidden = true;
+  el('study-readback-detail').hidden = false;
+}
+
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';
+});
+showReadbackBreakdown().catch(() => {
+  el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';
 });
