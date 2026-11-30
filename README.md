@@ -107,6 +107,12 @@ With the local lab running, benchmark both attachment reducers in a temporary Ch
 deno run --allow-net=127.0.0.1 --allow-read=src/shaders,target --allow-write=target --allow-run="/path/to/chrome" benchmark-attachment-browser.js "/path/to/chrome"
 ```
 
+Pass `--copy-order` to compare the staging schedules for the live attachment and transport charts. The benchmark verifies both outputs on each paused field and reports the GPU span, completion of both reads, and chart update time. Combine it with `--latency-only` to use Chrome’s standard timing settings. [Browser copy-order measurements](docs/development-log.md#moving-both-staging-copies-after-the-compute-passes)
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-attachment-browser.js "/path/to/chrome" --copy-order
+```
+
 Use `--transport-profile` to measure attachment counting, transport, and both profiles in one submission on identical fresh and step-96 fields. The paired runs compare separate dispatches with two staging-copy orders and a fused tile pass that shares field loads. It defaults to 64³ and accepts explicit grid edges. The benchmark checks exact attachment counts and compares signed transfer totals against a double-precision scalar reduction. [Fused profile comparison](docs/development-log.md#sharing-field-loads-between-the-height-profiles)
 
 ## Compare crystal growth

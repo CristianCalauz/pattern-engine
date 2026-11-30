@@ -1,7 +1,12 @@
 import { referenceAttachment } from './attachment-reference.js';
+import {
+  captureProfileBuffers,
+  compareCopyOrder,
+  profilePage,
+} from './transport-copy-benchmark.js';
 
 // These functions run in a disposable Chrome session against the local lab.
-function enableSubgroupDevice() {
+function captureAdapter(enableSubgroups) {
   const requestDevice = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = function (options = {}) {
     globalThis.attachmentAdapter = {
@@ -13,7 +18,7 @@ function enableSubgroupDevice() {
       subgroupMaxSize: this.info.subgroupMaxSize,
       subgroups: this.features.has('subgroups'),
     };
-    if (!globalThis.attachmentAdapter.subgroups) {
+    if (!enableSubgroups || !globalThis.attachmentAdapter.subgroups) {
       return requestDevice.call(this, options);
     }
     const requiredFeatures = new Set(options.requiredFeatures);
@@ -37,19 +42,9 @@ async function runInPage(
   referenceAttachment,
   subgroupSource,
   detailedTimestamps,
+  page,
 ) {
-  const el = (id) => document.getElementById(id);
-  const ready = async (check, description) => {
-    const deadline = performance.now() + 15000;
-    while (performance.now() < deadline) {
-      if (el('view-error')?.hidden === false) {
-        throw new Error(el('view-error').textContent);
-      }
-      if (check()) return;
-      await new Promise((resolve) => setTimeout(resolve, 8));
-    }
-    throw new Error('Timed out waiting for ' + description);
-  };
+  const { el, ready, setup, seed, growTo, summary } = page();
   await ready(() => el('scene')?.hidden === false, 'the initial render');
   const adapter = globalThis.attachmentAdapter;
   if (!globalThis.attachmentPipeline) {
@@ -93,14 +88,7 @@ async function runInPage(
   };
   // Lab creates its static field groups during startup, so capture the GPUBuffer on a CDP preload.
   const volumes = globalThis.attachmentVolumes;
-  const { Lab, benchmark_protocol, benchmark_seed_levels, shared_trial_grid_edge } = await import(
-    '/pkg/pattern_engine.js'
-  );
-  const protocol = benchmark_protocol();
-  const grownSteps = protocol.grown_steps;
-  el('rotation').value = String(protocol.rotation_degrees);
-  el('salt').value = String(benchmark_seed_levels('halite')[0]);
-  protocol.free();
+  const { Lab, grownSteps, edge } = await setup();
   const frame = Lab.prototype.frame;
   const read = Lab.prototype.read_attachment_profile;
   let activeSample;
@@ -132,7 +120,6 @@ async function runInPage(
     characterData: true,
   });
 
-  const edge = shared_trial_grid_edge();
   const tileX = descriptor.compute.constants.ATTACHMENT_TILE_X;
   const tileZ = descriptor.compute.constants.ATTACHMENT_TILE_Z;
   const bytes = edge * Uint32Array.BYTES_PER_ELEMENT;
@@ -252,51 +239,11 @@ async function runInPage(
     }
   }
 
-  function summary(samples, key) {
-    const values = samples.map((sample) => sample[key]).filter(Number.isFinite)
-      .sort((a, b) => a - b);
-    if (!values.length) return null;
-    return {
-      min: values[0],
-      median: values[Math.floor(values.length / 2)],
-      max: values.at(-1),
-    };
-  }
-
-  async function growTo(target) {
-    const step = el('step');
-    const play = el('play');
-    const stop = new MutationObserver(() => {
-      if (
-        Number(step.value) >= target &&
-        play.getAttribute('aria-pressed') === 'true'
-      ) play.click();
-    });
-    stop.observe(step, { childList: true, subtree: true, characterData: true });
-    try {
-      play.click();
-      await ready(
-        () =>
-          Number(step.value) === target &&
-          play.getAttribute('aria-pressed') === 'false',
-        'growth to step ' + target,
-      );
-    } finally {
-      stop.disconnect();
-    }
-  }
-
   const warmups = 3;
   const sampleCount = 21;
   const rows = [];
   for (const layout of ['near', 'single']) {
-    el('surface').click();
-    el('layout').value = layout;
-    el('layout').dispatchEvent(new Event('change'));
-    await ready(
-      () => el('step').value === '0',
-      'the fresh ' + layout + ' field',
-    );
+    await seed(layout);
     for (const step of [0, grownSteps]) {
       if (step) {
         el('surface').click();
@@ -424,14 +371,15 @@ async function cleanChrome(browser, scratch, profile) {
   await Deno.remove(resolved, { recursive: true });
 }
 
-const [chrome, option] = Deno.args;
-if (!chrome || (option !== undefined && option !== '--latency-only')) {
+const [chrome, ...options] = Deno.args;
+if (!chrome || options.some((option) => !['--latency-only', '--copy-order'].includes(option))) {
   throw new Error(
-    'Pass the Chrome executable path and optionally --latency-only',
+    'Pass the Chrome executable path, with optional --copy-order and --latency-only flags',
   );
 }
-const detailedTimestamps = option === undefined;
-const shaders = await Promise.all([
+const detailedTimestamps = !options.includes('--latency-only');
+const copyOrder = options.includes('--copy-order');
+const shaders = copyOrder ? [] : await Promise.all([
   'attachment',
   'single_transport',
   'view_field',
@@ -475,13 +423,11 @@ try {
   await send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
+  const preloads = [captureAttachmentPipeline, captureVolumeGroups];
+  if (copyOrder) preloads.push(captureProfileBuffers);
   await send('Page.addScriptToEvaluateOnNewDocument', {
-    source: [
-      enableSubgroupDevice,
-      captureAttachmentPipeline,
-      captureVolumeGroups,
-    ]
-      .map((fn) => '(' + fn.toString() + ')();').join('\n'),
+    source: '(' + captureAdapter.toString() + ')(' + !copyOrder + ');\n' +
+      preloads.map((fn) => '(' + fn.toString() + ')();').join('\n'),
   });
   await send('Page.navigate', { url: 'http://127.0.0.1:8080/' });
   const { product } = await send('Browser.getVersion');
@@ -494,10 +440,12 @@ try {
     if (Date.now() > deadline) throw new Error('The local lab did not load');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  const workload = copyOrder ? compareCopyOrder : runInPage;
+  const argumentsForPage = [referenceAttachment.toString()];
+  if (!copyOrder) argumentsForPage.push(JSON.stringify(source));
+  argumentsForPage.push(String(detailedTimestamps), profilePage.toString());
   const { result, exceptionDetails } = await send('Runtime.evaluate', {
-    expression: '(' + runInPage.toString() + ')(' +
-      referenceAttachment.toString() +
-      ', ' + JSON.stringify(source) + ', ' + detailedTimestamps + ')',
+    expression: '(' + workload.toString() + ')(' + argumentsForPage.join(', ') + ')',
     awaitPromise: true,
     returnByValue: true,
   });

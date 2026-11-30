@@ -681,11 +681,20 @@ impl Lab {
             }
             pass.draw(0..3, 0..1);
         }
-        if attachment && measure_attachment {
-            self.attachment_profile.submit_sample(&mut encoder, group);
-        }
-        if attachment && measure_transport {
-            self.transport_profile.submit_sample(&mut encoder, group);
+        if attachment {
+            // Keep the two compute passes adjacent when both profiles are sampled.
+            if measure_attachment {
+                self.attachment_profile.encode(&mut encoder, group, None);
+            }
+            if measure_transport {
+                self.transport_profile.encode(&mut encoder, group, None);
+            }
+            if measure_attachment {
+                self.attachment_profile.stage_sample(&mut encoder);
+            }
+            if measure_transport {
+                self.transport_profile.stage_sample(&mut encoder);
+            }
         }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(texture);

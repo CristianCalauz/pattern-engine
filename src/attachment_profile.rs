@@ -287,12 +287,7 @@ impl LayerProfile {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn submit_sample(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        field: &wgpu::BindGroup,
-    ) {
-        self.encode(encoder, field, None);
+    pub(crate) fn stage_sample(&self, encoder: &mut wgpu::CommandEncoder) {
         self.encode_copy(encoder);
         self.state.set(Readback::Submitted);
     }

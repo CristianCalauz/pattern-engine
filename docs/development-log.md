@@ -761,3 +761,22 @@ Deferring the copies moved the count copy outside the timestamp window and short
 The scalar check matched every fused attachment count and validated signed totals at every interface. At 64³ the largest absolute fused flow error was `1.571e-6`. The bounds sweep covered 12³, 17³, 33³, 65³, 96³, 128³, and 160³, including partial X–Z tiles and layers with more than 64 tiles. Both walls stayed at exact zero. The synthetic fields exercised upward and downward flow, cancelling columns with positive and negative transfers, and zero attachment and exchange at saturation after active cases.
 
 The Wasm build, 18 Rust tests, 11 Deno tests, and the existing native attachment benchmark passed. Chrome passed the paired transport chart, attachment readback, point probe, recorded comparison, and all 15 solver benchmark combinations.
+
+### Moving both staging copies after the compute passes
+
+The live halite frame encodes the attachment and transport passes together, then copies their outputs into the two staging buffers. Both maps resolve independently, and the charts update together when their shared sample is ready. The attachment-only path uses one pass and one copy. The paired readback is still 516 bytes.
+
+The browser benchmark’s `--copy-order` mode runs the actual lab in a temporary Chrome session. It checks that both passes bind the same field and records the command order produced by Wasm. It then replays either the interleaved count copy or both copies at the end using the same buffers and copy sizes. On each paused field, the benchmark copies the field once for scalar verification. It checks every timed sample’s 64 attachment counts and 65 transport values and checks that the selected layer’s labels match the same sample. Both reflecting walls were exactly zero. The largest absolute transport error was `2.478e-6`.
+
+Chrome 158.0.8127.37 ran on the RTX 5070 Ti through Direct3D 12. Each run alternated the two orders for three warm-ups and 21 measured samples on each field at 18° and initial dissolved level 0.64. The GPU span starts with attachment counting and ends after transport. Three runs used Chrome’s developer flag for detailed timestamps. Three standard-browser runs measured the frame call to completion of both reads and to the paired chart update. The table gives the ranges of run medians. [Chrome timestamp precision](https://developer.chrome.com/docs/web-platform/webgpu/developer-features#disable_timestamp_queries_quantization)
+
+| 64³ field | GPU span, µs interleaved / copies last | Both reads, ms interleaved / copies last | Charts updated, ms interleaved / copies last |
+| --- | ---: | ---: | ---: |
+| Nearby pair, fresh | 11.30–11.68 / 9.34–9.66 | 1.70–2.50 / 1.80–2.50 | 2.50–3.30 / 2.50–3.40 |
+| Nearby pair, step 96 | 11.39–11.46 / 9.57–9.66 | 1.50–1.80 / 1.50–1.60 | 2.00–2.40 / 2.00–2.20 |
+| Single seed, fresh | 11.33–11.55 / 9.18–9.41 | 1.30–2.00 / 1.50–1.90 | 1.90–2.60 / 2.00–2.50 |
+| Single seed, step 96 | 11.90–12.61 / 9.92–10.50 | 2.40–4.90 / 1.90–4.90 | 3.10–5.40 / 2.70–5.60 |
+
+The new order moved the count copy past the final timestamp and shortened the measured span by 1.73–2.14 µs. The standard-browser read and chart timings varied in both directions. The live lab uses both copies after the compute passes.
+
+A separate Chrome playback test held the transport mapping while growth advanced to step 80 with both charts still showing step 64. After releasing the map, both charts caught up to the paused step. The Wasm build, 18 Rust tests, 11 Deno tests, the original Chrome subgroup benchmark, and all 15 Chrome solver benchmark combinations passed.
