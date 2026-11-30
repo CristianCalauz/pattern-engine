@@ -275,6 +275,10 @@ export function parsePlaybackCaptureFile(text) {
   } catch {
     throw new Error('Choose a valid JSON playback capture.');
   }
+  return validatePlaybackCapture(file);
+}
+
+export function validatePlaybackCapture(file) {
   if (
     file?.format !== captureFormat ||
     (file.schema_version !== fixedSchemaVersion &&

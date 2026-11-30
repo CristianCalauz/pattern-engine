@@ -1550,3 +1550,11 @@ Chrome ran paired comparisons from saved GPU-resident Attachment, packed-readbac
 Each pair reports ordinary minus combined for p95, completed inputs, and growth throughput. The summary places the two signed results side by side. **Inspect pair** shows the raw values for the chosen order and its two replay downloads. The filenames identify both the run order and the selected gate. The two pairs capture the variation observed in that session across repeats and run orders. [Live comparison](../crystal-web/index.html#playback-capture)
 
 Chrome verified the four Radeon runs from their download timestamps and matched both signed columns to the exported captures. It checked keyboard selection and the result layout at 320 px. Cancelling during the reverse pair preserved the last complete four-run result. The two-run mode, archived paired plots, and saved replay also passed. All 66 Deno tests passed.
+
+### Saving and reopening gate comparisons
+
+**Download comparison** saves a version 1 JSON file containing the two or four playback captures in execution order. It retains the raw events and any recorded gate evidence. **Load playback JSON** accepts both the comparison format and individual version 1–6 playback captures. The importer validates each run, checks the policy order and matching settings, and recalculates the signed results. Each selected run remains available as its own replay download.
+
+Opening a comparison restores the result view through the same renderer used for a live comparison. The preview can open the file even when WebGPU is unavailable. A malformed file leaves the complete result available and shows the reason for rejection. The picker accepts comparison files up to 4 MiB and individual capture files up to 1 MiB. [Lab playback panel](../crystal-web/index.html#playback-capture)
+
+Chrome exported both comparison modes from live Radeon runs and reopened them in a fresh preview without WebGPU. It verified the signed tables, order selection, individual downloads, and a complete re-export. Invalid and oversized files preserved the displayed result, and the panel fit at 320 px. All 69 Deno tests passed.

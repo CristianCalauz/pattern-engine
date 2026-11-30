@@ -67,7 +67,7 @@ While Halite is growing, **Playback rates** below the chamber shows completed st
 
 Open **Record playback** below the meter and select **Record 6 seconds** to rebuild the current seed settings at step 96 and time a six-second window. The chamber pauses at the end. The lab shows the two latest captures side by side and offers a JSON download for each, including the field recipe, view, playback settings, and completion samples. [Playback capture protocol](docs/development-log.md#recording-playback-runs-in-the-lab)
 
-Choose **Load saved capture** in the same panel to compare a downloaded playback JSON with a capture from this session. The panel identifies both recorded adapters and selects the most recent local run with a matching field and view. When the settings differ, it shows both sets of rates and identifies the differences. **Clear saved capture** returns to the two local results. [Saved capture comparison](docs/development-log.md#comparing-saved-playback-captures)
+Choose **Load playback JSON** in the same panel to compare a downloaded playback capture with one from this session. The panel identifies both recorded adapters and selects the most recent local run with a matching field and view. When the settings differ, it shows both sets of rates and identifies the differences. **Clear saved capture** returns to the two local results. [Saved capture comparison](docs/development-log.md#comparing-saved-playback-captures)
 
 Choose **Apply saved settings** to rebuild the Halite grid and seed, restore the camera and slice, and select the recorded batch and chart controls. The chamber pauses at the saved starting step. The panel reports any differences in the current canvas or chart pixel dimensions before you record again. [Applying saved settings](docs/development-log.md#applying-saved-playback-settings)
 
@@ -106,6 +106,8 @@ The Radeon repeat study plots the paired changes in p95, completed requests, and
 In **Record playback**, load a saved Cutaway or Attachment capture and choose **Compare burst gates**. The lab rebuilds the saved field for two six-second burst runs, using its saved camera, chart, render sizes, and trace setting. The result shows p95, completed inputs, and growth throughput for both policies, with signed changes and individual capture downloads. [Live paired comparison](docs/development-log.md#running-paired-gate-comparisons-in-the-lab)
 
 Enable **Run both orders** before comparing to record combined first and ordinary first from the same saved setup. The result shows both signed changes together. Use **Inspect pair** to see the measurements and download either capture from a selected order. [Comparing both run orders](docs/development-log.md#comparing-both-burst-run-orders-in-the-lab)
+
+Use **Download comparison** to save every run in one JSON file. Open it with **Load playback JSON** to restore the table and the individual capture downloads. The lab preview can show these results without WebGPU. [Saved gate comparisons](docs/development-log.md#saving-and-reopening-gate-comparisons)
 
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 

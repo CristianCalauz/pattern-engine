@@ -116,7 +116,7 @@ h1 em { color: var(--amber); }
   text-underline-offset: 0.18em;
 }
 #playback-capture-status:empty, #playback-capture-file-status:empty, #playback-size-status:empty { display: none; }
-#playback-capture-file-status { overflow-wrap: anywhere; }
+#playback-capture-status, #playback-capture-file-status { overflow-wrap: anywhere; }
 .playback-size-option { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--ink); }
 .playback-size-option input { accent-color: var(--mint); }
 .playback-slice-sequence { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 7px; color: var(--muted); }

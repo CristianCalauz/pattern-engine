@@ -4,12 +4,13 @@ import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
+import { burstComparisonFileLimit, burstComparisonFormat, createBurstComparisonFile, readBurstComparisonFile } from './burst-comparison-file.js';
 import { burstPlaybackSetupMatches, compareBurstOrders } from './burst-paired-metrics.js';
 import { renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
-import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, hasPlaybackFrameTrace, parsePlaybackCaptureFile, playbackSliceProtocol, renderPlaybackCaptures } from './playback-capture.js';
+import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, hasPlaybackFrameTrace, playbackSliceProtocol, renderPlaybackCaptures, validatePlaybackCapture } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { createPlaybackTimeline } from './playback-timeline.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
@@ -240,13 +241,14 @@ function status() {
 }
 
 function updateControls() {
-  const disabled = !lab || Boolean(activity) || Boolean(playbackCapture);
+  const busy = Boolean(activity) || Boolean(playbackCapture);
+  const disabled = !lab || busy;
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
   const halite = mineral.value === 'halite';
-  capturePanel.hidden = !lab || !halite;
+  capturePanel.hidden = !halite;
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
   tracePlaybackFrames.disabled = slicePlaybackSequence.disabled = recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
-  loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = disabled || !halite;
+  loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = busy || !halite;
   updateSavedPlaybackControls();
   transportToggle.disabled = Boolean(playbackCapture);
   el('live-grid-control').hidden = !halite;
@@ -457,7 +459,7 @@ function finishPlaybackCapture(task, message) {
 }
 
 function updateSavedPlaybackControls() {
-  applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
+  applyPlaybackCapture.disabled = !lab || loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
   comparePlaybackOrders.disabled = comparePlaybackGates.disabled =
     applyPlaybackCapture.disabled || savedPlaybackCapture.report.view.mode === 'surface';
@@ -504,6 +506,9 @@ function showCompletedBurstComparison(comparison) {
 }
 
 playbackResultOrder.addEventListener('change', showSelectedBurstPair);
+el('download-playback-comparison').addEventListener('click', () => {
+  if (latestBurstComparison) downloadJson('pattern-engine-burst-comparison.json', createBurstComparisonFile(latestBurstComparison));
+});
 for (const policy of ['combined', 'ordinary']) {
   el(`download-playback-pair-${policy}`).addEventListener('click', () => {
     if (!latestBurstComparison) return;
@@ -733,18 +738,28 @@ playbackCaptureFile.addEventListener('change', async () => {
   playbackCaptureFile.value = '';
   if (!file || loadPlaybackCapture.disabled) return;
   const readId = ++captureFileReadId;
-  captureFileStatus.textContent = 'Reading the saved capture…';
+  captureFileStatus.textContent = 'Reading the playback file…';
   try {
-    if (file.size > captureFileLimit) throw new Error('Playback captures must be 1 MiB or smaller.');
+    if (file.size > burstComparisonFileLimit) throw new Error('Playback JSON files must be 4 MiB or smaller.');
     const text = await file.text();
     if (readId !== captureFileReadId) return;
-    savedPlaybackCapture = { name: file.name, report: parsePlaybackCaptureFile(text) };
+    const data = JSON.parse(text);
+    if (data?.format === burstComparisonFormat) {
+      showCompletedBurstComparison(readBurstComparisonFile(data));
+      captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
+      captureStatus.textContent = `Opened comparison ${file.name}.`;
+      return;
+    }
+    if (file.size > captureFileLimit) throw new Error('Playback captures must be 1 MiB or smaller.');
+    savedPlaybackCapture = { name: file.name, report: validatePlaybackCapture(data) };
     setMatchedRenderSizes(undefined);
     captureFileStatus.textContent = `Loaded ${file.name}`;
     captureStatus.textContent = '';
     showPlaybackCaptures();
   } catch (error) {
-    if (readId === captureFileReadId) captureFileStatus.textContent = error.message;
+    if (readId === captureFileReadId) {
+      captureFileStatus.textContent = error instanceof SyntaxError ? 'Choose a valid playback JSON file.' : error.message;
+    }
   }
 });
 

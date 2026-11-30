@@ -96,6 +96,8 @@ The lab can run both burst gates from a loaded Cutaway or Attachment capture. It
 
 The lab can compare both run orders in one four-run session. It shows both signed results together and provides order-labelled downloads for all four captures. [Both-order comparison](development-log.md#comparing-both-burst-run-orders-in-the-lab)
 
-**Save and reopen full gate comparisons.** Bundle the ordered captures in one file so visitors can restore the comparison table later.
+Full gate comparisons save as one JSON file with the ordered captures. The lab can reopen the results, verify the captured measurements, and download individual runs. [Saved gate comparisons](development-log.md#saving-and-reopening-gate-comparisons)
+
+**Open comparison runs in the timeline.** Let visitors inspect the slice response and frame evidence for either gate directly from a live or saved pair.
 
 Deployment is deferred during local development.
