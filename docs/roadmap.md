@@ -66,6 +66,8 @@ New scripted captures record the matching frame’s submission time. The timelin
 
 The case study splits p95 response at submission for four batch settings on both GPUs. Its 32 timed captures include a timeline for the exact p95 input in each repeat. [P95 frame timing comparison](development-log.md#comparing-frame-timing-across-batch-modes)
 
-**Compare submission timing in the live lab.** Show both p95 intervals side by side when the saved and local captures include submission times.
+The lab shows both p95 intervals side by side and reports signed changes for matching timed captures. [Lab timing comparison](development-log.md#comparing-submission-timing-in-the-lab)
+
+**Open the p95 response from the lab comparison.** Let visitors select a p95 value to inspect that exact input in the corresponding capture timeline.
 
 Deployment is deferred during local development.

@@ -551,6 +551,7 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   nav { width: 100%; gap: 18px; }
   h1 { font-size: clamp(3.25rem, 12.1vw, 4.35rem); }
   .benchmark-bar { display: grid; }
+  .playback-capture thead th:first-child { width: 42%; }
   .row { grid-template-columns: 83px minmax(10px, 1fr) 76px; gap: 3px 7px; font-size: 0.85rem; }
   .row > output { font-size: 0.79rem; }
   .bench-report .row small { grid-column: 1 / -1; }

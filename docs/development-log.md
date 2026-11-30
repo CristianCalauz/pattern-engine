@@ -1309,3 +1309,13 @@ For each run, the study ranks completed inputs by total response and takes the n
 Input to submission accounted for most of the p95 response across all four GeForce settings. On Radeon, eight-step playback split its p95 almost evenly around submission. Adaptive shortened both intervals and brought submission to completion down by 62.9 ms. Its median growth throughput was 47.3 steps/s, compared with 108.7 steps/s for eight-step batches. The four Radeon two-step p95s ranged from 38.0 to 74.0 ms.
 
 Chrome verified both charts on shared axes, the repeat selector and its p95 timeline, and the archive and individual downloads with WebGPU unavailable. The chart fit at 320 px. The reproduction runner loaded the downloaded capture and completed all four batch settings on Radeon. The earlier playback timeline still worked, and all 46 Deno tests passed.
+
+### Comparing submission timing in the lab
+
+The playback table shows input to submission and submission to completion for each capture’s p95 slice response. It uses the same nearest-rank calculation as the case study. Both values come from the completed input ranked at p95 by total response.
+
+When the two timed captures match on field and view, the table reports the change in each interval. It subtracts the saved or earlier run’s raw duration from the local or later run’s duration and then rounds to a tenth of a millisecond. Legacy captures and captures with zero completed inputs show dashes alongside a timed run. A workload difference is listed below the individual results.
+
+One matched 160³ comparison with eight-step batches showed 142.4 ms p95 in the saved Radeon capture and 21.4 ms p95 in the local RTX 5070 Ti capture. The table reported a decrease of 47.9 ms before submission and 73.1 ms from submission to completion.
+
+Chrome checked actual local captures on both GPUs against the downloaded samples. It verified saved-only results, legacy and unfinished captures, mismatched settings, and selection of an earlier matching run. The comparison fit at 320 px, the case-study checks passed, and all 46 Deno tests passed.

@@ -1,4 +1,5 @@
 import { downloadJson } from './download-json.js';
+import { p95SlicePhases } from './slice-frame-metrics.js';
 import {
   nearestRank,
   rankedSliceResponses,
@@ -338,12 +339,16 @@ export function playbackCapturesMatch(previous, latest) {
 }
 
 const rate = (value) => value === null ? '—' : value.toFixed(1);
-const latency = (report, key) => {
-  const value = isScriptedPlaybackCapture(report)
-    ? report.slice_response[key]
-    : null;
-  return value === null ? '—' : value.toFixed(1) + ' ms';
-};
+const milliseconds = (value) => value == null ? '—' : value.toFixed(1) + ' ms';
+const latency = (report, key) =>
+  milliseconds(
+    isScriptedPlaybackCapture(report) ? report.slice_response[key] : null,
+  );
+const signedMilliseconds = new Intl.NumberFormat('en', {
+  signDisplay: 'exceptZero',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 function playbackCaptureColumns(reports, saved) {
   if (!saved) {
@@ -370,6 +375,11 @@ export function renderPlaybackCaptures(target, reports, saved) {
   const columns = playbackCaptureColumns(reports, saved);
   target.replaceChildren();
   if (!columns.length) return columns;
+  const phases = columns.map(({ report }) =>
+    report.schema_version === sliceSubmissionSchemaVersion
+      ? p95SlicePhases(report)
+      : null
+  );
   const table = document.createElement('table');
   table.createCaption().append('Recorded playback');
   table.caption.className = 'sr-only';
@@ -437,14 +447,26 @@ export function renderPlaybackCaptures(target, reports, saved) {
       ['P95 slice response', (report) => latency(report, 'p95_ms')],
     );
   }
+  if (phases.some(Boolean)) {
+    metrics.push(
+      [
+        'Input to submission at p95',
+        (_, phase) => milliseconds(phase?.beforeSubmission),
+      ],
+      [
+        'Submission to completion at p95',
+        (_, phase) => milliseconds(phase?.afterSubmission),
+      ],
+    );
+  }
   for (const [label, value] of metrics) {
     const row = body.insertRow();
     const cell = document.createElement('th');
     cell.scope = 'row';
     cell.textContent = label;
     row.append(cell);
-    for (const { report } of columns) {
-      row.insertCell().textContent = value(report);
+    for (const [index, { report }] of columns.entries()) {
+      row.insertCell().textContent = value(report, phases[index]);
     }
   }
   const downloads = document.createElement('div');
@@ -467,18 +489,29 @@ export function renderPlaybackCaptures(target, reports, saved) {
   target.append(table);
   if (columns.length === 2) {
     const [previous, latest] = columns.map((column) => column.report);
-    const note = document.createElement('p');
+    const note = target.appendChild(document.createElement('p'));
     const differences = captureDifferences(previous, latest);
     if (!differences.length) {
       const delta = latest.rates.growth_steps_per_second -
         previous.rates.growth_steps_per_second;
       note.textContent = 'Change in growth throughput ' +
         (delta > 0 ? '+' : '') + rate(delta) + ' steps/s';
+      const [firstPhase, secondPhase] = phases;
+      if (firstPhase && secondPhase) {
+        const timing = document.createElement('p');
+        const before = secondPhase.beforeSubmission -
+          firstPhase.beforeSubmission;
+        const after = secondPhase.afterSubmission - firstPhase.afterSubmission;
+        timing.textContent = 'Change at p95 · input to submission ' +
+          signedMilliseconds.format(before) +
+          ' ms · submission to completion ' +
+          signedMilliseconds.format(after) + ' ms';
+        target.append(timing);
+      }
     } else {
       note.textContent = 'The runs differ in ' +
         new Intl.ListFormat('en').format(differences) + '.';
     }
-    target.append(note);
   }
   if (saved && !reports.length) {
     const note = document.createElement('p');
