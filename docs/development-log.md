@@ -560,3 +560,37 @@ The repeat Direct3D 12 sweep gave the same 128³ staged medians of 36.64 and 38.
 The offscreen verifier now checks 970 scalar layer counts per variant on each backend. The fixtures include full voxels, unsupported liquid, exact support and saturation thresholds, and a reflecting-wall voxel that starts undersaturated and becomes eligible after diffusion. The 12³, 17³, and 160³ native cases also matched on both backends.
 
 The WebAssembly release build, 18 Rust tests, 11 Deno tests, and native fusion checks passed. Chrome passed the attachment chart and point probe, mapped-buffer playback, line-profile and replay checks, and all 15 benchmark combinations.
+
+### Tuning tile width for the attachment profile
+
+The native profile benchmark specializes the same WGSL stencil and reduction at 32, 64, 128, and 256 lanes. It rounds the number of tiles per layer up and gives overhang lanes a zero vote. At 64³ the four widths dispatch 8,192, 4,096, 2,048, and 1,024 workgroups respectively. Each tile with an eligible voxel publishes one subtotal. At that size, doubling the width halves the number of groups and adds one round to the shared-memory reduction. The same rotating run measures the 64-lane diffusion variants and the 256-lane per-layer reducer.
+
+The single-seed sweep kept the established protocol of three warm-ups and 21 measured samples. Each cell lists median GPU pass times in µs for 32, 64, 128, and 256 lanes, in that order. These are the first sweeps on the RTX 5070 Ti.
+
+| Grid | Field | Vulkan | Direct3D 12 with DXC |
+| ---: | --- | ---: | ---: |
+| 33³ | Fresh | 4.70 / 4.74 / 4.86 / 4.83 | 2.27 / 2.40 / 2.50 / 2.69 |
+| 33³ | Pre-grown | 4.48 / 4.51 / 4.61 / 4.83 | 2.27 / 2.46 / 2.50 / 2.69 |
+| 64³ | Fresh | 6.94 / 6.85 / 6.75 / 6.62 | 7.97 / 8.32 / 8.38 / 8.70 |
+| 64³ | Pre-grown | 8.32 / 6.56 / 6.59 / 6.78 | 8.00 / 8.32 / 8.38 / 8.70 |
+| 96³ | Fresh | 18.91 / 13.98 / 14.37 / 15.10 | 21.54 / 20.70 / 21.25 / 22.66 |
+| 96³ | Pre-grown | 17.06 / 15.07 / 14.34 / 15.10 | 21.60 / 20.77 / 21.28 / 22.69 |
+| 128³ | Fresh | 43.55 / 27.52 / 28.70 / 31.33 | 48.03 / 46.11 / 47.42 / 50.66 |
+| 128³ | Pre-grown | 43.68 / 29.25 / 29.50 / 31.58 | 48.03 / 45.95 / 47.36 / 50.50 |
+
+The repeat sweeps confirmed the narrow 32-lane advantage on 64³ Direct3D 12 and the large penalty at 128³ Vulkan. On 64³ Vulkan, 128 or 256 lanes led the two fresh sweeps by small margins, while 64 lanes led both pre-grown single-seed sweeps.
+
+The new `--nearby-pair` option runs the browser’s default seed layout at 18° and dissolved level 0.64, with 64³ as the default size. It uses step 0 and a snapshot after 96 scalar steps. The table shows the range of GPU pass medians in µs across two sweeps.
+
+| 64³ nearby pair | 32 lanes | 64 lanes | 128 lanes | 256 lanes |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan fresh | 6.85–6.98 | 6.88 | 6.62–6.85 | 6.78–6.82 |
+| Vulkan pre-grown | 7.07–8.26 | 6.82–7.01 | 6.72–6.91 | 6.88–6.91 |
+| Direct3D 12 fresh | 7.97 | 8.32–8.35 | 8.35–8.38 | 8.70 |
+| Direct3D 12 pre-grown | 8.00–8.03 | 8.38–8.42 | 8.38 | 8.74 |
+
+The browser keeps 64 lanes. The nearby-pair runs gave 32 lanes a roughly 0.4 µs advantage on Direct3D 12 and favored 64 lanes over 32 on the pre-grown Vulkan field. All tile widths copy the same 256 bytes at 64³, and their nearby-pair readback medians ranged from about 51 to 88 µs.
+
+All seven configurations matched the scalar profile on both backends for the standard sweep and nearby-pair runs. The offscreen verifier checks 970 layer counts per configuration and backend, including odd widths and reflecting-wall inflow.
+
+The 12³, 17³, and 160³ grids, a custom 17³ nearby-pair run, and the native fusion checks passed on both backends. The WebAssembly release build, 18 Rust tests, 11 Deno tests, and all 15 Chrome benchmark combinations passed. The browser also passed playback during readback, chart and point probe checks, line profiles, and replay.

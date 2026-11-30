@@ -34,6 +34,7 @@ cargo run --locked --release --bin crystal-bench -- --fuse --check
 cargo run --locked --release --bin crystal-bench -- --fuse 33 64 96 128 160
 cargo run --locked --release --bin crystal-bench -- --fuse --grown 33 64 96 128 160
 cargo run --locked --release --bin crystal-bench -- --attachment-profile
+cargo run --locked --release --bin crystal-bench -- --attachment-profile --nearby-pair
 cargo run --locked --release --bin crystal-bench -- --competition
 cargo run --locked --release --bin crystal-bench -- --calcite --check
 cargo run --locked --release --bin crystal-bench -- --calcite 64
@@ -90,7 +91,7 @@ Select **Pin current profile** to overlay a dashed reference while growth contin
 
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
 
-The native `--attachment-profile` mode compares the browser's 64-lane tiled reduction, two tiled paths that check capacity and support before diffusion, and one 256-lane workgroup per layer. It uses a single halite seed on 33³, 64³, 96³, and 128³ grids at steps 0 and 96. Append grid edges to select a different sweep. Every sample checks all layer counts against the scalar model and reports GPU pass time, dispatch wall time, and copy-and-map time in microseconds. Each case also reports the share of voxels that fail the capacity or support checks. See the [diffusion measurements](docs/development-log.md#skipping-diffusion-in-the-attachment-reduction).
+The native `--attachment-profile` mode compares 32-, 64-, 128-, and 256-lane tiled reductions, two 64-lane paths that check capacity and support before diffusion, and one 256-lane workgroup per layer. It uses a single halite seed on 33³, 64³, 96³, and 128³ grids at steps 0 and 96. Add `--nearby-pair` to use the browser’s starting layout and default to 64³. Either mode accepts explicit grid edges. Every sample checks all layer counts against the scalar model and reports GPU pass time, dispatch wall time, and copy-and-map time in microseconds. Each case also reports the share of voxels that fail the capacity or support checks. The browser uses the 64-lane tiled reduction. See the [tile-width measurements](docs/development-log.md#tuning-tile-width-for-the-attachment-profile).
 
 ## Compare crystal growth
 
@@ -114,7 +115,7 @@ Select **Download JSON** to save the completed profile. The versioned file recor
 
 Select **Replay JSON** in **Growth chamber** to open a version 1 export from the 64³, 120-step direct WebGPU trials. The lab applies the saved settings to the chamber, rebuilds the matched trials, and draws the saved line on the difference map. The chart shows the rerun values. Below it, the lab reports the maximum absolute error for distance, shared concentration, isolated concentration, and the signed difference. Run `deno test profile-file.test.js` to check the file format and error calculation.
 
-Run the offscreen shader check with Deno to verify attachment colors, probe readings, and exact counts for every layer from all four reducers alongside rendered difference pixels, difference probes, and complete 64-sample line profiles. The attachment fixtures cover fresh and grown fields, eligibility thresholds, and an initially undersaturated voxel supplied by diffusion at a reflecting wall. Run `deno test attachment-profile.test.js` to check that the chart and cutaway slider select the same layer at every height.
+Run the offscreen shader check with Deno to verify attachment colors, probe readings, and exact counts for every layer from all seven configurations alongside rendered difference pixels, difference probes, and complete 64-sample line profiles. The attachment fixtures cover fresh and grown fields, eligibility thresholds, and an initially undersaturated voxel supplied by diffusion at a reflecting wall. Run `deno test attachment-profile.test.js` to check that the chart and cutaway slider select the same layer at every height.
 
 ```sh
 deno run --allow-read=src/shaders verify-difference.js

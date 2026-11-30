@@ -6,7 +6,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth, maps their signed concentration difference, and samples both fields at a point or along a line. Line profiles can be saved and replayed with their trial settings and per-series error checks. The native benchmark and browser use the same WGSL growth kernels. The browser measures fresh and pre-grown fields at one grid size or sweeps all three in one action. The scaling chart shows median wall and GPU pass times and sample ranges. A saved JSON benchmark can be compared with matching validated local runs. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
-The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel. The GPU counts eligible voxels in every layer for an interactive height profile, with a pinned reference for comparing growth stages. Playback continues while profile counts are read back. The native benchmark compares tiled and per-layer reductions, evaluates two ways to skip diffusion, and measures the cost of reading back the counts.
+The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel. The GPU counts eligible voxels in every layer for an interactive height profile, with a pinned reference for comparing growth stages. Playback continues while profile counts are read back. The native benchmark compares tiled and per-layer reductions, evaluates two ways to skip diffusion, and sweeps four tile widths on single-seed and nearby-pair fields.
 
 ## First milestone
 
@@ -20,6 +20,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Tune the tiled reduction size.** Compare 32-, 64-, 128-, and 256-lane tiles using the same stencil and exact counts. Measure the effect on fresh and pre-grown profiles on both backends, with the browser’s 64³ grid as the primary case.
+**Compare attachment tile layouts.** Benchmark flattened stripes and rectangular X–Z tiles at the same workgroup width. Verify exact counts at reflecting faces and partial tiles, and compare timings on the browser’s 64³ field.
 
 Deployment is deferred during local development.

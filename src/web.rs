@@ -441,7 +441,7 @@ pub async fn create_lab(
         &gpu.device,
         &layout,
         SIZE,
-        Reduction::Tiled(ProfileDiffusion::AllCells),
+        Reduction::Tiled(64, ProfileDiffusion::AllCells),
     );
     let profile_endpoints = gpu::buffer(
         &gpu.device,

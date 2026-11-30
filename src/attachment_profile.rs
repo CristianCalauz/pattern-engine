@@ -31,7 +31,7 @@ pub(crate) fn field_layout(
 
 #[derive(Clone, Copy)]
 pub(crate) enum Reduction {
-    Tiled(ProfileDiffusion),
+    Tiled(u32, ProfileDiffusion),
     #[cfg(not(target_arch = "wasm32"))]
     ByLayer,
 }
@@ -63,11 +63,11 @@ impl AttachmentProfile {
         reduction: Reduction,
     ) -> Self {
         let (kernel, lanes, binding, groups_x, clear_output, diffusion) = match reduction {
-            Reduction::Tiled(diffusion) => (
+            Reduction::Tiled(lanes, diffusion) => (
                 "profile_attachment",
-                64,
+                lanes,
                 0,
-                (size * size).div_ceil(64),
+                (size * size).div_ceil(lanes),
                 true,
                 diffusion,
             ),
@@ -81,6 +81,10 @@ impl AttachmentProfile {
                 ProfileDiffusion::AllCells,
             ),
         };
+        debug_assert!(
+            lanes.is_power_of_two(),
+            "the reduction halves at each stride"
+        );
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Attachment height reduction"),
             source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
@@ -189,22 +193,31 @@ fn decode_counts(bytes: Vec<u8>) -> Vec<u32> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
+pub async fn benchmark(
+    gpu: &Gpu,
+    sizes: &[u32],
+    layout: crate::model::SeedLayout,
+) -> Result<(), String> {
     use crate::benchmark::GROWN_STEPS;
     use crate::gpu::Timer;
-    use crate::model::{DEFAULT_SALT, DEFAULT_TURN, Model, advance_cpu};
+    use crate::model::{DEFAULT_SALT, DEFAULT_TURN, Model, SeedLayout, advance_cpu};
 
     const WARMUPS: usize = 3;
     const SAMPLES: usize = 21;
     let input_layout = field_layout(&gpu.device, wgpu::ShaderStages::COMPUTE);
     let timer = Timer::new(gpu);
+    let layout_name = match layout {
+        SeedLayout::Single => "single halite seed",
+        SeedLayout::ClosePair => "nearby halite pair",
+        SeedLayout::WidePair => "wide halite pair",
+    };
     println!(
-        "\nAttachment height reduction · one halite seed · {DEFAULT_TURN}° · dissolved {DEFAULT_SALT}\n\
+        "\nAttachment height reduction · {layout_name} · {DEFAULT_TURN}° · dissolved {DEFAULT_SALT}\n\
          {WARMUPS} warm-ups and {SAMPLES} samples per kernel · times in µs as median [min, max]"
     );
     for &size in sizes {
         let model = Model::new(size, DEFAULT_TURN)?;
-        let mut cells = model.seed(DEFAULT_SALT)?;
+        let mut cells = model.seed_layout(DEFAULT_SALT, layout)?;
         let mut scratch = cells.clone();
         let volume = gpu::buffer(
             &gpu.device,
@@ -292,14 +305,29 @@ pub async fn benchmark(gpu: &Gpu, sizes: &[u32]) -> Result<(), String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-const KERNELS: [(Reduction, &str); 4] = [
-    (Reduction::Tiled(ProfileDiffusion::AllCells), "Tiled (64)"),
+const KERNELS: [(Reduction, &str); 7] = [
     (
-        Reduction::Tiled(ProfileDiffusion::CheckSupport),
+        Reduction::Tiled(32, ProfileDiffusion::AllCells),
+        "Tiled (32)",
+    ),
+    (
+        Reduction::Tiled(64, ProfileDiffusion::AllCells),
+        "Tiled (64)",
+    ),
+    (
+        Reduction::Tiled(128, ProfileDiffusion::AllCells),
+        "Tiled (128)",
+    ),
+    (
+        Reduction::Tiled(256, ProfileDiffusion::AllCells),
+        "Tiled (256)",
+    ),
+    (
+        Reduction::Tiled(64, ProfileDiffusion::CheckSupport),
         "Tiled gated (64)",
     ),
     (
-        Reduction::Tiled(ProfileDiffusion::DeferDissolvedLoads),
+        Reduction::Tiled(64, ProfileDiffusion::DeferDissolvedLoads),
         "Tiled staged (64)",
     ),
     (Reduction::ByLayer, "One layer (256)"),

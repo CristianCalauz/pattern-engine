@@ -169,7 +169,9 @@ async function checkAttachmentProfiles(viewSources) {
     code: [...viewSources, reduction].join('\n'),
   });
   const reducers = await Promise.all([
-    ['Tiled', 'profile_attachment', 64, 0, 0],
+    ...[32, 64, 128, 256].map((
+      lanes,
+    ) => [`Tiled (${lanes})`, 'profile_attachment', lanes, 0, 0]),
     ['Tiled gated', 'profile_attachment', 64, 0, 1],
     ['Tiled staged', 'profile_attachment', 64, 0, 2],
     ['One layer', 'profile_attachment_by_layer', 256, 1, 0],
