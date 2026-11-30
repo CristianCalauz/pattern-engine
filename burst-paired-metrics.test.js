@@ -4,6 +4,7 @@ import {
 } from './crystal-web/adaptive-growth.js';
 import {
   burstPlaybackSetupMatches,
+  compareBurstOrders,
   compareBurstPair,
   pairedBurstRuns,
   summarizeBurstDeltas,
@@ -113,6 +114,60 @@ Deno.test('a saved setup can start a burst pair with an unavailable p95', () => 
   if (delta.p95 !== null || delta.completed !== -45 || delta.throughput !== 6) {
     throw new Error(
       'Missing p95 should leave the other paired differences available',
+    );
+  }
+});
+
+Deno.test('both burst run orders report ordinary minus combined', () => {
+  const combined = capture(frameGatedBurstBatch, 500, 25, 45, 94).report;
+  const ordinary = capture(ordinaryFrameBurstBatch, 500, 30, 42, 100).report;
+  const reverse = [
+    capture(ordinaryFrameBurstBatch, 500, 20, 47, 96).report,
+    capture(frameGatedBurstBatch, 500, 22, 44, 98).report,
+  ];
+  const single = compareBurstOrders([combined, ordinary]);
+  const { combinedFirst, ordinaryFirst } = compareBurstOrders([
+    combined,
+    ordinary,
+    ...reverse,
+  ]);
+  if (
+    single.ordinaryFirst || combinedFirst.delta.p95 !== 5 ||
+    combinedFirst.delta.completed !== -3 ||
+    combinedFirst.delta.throughput !== 6 || ordinaryFirst.delta.p95 !== -2 ||
+    ordinaryFirst.delta.completed !== 3 ||
+    ordinaryFirst.delta.throughput !== -2 ||
+    ordinaryFirst.ordinary !== reverse[0] ||
+    ordinaryFirst.combined !== reverse[1]
+  ) {
+    throw new Error(
+      'The reverse run order should leave the comparison direction intact',
+    );
+  }
+});
+
+Deno.test('burst run orders reject partial pairs, repeated order, and changes between pairs', () => {
+  const combined = capture(frameGatedBurstBatch, 125, 25, 45, 94).report;
+  const ordinary = capture(ordinaryFrameBurstBatch, 125, 30, 42, 100).report;
+  for (
+    const reports of [
+      [combined, ordinary, ordinary],
+      [combined, ordinary, combined, ordinary],
+      [
+        combined,
+        ordinary,
+        capture(ordinaryFrameBurstBatch, 500, 20, 47, 96).report,
+        capture(frameGatedBurstBatch, 500, 22, 44, 98).report,
+      ],
+    ]
+  ) {
+    try {
+      compareBurstOrders(reports);
+    } catch {
+      continue;
+    }
+    throw new Error(
+      'An incomplete or mismatched replay comparison was accepted',
     );
   }
 });

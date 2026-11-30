@@ -4,8 +4,8 @@ import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
-import { burstPlaybackSetupMatches, compareBurstPair } from './burst-paired-metrics.js';
-import { renderBurstPairRows } from './burst-paired-view.js';
+import { burstPlaybackSetupMatches, compareBurstOrders } from './burst-paired-metrics.js';
+import { renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
@@ -73,6 +73,8 @@ const tracePlaybackFrames = el('trace-playback-frames');
 const loadPlaybackCapture = el('load-playback-capture');
 const applyPlaybackCapture = el('apply-playback-capture');
 const comparePlaybackGates = el('compare-playback-gates');
+const comparePlaybackOrders = el('compare-playback-orders');
+const playbackResultOrder = el('playback-result-order');
 const clearPlaybackCapture = el('clear-playback-capture');
 const playbackCaptureFile = el('playback-capture-file');
 const captureFileStatus = el('playback-capture-file-status');
@@ -206,7 +208,7 @@ let nextPlaybackRefresh = 0;
 let playbackCapture;
 const playbackCaptures = [];
 let savedPlaybackCapture;
-let latestBurstPair;
+let latestBurstComparison;
 let playbackTimeline;
 let playbackTimelineChoices = [];
 let matchedRenderSizes;
@@ -440,9 +442,9 @@ function finishPlaybackCapture(task, message) {
   growing = false;
   captureStatus.textContent = message;
   restoreRecordedSlice(task);
-  if (task.pair) {
-    growthBatch.value = task.pair.previousBatch;
-    if (matchedRenderSizes !== task.pair.previousSizes) setMatchedRenderSizes(task.pair.previousSizes);
+  if (task.comparison) {
+    growthBatch.value = task.comparison.previousBatch;
+    if (matchedRenderSizes !== task.comparison.previousSizes) setMatchedRenderSizes(task.comparison.previousSizes);
     else resetPlaybackHistory();
   }
   if (attachmentProfile && attachmentProfile.requestedStep !== stepCount) {
@@ -457,7 +459,8 @@ function finishPlaybackCapture(task, message) {
 function updateSavedPlaybackControls() {
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
-  comparePlaybackGates.disabled = applyPlaybackCapture.disabled || savedPlaybackCapture.report.view.mode === 'surface';
+  comparePlaybackOrders.disabled = comparePlaybackGates.disabled =
+    applyPlaybackCapture.disabled || savedPlaybackCapture.report.view.mode === 'surface';
 }
 
 function showPlaybackCaptures() {
@@ -475,24 +478,44 @@ function showPlaybackCaptures() {
   showPlaybackTimeline();
 }
 
-function showCompletedBurstPair(pair) {
-  latestBurstPair = pair;
-  const { workload, slice_response: response, chart } = pair.combined;
+function selectedBurstPair() {
+  if (playbackResultOrder.value === 'ordinary-first' && latestBurstComparison?.ordinaryFirst) {
+    return latestBurstComparison.ordinaryFirst;
+  }
+  return latestBurstComparison?.combinedFirst;
+}
+
+function showSelectedBurstPair() {
+  const pair = selectedBurstPair();
+  if (pair) renderBurstPairRows(el('playback-pair-rows'), pair);
+}
+
+function showCompletedBurstComparison(comparison) {
+  latestBurstComparison = comparison;
+  const { workload, slice_response: response, chart } = comparison.combinedFirst.combined;
   const render = chart.sample_interval_ms === null ? '' : ` · ${chart.sample_interval_ms} ms chart`;
   el('playback-pair-settings').textContent = `${workload.grid_edge}³ halite · ${response.requested} inputs per run${render}`;
-  renderBurstPairRows(el('playback-pair-rows'), pair);
+  el('playback-order-result').hidden = !comparison.ordinaryFirst;
+  if (comparison.ordinaryFirst) renderBurstOrderRows(el('playback-order-rows'), comparison);
+  else el('playback-order-rows').replaceChildren();
+  playbackResultOrder.value = 'combined-first';
+  showSelectedBurstPair();
   el('playback-pair-result').hidden = false;
 }
 
+playbackResultOrder.addEventListener('change', showSelectedBurstPair);
 for (const policy of ['combined', 'ordinary']) {
   el(`download-playback-pair-${policy}`).addEventListener('click', () => {
-    if (latestBurstPair) downloadJson(`pattern-engine-playback-burst-pair-${policy}.json`, latestBurstPair[policy]);
+    if (!latestBurstComparison) return;
+    const order = latestBurstComparison.ordinaryFirst ? `${playbackResultOrder.value}-` : '';
+    downloadJson(`pattern-engine-playback-burst-pair-${order}${policy}.json`, selectedBurstPair()[policy]);
   });
 }
 
 function completePairedPlayback(task, report) {
-  const pair = task.pair;
-  if (!burstPlaybackSetupMatches(pair.reference, report, { matchSliceProtocol: false })) {
+  const { reference, reports, runs } = task.comparison;
+  if (report.growth_batch !== runs[reports.length].batch ||
+      !burstPlaybackSetupMatches(reference, report, { matchSliceProtocol: false })) {
     finishPlaybackCapture(task, 'Comparison stopped. The playback settings changed.');
     return;
   }
@@ -500,22 +523,24 @@ function completePairedPlayback(task, report) {
     finishPlaybackCapture(task, 'Comparison stopped. The burst sequence did not finish.');
     return;
   }
-  pair.reports.push(report);
-  if (pair.reports.length === 1) {
+  reports.push(report);
+  if (reports.length < runs.length) {
     clearTimeout(task.sliceTimer);
     task.ready = false;
     task.window = undefined;
     task.pendingSlice = undefined;
     growing = false;
     restoreRecordedSlice(task);
-    captureProgress.value = captureWindowMs / 1000;
+    captureProgress.value = reports.length * captureWindowMs / 1000;
     preparePlaybackCapture(task);
     return;
   }
   try {
-    const result = compareBurstPair(...pair.reports);
-    finishPlaybackCapture(task, 'Compared both burst gates. The chamber is paused.');
-    showCompletedBurstPair(result);
+    const result = compareBurstOrders(reports);
+    showCompletedBurstComparison(result);
+    finishPlaybackCapture(task, result.ordinaryFirst
+      ? 'Compared both run orders. The chamber is paused.'
+      : 'Compared both burst gates. The chamber is paused.');
   } catch (error) {
     finishPlaybackCapture(task, `Comparison stopped. ${error.message}`);
   }
@@ -566,8 +591,8 @@ function updatePlaybackCapture() {
     finishPlaybackCapture(task, 'Recording stopped. Keep the chamber in view.');
     return;
   }
-  const pairRun = task.pair?.reports.length ?? 0;
-  const progressOffset = pairRun * captureWindowMs / 1000;
+  const runIndex = task.comparison?.reports.length ?? 0;
+  const progressOffset = runIndex * captureWindowMs / 1000;
   if (!task.window) {
     if (dirty || frameWork || sampleWork || attachmentWork) return;
     const [dissolved, rotation, seed] = appliedFieldSettings;
@@ -594,11 +619,11 @@ function updatePlaybackCapture() {
         transport: renderer === 'interactive' && transportToggle.checked,
       },
     };
-    captureProgress.max = (task.pair ? burstPairPolicies.length : 1) * captureWindowMs / 1000;
+    captureProgress.max = (task.comparison?.runs.length ?? 1) * captureWindowMs / 1000;
     captureProgress.value = progressOffset;
     captureProgress.hidden = false;
-    captureStatus.textContent = task.pair
-      ? `Recording ${burstPairPolicies[pairRun].label} · Run ${pairRun + 1} of 2…`
+    captureStatus.textContent = task.comparison
+      ? `Recording ${task.comparison.runs[runIndex].label} · Run ${runIndex + 1} of ${task.comparison.runs.length}…`
       : task.scripted ? 'Recording slice response…' : 'Recording…';
     growing = true;
     lastAdvance = -Infinity;
@@ -611,7 +636,7 @@ function updatePlaybackCapture() {
   const at = performance.now();
   if (at >= task.window.endsAt) {
     const report = task.window.report();
-    if (task.pair) {
+    if (task.comparison) {
       completePairedPlayback(task, report);
       return;
     }
@@ -627,39 +652,40 @@ function updatePlaybackCapture() {
   if (captureProgress.value !== progress) captureProgress.value = progress;
 }
 
-function startPlaybackCapture(scripted, pair) {
-  if ((pair ? comparePlaybackGates : scripted ? recordSlicePlayback : recordPlayback).disabled) return;
+function startPlaybackCapture(scripted, comparison) {
+  if ((comparison ? comparePlaybackGates : scripted ? recordSlicePlayback : recordPlayback).disabled) return;
   if (scripted && typeof lab.frame_submitted_ms !== 'function') {
     captureStatus.textContent = 'Rebuild the WebAssembly package to record frame submission times.';
     return;
   }
   const task = playbackCapture = {
-    ready: false, scripted, pair,
-    sliceProtocol: pair ? 'burst' : scripted ? slicePlaybackSequence.value : 'fixed',
-    traceFrames: pair ? hasPlaybackFrameTrace(pair.reference) : scripted && tracePlaybackFrames.checked,
-    startSlice: scripted && !pair ? slice.value : undefined,
+    ready: false, scripted, comparison,
+    sliceProtocol: comparison ? 'burst' : scripted ? slicePlaybackSequence.value : 'fixed',
+    traceFrames: comparison ? hasPlaybackFrameTrace(comparison.reference) : scripted && tracePlaybackFrames.checked,
+    startSlice: scripted && !comparison ? slice.value : undefined,
   };
   captureFileReadId++;
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
   growing = false;
-  if (pair) setMatchedRenderSizes(pair.sizes);
-  cancelPlayback.textContent = pair ? 'Cancel comparison' : 'Cancel recording';
+  if (comparison) setMatchedRenderSizes(comparison.sizes);
+  cancelPlayback.textContent = comparison ? 'Cancel comparison' : 'Cancel recording';
   cancelPlayback.hidden = false;
   if (!visible && !attachmentVisible) view.scrollIntoView({ block: 'start', behavior: 'instant' });
   preparePlaybackCapture(task);
 }
 
 async function preparePlaybackCapture(task) {
-  const gate = task.pair && burstPairPolicies[task.pair.reports.length];
+  const comparison = task.comparison;
+  const gate = comparison?.runs[comparison.reports.length];
   captureStatus.textContent = gate
-    ? `Preparing ${gate.label} · Run ${task.pair.reports.length + 1} of 2…`
+    ? `Preparing ${gate.label} · Run ${comparison.reports.length + 1} of ${comparison.runs.length}…`
     : 'Preparing the starting field…';
   const running = () => task === playbackCapture;
   try {
     await analyze('Preparing playback', async active => {
       if (!running()) return;
       if (gate) {
-        await restorePlaybackSetup(active, task.pair.reference, gate.batch, running);
+        await restorePlaybackSetup(active, comparison.reference, gate.batch, running);
         if (running()) task.startSlice = slice.value;
       } else {
         resetField(active);
@@ -687,13 +713,15 @@ comparePlaybackGates.addEventListener('click', () => {
     captureStatus.textContent = problem ?? 'The saved sizes exceed the lab’s render limits.';
     return;
   }
+  const runs = comparePlaybackOrders.checked
+    ? [...burstPairPolicies, burstPairPolicies[1], burstPairPolicies[0]] : burstPairPolicies;
   startPlaybackCapture(true, {
-    reference, sizes, reports: [], previousBatch: growthBatch.value, previousSizes: matchedRenderSizes,
+    reference, sizes, runs, reports: [], previousBatch: growthBatch.value, previousSizes: matchedRenderSizes,
   });
 });
 
 cancelPlayback.addEventListener('click', () => {
-  finishPlaybackCapture(playbackCapture, playbackCapture?.pair ? 'Comparison cancelled.' : 'Recording cancelled.');
+  finishPlaybackCapture(playbackCapture, playbackCapture?.comparison ? 'Comparison cancelled.' : 'Recording cancelled.');
 });
 
 loadPlaybackCapture.addEventListener('click', () => {
@@ -1049,7 +1077,7 @@ function updateFrame(now) {
     }
   } catch (error) {
     if (String(error).startsWith('Live profile chart:')) {
-      if (playbackCapture?.window || playbackCapture?.pair) {
+      if (playbackCapture?.window || playbackCapture?.comparison) {
         finishPlaybackCapture(playbackCapture, 'Recording stopped. The GPU chart switched to packed readback.');
       }
       selectAttachmentChart('readback');

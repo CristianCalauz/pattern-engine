@@ -94,6 +94,8 @@ The follow-up recorded 12 fresh pairs per interval on Radeon. The ordinary gate 
 
 The lab can run both burst gates from a loaded Cutaway or Attachment capture. It reports signed changes in p95, completed inputs, and growth throughput alongside both replay downloads. [Live paired gate comparisons](development-log.md#running-paired-gate-comparisons-in-the-lab)
 
-**Compare both run orders in the lab.** Run the same pair in reverse order and display the two signed results together so visitors can see how much changes between repeats.
+The lab can compare both run orders in one four-run session. It shows both signed results together and provides order-labelled downloads for all four captures. [Both-order comparison](development-log.md#comparing-both-burst-run-orders-in-the-lab)
+
+**Save and reopen full gate comparisons.** Bundle the ordered captures in one file so visitors can restore the comparison table later.
 
 Deployment is deferred during local development.

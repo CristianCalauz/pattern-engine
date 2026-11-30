@@ -10,20 +10,33 @@ export function formatBurstDelta(value) {
   return Number.isFinite(value) ? signed.format(value) : '—';
 }
 
-export function renderBurstPairRows(target, pair) {
-  target.replaceChildren(...burstPairMetrics.map(({ id, label, read }) => {
+function renderBurstMetricRows(target, valuesFor) {
+  target.replaceChildren(...burstPairMetrics.map((metric) => {
     const row = document.createElement('tr');
     const heading = document.createElement('th');
-    heading.textContent = label;
+    heading.textContent = metric.label;
     heading.scope = 'row';
     row.append(heading);
-    for (const report of [pair.combined, pair.ordinary]) {
-      const value = read(report);
-      row.insertCell().textContent = Number.isFinite(value)
-        ? number.format(value)
-        : '—';
-    }
-    row.insertCell().textContent = formatBurstDelta(pair.delta[id]);
+    for (const value of valuesFor(metric)) row.insertCell().textContent = value;
     return row;
   }));
+}
+
+export function renderBurstPairRows(target, pair) {
+  renderBurstMetricRows(target, ({ id, read }) => {
+    const values = [read(pair.combined), read(pair.ordinary)];
+    return [
+      ...values.map((value) =>
+        Number.isFinite(value) ? number.format(value) : '—'
+      ),
+      formatBurstDelta(pair.delta[id]),
+    ];
+  });
+}
+
+export function renderBurstOrderRows(target, { combinedFirst, ordinaryFirst }) {
+  renderBurstMetricRows(target, ({ id }) => [
+    formatBurstDelta(combinedFirst.delta[id]),
+    formatBurstDelta(ordinaryFirst.delta[id]),
+  ]);
 }

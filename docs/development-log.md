@@ -1542,3 +1542,11 @@ The comparison keeps its controls locked while switching runs. It waits for in-f
 The table shows ordinary minus combined using unrounded measurements. It reports p95 slice response, completed requests, and growth throughput, with each capture downloadable for replay. An unavailable p95 appears as a dash while the other metrics remain available. The lab and archived paired study share the comparison and table rendering code. [Live lab](../crystal-web/index.html#playback-capture) · [Archived Radeon pairs](../crystal-web/paired-profile-study.html#burst-paired-experiment)
 
 Chrome ran paired comparisons from saved GPU-resident Attachment, packed-readback Attachment, and steady Cutaway captures on Radeon. It validated the individual downloads against the saved settings and checked the table at 320 px. Cancelling during the second run preserved the previous complete pair. The archived plot and single-trace replay checks also passed. All 64 Deno tests passed.
+
+### Comparing both burst run orders in the lab
+
+**Run both orders** extends **Compare burst gates** to four six-second runs in combined, ordinary, ordinary, combined order. Every run rebuilds the same saved Halite setup and measures the same 72-input burst sequence. Progress spans all four recording windows, and the lab publishes the result once all four captures are complete and matched. Cancelling keeps the previous completed result available.
+
+Each pair reports ordinary minus combined for p95, completed inputs, and growth throughput. The summary places the two signed results side by side. **Inspect pair** shows the raw values for the chosen order and its two replay downloads. The filenames identify both the run order and the selected gate. The two pairs capture the variation observed in that session across repeats and run orders. [Live comparison](../crystal-web/index.html#playback-capture)
+
+Chrome verified the four Radeon runs from their download timestamps and matched both signed columns to the exported captures. It checked keyboard selection and the result layout at 320 px. Cancelling during the reverse pair preserved the last complete four-run result. The two-run mode, archived paired plots, and saved replay also passed. All 66 Deno tests passed.

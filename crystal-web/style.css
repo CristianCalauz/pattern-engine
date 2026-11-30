@@ -104,6 +104,7 @@ h1 em { color: var(--amber); }
 .playback-pair-result caption { margin-bottom: 4px; color: var(--muted); text-align: left; }
 .playback-pair-result table { table-layout: auto; }
 .playback-pair-result :is(thead th:not(:first-child), td) { text-align: right; white-space: nowrap; }
+.playback-pair-result #playback-order-result thead th { white-space: normal; }
 .playback-p95 {
   min-height: 24px;
   border: 0;

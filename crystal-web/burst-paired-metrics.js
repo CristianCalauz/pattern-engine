@@ -61,6 +61,26 @@ export function compareBurstPair(combined, ordinary) {
   return { combined, ordinary, delta };
 }
 
+export function compareBurstOrders(reports) {
+  if (reports.length !== 2 && reports.length !== 4) {
+    throw new Error('Expected a complete pair in each selected run order.');
+  }
+  const combinedFirst = compareBurstPair(reports[0], reports[1]);
+  if (reports.length === 2) return { combinedFirst };
+  const ordinaryFirst = compareBurstPair(reports[3], reports[2]);
+  if (
+    !burstPlaybackSetupMatches(
+      combinedFirst.combined,
+      ordinaryFirst.combined,
+    ) ||
+    combinedFirst.combined.slice_response.requested !==
+      ordinaryFirst.combined.slice_response.requested
+  ) {
+    throw new Error('Both run orders must use the same replay settings.');
+  }
+  return { combinedFirst, ordinaryFirst };
+}
+
 export function pairedBurstRuns(blocks) {
   const byInterval = new Map();
   for (const { block, interval, captures } of blocks) {

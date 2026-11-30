@@ -85,7 +85,11 @@
               Trace frames during slice measurements
             </label>
             <p id="apply-playback-help" hidden>Applying replaces the field and pauses it at the saved starting step.</p>
-            <p id="compare-playback-help">Compare burst gates restores a saved Cutaway or Attachment setup for two six-second runs.</p>
+            <p id="compare-playback-help">Compare burst gates restores a saved Cutaway or Attachment setup. Each run records six seconds.</p>
+            <label class="playback-size-option">
+              <input id="compare-playback-orders" type="checkbox" disabled>
+              Run both orders (four runs)
+            </label>
             <label id="playback-size-option" class="playback-size-option" hidden>
               <input id="match-playback-sizes" type="checkbox" aria-describedby="playback-size-status" disabled>
               Use saved render sizes
@@ -96,6 +100,19 @@
             <section class="playback-pair-result" id="playback-pair-result" aria-labelledby="playback-pair-title" hidden>
               <h3 id="playback-pair-title">Paired burst comparison</h3>
               <p id="playback-pair-settings"></p>
+              <div id="playback-order-result" hidden>
+                <table>
+                  <caption>Changes by run order. Each value is ordinary minus combined.</caption>
+                  <thead><tr><th scope="col">Metric</th><th scope="col">Combined first</th><th scope="col">Ordinary first</th></tr></thead>
+                  <tbody id="playback-order-rows"></tbody>
+                </table>
+                <label class="playback-slice-sequence" for="playback-result-order">Inspect pair
+                  <select id="playback-result-order">
+                    <option value="combined-first">Combined first</option>
+                    <option value="ordinary-first">Ordinary first</option>
+                  </select>
+                </label>
+              </div>
               <table>
                 <caption>Change is ordinary minus combined.</caption>
                 <thead><tr><th scope="col">Metric</th><th scope="col">Combined</th><th scope="col">Ordinary</th><th scope="col">Change</th></tr></thead>
