@@ -334,6 +334,29 @@
   grid-column: 1 / -1;
 }
 
+.study-resident-figure {
+  max-width: 790px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.study-resident-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.study-resident-figure figcaption {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font: 0.8rem/1.5 var(--mono);
+}
+
+#resident-render .study-table {
+  max-width: 790px;
+}
+
 .study-lanes {
   --lane: calc(100% / 32);
   position: relative;

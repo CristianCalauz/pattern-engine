@@ -7,6 +7,7 @@ import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
+import { createProfileChartComparison } from './resident-profile.js';
 import { createTransportPlot } from './transport-profile.js';
 
 const el = id => document.getElementById(id);
@@ -17,6 +18,8 @@ const controls = el('controls');
 const run = el('run');
 const runSweep = el('run-sweep');
 const runProfileBenchmark = el('run-profile-benchmark');
+const runResidentChart = el('run-resident-chart');
+const residentChart = createProfileChartComparison(el('resident-chart'));
 const downloadProfileBenchmark = el('download-live-profile-benchmark');
 const loadPairedProfile = el('load-paired-profile');
 const pairedProfileFile = el('paired-profile-file');
@@ -174,6 +177,7 @@ function updateControls() {
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
   const halite = mineral.value === 'halite';
   runProfileBenchmark.disabled = disabled || !halite;
+  runResidentChart.disabled = disabled || !halite;
   updateRestoreControls();
   el('live-profile-hint').textContent = !lab
     ? 'A WebGPU adapter is required to run this comparison.'
@@ -1252,6 +1256,20 @@ cancelPairedRestore.addEventListener('click', () => {
   savedFieldRestore.cancelled = true;
   cancelPairedRestore.disabled = true;
   showRestoreStatus('Stopping after the current batch…');
+});
+
+runResidentChart.addEventListener('click', async () => {
+  if (runResidentChart.disabled) return;
+  growing = false;
+  residentChart.begin();
+  try {
+    await analyze('Measuring profile charts', async active => {
+      if (reset) resetField(active);
+      await residentChart.compare(active, stepCount, appliedFieldSettings);
+    });
+  } catch (error) {
+    residentChart.showError(error);
+  }
 });
 
 runProfileBenchmark.addEventListener('click', async () => {

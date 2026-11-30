@@ -6,6 +6,7 @@ use web_sys::HtmlCanvasElement;
 
 use crate::{
     attachment_profile::browser::WasmPairedProfileAdapter,
+    attachment_profile::chart::ProfileChart,
     attachment_profile::{self, LayerProfile, PairedProfileReadback, Reduction, VIEW_FIELD_SHADER},
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
@@ -112,6 +113,7 @@ enum Experiment {
 
 #[wasm_bindgen]
 pub struct Lab {
+    host: wgpu::Instance,
     surface: wgpu::Surface<'static>,
     gpu: Gpu,
     single: Scene,
@@ -134,6 +136,7 @@ pub struct Lab {
     attachment_profile: LayerProfile,
     transport_profile: LayerProfile,
     paired_readback: PairedProfileReadback,
+    profile_chart: Option<ProfileChart>,
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
@@ -468,6 +471,7 @@ pub async fn create_lab(
         return Err(js(error));
     }
     let mut lab = Lab {
+        host,
         surface,
         gpu,
         single,
@@ -490,6 +494,7 @@ pub async fn create_lab(
         attachment_profile,
         transport_profile,
         paired_readback,
+        profile_chart: None,
         profile,
         profile_endpoints,
         trials: None,
@@ -801,6 +806,71 @@ impl Lab {
         }))
     }
 
+    pub async fn prepare_profile_chart(
+        &mut self,
+        canvas: HtmlCanvasElement,
+    ) -> Result<(), JsValue> {
+        if self.profile_chart.is_none() {
+            self.profile_chart = Some(
+                ProfileChart::new(
+                    &self.host,
+                    &self.gpu,
+                    canvas,
+                    &self.attachment_profile,
+                    &self.transport_profile,
+                )
+                .await
+                .map_err(js)?,
+            );
+        }
+        Ok(())
+    }
+
+    pub fn submit_profile_chart(
+        &mut self,
+        width: u32,
+        height: u32,
+        resident: bool,
+    ) -> Result<(), JsValue> {
+        if !matches!(self.experiment, Experiment::Single(Mineral::Halite)) {
+            return Err(js("Select the live halite chamber to draw its profiles."));
+        }
+        if !resident && !self.paired_readback.available() {
+            return Err(js("The paired profile readback is still in use."));
+        }
+        let uniforms = self.halite_profile_uniforms();
+        let mut encoder = self.gpu.encoder("Update paired profile chart");
+        let field = &self.single.groups[self.single.field.index];
+        self.attachment_profile.encode(&mut encoder, field, None);
+        self.transport_profile.encode(&mut encoder, field, None);
+        let texture = if resident {
+            let chart = self
+                .profile_chart
+                .as_mut()
+                .ok_or_else(|| js("The GPU profile chart is unavailable."))?;
+            let texture = chart
+                .acquire(&self.gpu, width.max(1), height.max(1))
+                .map_err(js)?;
+            chart.encode(&mut encoder, &texture.texture);
+            Some(texture)
+        } else {
+            self.paired_readback.stage_sample(
+                &mut encoder,
+                &self.attachment_profile,
+                &self.transport_profile,
+            );
+            None
+        };
+        self.gpu
+            .queue
+            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        self.gpu.queue.submit([encoder.finish()]);
+        if let Some(texture) = texture {
+            self.gpu.queue.present(texture);
+        }
+        Ok(())
+    }
+
     pub async fn probe_attachment(
         &mut self,
         x: f32,
@@ -1008,15 +1078,7 @@ impl Lab {
             self.view.size(),
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
-        let [diffusion, saturation] = self.halite_transport;
-        let uniforms = view_uniforms(
-            [1, 1],
-            self.grid_edge(),
-            [0.0; 3],
-            ATTACHMENT_CUT,
-            0.0,
-            [0.0, 0.0, diffusion, saturation],
-        );
+        let uniforms = self.halite_profile_uniforms();
         self.gpu
             .queue
             .write_buffer(&view, 0, bytemuck::cast_slice(&uniforms));
@@ -1132,6 +1194,18 @@ impl Lab {
 }
 
 impl Lab {
+    fn halite_profile_uniforms(&self) -> [f32; 12] {
+        let [diffusion, saturation] = self.halite_transport;
+        view_uniforms(
+            [1, 1],
+            self.grid_edge(),
+            [0.0; 3],
+            ATTACHMENT_CUT,
+            0.0,
+            [0.0, 0.0, diffusion, saturation],
+        )
+    }
+
     fn difference_fields(
         &self,
         channel: u32,

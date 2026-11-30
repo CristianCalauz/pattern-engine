@@ -281,6 +281,52 @@
                   <div class="live-profile-paths" id="paired-comparison-paths"></div>
                 </section>
               </section>
+              <section id="resident-chart" class="resident-chart live-profile-benchmark" aria-labelledby="resident-chart-title">
+                <div class="live-profile-header">
+                  <div>
+                    <h3 id="resident-chart-title">GPU-resident profile chart</h3>
+                    <p>Compare chart updates on the paused halite field.</p>
+                  </div>
+                  <button id="run-resident-chart" class="primary" type="button" disabled>Compare chart paths</button>
+                </div>
+                <p id="resident-chart-status" role="status"></p>
+                <div id="resident-chart-preview" class="resident-chart-preview" hidden>
+                  <canvas id="resident-chart-readback" role="img" aria-label="Attachment counts and signed flow drawn from packed readback"></canvas>
+                  <canvas id="resident-chart-gpu" role="img" aria-label="Attachment counts and signed flow drawn directly on the GPU" hidden></canvas>
+                  <div class="resident-chart-axes" aria-hidden="true">
+                    <span>Attachment count</span><span>Signed flow</span>
+                    <div><span>Bottom</span><span>Top</span></div>
+                  </div>
+                </div>
+                <div class="live-profile-header">
+                  <p id="resident-chart-field"></p>
+                  <div id="resident-chart-chooser" class="live-profile-actions" role="group" aria-label="Chart renderer" hidden>
+                    <button type="button" value="readback" aria-pressed="false">Packed readback</button>
+                    <button type="button" value="resident" aria-pressed="false">GPU-resident</button>
+                  </div>
+                </div>
+                <div id="resident-chart-results" hidden>
+                  <p class="attachment-timing-note">Each chart scales counts and signed flow to its own peak. Mint flow points up and amber flow points down.</p>
+                  <div class="live-profile-paths resident-chart-timing">
+                    <section class="attachment-timing" aria-labelledby="resident-readback-label">
+                      <h4 id="resident-readback-label">Packed readback</h4>
+                      <dl class="live-profile-timings">
+                        <div><dt>Chart ready</dt><dd id="resident-readback-ready"></dd></div>
+                        <div><dt>Next frame callback</dt><dd id="resident-readback-frame"></dd></div>
+                      </dl>
+                    </section>
+                    <section class="attachment-timing" aria-labelledby="resident-gpu-label">
+                      <h4 id="resident-gpu-label">GPU-resident</h4>
+                      <dl class="live-profile-timings">
+                        <div><dt>Chart ready</dt><dd id="resident-resident-ready"></dd></div>
+                        <div><dt>Next frame callback</dt><dd id="resident-resident-frame"></dd></div>
+                      </dl>
+                    </section>
+                  </div>
+                  <p class="attachment-timing-note">Median and sample range in ms. Chart readiness ends at the Canvas2D draw or the GPU queue callback.</p>
+                  <button type="button" id="resident-chart-download">Download chart timings</button>
+                </div>
+              </section>
               <div class="attachment-benchmark-header">
                 <p><strong>Recorded on GeForce RTX 5070 Ti</strong><br>Halite · Chrome 158 · Direct3D 12<br><a href="./paired-profile-study.html">Read the performance case study</a></p>
                 <div class="profile-benchmark-filters">

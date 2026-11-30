@@ -267,6 +267,26 @@ async function showCompletionControls() {
   el('study-completion-detail').hidden = false;
 }
 
+async function showResidentTimings() {
+  const { cases } = await loadReports('profile-chart-study-data.json');
+  const rows = el('study-resident-rows');
+  for (const { adapter, workload, runs } of cases) {
+    const row = rows.insertRow();
+    const header = element('th', `${adapter} · ${workload.grid_edge}³`);
+    header.scope = 'row';
+    row.append(header);
+    for (const metric of ['chart_ready_ms', 'next_frame_ms']) {
+      const values = ['readback', 'resident'].map(path => {
+        const medians = runs.map(report => timingRange(report.runs[path].map(sample => sample[metric])).median);
+        return timingRange(medians).median.toFixed(1);
+      });
+      row.insertCell().textContent = values.join(' / ');
+    }
+  }
+  el('study-resident-loading').hidden = true;
+  el('study-resident-detail').hidden = false;
+}
+
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';
 });
@@ -275,4 +295,7 @@ showReadbackBreakdown().catch(() => {
 });
 showCompletionControls().catch(() => {
   el('study-completion-loading').textContent = 'The completion control samples could not be loaded. Try reloading this page.';
+});
+showResidentTimings().catch(() => {
+  el('study-resident-loading').textContent = 'The chart renderer samples could not be loaded. Try reloading this page.';
 });

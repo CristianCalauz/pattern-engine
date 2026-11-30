@@ -8,6 +8,8 @@ use crate::gpu::{self, buffer_binding, entry};
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod browser;
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod chart;
 mod fused;
 #[cfg(not(target_arch = "wasm32"))]
 mod transport;

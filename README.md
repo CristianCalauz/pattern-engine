@@ -39,6 +39,10 @@ On Windows, append `--adapter-luid=HIGH,LOW` to select a specific local DXGI ada
 
 Append `--controls` to also benchmark an empty command buffer, one staging copy, and two staging copies of the same total size. The runner verifies the packed bytes for each control. [Control measurements](docs/development-log.md#measuring-empty-and-copy-only-submissions)
 
+### Compare chart renderers
+
+Open **Paired profile benchmark** in the lab and select **Compare chart paths** under **GPU-resident profile chart**. The comparison pauses the current halite field, reports chart readiness and the next frame callback, and lets you switch between the two rendered charts or download the samples. [Recorded renderer timings](docs/development-log.md#drawing-the-profile-chart-on-the-gpu)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

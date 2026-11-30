@@ -169,6 +169,41 @@ h1 em { color: var(--amber); }
 #live-profile-fingerprint code { overflow-wrap: anywhere; color: var(--ink); font-family: var(--mono); }
 .live-profile-timings { display: grid; gap: 6px; margin: 7px 0 0; font-size: 0.875rem; }
 .live-profile-timings dd { margin: 0; color: var(--ink); font-family: var(--mono); }
+.resident-chart-preview {
+  position: relative;
+  height: 244px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #111f19;
+}
+.resident-chart-preview canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.resident-chart-axes {
+  position: absolute;
+  inset: 0 1.5% 0 4.5%;
+  pointer-events: none;
+  color: var(--muted);
+  font: 0.72rem/1.2 var(--mono);
+}
+.resident-chart-axes > :first-child { position: absolute; top: 4%; }
+.resident-chart-axes > :nth-child(2) { position: absolute; top: 52%; }
+.resident-chart-axes > div {
+  position: absolute;
+  inset: auto 0 0.8%;
+  display: flex;
+  justify-content: space-between;
+}
+.resident-chart-timing { margin-block: 8px; }
+.resident-chart-timing h4 { margin: 0; color: var(--ink); }
+#resident-chart-chooser button[aria-pressed='true'] { color: var(--mint); border-color: var(--mint); }
+#resident-chart-status:empty, #resident-chart-field:empty { display: none; }
+#resident-chart-download { margin-top: 8px; }
 #paired-profile-file-status { font-size: 0.875rem; color: var(--amber); }
 #paired-profile-comparison { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 #paired-profile-comparison h4, #paired-profile-comparison h5 { margin: 0; color: var(--ink); font-size: 1rem; }

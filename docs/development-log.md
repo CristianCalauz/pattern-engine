@@ -1004,3 +1004,24 @@ Submission-to-mapped-access times below are in milliseconds, using immediate map
 In the deferred schedule, the empty queue callback arrived in a median of 0.1–0.2 ms. Copy-only callbacks took 2.7–2.9 ms, and mapping afterward took 0.1 ms. These intervals include browser queue and callback scheduling. Two copies tracked one copy closely at the 268–772-byte staging sizes. At 96³ on Radeon, the separate and fused profiles had immediate run-median ranges of 4.5–4.9 ms and 3.7–4.0 ms in this batch. The copy-only baseline stayed near 3 ms on that grid. [Control chart and queue phases](../crystal-web/paired-profile-study.html#completion)
 
 Chrome verified the control charts for both adapters, keyboard selection of the adapter and grid, the deferred timing table, and the complete sample download with WebGPU disabled. The page fit desktop and mobile layouts down to 320 px. The original two-path output and the new three-control output passed browser checks. All 18 Deno tests passed.
+
+### Drawing the profile chart on the GPU
+
+**Compare chart paths** in the paired-profile benchmark pauses the halite field and draws the same normalized attachment and signed-flow bars in two canvases. The readback path uses the existing two profile dispatches, two copies into one staging buffer, one map, and a Canvas2D draw. The GPU-resident path uses the same two profile dispatches, then reduces both profile peaks in one 64-lane workgroup. One instanced draw reads the count and flow storage buffers directly and emits a rectangle per layer or interface. Both charts scale the attachment counts and signed flow independently to their observed peaks. [Chart shader](../src/shaders/profile_chart.wgsl) · [Live comparison](../crystal-web/index.html#resident-chart)
+
+The comparison alternates paths over three warm-ups and 21 measured updates per path. Each update starts in an animation frame callback. Chart readiness ends after Canvas2D issues its draw or the GPU queue reports completion. The second clock stops at the first following animation frame callback, which tracks the browser’s frame cadence. The comparison excludes a new growth step, the chamber’s ray marcher, and first-use chart setup. [HTML animation frames](https://html.spec.whatwg.org/multipage/imagebitmap-and-animations.html#animation-frames)
+
+Three runs per adapter and grid restored the nearby halite seeds at step 96, with 0.64 initial dissolved level and 18° rotation. Both adapters used standard headless Chrome 158.0.8127.37 at 787 × 242 chart pixels. The table shows medians of the three run medians in milliseconds. Brackets show the range of run medians for chart readiness. [Archive of 504 timed updates](../crystal-web/profile-chart-study-data.json)
+
+| Adapter | Grid | Packed chart ready | GPU chart ready | Following callback, packed / GPU |
+| --- | --- | ---: | ---: | ---: |
+| GeForce RTX 5070 Ti | 64³ | 3.6 [2.3–3.9] | 1.7 [1.5–2.2] | 16.7 / 16.6 |
+| GeForce RTX 5070 Ti | 96³ | 3.8 [3.7–3.9] | 1.7 [1.6–1.7] | 16.7 / 16.6 |
+| Integrated Radeon | 64³ | 4.2 [3.8–4.3] | 4.6 [4.3–4.6] | 16.7 / 16.6 |
+| Integrated Radeon | 96³ | 6.0 [5.9–6.2] | 6.3 [6.0–6.3] | 16.7 / 16.6 |
+
+The GPU chart cut the GeForce readiness median by 2.1 ms at 96³. The Radeon readiness medians were 0.3–0.4 ms longer with the GPU chart. The following callback stayed near one frame interval for both paths. The chart renderer and the adapter’s scheduling are both part of these end-to-end comparisons.
+
+Separate Chrome verification runs traced 24 direct renders without staging copies or maps and 24 packed updates with two copies and one map each per workload. Comparing screenshots from the two canvases found at most one pixel of bar-height difference at the sample centers for attachment and both flow directions. Switching chart renderers retained the rendered image, and a subsequent paired profile benchmark reproduced the saved fingerprint on every workload. [Rendered chart and timing comparison](../crystal-web/paired-profile-study.html#resident-render)
+
+The live comparison fit the 360 px layout and rendered after resizing. The case-study chart, sample download, and link to the live comparison worked with WebGPU disabled at desktop and mobile widths down to 320 px. The release Wasm build, all 18 Deno tests, and the original Chrome staging-map validation passed.

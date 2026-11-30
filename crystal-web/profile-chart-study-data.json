@@ -1,0 +1,2459 @@
+{
+  "format": "pattern-engine-gpu-resident-profile-chart-study",
+  "schema_version": 1,
+  "environment": {
+    "browser": "Chrome/158.0.8127.37",
+    "platform": "Windows",
+    "mode": "headless WebGPU"
+  },
+  "cases": [
+    {
+      "adapter": "GeForce RTX 5070 Ti",
+      "adapter_info": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "workload": {
+        "experiment": "halite",
+        "grid_edge": 64,
+        "seed_layout": "near",
+        "step": 96,
+        "initial_dissolved_level": 0.64,
+        "rotation_degrees": 18
+      },
+      "field_sha256": "520083692ec4365fedffd62aa4cbdc71e7c5b167c27c024b7451055db4766a5d",
+      "verification": {
+        "rendered_gpu_samples": 24,
+        "packed_mapped_samples": 24,
+        "bar_height_checks": [
+          {
+            "largest": 1,
+            "max": 82,
+            "nonzero": 46,
+            "length": 64
+          },
+          {
+            "largest": 1,
+            "max": 41,
+            "nonzero": 22,
+            "length": 65
+          },
+          {
+            "largest": 1,
+            "max": 40,
+            "nonzero": 22,
+            "length": 65
+          }
+        ]
+      },
+      "runs": [
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:30.191Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 64,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 2.2999999821186066,
+                "next_frame_ms": 17.400000005960464
+              },
+              {
+                "chart_ready_ms": 3.600000023841858,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.699999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.2000000178813934,
+                "next_frame_ms": 17.200000017881393
+              },
+              {
+                "chart_ready_ms": 4.700000017881393,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 2.199999988079071,
+                "next_frame_ms": 17.299999982118607
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 17.099999994039536
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 5.5,
+                "next_frame_ms": 17.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 15.300000011920929
+              },
+              {
+                "chart_ready_ms": 1.0999999940395355,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 17.5
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.099999994039536
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.800000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 14.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.7000000178813934,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 18.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 2.100000023841858,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 2.0999999940395355,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 1.899999976158142,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 16.30000001192093
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.899999976158142,
+                "next_frame_ms": 16.399999976158142
+              },
+              {
+                "chart_ready_ms": 1.2999999821186066,
+                "next_frame_ms": 16.399999976158142
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:32.056Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 64,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 1.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.700000017881393,
+                "next_frame_ms": 17.200000017881393
+              },
+              {
+                "chart_ready_ms": 3.399999976158142,
+                "next_frame_ms": 16.299999982118607
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.299999982118607
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.199999988079071,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 1.399999976158142,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.899999976158142,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.700000017881393,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 18.099999994039536
+              },
+              {
+                "chart_ready_ms": 3.899999976158142,
+                "next_frame_ms": 16.69999998807907
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.2000000178813934,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 1.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.2000000178813934,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.7000000178813934,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 1.9000000059604645,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 2.199999988079071,
+                "next_frame_ms": 16.19999998807907
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:33.923Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 64,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 17.100000023841858
+              },
+              {
+                "chart_ready_ms": 1.600000023841858,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 5.5999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.899999976158142,
+                "next_frame_ms": 18.19999998807907
+              },
+              {
+                "chart_ready_ms": 4.399999976158142,
+                "next_frame_ms": 16.899999976158142
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.399999976158142,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 18.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 4.399999976158142,
+                "next_frame_ms": 17.299999982118607
+              },
+              {
+                "chart_ready_ms": 5.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 18.5
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.80000001192093
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 1.7000000178813934,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 2,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.2999999821186066,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 2.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.800000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 2.199999988079071,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.299999982118607,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.600000023841858,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.600000023841858,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.599999994039536
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "adapter": "GeForce RTX 5070 Ti",
+      "adapter_info": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "workload": {
+        "experiment": "halite",
+        "grid_edge": 96,
+        "seed_layout": "near",
+        "step": 96,
+        "initial_dissolved_level": 0.64,
+        "rotation_degrees": 18
+      },
+      "field_sha256": "ca7883c7a9898581477f6c8d56e962188aa4d71d415256fb33c205d28f82a961",
+      "verification": {
+        "rendered_gpu_samples": 24,
+        "packed_mapped_samples": 24,
+        "bar_height_checks": [
+          {
+            "largest": 1,
+            "max": 82,
+            "nonzero": 52,
+            "length": 96
+          },
+          {
+            "largest": 1,
+            "max": 41,
+            "nonzero": 24,
+            "length": 97
+          },
+          {
+            "largest": 1,
+            "max": 40,
+            "nonzero": 23,
+            "length": 97
+          }
+        ]
+      },
+      "runs": [
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:43.790Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 96,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 4.600000023841858,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.5999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.7000000178813934,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.899999976158142
+              },
+              {
+                "chart_ready_ms": 3,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.7000000178813934,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.699999988079071,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.300000011920929,
+                "next_frame_ms": 18.099999994039536
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 17.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.4000000059604645,
+                "next_frame_ms": 16.099999994039536
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.099999994039536
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 1.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 1.899999976158142,
+                "next_frame_ms": 16.399999976158142
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.30000001192093
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 1.800000011920929,
+                "next_frame_ms": 16.30000001192093
+              },
+              {
+                "chart_ready_ms": 1.600000023841858,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 1.399999976158142,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.800000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 2,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 2,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.599999994039536
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:45.673Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 96,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 3.699999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 1.2000000178813934,
+                "next_frame_ms": 16.30000001192093
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.100000023841858,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.100000023841858,
+                "next_frame_ms": 17.200000017881393
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 17.19999998807907
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 18
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.199999988079071,
+                "next_frame_ms": 16.899999976158142
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 5.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.699999988079071,
+                "next_frame_ms": 17.5
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 17.100000023841858
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.0999999940395355,
+                "next_frame_ms": 16.599999994039536
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.7000000178813934,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 0.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 3.2000000178813934,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.899999976158142,
+                "next_frame_ms": 16.099999994039536
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.199999988079071,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.299999982118607,
+                "next_frame_ms": 16
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 1.800000011920929,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.5999999940395355,
+                "next_frame_ms": 17.200000017881393
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.7999999821186066,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.899999976158142,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.2000000178813934,
+                "next_frame_ms": 16.599999994039536
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:47.556Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 96,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 3.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 17.099999994039536
+              },
+              {
+                "chart_ready_ms": 3.2999999821186066,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 5.699999988079071,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 4.700000017881393,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.800000011920929,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.399999976158142,
+                "next_frame_ms": 16.899999976158142
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 4.699999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 1.399999976158142,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 18.099999994039536
+              },
+              {
+                "chart_ready_ms": 5.100000023841858,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.399999976158142,
+                "next_frame_ms": 16.899999976158142
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.599999994039536
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.099999994039536
+              },
+              {
+                "chart_ready_ms": 3.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.7999999821186066,
+                "next_frame_ms": 16.399999976158142
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.299999982118607
+              },
+              {
+                "chart_ready_ms": 1.300000011920929,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.7000000178813934,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 2.2000000178813934,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 1.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.299999982118607
+              },
+              {
+                "chart_ready_ms": 1.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.2999999821186066,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 1.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 1.9000000059604645,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.400000005960464
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "adapter": "Radeon integrated graphics",
+      "adapter_info": {
+        "vendor": "amd",
+        "architecture": "rdna-2",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "workload": {
+        "experiment": "halite",
+        "grid_edge": 64,
+        "seed_layout": "near",
+        "step": 96,
+        "initial_dissolved_level": 0.64,
+        "rotation_degrees": 18
+      },
+      "field_sha256": "63412d28703b7dc747852430a0acb3f645134cac6f6e75969f7c4846038d427d",
+      "verification": {
+        "rendered_gpu_samples": 24,
+        "packed_mapped_samples": 24,
+        "bar_height_checks": [
+          {
+            "largest": 1,
+            "max": 82,
+            "nonzero": 46,
+            "length": 64
+          },
+          {
+            "largest": 1,
+            "max": 41,
+            "nonzero": 22,
+            "length": 65
+          },
+          {
+            "largest": 1,
+            "max": 40,
+            "nonzero": 22,
+            "length": 65
+          }
+        ]
+      },
+      "runs": [
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:57.007Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 64,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 6,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 5.800000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 3.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 17.5
+              },
+              {
+                "chart_ready_ms": 4.299999982118607,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 17.600000023841858
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.700000017881393,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.699999988079071,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.200000017881393,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 15.800000011920929
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 16.80000001192093
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 17.599999994039536
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.19999998807907
+              },
+              {
+                "chart_ready_ms": 4.699999988079071,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.200000017881393,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.899999976158142,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.5999999940395355,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.199999988079071,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.5,
+                "next_frame_ms": 16.899999976158142
+              },
+              {
+                "chart_ready_ms": 4.800000011920929,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 3.899999976158142,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.399999976158142,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.600000023841858,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 17.200000017881393
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.699999988079071,
+                "next_frame_ms": 16.400000005960464
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:06:58.907Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 64,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.800000011920929,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 17.19999998807907
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.799999982118607,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 17.099999994039536
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 17.19999998807907
+              },
+              {
+                "chart_ready_ms": 4.200000017881393,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 17.30000001192093
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 15.5
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 3.300000011920929,
+                "next_frame_ms": 18
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.600000023841858
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.099999994039536
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 5.700000017881393,
+                "next_frame_ms": 17.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 14.200000017881393
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 14.800000011920929
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 5.300000011920929,
+                "next_frame_ms": 16.30000001192093
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.599999994039536
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:07:00.790Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 64,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 18
+              },
+              {
+                "chart_ready_ms": 4.800000011920929,
+                "next_frame_ms": 17.400000005960464
+              },
+              {
+                "chart_ready_ms": 3.2000000178813934,
+                "next_frame_ms": 17.200000017881393
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 17.5
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 3.7999999821186066,
+                "next_frame_ms": 17.19999998807907
+              },
+              {
+                "chart_ready_ms": 3.4000000059604645,
+                "next_frame_ms": 17.5
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.2000000178813934,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.300000011920929,
+                "next_frame_ms": 18.30000001192093
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.0999999940395355,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 4.399999976158142,
+                "next_frame_ms": 16.69999998807907
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 4.200000017881393,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 3.5999999940395355,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.100000023841858,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.199999988079071,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 3.9000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.5,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.100000023841858,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 15.899999976158142
+              },
+              {
+                "chart_ready_ms": 6.299999982118607,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.099999994039536
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 4.699999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.600000023841858,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 16.5
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "adapter": "Radeon integrated graphics",
+      "adapter_info": {
+        "vendor": "amd",
+        "architecture": "rdna-2",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "workload": {
+        "experiment": "halite",
+        "grid_edge": 96,
+        "seed_layout": "near",
+        "step": 96,
+        "initial_dissolved_level": 0.64,
+        "rotation_degrees": 18
+      },
+      "field_sha256": "395b9565a0df3acb94846ca722d45acc2a7ec3447686f97579dfa64482cab861",
+      "verification": {
+        "rendered_gpu_samples": 24,
+        "packed_mapped_samples": 24,
+        "bar_height_checks": [
+          {
+            "largest": 1,
+            "max": 82,
+            "nonzero": 52,
+            "length": 96
+          },
+          {
+            "largest": 1,
+            "max": 41,
+            "nonzero": 24,
+            "length": 97
+          },
+          {
+            "largest": 1,
+            "max": 40,
+            "nonzero": 23,
+            "length": 97
+          }
+        ]
+      },
+      "runs": [
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:07:11.423Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 96,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 5.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.199999988079071,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 6.5999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 5.300000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 6.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.0999999940395355,
+                "next_frame_ms": 17.5
+              },
+              {
+                "chart_ready_ms": 6.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.5,
+                "next_frame_ms": 17
+              },
+              {
+                "chart_ready_ms": 5.200000017881393,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 6.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.600000023841858,
+                "next_frame_ms": 17.5
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 5.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4.700000017881393,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.399999976158142,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7,
+                "next_frame_ms": 17.69999998807907
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 6.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 16.799999982118607
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 7.0999999940395355,
+                "next_frame_ms": 16.30000001192093
+              },
+              {
+                "chart_ready_ms": 5.300000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 6.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.299999982118607,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 7.799999982118607,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.5,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 7.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 7.299999982118607,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 6,
+                "next_frame_ms": 16.299999982118607
+              },
+              {
+                "chart_ready_ms": 4.9000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.799999982118607,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 7.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.200000017881393,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 6.600000023841858,
+                "next_frame_ms": 16.400000005960464
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:07:13.473Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 96,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 7.199999988079071,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 6.799999982118607,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.4000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.5,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 7,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 6.0999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 6.0999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 5.5,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7.300000011920929,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 6,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 6.700000017881393,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 7.4000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 6.299999982118607,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.199999988079071,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.0999999940395355,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 5.199999988079071,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 8.400000005960464,
+                "next_frame_ms": 16.599999994039536
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 8,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 5.300000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.5999999940395355,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.5999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5.300000011920929,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.300000011920929,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 6.800000011920929,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 6.5999999940395355,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 6.699999988079071,
+                "next_frame_ms": 13.5
+              },
+              {
+                "chart_ready_ms": 7.5999999940395355,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 7.9000000059604645,
+                "next_frame_ms": 16.100000023841858
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 3.5,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.4000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.800000011920929,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 7,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.699999988079071,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.700000017881393
+              }
+            ]
+          }
+        },
+        {
+          "format": "pattern-engine-profile-chart-comparison",
+          "schema_version": 1,
+          "measured_at": "2026-11-30T17:07:15.474Z",
+          "adapter": "GPU adapter · BrowserWebGpu",
+          "grid_edge": 96,
+          "step": 96,
+          "initial_dissolved_level": 0.64,
+          "rotation_degrees": 18,
+          "seed_layout": "near",
+          "width": 787,
+          "height": 242,
+          "warmups_per_path": 3,
+          "samples_per_path": 21,
+          "runs": {
+            "readback": [
+              {
+                "chart_ready_ms": 5.700000017881393,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 5.199999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.5,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 4,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 5.800000011920929,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 4.5999999940395355,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 6.699999988079071,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 6.199999988079071,
+                "next_frame_ms": 17.099999994039536
+              },
+              {
+                "chart_ready_ms": 8.199999988079071,
+                "next_frame_ms": 16.799999982118607
+              },
+              {
+                "chart_ready_ms": 7.700000017881393,
+                "next_frame_ms": 18.700000017881393
+              },
+              {
+                "chart_ready_ms": 5.4000000059604645,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 3.800000011920929,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.800000011920929,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 16.900000005960464
+              },
+              {
+                "chart_ready_ms": 6.100000023841858,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 5.0999999940395355,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 7.800000011920929,
+                "next_frame_ms": 16.600000023841858
+              }
+            ],
+            "resident": [
+              {
+                "chart_ready_ms": 6.5,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 5.9000000059604645,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.4000000059604645,
+                "next_frame_ms": 16.400000005960464
+              },
+              {
+                "chart_ready_ms": 7.0999999940395355,
+                "next_frame_ms": 16.19999998807907
+              },
+              {
+                "chart_ready_ms": 7.4000000059604645,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 5.299999982118607,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 5.799999982118607,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 8,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 6.699999988079071,
+                "next_frame_ms": 16.80000001192093
+              },
+              {
+                "chart_ready_ms": 6.299999982118607,
+                "next_frame_ms": 16.5
+              },
+              {
+                "chart_ready_ms": 6.299999982118607,
+                "next_frame_ms": 16.099999994039536
+              },
+              {
+                "chart_ready_ms": 5.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 6,
+                "next_frame_ms": 15.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.4000000059604645,
+                "next_frame_ms": 16.600000023841858
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.399999976158142
+              },
+              {
+                "chart_ready_ms": 6,
+                "next_frame_ms": 16.700000017881393
+              },
+              {
+                "chart_ready_ms": 5.699999988079071,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 7,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.300000011920929,
+                "next_frame_ms": 16.599999994039536
+              },
+              {
+                "chart_ready_ms": 6.5,
+                "next_frame_ms": 16.69999998807907
+              },
+              {
+                "chart_ready_ms": 5,
+                "next_frame_ms": 16.599999994039536
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

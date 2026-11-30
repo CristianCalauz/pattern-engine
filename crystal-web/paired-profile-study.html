@@ -106,6 +106,30 @@
       <a class="study-link study-readback-download" href="./paired-profile-completion-data.json" download>Download completion control samples <span aria-hidden="true">↓</span></a>
     </section>
 
+    <section class="study-section" id="resident-render" aria-labelledby="resident-render-title">
+      <div class="study-section-heading">
+        <h2 id="resident-render-title">Drawing from GPU buffers</h2>
+        <p>At 96³ on GeForce, the GPU chart was ready in 1.7 ms, compared with 3.8 ms via packed readback. On the Radeon, those medians were 6.3 ms and 6.0 ms.</p>
+      </div>
+      <figure class="study-resident-figure">
+        <img src="./profile-chart-render.png" width="787" height="242" loading="lazy" alt="Green attachment bars form two peaks. Signed flow has a green upward peak on the left and an amber downward peak on the right.">
+        <figcaption>Attachment counts above signed flow · Radeon · 96³ · Step 96</figcaption>
+      </figure>
+      <p id="study-resident-loading" role="status">Loading chart renderer timings…</p>
+      <div id="study-resident-detail" hidden>
+        <table class="study-table">
+          <caption class="sr-only">Chart readiness and next browser frame callback in milliseconds</caption>
+          <thead><tr><th scope="col">Adapter and grid</th><th scope="col">Chart ready</th><th scope="col">Next frame callback</th></tr></thead>
+          <tbody id="study-resident-rows"></tbody>
+        </table>
+        <p class="study-chart-note">Each timing cell lists packed readback first and GPU-resident second, in milliseconds. Both paths typically reached the next callback in about 16.7 ms.</p>
+      </div>
+      <div class="study-actions">
+        <a class="study-link" href="./#resident-chart">Try the live chart comparison <span aria-hidden="true">↗</span></a>
+        <a class="study-link" href="./profile-chart-study-data.json" download>Download chart samples <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+
     <section class="study-section study-tiles" aria-labelledby="tiles-title">
       <div class="study-section-heading">
         <h2 id="tiles-title">One voxel past the tile boundary</h2>

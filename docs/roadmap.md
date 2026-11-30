@@ -30,6 +30,8 @@ The readback breakdown measures queue completion and a deferred packed map on bo
 
 The Chrome runner measures empty, one-copy, and two-copy controls alongside the full profiles. The case study compares their submission-to-map times and queue phases across both adapters and all four grids. [Completion controls](development-log.md#measuring-empty-and-copy-only-submissions)
 
-**Test a GPU-resident profile chart.** Draw the paused halite profiles directly from their GPU buffers and measure time to display against the current packed readback path.
+The lab draws a paused halite profile chart directly from the GPU buffers and compares it with packed readback and Canvas2D. The case study records chart readiness and the next browser callback on both adapters. [Chart measurements](development-log.md#drawing-the-profile-chart-on-the-gpu)
+
+**Measure chart updates during growth.** Compare the GPU-resident and packed readback paths during playback, including the effect on update rate and cutaway responsiveness.
 
 Deployment is deferred during local development.
