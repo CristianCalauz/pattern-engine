@@ -25,6 +25,21 @@ fn direct(@builtin(global_invocation_id) id: vec3u) {
         at(p - vec3i(0, 0, 1)), at(p + vec3i(0, 0, 1)));
 }
 
+@compute @workgroup_size(X, Y, Z)
+fn direct_offsets(@builtin(global_invocation_id) id: vec3u) {
+    let n = edge();
+    if (any(id >= vec3u(n))) { return; }
+    let i = index(id);
+    let plane = n * n;
+    let below = id > vec3u(0u);
+    let above = id + vec3u(1u) < vec3u(n);
+    // A missing neighbor is the center cell, which gives zero flux at the wall.
+    update(id, source[i],
+        source[i - select(0u, 1u, below.x)], source[i + select(0u, 1u, above.x)],
+        source[i - select(0u, n, below.y)], source[i + select(0u, n, above.y)],
+        source[i - select(0u, plane, below.z)], source[i + select(0u, plane, above.z)]);
+}
+
 fn center_index(lane: vec3u) -> u32 {
     return (lane.z + 1u) * PLANE + (lane.y + 1u) * ROW + lane.x + 1u;
 }

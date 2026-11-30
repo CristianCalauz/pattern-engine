@@ -1,7 +1,7 @@
 use web_time::Instant;
 
 use crate::gpu::{ComputeKernel, Field, Gpu, Timer};
-use crate::mixed::{self, MixedCell, MixedModel};
+use crate::mixed::{self, Inventory, MixedCell, MixedModel};
 use crate::model::{
     Cell, DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, advance_cpu, inventory, max_difference,
 };
@@ -98,15 +98,21 @@ pub async fn run_mixed(
         &initial,
         [&kernels[0], &kernels[1]],
         |source, scratch| model.advance(source, scratch, STEPS),
-        |reference, output| {
-            let (_, drift) = mixed::measure(totals, output)?;
-            Ok((
-                mixed::max_difference(reference, output),
-                drift[0].abs().max(drift[1].abs()),
-            ))
-        },
+        |reference, output| validate_mixed(totals, reference, output),
     )
     .await
+}
+
+fn validate_mixed(
+    totals: [Inventory; 2],
+    reference: &[MixedCell],
+    output: &[MixedCell],
+) -> Result<(f32, f64), String> {
+    let (_, drift) = mixed::measure(totals, output)?;
+    Ok((
+        mixed::max_difference(reference, output),
+        drift[0].abs().max(drift[1].abs()),
+    ))
 }
 
 async fn run_case<C: bytemuck::Pod + Default>(
@@ -150,6 +156,38 @@ async fn run_case<C: bytemuck::Pod + Default>(
 
 #[cfg(not(target_arch = "wasm32"))]
 pub const TUNING_SAMPLES: usize = 11;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub const GROWN_STEPS: u32 = 96;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn tune_mixed(
+    gpu: &Gpu,
+    size: u32,
+    kernels: &[&ComputeKernel],
+    grown: bool,
+) -> Result<Vec<Measurement>, String> {
+    let model = MixedModel::new(size, DEFAULT_TURN)?;
+    let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
+    let totals = mixed::inventories(&initial);
+    let mut scratch = vec![MixedCell::default(); initial.len()];
+    if grown {
+        model.advance(&mut initial, &mut scratch, GROWN_STEPS);
+        mixed::measure(totals, &initial)?;
+    }
+    let mut reference = initial.clone();
+    model.advance(&mut reference, &mut scratch, STEPS);
+    mixed::measure(totals, &reference)?;
+    measure_kernels(
+        gpu,
+        Field::from_model::<MixedCell>(gpu, size, &model),
+        &initial,
+        kernels,
+        TUNING_SAMPLES,
+        |output| validate_mixed(totals, &reference, output),
+    )
+    .await
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn tune(
@@ -202,8 +240,13 @@ async fn measure_kernels<C: bytemuck::Pod>(
     let mut gpu_timings = vec![Vec::with_capacity(sample_count); kernels.len()];
     for sample in 0..=sample_count {
         // Rotate the first kernel so each path runs at different points in the round.
+        let offset = if kernels.len() > sample_count {
+            sample * kernels.len() / (sample_count + 1)
+        } else {
+            sample
+        };
         for order in 0..kernels.len() {
-            let i = (order + sample) % kernels.len();
+            let i = (order + offset) % kernels.len();
             field.upload(gpu, initial);
             gpu.queue.submit([]);
             gpu.finish().await?;

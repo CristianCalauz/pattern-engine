@@ -211,7 +211,8 @@ pub async fn verify(
     }
     if errors.iter().any(|error| *error > FIELD_TOLERANCE) {
         return Err(format!(
-            "Mixed CPU–GPU field validation failed. Errors {errors:?}."
+            "Mixed CPU–GPU field validation failed at {}³ after {steps} steps with levels {levels:?}. Field errors {errors:?}, inventory drifts {drift:?}.",
+            model.size()
         ));
     }
     Ok((errors, drift))

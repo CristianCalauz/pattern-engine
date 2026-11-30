@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -34,10 +34,11 @@ async fn run() -> Result<(), String> {
     let check = args == ["--check"];
     let competition = args == ["--competition"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
-    if shared && (competition || tuning) {
-        return Err("Use --mixed with --check or grid sizes. See --help.".into());
+    if shared && competition {
+        return Err("The competition trial compares seeds of the same mineral. See --help.".into());
     }
-    let grid_args = if tuning { &args[1..] } else { args };
+    let grown = shared && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
+    let grid_args = &args[usize::from(tuning) + usize::from(grown)..];
     let grids = if check || competition || grid_args.is_empty() {
         if tuning {
             vec![33, 64, 96, 128, 160]
@@ -65,11 +66,17 @@ async fn run() -> Result<(), String> {
         adapter.driver,
         adapter.driver_info
     );
-    let mixed_kernels = if shared {
+    if shared {
         println!("Minerals Halite + Calcite");
-        Some(gpu.mixed_kernels().await?)
     } else {
         println!("Mineral {}", mineral.name());
+    }
+    if tuning {
+        return run_tuning(&gpu, &grids, mineral, shared, grown).await;
+    }
+    let mixed_kernels = if shared {
+        Some(gpu.mixed_kernels().await?)
+    } else {
         None
     };
     if competition {
@@ -82,6 +89,7 @@ async fn run() -> Result<(), String> {
                 (17, 33.0, 13, [0.64, 0.0]),
                 (32, 45.0, 50, [0.0, 0.90]),
                 (33, 18.0, 81, mixed::DEFAULT_LEVELS),
+                (49, 41.0, 60, [0.90, 0.88]),
                 (64, 18.0, 120, mixed::DEFAULT_LEVELS),
             ] {
                 let ([direct, tiled], [halite, calcite]) = mixed::verify(
@@ -107,18 +115,20 @@ async fn run() -> Result<(), String> {
         }
         return Ok(());
     }
-    if tuning {
-        return run_tuning(&gpu, &grids, mineral).await;
-    }
     println!(
         "{} steps · median of {} samples · one warm-up per path",
         benchmark::STEPS,
         benchmark::SAMPLES
     );
+    let [direct, tiled] = mixed_kernels
+        .as_ref()
+        .map_or([&gpu.direct, &gpu.tiled], |kernels| {
+            [&kernels[0], &kernels[1]]
+        });
     println!(
         "Direct workgroup {} · tiled workgroup {}",
-        gpu.direct.workgroup_label(),
-        gpu.tiled.workgroup_label()
+        direct.workgroup_label(),
+        tiled.workgroup_label()
     );
     for grid in grids {
         let results = if let Some(kernels) = &mixed_kernels {
@@ -219,45 +229,98 @@ async fn run_tuning(
     gpu: &pattern_engine::gpu::Gpu,
     grids: &[u32],
     mineral: pattern_engine::model::Mineral,
+    shared: bool,
+    grown: bool,
 ) -> Result<(), String> {
     use pattern_engine::{
         benchmark,
-        gpu::{BASE_WORKGROUP, Kernel},
+        gpu::{BASE_WORKGROUP, Kernel, MixedTransport},
     };
 
-    let shapes = [
+    let mut shapes = vec![
         BASE_WORKGROUP,
         [16, 4, 2],
         [32, 2, 2],
         [8, 8, 4],
         [16, 4, 4],
     ];
-    let mut variants = Vec::new();
-    for kind in [
+    if shared {
+        shapes.extend([[16, 2, 2], [32, 2, 1]]);
+    }
+    let variants: Vec<_> = [
         Kernel::Direct,
         Kernel::Tiled,
         Kernel::TiledStriped,
         Kernel::TiledBox,
-    ] {
-        for shape in shapes {
-            variants.push(gpu.compile_variant(kind, shape).await?);
-        }
-    }
-    let kernels: Vec<_> = variants.iter().collect();
+    ]
+    .into_iter()
+    .flat_map(|kind| shapes.iter().map(move |&shape| (kind, shape)))
+    .collect();
+    let variant_count = if shared {
+        variants.len() * 3 + shapes.len()
+    } else {
+        variants.len()
+    };
+    println!("Preparing {variant_count} GPU variants…");
+    let standard = gpu
+        .compile_variants(&variants, shared.then_some(MixedTransport::Original))
+        .await?;
+    let compiled = if shared {
+        let shortcut = gpu
+            .compile_variants(&variants, Some(MixedTransport::LiquidShortcut))
+            .await?;
+        let ratio = gpu
+            .compile_variants(&variants, Some(MixedTransport::FaceRatio))
+            .await?;
+        let mut compiled: Vec<_> = standard
+            .into_iter()
+            .zip(shortcut)
+            .zip(ratio)
+            .flat_map(|((original, shortcut), ratio)| [original, shortcut, ratio])
+            .collect();
+        let offsets: Vec<_> = shapes
+            .iter()
+            .map(|&shape| (Kernel::DirectOffsets, shape))
+            .collect();
+        compiled.extend(
+            gpu.compile_variants(&offsets, Some(MixedTransport::Original))
+                .await?,
+        );
+        compiled
+    } else {
+        standard
+    };
+    let kernels: Vec<_> = compiled.iter().collect();
     println!(
         "{} steps per sample · {} timed samples per variant · one warm-up",
         benchmark::STEPS,
         benchmark::TUNING_SAMPLES
     );
     println!("Reads per voxel are explicit requests in a full workgroup, before caches.");
+    if shared {
+        println!(
+            "Mixed suffixes identify the all-liquid shortcut and the shared face-ratio transport formula."
+        );
+        if grown {
+            println!(
+                "Each sample starts after {} CPU growth steps.",
+                benchmark::GROWN_STEPS
+            );
+        }
+    }
     for &grid in grids {
-        let results = benchmark::tune(gpu, grid, mineral, &kernels).await?;
+        let results = if shared {
+            benchmark::tune_mixed(gpu, grid, &kernels, grown).await?
+        } else {
+            benchmark::tune(gpu, grid, mineral, &kernels).await?
+        };
         println!(
             "\n{grid}³ · {} voxel updates per sample",
             u64::from(grid).pow(3) * u64::from(benchmark::STEPS)
         );
+        let label_width = if shared { 35 } else { 24 };
         println!(
-            "{:<24} {:>6}   {:>24}   {:>24}   {:>8}   {:>10}",
+            "{:<label_width$} {:>6}   {:>24}   {:>24}   {:>8}   {:>10}",
             "Kernel and workgroup",
             "Reads",
             "Wall ms [range]",
@@ -276,7 +339,7 @@ async fn run_tuning(
                 _ => "—".into(),
             };
             println!(
-                "{label:<24} {:>6.2}   {wall:>24}   {pass:>24}   {:>8.2e}   {:>10.2e}",
+                "{label:<label_width$} {:>6.2}   {wall:>24}   {pass:>24}   {:>8.2e}   {:>10.2e}",
                 kernel.reads_per_cell(),
                 sample.max_error,
                 sample.mass_drift

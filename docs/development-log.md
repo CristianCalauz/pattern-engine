@@ -110,3 +110,29 @@ The table records median wall times in milliseconds from a five-sample Vulkan ru
 The tiled kernel led at 33³, while the direct kernel led on the larger grids in this run. The mixed stencil doubled the bytes per cell and added concentration and attachment work, so the balance between fewer storage reads and local staging needs its own workgroup sweep.
 
 Chrome validated all three browser benchmark sizes in each experiment. At step 66 of the default mixed run, the inventory readback showed 11,881.38 model units of new solid halite and 3,188.68 of new solid calcite. Relative drifts were `1.13e-9` and `5.15e-10`. Setting dissolved calcite to zero left its seed unchanged while halite continued growing. Browser checks also covered both cutaway channels, switching back to the single-mineral experiments, the mobile layout, and the captured preview fallback.
+
+### Tuning the mixed stencil
+
+The mixed grid stores 16 bytes per voxel and calculates two concentrations and two attachment requests. We measured seven workgroup shapes, including two 64-thread shapes, with direct reads and the three existing halo loaders. WGSL pipeline constants let us compare the same loader and workgroup with three transport formulas. The all-liquid shortcut uses the ordinary seven-cell diffusion stencil where neither mineral has any solid in the neighborhood. The face-ratio formula cancels the smaller effective liquid fraction out of one side of the original flux and uses the same ratio for both minerals. [WGSL pipeline constants](https://www.w3.org/TR/WGSL/#override-decls)
+
+Each sweep rotates the starting kernel and interleaves the three formulas at each workgroup shape. Each variant has a warm-up and 11 samples of 24 steps. A separate run checks all four voxel values against the scalar CPU and verifies both mineral inventories. The fresh sweep starts from the same seeds for each sample. The grown sweep starts at step 96, using a field computed once by the CPU outside the measurement.
+
+The arithmetic experiments led to a third comparison. The original direct loader clamps each three-dimensional neighbor coordinate before computing its buffer index. The linear addressing variant computes the center index once and adds or subtracts the X, row, or plane stride. At a wall the relevant stride becomes zero, so reads still reproduce the no-flux boundary. Both versions request the same seven input voxels and run the same transport and attachment formulas.
+
+The final Vulkan sweep on the RTX 5070 Ti checked 91 variants at five fresh grid sizes and three grown sizes. The largest discrepancy from the CPU was `6.85e-7`, and the largest relative drift in either mineral was `8.27e-9`. The table shows median GPU pass times in milliseconds for the fresh field.
+
+| Grid | Direct 32 × 2 × 2 | Direct offsets 32 × 2 × 2 | Tiled striped 16 × 4 × 4 | Lowest measured median |
+| --- | ---: | ---: | ---: | --- |
+| 33³ | 0.074 | 0.070 | 0.064 | 0.056, direct offsets 16 × 2 × 2 and tiled striped 16 × 4 × 2 |
+| 64³ | 0.187 | 0.191 | 0.193 | 0.186, direct 32 × 2 × 1 with the liquid shortcut |
+| 96³ | 0.552 | 0.554 | 0.609 | 0.552, direct 32 × 2 × 2 and direct offsets 32 × 2 × 1 |
+| 128³ | 1.604 | 1.606 | 1.765 | 1.604, direct 32 × 2 × 2 |
+| 160³ | 4.354 | 4.231 | 4.088 | 4.079, direct offsets 32 × 2 × 1 |
+
+At 33³, the 16 × 2 × 2 direct offsets kernel cut pass time by about 24% relative to the current direct default. The workgroup size and addressing both changed in that comparison. At 64³, 96³, and 128³, the current direct kernel stayed within 0.002 ms of the best median in both fresh and grown workloads. At 160³, the fastest pass and the direct default had overlapping sample ranges. The live and standard benchmark defaults keep their existing workgroups.
+
+The all-liquid shortcut made small gains on some shapes and lost time on others. In the 64³ arithmetic sweep, the face-ratio variant at 32 × 2 × 2 took 2.679 ms versus 0.188 ms for the original transport on Vulkan. The same comparison on Direct3D 12 with DXC was 0.205 versus 0.199 ms. A separate Vulkan sweep using direct ratio division showed a similar gap to the reciprocal form. Numerical validation passed in both cases. The instruction-level cause remains unmeasured.
+
+A separate high-concentration test used a 49³ chamber, 41° rotation, and dissolved levels of 0.90 halite and 0.88 calcite. On Vulkan, the original direct and tiled kernels both had a maximum CPU–GPU difference of `3.97e-5` at step 60, `1.79e-3` at step 96, and `1.93e-3` at step 160. At step 96 the larger inventory drift was `1.39e-8`. The standard check now includes the 60-step case. The longer runs exceeded the existing `2e-4` field tolerance and remain a numerical investigation.
+
+The 11 Rust tests passed. The standard mixed checks passed on Vulkan and Direct3D 12, including the 60-step high-concentration case. The single-mineral checks and halite tuning command also passed on Vulkan. Chrome verified the rebuilt WebAssembly lab and all three browser benchmark sizes for each experiment.

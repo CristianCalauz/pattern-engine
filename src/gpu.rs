@@ -12,16 +12,28 @@ const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
 #[derive(Debug, Clone, Copy)]
 pub enum Kernel {
     Direct,
+    #[cfg(not(target_arch = "wasm32"))]
+    DirectOffsets,
     Tiled,
     TiledStriped,
     #[cfg(not(target_arch = "wasm32"))]
     TiledBox,
 }
 
+#[repr(u32)]
+#[derive(Clone, Copy)]
+pub enum MixedTransport {
+    Original = 0,
+    LiquidShortcut = 1,
+    FaceRatio = 2,
+}
+
 impl Kernel {
     fn entry(self) -> &'static str {
         match self {
             Self::Direct => "direct",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::DirectOffsets => "direct_offsets",
             Self::Tiled => "tiled",
             Self::TiledStriped => "tiled_striped",
             #[cfg(not(target_arch = "wasm32"))]
@@ -35,6 +47,8 @@ pub struct ComputeKernel {
     workgroup: [u32; 3],
     #[cfg(not(target_arch = "wasm32"))]
     kind: Kernel,
+    #[cfg(not(target_arch = "wasm32"))]
+    mixed_transport: Option<MixedTransport>,
 }
 
 impl ComputeKernel {
@@ -47,11 +61,17 @@ impl ComputeKernel {
     pub fn label(&self) -> String {
         let loader = match self.kind {
             Kernel::Direct => "Direct",
+            Kernel::DirectOffsets => "Direct offsets",
             Kernel::Tiled => "Tiled faces",
             Kernel::TiledStriped => "Tiled striped",
             Kernel::TiledBox => "Tiled box",
         };
-        format!("{loader} {}", self.workgroup_label())
+        let suffix = match self.mixed_transport {
+            Some(MixedTransport::LiquidShortcut) => " / liquid",
+            Some(MixedTransport::FaceRatio) => " / face ratio",
+            _ => "",
+        };
+        format!("{loader} {}{suffix}", self.workgroup_label())
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -59,7 +79,7 @@ impl ComputeKernel {
         let [x, y, z] = self.workgroup;
         let cells = x * y * z;
         let reads = match self.kind {
-            Kernel::Direct => 7 * cells,
+            Kernel::Direct | Kernel::DirectOffsets => 7 * cells,
             Kernel::Tiled | Kernel::TiledStriped => cells + 2 * (x * y + x * z + y * z),
             Kernel::TiledBox => (x + 2) * (y + 2) * (z + 2),
         };
@@ -131,13 +151,17 @@ fn compile(
     layout: &wgpu::PipelineLayout,
     kind: Kernel,
     workgroup: [u32; 3],
+    mixed_transport: Option<MixedTransport>,
 ) -> ComputeKernel {
     let [x, y, z] = workgroup;
-    let constants = [
+    let mut constants = vec![
         ("X", f64::from(x)),
         ("Y", f64::from(y)),
         ("Z", f64::from(z)),
     ];
+    if let Some(transport) = mixed_transport {
+        constants.push(("MIXED_TRANSPORT", f64::from(transport as u32)));
+    }
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(kind.entry()),
         layout: Some(layout),
@@ -154,6 +178,8 @@ fn compile(
         workgroup,
         #[cfg(not(target_arch = "wasm32"))]
         kind,
+        #[cfg(not(target_arch = "wasm32"))]
+        mixed_transport,
     }
 }
 
@@ -225,6 +251,7 @@ impl Gpu {
             &pipeline_layout,
             Kernel::Direct,
             DIRECT_WORKGROUP,
+            None,
         );
         let tiled = compile(
             &device,
@@ -232,6 +259,7 @@ impl Gpu {
             &pipeline_layout,
             Kernel::TiledStriped,
             TILED_WORKGROUP,
+            None,
         );
         if let Some(error) = scope.pop().await {
             return Err(format!("Growth shader validation failed. {error}"));
@@ -251,8 +279,31 @@ impl Gpu {
 
     pub async fn mixed_kernels(&self) -> Result<[ComputeKernel; 2], String> {
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = self
-            .device
+        let module = self.mixed_module();
+        let direct = compile(
+            &self.device,
+            &module,
+            &self.pipeline_layout,
+            Kernel::Direct,
+            DIRECT_WORKGROUP,
+            None,
+        );
+        let tiled = compile(
+            &self.device,
+            &module,
+            &self.pipeline_layout,
+            Kernel::TiledStriped,
+            TILED_WORKGROUP,
+            None,
+        );
+        if let Some(error) = scope.pop().await {
+            return Err(format!("Shared-chamber shader validation failed. {error}"));
+        }
+        Ok([direct, tiled])
+    }
+
+    fn mixed_module(&self) -> wgpu::ShaderModule {
+        self.device
             .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Shared-chamber diffusion and attachment"),
                 source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
@@ -262,45 +313,35 @@ impl Gpu {
                     "\n",
                     include_str!("shaders/growth_dispatch.wgsl")
                 ))),
-            });
-        let direct = compile(
-            &self.device,
-            &module,
-            &self.pipeline_layout,
-            Kernel::Direct,
-            DIRECT_WORKGROUP,
-        );
-        let tiled = compile(
-            &self.device,
-            &module,
-            &self.pipeline_layout,
-            Kernel::TiledStriped,
-            TILED_WORKGROUP,
-        );
-        if let Some(error) = scope.pop().await {
-            return Err(format!("Shared-chamber shader validation failed. {error}"));
-        }
-        Ok([direct, tiled])
+            })
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub async fn compile_variant(
+    pub async fn compile_variants(
         &self,
-        kind: Kernel,
-        workgroup: [u32; 3],
-    ) -> Result<ComputeKernel, String> {
+        variants: &[(Kernel, [u32; 3])],
+        mixed_transport: Option<MixedTransport>,
+    ) -> Result<Vec<ComputeKernel>, String> {
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let kernel = compile(
-            &self.device,
-            &self.module,
-            &self.pipeline_layout,
-            kind,
-            workgroup,
-        );
+        let mixed = mixed_transport.map(|_| self.mixed_module());
+        let module = mixed.as_ref().unwrap_or(&self.module);
+        let kernels: Vec<_> = variants
+            .iter()
+            .map(|&(kind, workgroup)| {
+                compile(
+                    &self.device,
+                    module,
+                    &self.pipeline_layout,
+                    kind,
+                    workgroup,
+                    mixed_transport,
+                )
+            })
+            .collect();
         if let Some(error) = scope.pop().await {
-            return Err(format!("{} could not compile. {error}", kernel.label()));
+            return Err(format!("A tuning kernel could not compile. {error}"));
         }
-        Ok(kernel)
+        Ok(kernels)
     }
 
     pub fn label(&self) -> String {

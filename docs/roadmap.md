@@ -4,7 +4,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 ## Current baseline
 
-The local WebGPU lab grows cubic halite and rhombohedral calcite separately or together. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The mixed chamber has one seed per mineral and two independently conserved inventories that share the available liquid and solid space. Its cutaway switches between dissolved fields, and an inventory check reads the live GPU volume. The native benchmark and browser use the same WGSL growth kernels. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The local WebGPU lab grows cubic halite and rhombohedral calcite separately or together. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The mixed chamber has one seed per mineral and two independently conserved inventories that share the available liquid and solid space. Its cutaway switches between dissolved fields, and an inventory check reads the live GPU volume. The native benchmark and browser use the same WGSL growth kernels. The native mixed tuning sweep compares 91 variants on fresh or grown fields. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
 ## First milestone
 
@@ -18,6 +18,8 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Tune the mixed chamber.** Compare direct and tiled workgroup shapes now that each voxel carries twice the state and each update evaluates two attachment requests. Use GPU pass times across grid sizes to measure the effect of larger tiles, additional arithmetic, and reuse of face reads. Keep the per-mineral balance and CPU field checks in every measured path.
+**Test concentration reuse.** Stage both dissolved concentrations once per cached voxel and let neighboring threads reuse them. Compare the reduction in arithmetic with the additional workgroup memory. Use fresh and grown fields to check where this helps before expanding the chamber to more materials.
+
+**Investigate dense growth.** Find where the CPU and GPU fields first diverge in the 49³ high-concentration case and check which update rule causes the difference.
 
 Deployment is deferred during local development.

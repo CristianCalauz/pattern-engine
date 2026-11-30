@@ -35,11 +35,15 @@ cargo run --locked --release --bin crystal-bench -- --calcite --check
 cargo run --locked --release --bin crystal-bench -- --calcite 64
 cargo run --locked --release --bin crystal-bench -- --mixed --check
 cargo run --locked --release --bin crystal-bench -- --mixed 33 64 96 128
+cargo run --locked --release --bin crystal-bench -- --mixed --tune
+cargo run --locked --release --bin crystal-bench -- --mixed --tune --grown 64 96 128
 ```
 
 The CPU tests cover growth in a closed volume, undersaturation, attachment direction, crystal orientation, and competition for solid space and diffusion in the mixed chamber. The native GPU checks compare both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative inventory drift. The mixed benchmark reports the larger of the two per-mineral drift magnitudes. The browser benchmark uses the selected experiment with fixed initial levels and rotation.
 
 The live solver uses 32 × 2 × 2 direct workgroups. The benchmark's tiled path uses 16 × 4 × 4 workgroups and assigns neighboring lanes to neighboring cells across each halo face. The native `--tune` mode compares five shapes across direct reads and three tiled loaders. It uses 11 timed samples per variant, rotates the run order, and validates each result in a separate untimed run. Append grid edges to limit the sweep, for example `--tune 64 128`. The reads column counts requests per voxel in a full workgroup before caching. See the [3D tuning results](docs/development-log.md#3d-workgroup-and-halo-tuning) for the measured trade-offs.
+
+The mixed tuning sweep compares seven workgroup shapes across the same four loaders and three equivalent transport formulas. Rows with no suffix use the original concentration difference. `/ liquid` skips the growth calculation where all seven cells are liquid, and `/ face ratio` shares one liquid-fraction ratio between both minerals. The sweep also tests direct reads using offsets from a single linear index. `--grown` starts each sample from the same field after 96 scalar CPU steps. The field comparison and both inventory checks run for every variant, with the larger drift magnitude shown in the table. See the [mixed tuning results](docs/development-log.md#tuning-the-mixed-stencil).
 
 Each voxel stores dissolved and solid amounts in the same normalized units. Exchanges across each face are equal and opposite. Boundary faces have zero flux. The attachment rule transfers dissolved material to the solid and slows growth near the selected facet normals. Halite uses perpendicular directions for a cube. Calcite uses three oblique directions for the `{104}` rhombohedral habit. The calcite field represents an effective dissolved CaCO₃ inventory. Both models use dimensionless growth rates, and the surface colors distinguish them in the viewer. [Calcite growth experiments](https://pmc.ncbi.nlm.nih.gov/articles/PMC5638089/)
 
