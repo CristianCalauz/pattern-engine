@@ -318,17 +318,81 @@ pub async fn tune(
     mineral: Mineral,
     kernels: &[&ComputeKernel],
 ) -> Result<Vec<Measurement>, String> {
+    tune_single(gpu, size, mineral, kernels, StartingField::Fresh, |_, _| {
+        Ok(())
+    })
+    .await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn tune_fusion(
+    gpu: &Gpu,
+    size: u32,
+    kernels: &[&ComputeKernel],
+    start: StartingField,
+) -> Result<(Vec<Measurement>, f32), String> {
+    if !kernels
+        .first()
+        .is_some_and(|&kernel| std::ptr::eq(kernel, &gpu.direct))
+    {
+        return Err("Fusion validation needs the direct kernel as its first path.".into());
+    }
+
+    let mut direct: Option<Vec<Cell>> = None;
+    let mut max_direct_error = 0.0_f32;
+    let measurements = tune_single(
+        gpu,
+        size,
+        Mineral::Halite,
+        kernels,
+        start,
+        |kernel, field| {
+            if let Some(baseline) = direct.as_deref() {
+                let error = max_difference(baseline, field);
+                if error > FIELD_TOLERANCE {
+                    return Err(format!(
+                        "{} disagreed with the direct GPU field at {size}³ by {error:.3e}.",
+                        kernel.label()
+                    ));
+                }
+                max_direct_error = max_direct_error.max(error);
+            } else {
+                direct = Some(field.to_vec());
+            }
+            Ok(())
+        },
+    )
+    .await?;
+    Ok((measurements, max_direct_error))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn tune_single(
+    gpu: &Gpu,
+    size: u32,
+    mineral: Mineral,
+    kernels: &[&ComputeKernel],
+    start: StartingField,
+    mut validate_gpu: impl FnMut(&ComputeKernel, &[Cell]) -> Result<(), String>,
+) -> Result<Vec<Measurement>, String> {
     let model = Model::for_mineral(size, DEFAULT_TURN, mineral)?;
-    let initial = model.seed(DEFAULT_SALT)?;
-    let mut reference = initial.clone();
-    advance_cpu(
-        model,
-        &mut reference,
-        &mut vec![Cell::default(); initial.len()],
-        STEPS,
-    );
+    let mut initial = model.seed(DEFAULT_SALT)?;
     let total = inventory(&initial);
-    if (inventory(&reference) / total - 1.0).abs() > MASS_TOLERANCE {
+    let mut scratch = vec![Cell::default(); initial.len()];
+    if matches!(start, StartingField::Grown) {
+        advance_cpu(model, &mut initial, &mut scratch, GROWN_STEPS);
+        let drift = inventory(&initial) / total - 1.0;
+        if !drift.is_finite() || drift.abs() > MASS_TOLERANCE {
+            return Err(format!(
+                "Pre-grown field failed inventory validation at {size}³."
+            ));
+        }
+    }
+    let mut reference = initial.clone();
+    advance_cpu(model, &mut reference, &mut scratch, STEPS);
+    drop(scratch);
+    let drift = inventory(&reference) / total - 1.0;
+    if !drift.is_finite() || drift.abs() > MASS_TOLERANCE {
         return Err(format!(
             "CPU reference failed inventory validation at {size}³."
         ));
@@ -339,7 +403,8 @@ pub async fn tune(
         |_| &initial,
         kernels,
         TUNING_SAMPLES,
-        |_, output| {
+        |kernel, output| {
+            validate_gpu(kernel, output)?;
             Ok((
                 max_difference(&reference, output),
                 inventory(output) / total - 1.0,
@@ -355,7 +420,7 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
     input: impl Fn(&ComputeKernel) -> &'a [C],
     kernels: &[&ComputeKernel],
     sample_count: usize,
-    validate: impl Fn(&ComputeKernel, &[C]) -> Result<(f32, f64), String>,
+    mut validate: impl FnMut(&ComputeKernel, &[C]) -> Result<(f32, f64), String>,
 ) -> Result<Vec<Measurement>, String> {
     let timer = Timer::new(gpu);
     let mut timings = vec![Vec::with_capacity(sample_count); kernels.len()];

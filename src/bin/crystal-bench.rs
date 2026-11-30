@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --fuse [--check | GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -40,7 +40,8 @@ async fn run() -> Result<(), String> {
         return Err("The two-step experiment uses halite.".into());
     }
     let fused_check = fused && args == ["--fuse", "--check"];
-    let grown = (shared || three) && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
+    let grown =
+        (fused || ((shared || three) && tuning)) && args.get(1).is_some_and(|arg| arg == "--grown");
     let grid_args = &args[usize::from(tuning || fused) + usize::from(grown)..];
     let grids = if check || fused_check || trace || competition || grid_args.is_empty() {
         if tuning {
@@ -77,7 +78,7 @@ async fn run() -> Result<(), String> {
         println!("Mineral {}", mineral.name());
     }
     if fused {
-        return run_fusion(&gpu, &grids, fused_check).await;
+        return run_fusion(&gpu, &grids, fused_check, grown).await;
     }
     if tuning {
         if three {
@@ -272,8 +273,9 @@ async fn run_fusion(
     gpu: &pattern_engine::gpu::Gpu,
     grids: &[u32],
     check: bool,
+    grown: bool,
 ) -> Result<(), String> {
-    use pattern_engine::{benchmark, model::Mineral};
+    use pattern_engine::benchmark::{self, StartingField};
 
     let fused = gpu.fused_kernels().await?;
     if check {
@@ -300,6 +302,16 @@ async fn run_fusion(
         .into_iter()
         .chain(&fused)
         .collect();
+    let start = if grown {
+        println!(
+            "Starting field: pre-grown after {} scalar steps",
+            benchmark::GROWN_STEPS
+        );
+        StartingField::Grown
+    } else {
+        println!("Starting field: fresh seed");
+        StartingField::Fresh
+    };
     println!(
         "{} growth steps · median of {} samples · one warm-up per path\nThe fused paths use {} dispatches. Reads are explicit input loads per voxel update in a full workgroup.",
         benchmark::STEPS,
@@ -307,8 +319,9 @@ async fn run_fusion(
         benchmark::STEPS / 2,
     );
     for &grid in grids {
-        let results = benchmark::tune(gpu, grid, Mineral::Halite, &kernels).await?;
+        let (results, direct_error) = benchmark::tune_fusion(gpu, grid, &kernels, start).await?;
         print_tuning_grid(grid, &kernels, &results, 38)?;
+        println!("Maximum field difference against direct GPU: {direct_error:.3e}");
     }
     Ok(())
 }

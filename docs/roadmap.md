@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Benchmark fusion on pre-grown halite.** Start each kernel from the same snapshot after 96 scalar growth steps. Compare pass times with the fresh-seed runs and validate the resulting fields against the CPU and direct GPU solver.
+**Measure active attachment during growth.** Count the halite voxels that meet the attachment conditions in fresh and pre-grown fields. Use the counts to connect the benchmark timings to where the solver does attachment work.
 
 Deployment is deferred during local development.

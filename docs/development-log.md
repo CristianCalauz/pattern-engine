@@ -415,3 +415,23 @@ These are median GPU pass times in milliseconds from the second Vulkan sweep on 
 The 16 × 4 × 4 row loader trailed the masked loader at all five sizes in both Vulkan sweeps. At 128³ on Direct3D 12, the row pass took 1.973 ms and the masked pass took 1.905 ms. At 160³ on the same backend, the row loader led the masked loader at 3.954 ms versus 4.056 ms, with the rectangular loader at 3.887 ms and direct at 1.832 ms. The next experiment uses a pre-grown field to test whether the amount of active growth changes the ranking.
 
 The native halite regression, all 16 Rust tests, nine file-format and comparison tests, and 15 Chrome benchmark combinations passed.
+
+### Benchmarking fusion on pre-grown halite
+
+`--fuse --grown` prepares a 96-step scalar field from the default halite seed at each grid size. It checks the prepared inventory against the original seed and restores the same snapshot before each warm-up and timed sample. The timer measures the next 24 growth steps. A separate untimed pass checks the dissolved and solid fields against the scalar reference and checks inventory against the original seed. Validation also retains the direct GPU result and reports the largest field difference from it across the tiled and fused kernels.
+
+Fresh and pre-grown sweeps used the same eight kernels, with one warm-up and 11 timed samples per path. On Vulkan and Direct3D 12, every tiled and fused output had zero field difference from its direct GPU reference. The largest pre-grown error against the CPU was `4.77e-7` and the largest relative inventory drift was `3.71e-8`.
+
+The paired Vulkan repeat on the RTX 5070 Ti produced the following median GPU pass times in milliseconds. Each entry reads fresh seed → pre-grown.
+
+| Grid | Direct 32 × 2 × 2 | Tiled 16 × 4 × 4 | Rectangular fused 16 × 4 × 4 | Row fused 16 × 4 × 4 |
+| --- | ---: | ---: | ---: | ---: |
+| 33³ | 0.041 → 0.044 | 0.047 → 0.048 | 0.041 → 0.046 | 0.047 → 0.051 |
+| 64³ | 0.086 → 0.086 | 0.108 → 0.114 | 0.114 → 0.128 | 0.128 → 0.143 |
+| 96³ | 0.215 → 0.218 | 0.277 → 0.283 | 0.331 → 0.349 | 0.380 → 0.399 |
+| 128³ | 0.486 → 0.492 | 0.604 → 0.617 | 0.748 → 0.774 | 0.860 → 0.888 |
+| 160³ | 1.677 → 1.672 | 2.028 → 2.040 | 1.921 → 1.929 | 1.893 → 1.891 |
+
+Direct had the lowest reported pre-grown median at every grid size in both Vulkan sweeps and on Direct3D 12, with a tie at 33³ in the Vulkan repeat. At 128³ on Direct3D 12, the direct median went from 0.802 to 0.824 ms and the 16 × 4 × 4 rectangular fused median went from 1.868 to 1.884 ms. The next experiment will count the cells that reach the attachment calculation in each starting field.
+
+The native fusion fixtures, 20 standard tuning variants and 26 pre-grown chamber tuning variants at 33³, 16 Rust tests, and nine file-format and comparison tests passed. Chrome passed all 15 benchmark combinations and the mobile fresh and pre-grown checks.
