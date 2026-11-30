@@ -67,7 +67,12 @@
             </div>
             <label class="transport-toggle"><input id="show-transport" type="checkbox" aria-controls="transport-profile"> Show transport by height</label>
             <section id="transport-profile" class="transport-profile" aria-labelledby="transport-profile-title" hidden>
-              <h3 id="transport-profile-title">Net transport across layer boundaries</h3>
+              <div class="attachment-chart-heading">
+                <h3 id="transport-profile-title">Net transport across layer boundaries</h3>
+                <div class="attachment-chart-actions">
+                  <a id="compare-profile-passes" href="#paired-profile-benchmark-title">Compare profile passes</a>
+                </div>
+              </div>
               <p>Positive flow goes up, negative flow goes down. Values are in model units per step.</p>
               <canvas id="transport-chart" class="profile-chart transport-chart" role="img" aria-label="Signed net flow from the bottom wall to the top wall" hidden></canvas>
               <p id="transport-status" role="status"></p>
@@ -204,6 +209,69 @@
                   <div><dt>Workgroup tree</dt><dd><strong>One add of 5</strong> to the layer after six workgroup barriers. The live chart uses this kernel.</dd></div>
                   <div><dt>Direct subgroup</dt><dd><strong>One add of 3 and one of 2</strong> to the same layer, with zero workgroup barriers.</dd></div>
                 </dl>
+              </section>
+            </div>
+          </details>
+          <details id="paired-profile-benchmark" class="attachment-benchmark paired-profile-benchmark">
+            <summary id="paired-profile-benchmark-title">Paired profile benchmark</summary>
+            <div class="attachment-benchmark-body">
+              <div class="attachment-benchmark-header">
+                <p><strong>Recorded on GeForce RTX 5070 Ti</strong><br>64³ halite · Chrome 158 · Direct3D 12</p>
+                <label for="paired-profile-field">Recorded field
+                  <select id="paired-profile-field">
+                    <option value="single-fresh">Single seed · Step 0</option>
+                    <option value="single-grown">Single seed · Step 96</option>
+                    <option value="pair-fresh">Nearby pair · Step 0</option>
+                    <option value="pair-grown">Nearby pair · Step 96</option>
+                  </select>
+                </label>
+              </div>
+              <div class="attachment-timings">
+                <section class="attachment-timing" aria-label="GPU compute span" data-metric="gpuSpan">
+                  <h3>GPU compute span</h3>
+                  <p>From the start of the first pass to the end of the second.</p>
+                  <div class="attachment-timing-row" data-kernel="separate">
+                    <span>Separate passes</span><strong></strong>
+                    <div class="attachment-timing-track" aria-hidden="true"></div>
+                  </div>
+                  <div class="attachment-timing-row" data-kernel="fused">
+                    <span>Fused tile + merge</span><strong></strong>
+                    <div class="attachment-timing-track" aria-hidden="true"></div>
+                  </div>
+                  <div class="attachment-timing-axis" aria-hidden="true"><span>0</span><span>15 µs</span></div>
+                </section>
+                <section class="attachment-timing" aria-label="Paired chart update timing" data-metric="chart">
+                  <h3>Chart update</h3>
+                  <p>From the frame call until both charts update.</p>
+                  <div class="attachment-timing-row" data-kernel="separate">
+                    <span>Separate passes</span><strong></strong>
+                    <div class="attachment-timing-track" aria-hidden="true"></div>
+                  </div>
+                  <div class="attachment-timing-row" data-kernel="fused">
+                    <span>Fused tile + merge</span><strong></strong>
+                    <div class="attachment-timing-track" aria-hidden="true"></div>
+                  </div>
+                  <div class="attachment-timing-axis" aria-hidden="true"><span>0</span><span>5 ms</span></div>
+                </section>
+              </div>
+              <p class="attachment-timing-note">Bars span three run medians per metric, with 21 timed samples per path in each run. Both paths use one 516-byte staging map.</p>
+              <p class="attachment-benchmark-validation" role="status" aria-atomic="true">Both paths matched all 64 layer counts exactly and passed scalar validation at all 65 interfaces, with zero flow at both walls. Largest absolute flow error for this field <strong id="paired-profile-error"></strong>.</p>
+              <section class="profile-fusion" aria-labelledby="profile-fusion-title">
+                <h3 id="profile-fusion-title">How fusion shares field reads</h3>
+                <div class="profile-fusion-layout">
+                  <div class="profile-stencil">
+                    <div class="profile-stencil-cells" aria-hidden="true">
+                      <span class="stencil-y-up">+Y</span><span class="stencil-z-front">+Z</span>
+                      <span class="stencil-x-left">−X</span><span class="stencil-center">Center</span><span class="stencil-x-right">+X</span>
+                      <span class="stencil-z-back">−Z</span><span class="stencil-y-down">−Y</span>
+                    </div>
+                    <p>Attachment reads the center and its six face neighbors. Flow through the lower face reuses the highlighted center and −Y cells.</p>
+                  </div>
+                  <dl class="profile-pass-paths">
+                    <div><dt>Separate passes</dt><dd>Count eligible voxels by layer, then read the field again to sum flow by interface. The live charts use this path.</dd></div>
+                    <div><dt>Fused tile + merge</dt><dd>Reduce both values in each 32 × 2 tile. Merge the tile totals and pack both profiles.</dd></div>
+                  </dl>
+                </div>
               </section>
             </div>
           </details>

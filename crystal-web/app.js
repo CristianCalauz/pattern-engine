@@ -1,4 +1,4 @@
-import { mountAttachmentBenchmark } from './attachment-benchmark.js';
+import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
@@ -47,6 +47,7 @@ const transportToggle = el('show-transport');
 const transportChart = el('transport-chart');
 const drawTransportProfile = createTransportPlot(transportChart);
 mountAttachmentBenchmark(el('attachment-benchmark'), el('compare-attachment-reductions'));
+mountPairedProfileBenchmark(el('paired-profile-benchmark'), el('compare-profile-passes'));
 const grid = el('bench-size');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');

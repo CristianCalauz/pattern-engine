@@ -95,6 +95,8 @@ Enable **Show transport by height** to see the net dissolved material exchanged 
 
 Select **Compare reductions** to open the recorded attachment benchmark below the viewer. Pick one of four halite fields to see the workgroup tree and direct subgroup GPU pass times, chart update times, and validated layer counts. The 32 × 2 example shows how each kernel turns the same votes into layer totals. The **Attachment reduction benchmark** panel also opens directly below the viewer on devices without live WebGPU.
 
+Select **Compare profile passes** beside the transport chart to open the **Paired profile benchmark**. Choose a single seed or nearby pair at step 0 or 96 to compare the recorded GPU compute span, chart latency, and scalar validation. The stencil diagram highlights the field reads that the fused tile pass shares between attachment and vertical flow. The panel also opens below the viewer on devices without WebGPU. [Chrome fusion measurements](docs/development-log.md#benchmarking-fused-profiles-in-chrome)
+
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
 
 **Diffusion by face** reports the dissolved amount before diffusion and the net exchange from all six neighbors. Positive values add dissolved material to the selected voxel and negative values take it away. Wall faces are marked and have exactly zero exchange. All values use the model’s dimensionless units.

@@ -822,3 +822,11 @@ An early fused run skipped the lab’s count clear and reported a zero duration 
 Each cell shows the range of run medians. The fused GPU span was 22–27% shorter in paired runs. Standard-browser chart medians ranged from 0.7 ms faster to 0.3 ms slower with fusion. The live lab continues to use the separate passes because the browser chart timings varied in both directions and the earlier native Direct3D 12 tests favored separate passes at 64³. [Native fused profile comparison](#sharing-field-loads-between-the-height-profiles)
 
 All 11 Deno tests passed. Chrome verified all four fields in the subgroup, copy-order, and staging-map benchmarks, plus live chart playback, restart handling, and all 15 solver benchmark combinations.
+
+### Showing the paired profile results in the lab
+
+**Compare profile passes** opens the recorded benchmark from the transport chart. Its disclosure also opens directly beneath the viewer without WebGPU. The field selector switches between single-seed and nearby-pair halite at steps 0 and 96. Every selection shows the recorded compute span and chart update ranges on separate fixed scales, along with exact attachment counts, signed transport validation, and the largest absolute flow error for that field.
+
+The stencil diagram marks the center and −Y neighbor. Attachment uses these cells as part of the seven-cell stencil, and the fused pass reuses them to calculate the lower face’s signed flow. The diagram sits beside the separate and fused dispatch sequences. Both paths use a single 516-byte staging map.
+
+Chrome matched every displayed timing range and error against the six recorded reports. Keyboard navigation, the 360 px layout, and a direct link with WebGPU disabled passed. The original attachment reduction panel, the live paired staging readback and chart updates, and all 11 Deno tests also passed.
