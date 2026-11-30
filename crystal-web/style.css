@@ -161,12 +161,20 @@ h1 em { color: var(--amber); }
 .paired-profile-benchmark .attachment-benchmark-validation strong { white-space: nowrap; }
 .live-profile-benchmark { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .live-profile-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.live-profile-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .live-profile-header h3 { color: var(--ink); font-size: 1rem; }
 .live-profile-header p, #live-profile-status, #live-profile-field { font-size: 0.875rem; }
 #live-profile-status:empty { display: none; }
 #live-profile-results { display: grid; gap: 6px; }
 .live-profile-timings { display: grid; gap: 6px; margin: 7px 0 0; font-size: 0.875rem; }
 .live-profile-timings dd { margin: 0; color: var(--ink); font-family: var(--mono); }
+#paired-profile-file-status { font-size: 0.875rem; color: var(--amber); }
+#paired-profile-comparison { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+#paired-profile-comparison h4, #paired-profile-comparison h5 { margin: 0; color: var(--ink); font-size: 1rem; }
+#paired-profile-comparison h5 { margin-bottom: 7px; }
+.paired-comparison-context, #paired-comparison-status { font-size: 0.875rem; }
+#paired-comparison-paths:empty { display: none; }
+#paired-profile-comparison .comparison-timings :is(dt, dd) { font-size: 0.875rem; }
 .profile-benchmark-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; max-width: 100%; font-size: 0.875rem; }
 .profile-grid-options { border: 0; padding: 0; min-width: 0; }
 .profile-grid-options legend { padding: 0 0 3px; font-weight: 580; }

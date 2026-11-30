@@ -221,7 +221,11 @@
                     <h3 id="live-profile-title">Measure your GPU</h3>
                     <p id="live-profile-hint">Run both paths on the current halite field.</p>
                   </div>
-                  <button id="run-profile-benchmark" class="primary" type="button" disabled>Run profile benchmark</button>
+                  <div class="live-profile-actions">
+                    <button id="run-profile-benchmark" class="primary" type="button" disabled>Run profile benchmark</button>
+                    <button id="load-paired-profile" type="button">Load saved run</button>
+                    <input id="paired-profile-file" type="file" accept="application/json,.json" hidden>
+                  </div>
                 </div>
                 <p id="live-profile-status" role="status"></p>
                 <div id="live-profile-results" hidden>
@@ -250,6 +254,20 @@
                   <p class="attachment-timing-note">Median and sample range. Submit to readback includes compute, copies, and the staging map.</p>
                   <p id="live-profile-no-timestamps" class="attachment-timing-note" hidden>GPU timestamps were unavailable or too coarse for these passes.</p>
                 </div>
+                <p id="paired-profile-file-status" role="status" hidden></p>
+                <section id="paired-profile-comparison" aria-labelledby="paired-comparison-title" hidden>
+                  <div class="live-profile-header">
+                    <h4 id="paired-comparison-title">Saved run comparison</h4>
+                    <button id="clear-paired-profile" type="button">Clear comparison</button>
+                  </div>
+                  <div class="paired-comparison-context">
+                    <p id="paired-comparison-workload"></p>
+                    <p id="paired-comparison-saved"></p>
+                    <p id="paired-comparison-local" hidden></p>
+                  </div>
+                  <p id="paired-comparison-status" role="status"></p>
+                  <div class="live-profile-paths" id="paired-comparison-paths"></div>
+                </section>
               </section>
               <div class="attachment-benchmark-header">
                 <p><strong>Recorded on GeForce RTX 5070 Ti</strong><br>Halite · Chrome 158 · Direct3D 12</p>

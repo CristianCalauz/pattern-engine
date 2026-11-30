@@ -1,11 +1,11 @@
 import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
-import { renderBenchmarkComparison } from './benchmark-comparison.js';
+import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
-import { createPairedProfileFile } from './paired-profile-file.js';
+import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createTransportPlot } from './transport-profile.js';
 
@@ -18,6 +18,10 @@ const run = el('run');
 const runSweep = el('run-sweep');
 const runProfileBenchmark = el('run-profile-benchmark');
 const downloadProfileBenchmark = el('download-live-profile-benchmark');
+const loadPairedProfile = el('load-paired-profile');
+const pairedProfileFile = el('paired-profile-file');
+const pairedProfileFileStatus = el('paired-profile-file-status');
+const pairedProfileComparison = el('paired-profile-comparison');
 const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
@@ -115,6 +119,8 @@ let calciteNormals;
 let lab;
 let appliedFieldSettings;
 let completedProfileRun;
+let savedProfileRun;
+let profileFileReadId = 0;
 let trialGridEdge;
 let trialSteps;
 let profileSampleCount;
@@ -1115,11 +1121,21 @@ function showProfileRun(run, layoutName) {
   result.hidden = false;
 }
 
+function showSavedPairedProfile() {
+  if (!savedProfileRun) {
+    pairedProfileComparison.hidden = true;
+    return;
+  }
+  const comparison = comparePairedProfileFiles(savedProfileRun, completedProfileRun);
+  renderPairedProfileComparison(pairedProfileComparison, savedProfileRun, completedProfileRun, comparison);
+}
+
 runProfileBenchmark.addEventListener('click', async () => {
   if (runProfileBenchmark.disabled) return;
   const message = el('live-profile-status');
   el('live-profile-results').hidden = true;
   completedProfileRun = undefined;
+  showSavedPairedProfile();
   downloadProfileBenchmark.disabled = true;
   message.textContent = 'Measuring both paths…';
   growing = false;
@@ -1145,6 +1161,7 @@ runProfileBenchmark.addEventListener('click', async () => {
       showProfileRun(run, layoutName);
       completedProfileRun = run;
       downloadProfileBenchmark.disabled = false;
+      showSavedPairedProfile();
     });
   } catch (error) {
     message.textContent = `Profile benchmark stopped. ${error}`;
@@ -1155,6 +1172,34 @@ downloadProfileBenchmark.addEventListener('click', () => {
   if (!completedProfileRun || downloadProfileBenchmark.disabled) return;
   const { grid_edge, seed_layout, step } = completedProfileRun.workload;
   downloadJson(`pattern-engine-paired-profiles-${grid_edge}-${seed_layout}-step-${step}.json`, completedProfileRun);
+});
+
+loadPairedProfile.addEventListener('click', () => pairedProfileFile.click());
+pairedProfileFile.addEventListener('change', async () => {
+  const [file] = pairedProfileFile.files;
+  pairedProfileFile.value = '';
+  if (!file) return;
+  const readId = ++profileFileReadId;
+  try {
+    const parsed = parsePairedProfileFile(await file.text());
+    if (readId !== profileFileReadId) return;
+    savedProfileRun = parsed;
+    pairedProfileFileStatus.hidden = true;
+    showSavedPairedProfile();
+    pairedProfileComparison.scrollIntoView({ block: 'nearest' });
+  } catch (error) {
+    if (readId !== profileFileReadId) return;
+    pairedProfileFileStatus.textContent = error.message;
+    pairedProfileFileStatus.hidden = false;
+  }
+});
+
+el('clear-paired-profile').addEventListener('click', () => {
+  profileFileReadId++;
+  savedProfileRun = undefined;
+  pairedProfileFileStatus.hidden = true;
+  showSavedPairedProfile();
+  loadPairedProfile.focus();
 });
 
 function cacheBenchmark(active, size, experiment, field, samples) {

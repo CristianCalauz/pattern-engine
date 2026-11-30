@@ -887,3 +887,11 @@ The Wasm build, all 11 Deno tests, and all four fields in the existing 65³ Chro
 The file records exact medians and sample ranges for submit-to-readback time in milliseconds and GPU compute span in microseconds. It also records the warm-up and sample counts, packed byte count, adapter name when exposed, WebGPU backend, and whether the device enabled timestamp queries. A missing adapter name or unavailable GPU span is stored as `null`. Validation records the exact layer and interface counts checked, both zero wall flows, and each path’s maximum absolute flow error.
 
 Chrome checked actual downloads at 64³ with standard settings and 65³ with detailed timestamp settings. The files matched the values returned by Wasm, including absent spans in the standard run. A mobile download after a reset matched the original file byte for byte. A failed run disabled the download, and a retry exported the new seed settings. The Wasm build, all 13 Deno tests, and Chrome regressions for live validation, recorded scaling, solver export, and profile replay passed.
+
+### Comparing saved paired profile runs
+
+**Load saved run** opens the version 1 export in the paired profile panel. The parser checks the reported scalar validation, both implementation IDs, and finite, ordered timing ranges. It accepts a pair of GPU spans or a pair of explicit nulls. A malformed file leaves the previous saved run in place. **Clear comparison** removes the imported baseline.
+
+The comparison matches the grid, seed layout, step, dissolved level, rotation, timing scopes, sample counts, packed bytes, and runtime. It identifies field differences by name. Each path shows the saved median, local median, and signed local-minus-saved change. Submit-to-readback deltas use milliseconds, GPU deltas use microseconds when both runs have usable spans, and both are calculated before rounding for display. Adapter labels remain visible for cross-device comparisons.
+
+Chrome compared a saved 65³ run with fresh timings in standard and detailed timestamp sessions. The browser checks covered missing timestamps, invalid validation records, field and protocol mismatches, clearing during a pending file read, and loading a file with WebGPU disabled. The 360 px layout, existing solver comparison, paired profile export, recorded scaling panel, and all 17 Deno tests passed.

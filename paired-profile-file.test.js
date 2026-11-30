@@ -1,4 +1,8 @@
-import { createPairedProfileFile } from './crystal-web/paired-profile-file.js';
+import {
+  comparePairedProfileFiles,
+  createPairedProfileFile,
+  parsePairedProfileFile,
+} from './crystal-web/paired-profile-file.js';
 
 function assertEqual(actual, expected) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -90,4 +94,94 @@ Deno.test('paired profile export records unavailable adapter names and GPU timin
   assertEqual(report.runtime.adapter.timestamp_query_enabled, true);
   assertEqual(report.measurements.map((path) => path.gpu_compute_span_us), [null, null]);
   assertEqual(report.measurements[1].submit_to_readback_ms.median, 1.234567891);
+});
+
+function savedRun() {
+  return createPairedProfileFile(sampleRun());
+}
+
+function expectFileError(text, message) {
+  try {
+    parsePairedProfileFile(text);
+  } catch (error) {
+    assertEqual(error.message.includes(message), true);
+    return;
+  }
+  throw new Error(`Expected rejection containing "${message}"`);
+}
+
+Deno.test('paired profile import requires complete timing ranges and scalar validation', () => {
+  const saved = savedRun();
+  assertEqual(parsePairedProfileFile(JSON.stringify(saved)), saved);
+  expectFileError('{', 'valid JSON');
+  const cases = [
+    [(file) => file.schema_version++, 'schema version 1'],
+    [(file) => file.runtime.adapter.name = '', 'adapter details'],
+    [(file) => file.workload.step = -1, 'field settings'],
+    [(file) => file.timing.packed_readback_bytes--, 'timing protocol'],
+    [(file) => file.validation.passed = false, 'passing scalar validation'],
+    [(file) => file.validation.top_wall_flow = 1e-7, 'passing scalar validation'],
+    [(file) => file.measurements[1].implementation = 'separate-passes', 'incomplete measurements'],
+    [(file) => file.measurements[0].submit_to_readback_ms.max = 0, 'invalid timing ranges'],
+    [(file) => file.measurements[0].gpu_compute_span_us = null, 'incomplete measurements'],
+    [(file) => file.runtime.adapter.timestamp_query_enabled = false, 'incomplete measurements'],
+  ];
+  for (const [modify, problem] of cases) {
+    const altered = savedRun();
+    modify(altered);
+    expectFileError(JSON.stringify(altered), problem);
+  }
+});
+
+Deno.test('paired profile comparison matches by implementation and uses unrounded signed deltas', () => {
+  const saved = savedRun();
+  const local = savedRun();
+  const [separate, fused] = local.measurements;
+  separate.submit_to_readback_ms.median += 0.00000004;
+  fused.gpu_compute_span_us.median -= 0.001;
+  local.runtime.adapter.name = 'Other adapter';
+  local.measurements.reverse();
+  const prior = parsePairedProfileFile(JSON.stringify(saved));
+  const current = parsePairedProfileFile(JSON.stringify(local));
+  const { rows } = comparePairedProfileFiles(prior, current);
+  assertEqual(rows.map((row) => row.label), ['Separate passes', 'Fused tile + merge']);
+  assertEqual(rows[0].wall, {
+    saved: saved.measurements[0].submit_to_readback_ms.median,
+    local: separate.submit_to_readback_ms.median,
+    change: separate.submit_to_readback_ms.median -
+      saved.measurements[0].submit_to_readback_ms.median,
+  });
+  assertEqual(
+    rows[1].gpu.change,
+    fused.gpu_compute_span_us.median - saved.measurements[1].gpu_compute_span_us.median,
+  );
+});
+
+Deno.test('paired profile comparison requires matching field and timing settings', () => {
+  const saved = savedRun();
+  const local = savedRun();
+  assertEqual(comparePairedProfileFiles(saved).problem.includes('live lab'), true);
+  local.workload.step = 0;
+  local.workload.initial_dissolved_level = 0.45;
+  assertEqual(
+    comparePairedProfileFiles(saved, local).problem,
+    'Field settings differ in growth step, initial dissolved level.',
+  );
+  local.workload = { ...saved.workload };
+  local.timing.warmup_samples_per_path++;
+  assertEqual(comparePairedProfileFiles(saved, local).problem.includes('timing protocol'), true);
+});
+
+Deno.test('paired profile comparison reports wall time when either run lacks GPU spans', () => {
+  const detailed = savedRun();
+  const wallOnly = savedRun();
+  wallOnly.runtime.adapter.name = null;
+  wallOnly.runtime.adapter.timestamp_query_enabled = false;
+  wallOnly.measurements.forEach((row) => row.gpu_compute_span_us = null);
+  const parsed = parsePairedProfileFile(JSON.stringify(wallOnly));
+  for (const [saved, local] of [[detailed, parsed], [parsed, detailed]]) {
+    const { rows } = comparePairedProfileFiles(saved, local);
+    assertEqual(rows.map((row) => row.gpu), [null, null]);
+    assertEqual(rows.map((row) => row.wall.change), [0, 0]);
+  }
 });

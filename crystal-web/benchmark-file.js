@@ -92,7 +92,7 @@ const nonnegative = (value) => Number.isFinite(value) && value >= 0;
 const positiveInteger = (value) => Number.isSafeInteger(value) && value > 0;
 const present = (value) => typeof value === 'string' && value.trim() !== '';
 
-function validTiming(range) {
+export function validTiming(range) {
   return nonnegative(range?.min) && nonnegative(range.median) &&
     nonnegative(range.max) &&
     range.min <= range.median && range.median <= range.max;
@@ -191,7 +191,7 @@ function sameValues(a, b, keys) {
   return keys.every((key) => a[key] === b[key]);
 }
 
-function summarizeComparison(saved, local) {
+export function summarizeComparison(saved, local) {
   return {
     saved: saved.median,
     local: local.median,
