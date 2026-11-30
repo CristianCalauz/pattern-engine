@@ -6,7 +6,7 @@ struct Cell {
 struct Model {
     grid: vec4u,
     kinetics: vec4f,
-    orientation: vec4f,
+    facets: array<vec4f, 3>,
 }
 
 @group(0) @binding(0) var<uniform> model: Model;
@@ -33,11 +33,18 @@ fn at(p: vec3i) -> Cell {
 fn into_crystal(normal: vec3f) -> f32 {
     let magnitude = length(normal);
     if (magnitude < 1e-6) { return 1.0; }
-    let c = model.orientation.x;
-    let s = model.orientation.y;
-    let local = abs(vec3f(c * normal.x + s * normal.z, normal.y, -s * normal.x + c * normal.z));
-    let nearest_axis = max(max(local.x, local.y), local.z) / magnitude;
-    return 1.0 + model.kinetics.w * max(0.0, 1.0 - nearest_axis);
+    let first = model.facets[0];
+    var projections: vec3f;
+    if (model.grid.y == 0u) {
+        let c = first.x;
+        let s = first.z;
+        projections = vec3f(c * normal.x + s * normal.z, normal.y, -s * normal.x + c * normal.z);
+    } else {
+        projections = vec3f(dot(first.xyz, normal), dot(model.facets[1].xyz, normal), dot(model.facets[2].xyz, normal));
+    }
+    let local = abs(projections);
+    let alignment = max(max(local.x, local.y), local.z) / magnitude;
+    return 1.0 + model.kinetics.w * max(0.0, 1.0 - alignment);
 }
 
 fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) {
@@ -56,7 +63,12 @@ fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, 
     var attached = 0.0;
     if (available > 0.0 && contact > 0.0 && center.solid < 1.0) {
         let normal = vec3f(west.solid - east.solid, down.solid - up.solid, back.solid - front.solid);
-        let requested = model.kinetics.z * available * contact * into_crystal(normal);
+        var face_contact = contact;
+        if (model.grid.y == 1u) {
+            let backing = west.solid + east.solid + down.solid + up.solid + back.solid + front.solid;
+            face_contact *= min(backing / 3.0, 1.0);
+        }
+        let requested = model.kinetics.z * available * face_contact * into_crystal(normal);
         attached = min(requested, min(available, 1.0 - center.solid));
     }
     destination[index(p)] = Cell(dissolved - attached, center.solid + attached);

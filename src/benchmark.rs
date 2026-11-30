@@ -2,7 +2,7 @@ use web_time::Instant;
 
 use crate::gpu::{ComputeKernel, Field, Gpu, Timer};
 use crate::model::{
-    Cell, DEFAULT_SALT, DEFAULT_TURN, Model, advance_cpu, inventory, max_difference,
+    Cell, DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, advance_cpu, inventory, max_difference,
 };
 
 pub const STEPS: u32 = 24;
@@ -63,8 +63,8 @@ async fn yield_before_cpu_sample() {
     let _ = wasm_bindgen_futures::JsFuture::from(task).await;
 }
 
-pub async fn run(gpu: &Gpu, size: u32) -> Result<Benchmark, String> {
-    let model = Model::new(size, DEFAULT_TURN)?;
+pub async fn run(gpu: &Gpu, size: u32, mineral: Mineral) -> Result<Benchmark, String> {
+    let model = Model::for_mineral(size, DEFAULT_TURN, mineral)?;
     let initial = model.seed(DEFAULT_SALT)?;
     let total = inventory(&initial);
     let mut reference = initial.clone();
@@ -112,9 +112,10 @@ pub const TUNING_SAMPLES: usize = 11;
 pub async fn tune(
     gpu: &Gpu,
     size: u32,
+    mineral: Mineral,
     kernels: &[&ComputeKernel],
 ) -> Result<Vec<Measurement>, String> {
-    let model = Model::new(size, DEFAULT_TURN)?;
+    let model = Model::for_mineral(size, DEFAULT_TURN, mineral)?;
     let initial = model.seed(DEFAULT_SALT)?;
     let mut reference = initial.clone();
     advance_cpu(
@@ -125,7 +126,7 @@ pub async fn tune(
     );
     if (inventory(&reference) / inventory(&initial) - 1.0).abs() > MASS_TOLERANCE {
         return Err(format!(
-            "CPU reference failed salt-balance validation at {size}³."
+            "CPU reference failed inventory validation at {size}³."
         ));
     }
     measure_kernels(gpu, model, &initial, &reference, kernels, TUNING_SAMPLES).await
@@ -196,8 +197,9 @@ pub async fn verify(
     size: u32,
     angle: f32,
     steps: u32,
+    mineral: Mineral,
 ) -> Result<(f32, f32, f64), String> {
-    let model = Model::new(size, angle)?;
+    let model = Model::for_mineral(size, angle, mineral)?;
     let initial = model.seed(DEFAULT_SALT)?;
     let total = inventory(&initial);
     let mut reference = initial.clone();

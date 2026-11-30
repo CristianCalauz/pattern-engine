@@ -38,7 +38,9 @@ nav a:hover, nav a:focus-visible { color: var(--ink); }
 .intro { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 24px; align-items: end; padding-block: 48px 30px; }
 .eyebrow { color: var(--amber); font: 0.86rem var(--mono); letter-spacing: 0.13em; text-transform: uppercase; }
 .eyebrow span { opacity: 0.64; padding-inline: 5px; }
+.eyebrow .mineral-tag { opacity: 1; padding: 0; }
 .eyebrow b { font-weight: inherit; text-transform: none; }
+[data-mineral='calcite'] { --amber: #acd9fb; }
 h1, .section-heading h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; letter-spacing: -0.068em; }
 h1 { margin: 8px 0 1px -0.042em; font-size: clamp(3.9rem, 7.4vw, 7.7rem); line-height: 0.96; }
 h1 em { color: var(--amber); }
@@ -125,6 +127,8 @@ details p { max-width: 76ch; margin-top: 7px; }
 .lattice-panel i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; }
 .sodium { background: #efb571; }
 .chloride { background: #79cfae; }
+.facet { background: #9ac7e6; }
+.lattice-panel .axis { border-radius: 0; width: 13px; height: 0; border-top: 2px dashed #f2c495; vertical-align: middle; }
 .model-notes h3:not(:first-child) { margin-top: 14px; }
 .model-notes p { margin-top: 5px; max-width: 62ch; }
 .model-notes a { display: inline-block; margin-top: 13px; color: var(--amber); text-underline-offset: 4px; }

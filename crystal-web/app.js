@@ -8,13 +8,30 @@ const compare = el('compare');
 const play = el('play');
 const salt = el('salt');
 const rotation = el('rotation');
+const mineral = el('mineral');
 const layout = el('layout');
 const slice = el('slice');
 const grid = el('bench-size');
 const format = new Intl.NumberFormat('en');
 
-const camera = { yaw: 0.42, pitch: 0.44, distance: 2.48 };
 const warmSteps = 64;
+const layouts = { halite: 'near', calcite: 'single' };
+const minerals = {
+  halite: {
+    name: 'Halite', formula: 'NaCl', habit: 'Three perpendicular pairs of faces make up the cubic seed. The lattice view shows alternating sodium and chloride ions.',
+    title: 'Halite’s cubic habit', study: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/',
+    poster: './specimen.jpg', alt: 'Two halite crystals growing in one chamber',
+    camera: { yaw: 0.42, pitch: 0.44, distance: 2.48 },
+  },
+  calcite: {
+    name: 'Calcite', formula: 'CaCO₃', habit: 'Three pairs of tilted {104} faces meet at oblique angles. Their normals also set the directions where attachment is slowest.',
+    title: 'Calcite’s rhombohedral habit', study: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5638089/',
+    poster: './calcite.jpg', alt: 'A simulated calcite crystal with oblique facets',
+    camera: { yaw: 0.27, pitch: 0.49, distance: 1.94 },
+  },
+};
+const camera = { ...minerals[mineral.value].camera };
+let calciteNormals;
 let lab;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
@@ -48,6 +65,11 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('state').textContent = 'Simulation preview';
   el('dot').classList.remove('live');
   canvas.hidden = true;
+  if (!calciteNormals && mineral.value === 'calcite') {
+    mineral.value = 'halite';
+    layout.value = layouts.halite;
+    updateMaterial();
+  }
   poster.hidden = false;
   updateControls();
   el('legend').hidden = true;
@@ -76,7 +98,7 @@ function updateFrame(now) {
   try {
     let steps = growing && now - lastAdvance >= 40 ? 2 : 0;
     if (reset) {
-      active.reset(Number(salt.value), Number(rotation.value), layout.value);
+      active.reset(Number(salt.value), Number(rotation.value), layout.value, mineral.value);
       stepCount = 0;
       dirty = true;
       reset = false;
@@ -112,7 +134,7 @@ function resetSettings() {
   el('competition-results').hidden = true;
   el('competition-status').textContent = layout.value === 'single'
     ? 'Choose a pair layout to compare its growth.'
-    : 'Both trials start fresh with the current salt amount and rotation.';
+    : 'Both trials start fresh with the current dissolved level and rotation.';
   updateControls();
 }
 
@@ -120,7 +142,18 @@ for (const slider of [salt, rotation]) {
   slider.addEventListener('input', updateLabels);
   slider.addEventListener('change', resetSettings);
 }
-layout.addEventListener('change', resetSettings);
+layout.addEventListener('change', () => {
+  layouts[mineral.value] = layout.value;
+  resetSettings();
+});
+mineral.addEventListener('change', () => {
+  layout.value = layouts[mineral.value];
+  Object.assign(camera, minerals[mineral.value].camera);
+  updateMaterial();
+  resetSettings();
+  el('results').hidden = true;
+  el('bench-status').textContent = 'Run the benchmark to compare this device’s results.';
+});
 slice.addEventListener('input', () => { updateLabels(); dirty = true; });
 el('reset').addEventListener('click', () => { reset = true; });
 play.addEventListener('click', () => { growing = !growing; status(); });
@@ -182,6 +215,7 @@ function drawLattice() {
   const ctx = el('lattice').getContext('2d');
   const points = [];
   const map = new Map();
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   for (let z = -1; z <= 1; z++) {
     for (let y = -1; y <= 1; y++) {
       for (let x = -1; x <= 1; x++) {
@@ -225,6 +259,75 @@ function drawLattice() {
   });
 }
 
+function drawCalciteHabit() {
+  const ctx = el('lattice').getContext('2d');
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const normals = Array.from({ length: 3 }, (_, i) => calciteNormals.slice(i * 3, i * 3 + 3));
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dual = normals.map((_, i) => cross(normals[(i + 1) % 3], normals[(i + 2) % 3]));
+  const determinant = dual[0].reduce((sum, value, i) => sum + value * normals[0][i], 0);
+  const project = ([x, y, z]) => {
+    const across = 0.86 * x - 0.51 * z;
+    const depth = 0.51 * x + 0.86 * z;
+    return [235 + 63 * across, 125 - 59 * (0.92 * y - 0.39 * depth), 0.39 * y + 0.92 * depth];
+  };
+  const signs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const faces = [];
+  for (let axis = 0; axis < 3; axis++) {
+    for (const sign of [-1, 1]) {
+      const points = signs.map(pair => {
+        const offset = [...pair];
+        offset.splice(axis, 0, sign);
+        return project(dual[0].map((_, coordinate) =>
+          offset.reduce((sum, k, i) => sum + k * dual[i][coordinate], 0) / determinant));
+      });
+      faces.push({ points, color: ['#8ab9d5', '#507f9a', '#3c627e'][axis], depth: points.reduce((sum, p) => sum + p[2], 0) });
+    }
+  }
+
+  const [lower, upper] = [project([0, -1.94, 0]), project([0, 1.94, 0])];
+  ctx.strokeStyle = '#f2c495';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(lower[0], lower[1]); ctx.lineTo(upper[0], upper[1]); ctx.stroke();
+  ctx.setLineDash([]);
+  faces.sort((a, b) => a.depth - b.depth).forEach(face => {
+    ctx.beginPath();
+    face.points.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = face.color;
+    ctx.fill();
+    ctx.strokeStyle = '#c1e6f9';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  });
+}
+
+function updateMaterial() {
+  const specimen = minerals[mineral.value];
+  const isCalcite = mineral.value === 'calcite';
+  document.documentElement.dataset.mineral = mineral.value;
+  el('mineral-tag').textContent = specimen.name;
+  el('formula').textContent = specimen.formula;
+  if (poster.getAttribute('src') !== specimen.poster) poster.src = specimen.poster;
+  poster.alt = specimen.alt;
+  el('habit-title').textContent = specimen.title;
+  el('habit-text').textContent = specimen.habit;
+  el('mineral-study').href = specimen.study;
+  el('mineral-study').textContent = `Read the ${specimen.name.toLowerCase()} growth study`;
+  canvas.setAttribute('aria-label', `Orbitable ${specimen.name.toLowerCase()} simulation`);
+  el('lattice').setAttribute('aria-label', isCalcite
+    ? 'An idealized calcite rhombohedron with six equivalent facets and a marked threefold axis.'
+    : 'A rock-salt unit cell with alternating sodium and chloride ions. Six chloride ions surround the sodium ion at the center.');
+  el('halite-key').hidden = isCalcite;
+  el('calcite-key').hidden = !isCalcite;
+  if (isCalcite) {
+    if (calciteNormals) drawCalciteHabit();
+  } else {
+    drawLattice();
+  }
+}
+
 const labels = ['CPU scalar', 'GPU direct', 'GPU tiled'];
 const STEPS = 24;
 
@@ -265,7 +368,7 @@ function renderReport(results, edge, workgroups) {
   const error = Math.max(...results.map(result => result.max_error));
   const drift = Math.max(...results.map(result => Math.abs(result.salt_drift)));
   const validation = el('validation');
-  validation.textContent = `${passed ? 'Validation passed' : 'Validation failed'} · max CPU–GPU difference ${error.toExponential(2)} · relative salt drift ${drift.toExponential(2)}`;
+  validation.textContent = `${passed ? 'Validation passed' : 'Validation failed'} · max CPU–GPU difference ${error.toExponential(2)} · relative inventory drift ${drift.toExponential(2)}`;
   validation.classList.toggle('failed', !passed);
   el('results').hidden = false;
 }
@@ -290,15 +393,17 @@ async function analyze(label, work) {
 run.addEventListener('click', async () => {
   if (run.disabled) return;
   const size = Number(grid.value);
+  const selected = mineral.value;
+  const name = minerals[selected].name;
   const message = el('bench-status');
   el('results').hidden = true;
-  message.textContent = `Measuring three solver paths on ${size}³ voxels…`;
+  message.textContent = `Measuring ${name.toLowerCase()} growth on ${size}³ voxels…`;
   try {
     await analyze('Measuring solver', async active => {
-      const results = await active.benchmark(size);
+      const results = await active.benchmark(size, selected);
       try {
         renderReport(results, size, [null, active.direct_workgroup(), active.tiled_workgroup()]);
-        message.textContent = `Median wall time · ${size}³ grid`;
+        message.textContent = `${name} · median wall time · ${size}³ grid`;
       } finally {
         results.forEach(result => result.free());
       }
@@ -310,27 +415,28 @@ run.addEventListener('click', async () => {
 
 function renderComparison(result, name) {
   const { alone, paired, salt_drift: drift } = result;
-  let summary = 'Neither trial added solid salt';
+  const matter = mineral.value === 'halite' ? 'salt' : 'material';
+  let summary = `Neither trial added solid ${matter}`;
   if (alone > 1e-6) {
     const change = 100 * (paired / alone - 1);
     summary = Math.abs(change) < 0.005
       ? 'Both trials gained about the same amount'
       : `${Math.abs(change).toFixed(2)}% ${change < 0 ? 'less' : 'more'} gained with a neighbor`;
   } else if (paired > 1e-6) {
-    summary = 'Only the paired trial gained solid salt';
+    summary = `Only the paired trial gained solid ${matter}`;
   }
   el('comparison-title').textContent = summary;
   el('comparison-layout').textContent = name;
   el('alone-gain').textContent = format.format(Number(alone.toFixed(2)));
   el('paired-gain').textContent = format.format(Number(paired.toFixed(2)));
-  el('competition-drift').textContent = `Salt balance passed · max relative drift ${drift.toExponential(2)}`;
+  el('competition-drift').textContent = `${matter === 'salt' ? 'Salt' : 'Material'} balance passed · max relative drift ${drift.toExponential(2)}`;
   el('competition-results').hidden = false;
 }
 
 compare.addEventListener('click', async () => {
   if (compare.disabled) return;
-  const name = layout.selectedOptions[0].text;
-  const params = [Number(salt.value), Number(rotation.value), layout.value];
+  const name = `${minerals[mineral.value].name} · ${layout.selectedOptions[0].text}`;
+  const params = [Number(salt.value), Number(rotation.value), layout.value, mineral.value];
   const message = el('competition-status');
   el('competition-results').hidden = true;
   message.textContent = 'Running isolated and paired trials…';
@@ -339,7 +445,7 @@ compare.addEventListener('click', async () => {
       const result = await active.compare_growth(...params);
       try {
         renderComparison(result, name);
-        message.textContent = 'Both trials used the same starting salt level, rotation, and left seed position.';
+        message.textContent = 'Both trials used the same starting dissolved level, rotation, and left seed position.';
       } finally {
         result.free();
       }
@@ -349,7 +455,7 @@ compare.addEventListener('click', async () => {
   }
 });
 
-drawLattice();
+updateMaterial();
 updateLabels();
 
 async function start() {
@@ -358,7 +464,9 @@ async function start() {
     sizeCanvas();
     const engine = await import('./pkg/pattern_engine.js');
     await engine.default();
-    lab = await engine.create_lab(canvas, Number(salt.value), Number(rotation.value), layout.value);
+    calciteNormals = engine.calcite_facet_normals();
+    updateMaterial();
+    lab = await engine.create_lab(canvas, Number(salt.value), Number(rotation.value), layout.value, mineral.value);
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
     updateControls();
     requestAnimationFrame(updateFrame);

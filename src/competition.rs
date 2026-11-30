@@ -46,7 +46,7 @@ pub fn measure(model: Model, initial: &[Cell], result: &[Cell]) -> Result<Trial,
         || !salt_drift.is_finite()
         || salt_drift.abs() > MASS_TOLERANCE
     {
-        return Err("The growth trial failed its salt-balance check.".into());
+        return Err("The growth trial failed its inventory check.".into());
     }
     Ok(Trial {
         solid_gain,

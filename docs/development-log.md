@@ -77,3 +77,13 @@ At the default salt level of `0.64` and rotation of `18°`, the CPU reference me
 | Wide pair | 36 voxels | 30,726.401 | 30,496.068 | −0.75% |
 
 Both native GPU kernels passed the field comparison with a maximum error of `1.42e-5` and a maximum relative salt drift of `4.80e-8` on Vulkan. Chrome reproduced the proximity effect and showed zero growth in both trials at a salt level of `0.08`. The comparison and the performance benchmark use separate runs, so changing the seed layout leaves the single-seed benchmark comparable to prior results.
+
+### Calcite as a second mineral
+
+Chose calcite for its oblique `{104}` faces and threefold symmetry. The solver derives three tilted normals from measured hexagonal-setting lattice lengths of 4.991 Å and 17.066 Å. The normals are rotated 120° apart around the vertical axis, and each represents a pair of opposing faces. The seed and the attachment rule use the same directions. The viewer draws the idealized rhombohedron from the Rust normals and uses a blue tint to distinguish the calcite experiment. [Calcite growth study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5638089/) · [Single-crystal diffraction data](https://pmc.ncbi.nlm.nih.gov/articles/PMC1863445/)
+
+The first calcite rule amplified narrow tips. The revised rule uses a smaller directional rate difference and gives calcite attachment more weight where neighboring voxels provide a broader solid surface. This is a qualitative rule with dimensionless kinetics. The calcite trial tracks an effective dissolved CaCO₃ inventory, and halite retains its original attachment rule.
+
+The native calcite checks passed on the RTX 5070 Ti with Vulkan. Across four single-seed checks and both 120-step pair comparisons, the maximum CPU–GPU field error was `1.01e-6` and the maximum relative inventory drift was `1.05e-7`. In the default 64³ calcite trials, the nearby pair gained 2.54% less solid in the left half than its isolated control. The wide pair gained 0.01% less. The halite pair checks reproduced their earlier −1.58% and −0.75% results.
+
+The Direct3D 12 checks also passed. Chrome verified both minerals at all three browser benchmark sizes and ran the calcite pair comparison. Switching minerals resets the chamber and restores each mineral’s seed layout for that session.

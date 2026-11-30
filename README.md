@@ -1,6 +1,6 @@
 # Pattern Engine
 
-Pattern Engine grows halite crystals in a shared 3D salt solution. A Rust solver and shared WGSL kernels run through `wgpu` in a native benchmark and a browser lab. The browser view can orbit the crystals and cut through the solution to show where dissolved salt is depleted.
+Pattern Engine grows halite and calcite in separate 3D chambers. A Rust solver and shared WGSL kernels run through `wgpu` in a native benchmark and a browser lab. The browser view can orbit the crystals, show their idealized structure, and cut through the solution to see dissolved material around the growing surfaces.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
@@ -31,17 +31,19 @@ cargo run --locked --release --bin crystal-bench -- --check
 cargo run --locked --release --bin crystal-bench -- 33 64 96 128
 cargo run --locked --release --bin crystal-bench -- --tune
 cargo run --locked --release --bin crystal-bench -- --competition
+cargo run --locked --release --bin crystal-bench -- --calcite --check
+cargo run --locked --release --bin crystal-bench -- --calcite 64
 ```
 
-The CPU tests cover growth in a closed volume, undersaturation, attachment direction, and the resulting crystal orientation. The native GPU check compares both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative salt drift. The same benchmark is available in the browser lab.
+The CPU tests cover growth in a closed volume, undersaturation, attachment direction, and crystal orientation. The native GPU check compares both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative inventory drift. Use `--calcite` before any native mode to run it on calcite. The browser benchmark uses the selected mineral.
 
 The live solver uses 32 × 2 × 2 direct workgroups. The benchmark's tiled path uses 16 × 4 × 4 workgroups and assigns neighboring lanes to neighboring cells across each halo face. The native `--tune` mode compares five shapes across direct reads and three tiled loaders. It uses 11 timed samples per variant, rotates the run order, and validates each result in a separate untimed run. Append grid edges to limit the sweep, for example `--tune 64 128`. The reads column counts requests per voxel in a full workgroup before caching. See the [3D tuning results](docs/development-log.md#3d-workgroup-and-halo-tuning) for the measured trade-offs.
 
-Each voxel stores a mobile salt amount and a solid salt amount in the same normalized units. Exchanges across each face are equal and opposite. Boundary faces have zero flux. The local attachment rule transfers salt to the solid phase, with slower growth for surface normals close to the lattice axes. The resulting shape is qualitative. Temperature, ion motion, fluid flow, and experimental growth rates are outside this model.
+Each voxel stores dissolved and solid amounts in the same normalized units. Exchanges across each face are equal and opposite. Boundary faces have zero flux. The attachment rule transfers dissolved material to the solid and slows growth near the selected facet normals. Halite uses perpendicular directions for a cube. Calcite uses three oblique directions for the `{104}` rhombohedral habit. The calcite field represents an effective dissolved CaCO₃ inventory. Both models use dimensionless growth rates, and the surface colors distinguish them in the viewer. [Calcite growth experiments](https://pmc.ncbi.nlm.nih.gov/articles/PMC5638089/)
 
 ## Compare crystal growth
 
-Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab runs two fresh 120-step trials at the chosen salt level and lattice rotation. Both start with the same left seed in the same position. One trial adds a second seed on the right. The measured gain is the change in solid salt in the left half of the volume. Both trials report salt conservation. The native `--competition` command checks the default salt level and rotation against the CPU reference and both GPU paths. See the [comparison results](docs/development-log.md#neighboring-crystals-in-one-chamber).
+Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab runs two fresh 120-step trials at the chosen dissolved level and lattice rotation. Both start with the same left seed in the same position. One trial adds a second seed of the same mineral on the right. The measured gain is the change in solid material in the left half of the volume. Both trials report inventory conservation. The native `--competition` command checks the default level and rotation against the CPU reference and both GPU paths. See the [halite comparison results](docs/development-log.md#neighboring-crystals-in-one-chamber) and the [calcite model notes](docs/development-log.md#calcite-as-a-second-mineral).
 
 ## 2D reaction–diffusion prototype
 

@@ -1,6 +1,7 @@
 struct View {
     viewport: vec4f, // width, height, orbit distance, yaw
     angle: vec4f,    // pitch, cutaway flag, grid size, slice position
+    material: vec4f, // mineral index and padding
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -60,9 +61,13 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
     let reflection = max(dot(normal, normalize(key - direction)), 0.0);
     let rim = pow(1.0 - clamp(dot(normal, -direction), 0.0, 1.0), 3.0);
     let bands = 0.5 + 0.5 * sin(45.0 * (abs(p.y) + 0.17 * p.x - 0.1 * p.z));
-    let stone = mix(vec3f(0.51, 0.30, 0.16), vec3f(0.87, 0.69, 0.47), diffuse);
+    let calcite = view.material.x > 0.5;
+    let deep = select(vec3f(0.51, 0.30, 0.16), vec3f(0.31, 0.49, 0.66), calcite);
+    let pale = select(vec3f(0.87, 0.69, 0.47), vec3f(0.71, 0.86, 0.98), calcite);
+    let highlight = select(vec3f(0.95, 0.79, 0.55), vec3f(0.81, 0.94, 1.0), calcite);
+    let stone = mix(deep, pale, diffuse);
     return stone * (0.50 + 0.38 * diffuse + 0.05 * bands) +
-        vec3f(0.20, 0.34, 0.36) * bounce + vec3f(0.95, 0.79, 0.55) * pow(reflection, 14.0) * 0.38 +
+        vec3f(0.20, 0.34, 0.36) * bounce + highlight * pow(reflection, 14.0) * 0.38 +
         vec3f(0.28, 0.60, 0.55) * rim * 0.37;
 }
 
@@ -107,7 +112,10 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
         let contour = 0.04 * smoothstep(0.80, 1.0, cos(amount * 80.0));
         color = mix(low, high, amount) * 0.79 + contour;
         if (data.y >= 0.38) {
-            return vec4f(mix(vec3f(0.59, 0.34, 0.17), vec3f(0.98, 0.84, 0.57), data.y), 1);
+            let calcite = view.material.x > 0.5;
+            let inside = select(vec3f(0.59, 0.34, 0.17), vec3f(0.28, 0.52, 0.67), calcite);
+            let edge = select(vec3f(0.98, 0.84, 0.57), vec3f(0.78, 0.92, 1.0), calcite);
+            return vec4f(mix(inside, edge, data.y), 1);
         }
     }
 

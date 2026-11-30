@@ -4,7 +4,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 ## Current baseline
 
-The local WebGPU lab supports a single halite seed and two pair layouts in a shared salt field. The cutaway shows depletion, and the growth comparison measures each pair against a matching isolated seed. The native benchmark and browser use the same WGSL growth kernels. The native tuning sweep measured workgroup shapes and halo loaders across Vulkan and Direct3D 12. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The local WebGPU lab grows cubic halite and rhombohedral calcite in separate experiments. Each supports a single seed and two pair layouts with a shared dissolved field for that mineral. The cutaway shows depletion, and the growth comparison measures each pair against a matching isolated seed. The native benchmark and browser use the same WGSL growth kernels. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
 ## First milestone
 
@@ -18,7 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-1. **Add a second mineral.** Choose a material with visibly different crystal symmetry and verify its growth rules independently.
-2. **Model coexistence.** Define a chemistry model for the selected materials and use it to simulate different minerals growing in the same solution.
+**Model coexistence.** Define how the halite and calcite solute inventories and saturation conditions interact in a shared solution. Check each inventory before using the model to grow both minerals in one chamber.
 
 Deployment is deferred during local development.

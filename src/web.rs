@@ -6,7 +6,7 @@ use web_sys::HtmlCanvasElement;
 use crate::{
     benchmark, competition,
     gpu::{self, Field, Gpu, buffer_binding, entry},
-    model::{Model, SeedLayout},
+    model::{Mineral, Model, SeedLayout},
 };
 
 const SIZE: u32 = 64;
@@ -24,11 +24,29 @@ fn seed_layout(name: &str) -> Result<SeedLayout, JsValue> {
     }
 }
 
+fn selected_mineral(name: &str) -> Result<Mineral, JsValue> {
+    match name {
+        "halite" => Ok(Mineral::Halite),
+        "calcite" => Ok(Mineral::Calcite),
+        _ => Err(js("Unknown mineral.")),
+    }
+}
+
+#[wasm_bindgen]
+pub fn calcite_facet_normals() -> Vec<f32> {
+    Mineral::Calcite
+        .facet_normals(0.0)
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
 #[wasm_bindgen]
 pub struct Lab {
     surface: wgpu::Surface<'static>,
     gpu: Gpu,
     field: Field,
+    mineral: Mineral,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
     view: wgpu::Buffer,
@@ -41,6 +59,7 @@ pub async fn create_lab(
     salt: f32,
     rotation: f32,
     layout: String,
+    mineral: String,
 ) -> Result<Lab, JsValue> {
     let (width, height) = (canvas.width().max(1), canvas.height().max(1));
     let host = gpu::instance();
@@ -48,7 +67,8 @@ pub async fn create_lab(
         .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
         .map_err(js)?;
     let gpu = Gpu::open(&host, Some(&surface)).await.map_err(js)?;
-    let model = Model::new(SIZE, rotation).map_err(js)?;
+    let mineral = selected_mineral(&mineral)?;
+    let model = Model::for_mineral(SIZE, rotation, mineral).map_err(js)?;
     let mut field = Field::new(&gpu, model);
     field.reset(
         &gpu,
@@ -63,7 +83,7 @@ pub async fn create_lab(
     surface.configure(&gpu.device, &config);
     let view = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Orbit camera and cutaway"),
-        size: 32,
+        size: 48,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -138,6 +158,7 @@ pub async fn create_lab(
         surface,
         gpu,
         field,
+        mineral,
         config,
         pipeline,
         view,
@@ -159,13 +180,21 @@ impl Lab {
         self.gpu.tiled.workgroup_label()
     }
 
-    pub fn reset(&mut self, salt: f32, rotation: f32, layout: &str) -> Result<(), JsValue> {
-        let model = Model::new(SIZE, rotation).map_err(js)?;
+    pub fn reset(
+        &mut self,
+        salt: f32,
+        rotation: f32,
+        layout: &str,
+        mineral: &str,
+    ) -> Result<(), JsValue> {
+        let mineral = selected_mineral(mineral)?;
+        let model = Model::for_mineral(SIZE, rotation, mineral).map_err(js)?;
         self.field.reset(
             &self.gpu,
             model,
             &model.seed_layout(salt, seed_layout(layout)?).map_err(js)?,
         );
+        self.mineral = mineral;
         Ok(())
     }
 
@@ -213,6 +242,10 @@ impl Lab {
             if cut { 1.0 } else { 0.0 },
             SIZE as f32,
             slice,
+            self.mineral as u32 as f32,
+            0.0,
+            0.0,
+            0.0,
         ];
         self.gpu
             .queue
@@ -248,9 +281,11 @@ impl Lab {
         self.gpu.finish().await.map_err(js)
     }
 
-    pub async fn benchmark(&self, size: u32) -> Result<js_sys::Array, JsValue> {
+    pub async fn benchmark(&self, size: u32, mineral: String) -> Result<js_sys::Array, JsValue> {
         self.gpu.finish().await.map_err(js)?;
-        let report = benchmark::run(&self.gpu, size).await.map_err(js)?;
+        let report = benchmark::run(&self.gpu, size, selected_mineral(&mineral)?)
+            .await
+            .map_err(js)?;
         let list = js_sys::Array::new();
         for sample in [report.cpu, report.direct, report.tiled] {
             list.push(&WasmMeasurement::from(sample).into());
@@ -263,9 +298,10 @@ impl Lab {
         salt: f32,
         rotation: f32,
         layout: String,
+        mineral: String,
     ) -> Result<WasmCompetition, JsValue> {
         self.gpu.finish().await.map_err(js)?;
-        let model = Model::new(SIZE, rotation).map_err(js)?;
+        let model = Model::for_mineral(SIZE, rotation, selected_mineral(&mineral)?).map_err(js)?;
         let [alone, pair] = competition::compare(&self.gpu, model, salt, seed_layout(&layout)?)
             .await
             .map_err(js)?;
