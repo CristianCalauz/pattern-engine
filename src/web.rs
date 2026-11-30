@@ -1,0 +1,265 @@
+use std::borrow::Cow;
+
+use wasm_bindgen::prelude::*;
+use web_sys::HtmlCanvasElement;
+
+use crate::{
+    benchmark,
+    gpu::{self, Field, Gpu, Kernel, buffer_binding, entry},
+    model::Model,
+};
+
+const SIZE: u32 = 64;
+
+fn js(error: impl ToString) -> JsValue {
+    JsValue::from_str(&error.to_string())
+}
+
+#[wasm_bindgen]
+pub struct Lab {
+    surface: wgpu::Surface<'static>,
+    gpu: Gpu,
+    field: Field,
+    config: wgpu::SurfaceConfiguration,
+    pipeline: wgpu::RenderPipeline,
+    view: wgpu::Buffer,
+    groups: [wgpu::BindGroup; 2],
+}
+
+#[wasm_bindgen]
+pub async fn create_lab(
+    canvas: HtmlCanvasElement,
+    salt: f32,
+    rotation: f32,
+) -> Result<Lab, JsValue> {
+    let (width, height) = (canvas.width().max(1), canvas.height().max(1));
+    let host = gpu::instance();
+    let surface = host
+        .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
+        .map_err(js)?;
+    let gpu = Gpu::open(&host, Some(&surface)).await.map_err(js)?;
+    let model = Model::new(SIZE, rotation).map_err(js)?;
+    let mut field = Field::new(&gpu, model);
+    field.reset(&gpu, model, &model.seed(salt).map_err(js)?);
+
+    let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let config = surface
+        .get_default_config(&gpu.adapter, width, height)
+        .ok_or_else(|| js("The GPU cannot present to this canvas."))?;
+    surface.configure(&gpu.device, &config);
+    let view = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Orbit camera and cutaway"),
+        size: 32,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let layout = gpu
+        .device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Crystal view buffers"),
+            entries: &[
+                buffer_binding(
+                    0,
+                    wgpu::ShaderStages::FRAGMENT,
+                    wgpu::BufferBindingType::Uniform,
+                ),
+                buffer_binding(
+                    1,
+                    wgpu::ShaderStages::FRAGMENT,
+                    wgpu::BufferBindingType::Storage { read_only: true },
+                ),
+            ],
+        });
+    let groups = std::array::from_fn(|i| {
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Current crystal volume"),
+            layout: &layout,
+            entries: &[entry(0, &view), entry(1, &field.buffers[i])],
+        })
+    });
+    let pipeline_layout = gpu
+        .device
+        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Crystal view layout"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+    let shader = gpu
+        .device
+        .create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Crystal ray marcher"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("shaders/view.wgsl"))),
+        });
+    let pipeline = gpu
+        .device
+        .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Crystal view"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("triangle"),
+                buffers: &[],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("crystal"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: config.format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+    if let Some(error) = scope.pop().await {
+        return Err(js(error));
+    }
+    Ok(Lab {
+        surface,
+        gpu,
+        field,
+        config,
+        pipeline,
+        view,
+        groups,
+    })
+}
+
+#[wasm_bindgen]
+impl Lab {
+    pub fn adapter(&self) -> String {
+        self.gpu.label()
+    }
+
+    pub fn reset(&mut self, salt: f32, rotation: f32) -> Result<(), JsValue> {
+        let model = Model::new(SIZE, rotation).map_err(js)?;
+        self.field
+            .reset(&self.gpu, model, &model.seed(salt).map_err(js)?);
+        Ok(())
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let (width, height) = (width.max(1), height.max(1));
+        if (width, height) != (self.config.width, self.config.height) {
+            self.config.width = width;
+            self.config.height = height;
+            self.surface.configure(&self.gpu.device, &self.config);
+        }
+    }
+
+    pub fn frame(
+        &mut self,
+        steps: u32,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        cut: bool,
+        slice: f32,
+    ) -> Result<bool, JsValue> {
+        let texture = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(texture)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&self.gpu.device, &self.config);
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Ok(false);
+            }
+            other => {
+                return Err(js(format!(
+                    "The canvas GPU surface stopped responding. {other:?}"
+                )));
+            }
+        };
+        let target = texture.texture.create_view(&Default::default());
+        let uniforms = [
+            self.config.width as f32,
+            self.config.height as f32,
+            distance,
+            yaw,
+            pitch,
+            if cut { 1.0 } else { 0.0 },
+            SIZE as f32,
+            slice,
+        ];
+        self.gpu
+            .queue
+            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        let mut encoder = self.gpu.encoder("Simulate and present halite");
+        self.field.encode(
+            &self.gpu,
+            &mut encoder,
+            Kernel::Direct,
+            steps.min(128),
+            None,
+        );
+        {
+            let attachments = [Some(wgpu::RenderPassColorAttachment {
+                view: &target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })];
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Draw the crystal and solution"),
+                color_attachments: &attachments,
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.groups[self.field.index], &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.queue.present(texture);
+        Ok(true)
+    }
+
+    pub async fn wait_for_frame(&self) -> Result<(), JsValue> {
+        self.gpu.finish().await.map_err(js)
+    }
+
+    pub async fn benchmark(&self, size: u32) -> Result<js_sys::Array, JsValue> {
+        self.gpu.finish().await.map_err(js)?;
+        let report = benchmark::run(&self.gpu, size).await.map_err(js)?;
+        let list = js_sys::Array::new();
+        for sample in [report.cpu, report.direct, report.tiled] {
+            list.push(&WasmMeasurement::from(sample).into());
+        }
+        Ok(list)
+    }
+}
+
+#[wasm_bindgen]
+pub struct WasmMeasurement {
+    pub median_ms: f64,
+    pub min_ms: f64,
+    pub max_ms: f64,
+    pub pass_ms: Option<f64>,
+    pub max_error: f32,
+    pub salt_drift: f64,
+    pub valid: bool,
+}
+
+impl From<benchmark::Measurement> for WasmMeasurement {
+    fn from(sample: benchmark::Measurement) -> Self {
+        Self {
+            median_ms: sample.median_ms,
+            min_ms: sample.span_ms.0,
+            max_ms: sample.span_ms.1,
+            pass_ms: sample.gpu_ms,
+            max_error: sample.max_error,
+            salt_drift: sample.mass_drift,
+            valid: sample.valid(),
+        }
+    }
+}

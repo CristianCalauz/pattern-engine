@@ -1,20 +1,47 @@
 # Pattern Engine
 
-Pattern Engine is a parallel computing portfolio project focused on 3D crystal growth. The current prototype is an interactive 2D Gray–Scott reaction–diffusion lab and stencil benchmark. Its WebGPU path keeps the simulation state in GPU memory between compute and render passes. A smaller CPU simulation runs in a worker if WebGPU is unavailable.
+Pattern Engine grows a halite crystal in a 3D salt solution. A Rust solver and shared WGSL kernels run through `wgpu` in a native benchmark and a browser lab. The browser view can orbit the crystal and cut through the solution to show where dissolved salt is depleted.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
-## Run locally
+## Run the 3D lab locally
 
-The contents of `dist/` are the full website. Serve that directory over HTTPS or localhost with any static server. With Deno installed, run the following command from this directory and open `http://127.0.0.1:8080`.
+The browser build needs Rust with `wasm32-unknown-unknown`, `wasm-bindgen` CLI 0.2.127, and a WebGPU-capable browser. With these tools available, build the static site from the repository directory.
 
 ```sh
-deno run --allow-net=127.0.0.1:8080 --allow-read=dist serve.js
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.127
+cargo build --locked --release --lib --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir crystal-web/pkg --out-name pattern_engine --no-typescript target/wasm32-unknown-unknown/release/pattern_engine.wasm
 ```
+
+With Deno installed, serve the site and open [localhost on port 8080](http://127.0.0.1:8080/). A browser without WebGPU shows a captured frame from the same model.
+
+```sh
+deno run --allow-net=127.0.0.1:8080 --allow-read=crystal-web,dist serve.js
+```
+
+`crystal-web/` contains the static site. The `pkg/` directory contains generated JavaScript and WebAssembly. Serve it over HTTPS or localhost with `application/wasm` for the Wasm file.
+
+## Verify and benchmark the 3D solver
+
+```sh
+cargo test --locked --release --lib
+cargo run --locked --release --bin crystal-bench -- --check
+cargo run --locked --release --bin crystal-bench -- 33 64 96 128
+```
+
+The CPU tests cover growth in a closed volume, undersaturation, attachment direction, and the resulting crystal orientation. The native GPU check compares both kernels against the CPU on full and partial workgroups. Benchmark runs report medians and ranges across five samples, GPU pass time when available, CPU–GPU error, and relative salt drift. The same benchmark is available in the browser lab.
+
+Each voxel stores a mobile salt amount and a solid salt amount in the same normalized units. Exchanges across each face are equal and opposite. Boundary faces have zero flux. The local attachment rule transfers salt to the solid phase, with slower growth for surface normals close to the lattice axes. The resulting shape is qualitative. Temperature, ion motion, fluid flow, and experimental growth rates are outside this model.
+
+## 2D reaction–diffusion prototype
+
+The original Gray–Scott prototype is available at [localhost under `/prototype/`](http://127.0.0.1:8080/prototype/) when the same server is running. Its WebGPU path keeps the simulated V field in GPU memory between compute and render passes. A smaller CPU simulation runs in a worker if WebGPU is unavailable.
 
 Open the **Benchmark** section to compare CPU, direct WebGPU and tiled WebGPU performance. Use a hardware-accelerated browser with WebGPU available for the compute comparison.
 
-## How it works
+### How the 2D prototype works
 
 - `dist/model.js` is the scalar reference. Each step reads the previous field, applies the nine-point Laplacian, then updates two concentrations using Gray–Scott kinetics. The boundaries wrap in both dimensions.
 - `dist/shaders.js` contains both WGSL compute kernels. The direct kernel requests all nine samples per cell. The tiled kernel stages 16 × 16 cells plus 68 halo cells in 2,592 bytes of workgroup memory and synchronizes the workgroup before consuming them. Threads outside a partial tile still reach the barrier.
@@ -23,7 +50,7 @@ Open the **Benchmark** section to compare CPU, direct WebGPU and tiled WebGPU pe
 
 The 7.1× figure describes the ratio of explicit global source reads for a full workgroup. Cache behavior, staging costs, and synchronization can change the measured result. Try different grid sizes to see how performance scales.
 
-## Reference measurements
+### 2D reference measurements
 
 One Chrome 158 run on a Ryzen 7 9800X3D and RTX 5070 Ti produced these median wall times. Each row used 48 steps and five measured batches.
 
@@ -34,7 +61,7 @@ One Chrome 158 run on a Ryzen 7 9800X3D and RTX 5070 Ti produced these median wa
 
 Both kernels passed the `1e-4` validation threshold on both grids, with a maximum concentration error of `1.43e-6`. The difference between the GPU kernels was small in this run and changed direction with grid size.
 
-## Verify the kernels
+### Verify the 2D kernels
 
 The hardware check compares both GPU kernels with the scalar reference on full, partial and sub-tile grids. Each check also exercises a brush stroke that wraps around two grid edges. Add `--benchmark` for a headless run of the same 512 × 512 benchmark.
 

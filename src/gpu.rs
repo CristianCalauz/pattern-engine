@@ -1,0 +1,372 @@
+use std::{borrow::Cow, mem::size_of};
+
+use futures_channel::oneshot;
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
+
+use crate::model::{Cell, Model};
+
+const WORKGROUP: [u32; 3] = [8, 4, 4];
+
+#[derive(Debug, Clone, Copy)]
+pub enum Kernel {
+    Direct,
+    Tiled,
+}
+
+pub struct Gpu {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub adapter: wgpu::Adapter,
+    layout: wgpu::BindGroupLayout,
+    direct: wgpu::ComputePipeline,
+    tiled: wgpu::ComputePipeline,
+}
+
+pub fn instance() -> wgpu::Instance {
+    #[cfg(not(target_arch = "wasm32"))]
+    let desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    #[cfg(target_arch = "wasm32")]
+    let desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    wgpu::Instance::new(desc)
+}
+
+pub(crate) fn buffer_binding(
+    binding: u32,
+    visibility: wgpu::ShaderStages,
+    ty: wgpu::BufferBindingType,
+) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty: wgpu::BindingType::Buffer {
+            ty,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
+pub(crate) fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
+    }
+}
+
+fn buffer(
+    device: &wgpu::Device,
+    label: &str,
+    size: u64,
+    usage: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage,
+        mapped_at_creation: false,
+    })
+}
+
+impl Gpu {
+    pub async fn open(
+        instance: &wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+    ) -> Result<Self, String> {
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: if cfg!(target_arch = "wasm32") {
+                    wgpu::PowerPreference::None
+                } else {
+                    wgpu::PowerPreference::HighPerformance
+                },
+                force_fallback_adapter: false,
+                compatible_surface: surface,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| format!("Could not find a WebGPU-capable adapter. {error}"))?;
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("Pattern Engine"),
+                required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+                ..Default::default()
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Halite diffusion and attachment"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("shaders/growth.wgsl"))),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Growth buffers"),
+            entries: &[
+                buffer_binding(
+                    0,
+                    wgpu::ShaderStages::COMPUTE,
+                    wgpu::BufferBindingType::Uniform,
+                ),
+                buffer_binding(
+                    1,
+                    wgpu::ShaderStages::COMPUTE,
+                    wgpu::BufferBindingType::Storage { read_only: true },
+                ),
+                buffer_binding(
+                    2,
+                    wgpu::ShaderStages::COMPUTE,
+                    wgpu::BufferBindingType::Storage { read_only: false },
+                ),
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Growth layout"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let create = |name| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(name),
+                layout: Some(&pipeline_layout),
+                module: &module,
+                entry_point: Some(name),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        let (direct, tiled) = (create("direct"), create("tiled"));
+        if let Some(error) = scope.pop().await {
+            return Err(format!("Growth shader validation failed. {error}"));
+        }
+        Ok(Self {
+            device,
+            queue,
+            adapter,
+            layout,
+            direct,
+            tiled,
+        })
+    }
+
+    pub fn label(&self) -> String {
+        let adapter = self.adapter.get_info();
+        let name = if adapter.name.is_empty() {
+            "GPU adapter"
+        } else {
+            &adapter.name
+        };
+        format!("{name} · {:?}", adapter.backend)
+    }
+
+    pub async fn finish(&self) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.poll();
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (sender, receiver) = oneshot::channel();
+            self.queue.on_submitted_work_done(move || {
+                let _ = sender.send(());
+            });
+            receiver.await.map_err(|error| error.to_string())
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll(&self) -> Result<(), String> {
+        self.device
+            .poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(30)),
+            })
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    async fn map_bytes(&self, buffer: &wgpu::Buffer) -> Result<Vec<u8>, String> {
+        let slice = buffer.slice(..);
+        let (sender, receiver) = oneshot::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll()?;
+        receiver
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+        let bytes = slice
+            .get_mapped_range()
+            .map_err(|error| error.to_string())?
+            .to_vec();
+        buffer.unmap();
+        Ok(bytes)
+    }
+
+    pub fn encoder(&self, label: &str) -> wgpu::CommandEncoder {
+        self.device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
+    }
+}
+
+pub struct Field {
+    pub(crate) buffers: [wgpu::Buffer; 2],
+    pub(crate) index: usize,
+    pub(crate) size: u32,
+    model: wgpu::Buffer,
+    groups: [wgpu::BindGroup; 2],
+    bytes: u64,
+}
+
+impl Field {
+    pub fn new(gpu: &Gpu, model: Model) -> Self {
+        let bytes = (model.cell_count() * size_of::<Cell>()) as u64;
+        let usage = wgpu::BufferUsages::STORAGE
+            | wgpu::BufferUsages::COPY_SRC
+            | wgpu::BufferUsages::COPY_DST;
+        let buffers = [
+            buffer(&gpu.device, "Volume A", bytes, usage),
+            buffer(&gpu.device, "Volume B", bytes, usage),
+        ];
+        let uniform = gpu.device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Growth parameters"),
+            contents: bytemuck::bytes_of(&model),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let groups = std::array::from_fn(|i| {
+            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Growth buffer swap"),
+                layout: &gpu.layout,
+                entries: &[
+                    entry(0, &uniform),
+                    entry(1, &buffers[i]),
+                    entry(2, &buffers[1 - i]),
+                ],
+            })
+        });
+        Self {
+            buffers,
+            index: 0,
+            size: model.size(),
+            groups,
+            model: uniform,
+            bytes,
+        }
+    }
+
+    pub fn reset(&mut self, gpu: &Gpu, model: Model, initial: &[Cell]) {
+        assert_eq!(self.size, model.size());
+        assert_eq!(self.bytes as usize, size_of_val(initial));
+        self.index = 0;
+        gpu.queue
+            .write_buffer(&self.model, 0, bytemuck::bytes_of(&model));
+        gpu.queue
+            .write_buffer(&self.buffers[0], 0, bytemuck::cast_slice(initial));
+    }
+
+    pub fn encode(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        kernel: Kernel,
+        steps: u32,
+        timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
+        if steps == 0 {
+            return;
+        }
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("Grow crystal"),
+            timestamp_writes: timestamps,
+        });
+        pass.set_pipeline(match kernel {
+            Kernel::Direct => &gpu.direct,
+            Kernel::Tiled => &gpu.tiled,
+        });
+        let [x, y, z] = WORKGROUP.map(|edge| self.size.div_ceil(edge));
+        for _ in 0..steps {
+            pass.set_bind_group(0, &self.groups[self.index], &[]);
+            pass.dispatch_workgroups(x, y, z);
+            self.index = 1 - self.index;
+        }
+    }
+
+    pub async fn read(&self, gpu: &Gpu) -> Result<Vec<Cell>, String> {
+        let out = buffer(
+            &gpu.device,
+            "Volume readback",
+            self.bytes,
+            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        );
+        let mut encoder = gpu.encoder("Check GPU field");
+        encoder.copy_buffer_to_buffer(&self.buffers[self.index], 0, &out, 0, self.bytes);
+        gpu.queue.submit([encoder.finish()]);
+        let bytes = gpu.map_bytes(&out).await?;
+        let cells = bytes
+            .chunks_exact(size_of::<Cell>())
+            .map(bytemuck::pod_read_unaligned)
+            .collect();
+        Ok(cells)
+    }
+}
+
+pub struct Timer {
+    query: wgpu::QuerySet,
+    resolve: wgpu::Buffer,
+    readback: wgpu::Buffer,
+}
+
+impl Timer {
+    pub fn new(gpu: &Gpu) -> Option<Self> {
+        if !gpu
+            .device
+            .features()
+            .contains(wgpu::Features::TIMESTAMP_QUERY)
+        {
+            return None;
+        }
+        let query = gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
+            label: Some("Growth timestamp"),
+            ty: wgpu::QueryType::Timestamp,
+            count: 2,
+        });
+        let resolve = buffer(
+            &gpu.device,
+            "Timestamp resolve",
+            16,
+            wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+        );
+        let readback = buffer(
+            &gpu.device,
+            "Timestamp readback",
+            16,
+            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        );
+        Some(Self {
+            query,
+            resolve,
+            readback,
+        })
+    }
+
+    pub fn writes(&self) -> wgpu::ComputePassTimestampWrites<'_> {
+        wgpu::ComputePassTimestampWrites {
+            query_set: &self.query,
+            beginning_of_pass_write_index: Some(0),
+            end_of_pass_write_index: Some(1),
+        }
+    }
+
+    pub async fn read_ms(&self, gpu: &Gpu) -> Result<Option<f64>, String> {
+        let mut encoder = gpu.encoder("Resolve GPU timestamp");
+        encoder.resolve_query_set(&self.query, 0..2, &self.resolve, 0);
+        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.readback, 0, 16);
+        gpu.queue.submit([encoder.finish()]);
+        let bytes = gpu.map_bytes(&self.readback).await?;
+        let first = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
+        let last = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
+        Ok(last
+            .checked_sub(first)
+            .filter(|ticks| *ticks > 0)
+            .map(|ticks| ticks as f64 * f64::from(gpu.queue.get_timestamp_period()) / 1e6))
+    }
+}

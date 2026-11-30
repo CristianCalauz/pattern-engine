@@ -1,0 +1,28 @@
+[package]
+name = "pattern-engine"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "crystal-bench"
+path = "src/bin/crystal-bench.rs"
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+futures-channel = "0.3"
+web-time = "1.1"
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "wgsl"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"
+wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "metal", "vulkan"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "=0.2.127"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement", "Window"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["webgpu"] }

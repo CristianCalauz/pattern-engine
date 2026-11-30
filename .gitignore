@@ -1,2 +1,4 @@
 # Workspace-specific Sites configuration
 /.openai/hosting.json
+/target/
+/crystal-web/pkg/
