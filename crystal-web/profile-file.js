@@ -1,3 +1,5 @@
+import { downloadJson } from './download-json.js';
+
 const format = 'pattern-engine-line-profile';
 const schemaVersion = 1;
 const differenceConvention = 'shared - isolated';
@@ -37,18 +39,7 @@ export function downloadProfile(
         ),
     ),
   };
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(data, null, 2), '\n'], {
-      type: 'application/json',
-    }),
-  );
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `pattern-engine-${trial.preset}-${mineral}-profile.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadJson(`pattern-engine-${trial.preset}-${mineral}-profile.json`, data);
 }
 
 function sliderValue(value, min, max, scale) {

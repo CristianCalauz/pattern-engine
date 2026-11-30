@@ -9,7 +9,7 @@ use crate::{
     competition,
     gpu::{self, ComputeKernel, Field, Gpu, buffer_binding, entry},
     mixed::{self, Inventory, MixedCell, MixedModel},
-    model::{Mineral, Model, SeedLayout},
+    model::{DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, SeedLayout},
 };
 
 const SIZE: u32 = 64;
@@ -61,6 +61,40 @@ pub fn shared_trial_steps() -> u32 {
 #[wasm_bindgen]
 pub fn profile_sample_count() -> usize {
     PROFILE_SAMPLES
+}
+
+#[wasm_bindgen]
+pub struct WasmBenchmarkProtocol {
+    pub steps: u32,
+    pub grown_steps: u32,
+    pub sample_count: usize,
+    pub rotation_degrees: f32,
+    pub field_tolerance: f32,
+    pub inventory_tolerance: f64,
+}
+
+#[wasm_bindgen]
+pub fn benchmark_protocol() -> WasmBenchmarkProtocol {
+    WasmBenchmarkProtocol {
+        steps: benchmark::STEPS,
+        grown_steps: benchmark::GROWN_STEPS,
+        sample_count: benchmark::SAMPLES,
+        rotation_degrees: DEFAULT_TURN,
+        field_tolerance: benchmark::FIELD_TOLERANCE,
+        inventory_tolerance: benchmark::MASS_TOLERANCE,
+    }
+}
+
+#[wasm_bindgen]
+pub fn benchmark_seed_levels(experiment: &str) -> Result<Vec<f32>, JsValue> {
+    match experiment {
+        "mixed" => Ok(mixed::DEFAULT_LEVELS.to_vec()),
+        "chamber" => Ok(chamber::DEFAULT_LEVELS.to_vec()),
+        name => {
+            selected_mineral(name)?;
+            Ok(vec![DEFAULT_SALT])
+        }
+    }
 }
 
 enum Experiment {

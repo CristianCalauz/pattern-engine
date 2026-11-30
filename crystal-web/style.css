@@ -159,6 +159,7 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .validation.failed { color: #ffd0aa; }
 .bench-scaling { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
 .scaling-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 15px; }
+.scaling-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .scaling-heading p, .scaling-note, .scaling-empty { color: var(--muted); font-size: 0.86rem; }
 .scaling-heading p { margin-top: 1px; }
 .scaling-heading button { white-space: nowrap; }

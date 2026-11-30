@@ -331,3 +331,13 @@ Each validated result updates the chart immediately and becomes available in its
 Chrome completed a fresh halite sweep and a pre-grown three-mineral sweep at 320 pixels. It saw each new chart group before the next measurement finished and confirmed the sweep kept the selected grid and live simulation step. An injected validation failure at 64³ preserved the earlier result for that grid while 33³ and 96³ updated. A separate interruption at 64³ kept the completed 33³ result, and a subsequent single-grid run filled 64³.
 
 All 15 existing single-grid benchmark combinations, the scaling-chart regression checks, 16 Rust tests, and four profile file tests passed.
+
+### Saving browser benchmark measurements
+
+**Download benchmark JSON** writes a version 1 file from the same cache as the scaling chart. It includes the chosen experiment and starting field, the supported grid sizes, and a row for each measured size. Each row records when it was measured, its voxel updates per sample, and the CPU, GPU direct, and GPU tiled summaries at their stored precision. Each summary includes validation and separates elapsed wall time from optional compute-pass timestamps.
+
+The WebAssembly bridge supplies the seed levels, rotation, step counts, sample count, and validation limits from the Rust benchmark constants. The export keeps each grid’s measurement time, so a file can identify measurements retained across partial or interrupted sweeps. Single-grid reports marked invalid remain marked invalid in the file.
+
+Chrome downloaded a full fresh halite sweep on desktop and a partial pre-grown three-mineral report by touch at 320 pixels. Every stored timing and validation value matched the corresponding WebAssembly result. Changing the selected grid or timing view produced a byte-identical export. With adapter timestamps disabled, the download stored `null` for GPU pass time while preserving wall time.
+
+All 15 single-grid browser benchmark combinations, the scaling sweep and profile download regressions, 16 Rust tests, and six file-format tests passed.

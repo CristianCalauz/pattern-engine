@@ -1,4 +1,6 @@
+import { benchmarkPaths, createBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
+import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 
@@ -34,6 +36,7 @@ const slice = el('slice');
 const grid = el('bench-size');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');
+const downloadBenchmark = el('download-benchmark');
 const format = new Intl.NumberFormat('en');
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
@@ -88,6 +91,8 @@ let lab;
 let trialGridEdge;
 let trialSteps;
 let profileSampleCount;
+let benchmarkProtocol;
+let benchmarkSeedLevels;
 let trialSettings;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
@@ -121,6 +126,7 @@ function status() {
 function updateControls() {
   const disabled = !lab || Boolean(activity);
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
+  updateBenchmarkDownload();
   compare.disabled = disabled || layout.value === 'single';
   compareShared.disabled = disabled || !sharedChamber();
   replayButton.disabled = disabled;
@@ -746,23 +752,36 @@ function updateMaterial() {
   updateLabels();
 }
 
-const labels = ['CPU scalar', 'GPU direct', 'GPU tiled'];
-const STEPS = 24;
-const benchmarkFields = {
-  fresh: { name: 'Fresh seed', step: 0 },
-  grown: { name: 'Pre-grown', step: 96 },
-};
+const labels = benchmarkPaths.map(path => path.label);
+const benchmarkFields = { fresh: 'Fresh seed', grown: 'Pre-grown' };
 const showScalingChart = createScalingChart(el('bench-scaling'), labels);
+
+function benchmarkGrids(experiment, field) {
+  return Array.from(grid.options, ({ value }) => {
+    const size = Number(value);
+    const report = benchmarkReports.get(`${experiment}/${value}`);
+    const measurement = report?.fields[field];
+    return {
+      size,
+      workload: size ** 3 * benchmarkProtocol.steps,
+      results: measurement?.samples,
+      measuredAt: measurement?.measuredAt,
+      workgroups: report?.workgroups,
+    };
+  });
+}
+
+function updateBenchmarkDownload() {
+  downloadBenchmark.disabled = !lab || Boolean(activity) ||
+    !benchmarkGrids(mineral.value, startingField.value).some(grid => grid.results);
+}
 
 function showBenchmarkScaling() {
   if (!lab) return;
   const experiment = mineral.value;
   const field = startingField.value;
-  const reports = Array.from(grid.options, ({ value }) => {
-    const size = Number(value);
-    return { size, workload: size ** 3 * STEPS, results: benchmarkReports.get(`${experiment}/${value}`)?.fields[field] };
-  });
-  showScalingChart(minerals[experiment].name, benchmarkFields[field].name, reports);
+  showScalingChart(minerals[experiment].name, benchmarkFields[field], benchmarkGrids(experiment, field));
+  updateBenchmarkDownload();
 }
 
 function showBenchmark() {
@@ -787,8 +806,8 @@ function renderBenchmarkSelection() {
 function reportCard(field, results, workload, longest, workgroups) {
   const card = el('bench-report-template').content.firstElementChild.cloneNode(true);
   card.dataset.field = field;
-  card.querySelector('h4').textContent = benchmarkFields[field].name;
-  card.querySelector('.bench-step').textContent = `Step ${benchmarkFields[field].step}`;
+  card.querySelector('h4').textContent = benchmarkFields[field];
+  card.querySelector('.bench-step').textContent = `Step ${field === 'grown' ? benchmarkProtocol.grown_steps : 0}`;
   const list = card.querySelector('.rows');
   for (const [i, result] of results.entries()) {
     const row = document.createElement('div');
@@ -821,11 +840,11 @@ function reportCard(field, results, workload, longest, workgroups) {
 }
 
 function renderBenchmark({ size, fields, workgroups }) {
-  const workload = size ** 3 * STEPS;
-  const longest = Math.max(...Object.values(fields).flatMap(results => results.map(result => result.median_ms)));
+  const workload = size ** 3 * benchmarkProtocol.steps;
+  const longest = Math.max(...Object.values(fields).flatMap(({ samples }) => samples.map(result => result.median_ms)));
   const cards = Object.keys(benchmarkFields)
     .filter(field => fields[field])
-    .map(field => reportCard(field, fields[field], workload, longest, workgroups));
+    .map(field => reportCard(field, fields[field].samples, workload, longest, workgroups));
   el('workload').textContent = `${format.format(workload)} voxel updates per sample`;
   el('bench-reports').replaceChildren(...cards);
   el('results').hidden = false;
@@ -868,8 +887,8 @@ function cacheBenchmark(active, size, experiment, field, samples) {
     fields: {},
     workgroups: [null, active.direct_workgroup(), active.tiled_workgroup()],
   };
-  report.fields[field] = samples;
-  report.lastMeasured = benchmarkFields[field].name;
+  report.fields[field] = { samples, measuredAt: new Date().toISOString() };
+  report.lastMeasured = benchmarkFields[field];
   benchmarkReports.set(key, report);
 }
 
@@ -897,7 +916,7 @@ runSweep.addEventListener('click', async () => {
   if (runSweep.disabled) return;
   const experiment = mineral.value;
   const field = startingField.value;
-  const workload = `${minerals[experiment].name} · ${benchmarkFields[field].name}`;
+  const workload = `${minerals[experiment].name} · ${benchmarkFields[field]}`;
   const sizes = Array.from(grid.options, option => Number(option.value));
   const failed = [];
   let validated = 0;
@@ -928,6 +947,22 @@ runSweep.addEventListener('click', async () => {
   }
   const validation = failed.length ? ` Validation failed at ${failed.join(', ')}.` : '';
   benchStatus.textContent = `${workload} · ${outcome} ${validated} of ${sizes.length} grids validated.${validation}${reason}`;
+});
+
+downloadBenchmark.addEventListener('click', () => {
+  if (downloadBenchmark.disabled) return;
+  const experiment = mineral.value;
+  const field = startingField.value;
+  const names = sharedChamber() ? sharedPhases() : [experiment];
+  const values = benchmarkSeedLevels(experiment);
+  const levels = Object.fromEntries(names.map((name, i) => [name, values[i]]));
+  const data = createBenchmarkFile({
+    experiment, field, levels,
+    adapter: lab.adapter(),
+    protocol: benchmarkProtocol,
+    grids: benchmarkGrids(experiment, field),
+  });
+  downloadJson(`pattern-engine-${experiment}-${field}-benchmark.json`, data);
 });
 
 function renderComparison(result, name) {
@@ -1170,6 +1205,14 @@ async function start() {
     trialGridEdge = engine.shared_trial_grid_edge();
     trialSteps = engine.shared_trial_steps();
     profileSampleCount = engine.profile_sample_count();
+    const protocol = engine.benchmark_protocol();
+    try {
+      const { steps, grown_steps, sample_count, rotation_degrees, field_tolerance, inventory_tolerance } = protocol;
+      benchmarkProtocol = { steps, grown_steps, sample_count, rotation_degrees, field_tolerance, inventory_tolerance };
+    } finally {
+      protocol.free();
+    }
+    benchmarkSeedLevels = engine.benchmark_seed_levels;
     updateMaterial();
     lab = await engine.create_lab(canvas, ...experimentParameters());
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
