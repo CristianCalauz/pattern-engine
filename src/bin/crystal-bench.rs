@@ -277,7 +277,7 @@ async fn run_fusion(
 
     let fused = gpu.fused_kernels().await?;
     if check {
-        println!("Checking rectangular and reduced halos at both fused workgroup sizes");
+        println!("Checking rectangular, masked, and row loaders at both fused workgroup sizes");
         for (size, angle, steps, wall) in [
             (12, 0.0, 2, true),
             (16, 18.0, 2, true),

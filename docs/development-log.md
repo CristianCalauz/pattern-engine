@@ -395,3 +395,23 @@ The table shows median GPU pass times in milliseconds from the second Vulkan swe
 The 16 × 4 × 4 reduced loader had a longer median pass than the rectangular loader at all five grid sizes in both Vulkan sweeps. On Direct3D 12 at 128³ the rectangular pass took 1.869 ms and the reduced pass took 1.906 ms. The 8 × 4 × 4 Vulkan repeat showed a 0.001 ms improvement at 64³ within the overlapping sample ranges. The reduced loader still visits every padded coordinate and tests its distance before fetching. An exact row loader will test whether assigning lanes directly to the needed cells improves timing.
 
 The native halite regression, all 16 Rust tests, nine file-format and comparison tests, and 15 Chrome benchmark combinations passed.
+
+### Loading the two-step halo by row
+
+The row loader enumerates 52 X spans for each workgroup shape. It lists the central Z planes first, followed by the adjacent and outer planes. For each span, the Y and Z distance from the tile sets how far the row extends in X. Groups of adjacent X lanes load contiguous cells in that span. An independent enumeration matched the masked footprint exactly, with 512 distinct cells for 8 × 4 × 4 and 928 for 16 × 4 × 4.
+
+All six fused variants produced zero field difference from the direct GPU solver across the six fixtures on Vulkan and Direct3D 12. The fixtures include reflecting walls and partial workgroups. The maximum CPU-to-GPU field difference was `4.17e-7` and the largest relative inventory drift was `1.19e-8`.
+
+These are median GPU pass times in milliseconds from the second Vulkan sweep on the RTX 5070 Ti. Each path starts with the same fresh seed and runs 24 growth steps per sample for 11 samples after a warm-up.
+
+| Grid | Direct 32 × 2 × 2 | Rectangular 16 × 4 × 4 | Masked 16 × 4 × 4 | Row 16 × 4 × 4 |
+| --- | ---: | ---: | ---: | ---: |
+| 33³ | 0.042 | 0.041 | 0.043 | 0.046 |
+| 64³ | 0.085 | 0.114 | 0.120 | 0.128 |
+| 96³ | 0.214 | 0.331 | 0.352 | 0.380 |
+| 128³ | 0.484 | 0.749 | 0.798 | 0.862 |
+| 160³ | 1.577 | 1.742 | 1.783 | 1.879 |
+
+The 16 × 4 × 4 row loader trailed the masked loader at all five sizes in both Vulkan sweeps. At 128³ on Direct3D 12, the row pass took 1.973 ms and the masked pass took 1.905 ms. At 160³ on the same backend, the row loader led the masked loader at 3.954 ms versus 4.056 ms, with the rectangular loader at 3.887 ms and direct at 1.832 ms. The next experiment uses a pre-grown field to test whether the amount of active growth changes the ranking.
+
+The native halite regression, all 16 Rust tests, nine file-format and comparison tests, and 15 Chrome benchmark combinations passed.

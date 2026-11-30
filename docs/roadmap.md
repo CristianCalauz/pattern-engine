@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Load the reduced halo a row at a time.** Assign lanes to contiguous X spans of the two-step footprint. Benchmark the row loader against the current masked loader and rectangular tile using the same workgroup sizes and wall fixtures.
+**Benchmark fusion on pre-grown halite.** Start each kernel from the same snapshot after 96 scalar growth steps. Compare pass times with the fresh-seed runs and validate the resulting fields against the CPU and direct GPU solver.
 
 Deployment is deferred during local development.
