@@ -1211,3 +1211,11 @@ The panel displays the saved and local adapter labels, settings, and rates. It s
 When no stored local capture matches, the latest local values remain visible and the panel names the differing settings. Clearing the saved reference returns to the previous and latest local runs. Loading or clearing a reference leaves the active chamber field and controls as they were.
 
 All five previously exported version 1 files passed validation. In Chrome, the saved 160³ Radeon capture at 102.7 steps/s matched a new GeForce capture at 160.0 steps/s. The comparison kept the earlier matching capture after a newer run at 96³, reported differences for an unmatched view, and restored both local columns when cleared. Browser checks covered keyboard access, invalid and oversized files, concurrent reads, and widths down to 320 px. All 35 Deno tests passed.
+
+### Applying saved playback settings
+
+**Apply saved settings** rebuilds the Halite field from the loaded capture and pauses it at step 96. It restores the seed layout, dissolved level, and rotation along with the camera, view mode, slice, batch setting, chart renderer, live interval, and interactive transport setting. The saved camera and playback controls take effect at the end of preparation.
+
+The action reuses the paired-profile field restore path and prepares the GPU-resident chart before replacing the field. It checks that the saved field values and camera fit the live controls. The responsive canvas and chart keep their current pixel dimensions. The panel reports the local and saved sizes when they differ, since those sizes affect the work submitted to the GPU.
+
+In Chrome, both GPUs reproduced their saved 160³ field fingerprints and recorded a local run that matched the loaded capture’s field and view. The checks covered surface mode, GPU-resident and packed charts, interactive transport, and a legacy 65³ grid. Applying during growth restored the saved camera even with camera input during preparation. Invalid control values and a failed GPU chart preparation preserved the prior field. Paired-profile restore still reproduced the 128³, 160³, and 65³ fingerprints, and all 35 Deno tests passed.

@@ -57,6 +57,7 @@ const playbackChartsRate = el('playback-charts-rate');
 const capturePanel = el('playback-capture');
 const recordPlayback = el('record-playback');
 const loadPlaybackCapture = el('load-playback-capture');
+const applyPlaybackCapture = el('apply-playback-capture');
 const clearPlaybackCapture = el('clear-playback-capture');
 const playbackCaptureFile = el('playback-capture-file');
 const captureFileStatus = el('playback-capture-file-status');
@@ -151,6 +152,9 @@ const viewedTrial = () => {
   return viewingDifference() ? 0 : Number(trialView.value);
 };
 const camera = { ...minerals[mineral.value].camera };
+const cameraPitchLimit = 1.23;
+const cameraMinDistance = 1.78;
+const cameraMaxDistance = 5;
 let calciteNormals;
 let lab;
 let appliedFieldSettings;
@@ -217,6 +221,7 @@ function updateControls() {
   capturePanel.hidden = !lab || !halite;
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
   loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = disabled || !halite;
+  applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   transportToggle.disabled = Boolean(playbackCapture);
   el('live-grid-control').hidden = !halite;
   liveGrid.disabled = disabled || !halite;
@@ -357,7 +362,9 @@ function finishPlaybackCapture(task, message) {
 }
 
 function showPlaybackCaptures() {
-  clearPlaybackCapture.hidden = !savedPlaybackCapture;
+  applyPlaybackCapture.hidden = clearPlaybackCapture.hidden = !savedPlaybackCapture;
+  el('apply-playback-help').hidden = !savedPlaybackCapture;
+  applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
 }
 
@@ -462,6 +469,7 @@ playbackCaptureFile.addEventListener('change', async () => {
     if (readId !== captureFileReadId) return;
     savedPlaybackCapture = { name: file.name, report: parsePlaybackCaptureFile(text) };
     captureFileStatus.textContent = `Loaded ${file.name}`;
+    captureStatus.textContent = '';
     showPlaybackCaptures();
   } catch (error) {
     if (readId === captureFileReadId) captureFileStatus.textContent = error.message;
@@ -472,8 +480,61 @@ clearPlaybackCapture.addEventListener('click', () => {
   captureFileReadId++;
   savedPlaybackCapture = undefined;
   captureFileStatus.textContent = '';
+  captureStatus.textContent = '';
   showPlaybackCaptures();
   loadPlaybackCapture.focus();
+});
+
+applyPlaybackCapture.addEventListener('click', async () => {
+  if (applyPlaybackCapture.disabled) return;
+  const { name, report } = savedPlaybackCapture;
+  const { workload, view: savedView, chart } = report;
+  const { yaw, pitch, distance } = savedView.camera;
+  const fieldProblem = savedFieldRestoreProblem(workload);
+  if (fieldProblem) {
+    captureStatus.textContent = fieldProblem;
+    return;
+  }
+  if (Math.abs(yaw) >= 2 * Math.PI || Math.abs(pitch) > cameraPitchLimit ||
+      distance < cameraMinDistance || distance > cameraMaxDistance) {
+    captureStatus.textContent = 'The saved camera falls outside the live orbit and zoom controls.';
+    return;
+  }
+  growing = false;
+  captureFileReadId++;
+  captureFileStatus.textContent = `Loaded ${name}`;
+  captureStatus.textContent = 'Applying saved settings…';
+  if (!visible && !attachmentVisible) view.scrollIntoView({ block: 'start', behavior: 'instant' });
+  try {
+    await analyze('Applying saved settings', async active => {
+      if (chart.renderer === 'resident') {
+        await active.prepare_profile_chart(liveProfileChart.gpuCanvas, true);
+      }
+      await seedSavedHalite(active, workload);
+      await advanceHalite(active, workload.start_step);
+      growthBatch.value = String(report.growth_batch);
+      Object.assign(camera, { yaw, pitch, distance });
+      setCut(savedView.mode !== 'surface', savedView.mode === 'attachment');
+      if (savedView.slice_percent !== null) slice.value = String(savedView.slice_percent);
+      transportToggle.checked = chart.transport;
+      if (chart.sample_interval_ms !== null) liveProfileInterval.value = String(chart.sample_interval_ms);
+      liveProfileNotice.textContent = '';
+      selectAttachmentChart(chart.renderer === 'off' ? 'interactive' : chart.renderer);
+      updateLabels();
+      sizeCanvas();
+      const viewports = [['Canvas', [canvas.width, canvas.height], savedView.viewport_px]];
+      if (chart.viewport_px) viewports.push(['Chart', liveProfileChart.resize(), chart.viewport_px]);
+      const differences = viewports
+        .map(([label, local, saved]) => [label, local.join('×'), saved.join('×')])
+        .filter(([, local, saved]) => local !== saved)
+        .map(([label, local, saved]) => `${label} size is ${local} here and ${saved} in the saved capture.`);
+      captureStatus.textContent = [
+        `Applied saved settings at step ${format.format(stepCount)}.`, ...differences,
+      ].join(' ');
+    });
+  } catch (error) {
+    captureStatus.textContent = `Could not apply saved settings. ${error}`;
+  }
 });
 
 function refreshPlaybackMeter(now) {
@@ -1074,14 +1135,14 @@ function orbit(deltaYaw, deltaPitch) {
   if (playbackCapture) return;
   clearSampling();
   camera.yaw = (camera.yaw + deltaYaw) % (2 * Math.PI);
-  camera.pitch = Math.max(-1.23, Math.min(1.23, camera.pitch + deltaPitch));
+  camera.pitch = Math.max(-cameraPitchLimit, Math.min(cameraPitchLimit, camera.pitch + deltaPitch));
   dirty = true;
 }
 
 function zoom(factor) {
   if (playbackCapture) return;
   clearSampling();
-  camera.distance = Math.max(1.78, Math.min(5.0, camera.distance * factor));
+  camera.distance = Math.max(cameraMinDistance, Math.min(cameraMaxDistance, camera.distance * factor));
   dirty = true;
 }
 
@@ -1572,9 +1633,22 @@ function applySavedField(workload) {
   showBenchmark();
 }
 
+async function seedSavedHalite(active, workload) {
+  const settings = [workload.initial_dissolved_level, workload.rotation_degrees, workload.seed_layout,
+    'halite', Number(calciteLevel.value), Number(fluoriteLevel.value)];
+  if (workload.grid_edge !== haliteGridEdge) {
+    await active.set_halite_grid(workload.grid_edge, ...settings.slice(0, 3));
+  } else {
+    active.reset(...settings);
+  }
+  applySavedField(workload);
+  startFreshField(active, settings);
+  warmStart = false;
+}
+
 async function advanceHalite(active, target, shouldContinue, reportProgress) {
   try {
-    while (stepCount < target && shouldContinue()) {
+    while (stepCount < target && (shouldContinue?.() ?? true)) {
       const steps = Math.min(restoreBatchSteps, target - stepCount);
       await active.advance_halite(steps);
       stepCount += steps;
@@ -1611,16 +1685,7 @@ restorePairedProfile.addEventListener('click', async () => {
         showRestoreStatus('Restore cancelled before reseeding.');
         return;
       }
-      const resize = workload.grid_edge !== haliteGridEdge;
-      if (resize) {
-        await active.set_halite_grid(
-          workload.grid_edge, workload.initial_dissolved_level, workload.rotation_degrees, workload.seed_layout,
-        );
-      }
-      applySavedField(workload);
-      if (resize) startFreshField(active, experimentParameters());
-      else resetField(active);
-      warmStart = false;
+      await seedSavedHalite(active, workload);
       await advanceHalite(active, workload.step, () => !task.cancelled, completed => {
         progress.value = completed;
         stepLabel.textContent = `${format.format(completed)} / ${target} steps`;

@@ -52,6 +52,8 @@ The lab records six-second Halite playback runs from step 96. It shows the two l
 
 The lab validates saved playback captures and compares them with a matching local run. It identifies differences in the starting field and view when the local settings differ. [Saved capture comparison](development-log.md#comparing-saved-playback-captures)
 
-**Apply saved playback settings in the lab.** Use a loaded capture to set the Halite field, camera, batch, and chart controls for a new comparison run.
+The lab applies a loaded capture’s field, camera, batch, and chart settings, then pauses at the recorded starting step. It reports when the current canvas or chart dimensions differ. [Applying saved settings](development-log.md#applying-saved-playback-settings)
+
+**Match rendering dimensions for playback comparisons.** Let a comparison reproduce the saved canvas and chart pixel sizes within the responsive layout.
 
 Deployment is deferred during local development.

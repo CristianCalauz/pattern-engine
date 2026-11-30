@@ -69,6 +69,8 @@ Open **Record playback** below the meter and select **Record 6 seconds** to rebu
 
 Choose **Load saved capture** in the same panel to compare a downloaded playback JSON with a capture from this session. The panel identifies both recorded adapters and selects the most recent local run with a matching field and view. When the settings differ, it shows both sets of rates and identifies the differences. **Clear saved capture** returns to the two local results. [Saved capture comparison](docs/development-log.md#comparing-saved-playback-captures)
 
+Choose **Apply saved settings** to rebuild the Halite grid and seed, restore the camera and slice, and select the recorded batch and chart controls. The chamber pauses at the saved starting step. The panel reports any differences in the current canvas or chart pixel dimensions before you record again. [Applying saved settings](docs/development-log.md#applying-saved-playback-settings)
+
 ## Verify and benchmark the 3D solver
 
 ```sh
