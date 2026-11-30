@@ -1319,3 +1319,11 @@ When the two timed captures match on field and view, the table reports the chang
 One matched 160³ comparison with eight-step batches showed 142.4 ms p95 in the saved Radeon capture and 21.4 ms p95 in the local RTX 5070 Ti capture. The table reported a decrease of 47.9 ms before submission and 73.1 ms from submission to completion.
 
 Chrome checked actual local captures on both GPUs against the downloaded samples. It verified saved-only results, legacy and unfinished captures, mismatched settings, and selection of an earlier matching run. The comparison fit at 320 px, the case-study checks passed, and all 46 Deno tests passed.
+
+### Opening the p95 input from the lab table
+
+The total p95 value and both submission intervals open the timeline for the capture in their column. The lab selects the same nearest-rank input it used to calculate the displayed response, zooms around it, and moves keyboard focus to the slice picker. Opening a value again returns to that input after browsing another one.
+
+Version 2 captures can open their total response on the timeline. Timed captures also link both submission intervals to the same input. Captures with no completed slice inputs show a dash. The saved Radeon example opens input 23, which took 142.4 ms from the slice request to frame completion.
+
+Chrome verified keyboard and pointer navigation for saved and locally recorded captures, including the earlier local result selected for matching settings. It checked focus, repeated selection, the 320 px layout, and downloads. The case-study timeline still selected its p95 input, and all 46 Deno tests passed.

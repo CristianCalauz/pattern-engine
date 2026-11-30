@@ -254,35 +254,40 @@ export function createPlaybackTimeline(target) {
   });
 
   return {
-    show(capture, inputIndex) {
-      if (report === capture) return;
-      report = capture;
-      hasSubmissionTimes =
-        capture.schema_version === sliceSubmissionSchemaVersion;
-      inputs = isScriptedPlaybackCapture(capture)
-        ? capture.slice_inputs.map((input) => ({
-          ...input,
-          frame_submitted_ms: hasSubmissionTimes
-            ? input.frame_submitted_ms
-            : null,
-        }))
-        : [];
-      let longest = -Infinity;
-      let selected = 0;
-      inputPicker.replaceChildren(...inputs.map((input, index) => {
-        if (
-          input.frame_ready_ms !== null &&
-          input.frame_ready_ms - input.input_ms > longest
-        ) {
-          longest = input.frame_ready_ms - input.input_ms;
-          selected = index;
-        }
-        return new Option(inputLabel(input, index), index);
-      }));
-      inputPicker.selectedIndex = inputs[inputIndex] ? inputIndex : selected;
-      controls.hidden = inputs.length === 0;
-      sliceLane.toggleAttribute('data-interactive', inputs.length > 0);
+    show(capture, inputIndex, { inspect = false } = {}) {
+      if (report === capture && !inspect) return;
+      if (report !== capture) {
+        report = capture;
+        hasSubmissionTimes =
+          capture.schema_version === sliceSubmissionSchemaVersion;
+        inputs = isScriptedPlaybackCapture(capture)
+          ? capture.slice_inputs.map((input) => ({
+            ...input,
+            frame_submitted_ms: hasSubmissionTimes
+              ? input.frame_submitted_ms
+              : null,
+          }))
+          : [];
+        let longest = -Infinity;
+        let selected = 0;
+        inputPicker.replaceChildren(...inputs.map((input, index) => {
+          if (
+            input.frame_ready_ms !== null &&
+            input.frame_ready_ms - input.input_ms > longest
+          ) {
+            longest = input.frame_ready_ms - input.input_ms;
+            selected = index;
+          }
+          return new Option(inputLabel(input, index), index);
+        }));
+        inputPicker.selectedIndex = selected;
+        controls.hidden = inputs.length === 0;
+        sliceLane.toggleAttribute('data-interactive', inputs.length > 0);
+      }
+      if (inputs[inputIndex]) inputPicker.selectedIndex = inputIndex;
+      if (inspect) windowPicker.value = 'input';
       draw();
+      if (inspect) inputPicker.focus({ preventScroll: true });
     },
   };
 }

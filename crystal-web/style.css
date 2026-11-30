@@ -99,6 +99,16 @@ h1 em { color: var(--amber); }
 .playback-capture table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--ink); }
 .playback-capture th, .playback-capture td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
 .playback-capture td { font-variant-numeric: tabular-nums; }
+.playback-p95 {
+  min-height: 24px;
+  border: 0;
+  padding: 0;
+  color: var(--mint);
+  background: transparent;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 #playback-capture-status:empty, #playback-capture-file-status:empty, #playback-size-status:empty { display: none; }
 #playback-capture-file-status { overflow-wrap: anywhere; }
 .playback-size-option { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--ink); }

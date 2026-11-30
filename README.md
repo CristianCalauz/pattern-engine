@@ -83,6 +83,8 @@ New scripted captures show **Input to submission** and **Submission to completio
 
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 
+Select a p95 value in the lab’s comparison table to open its capture timeline and zoom to the input that produced it. [Inspecting p95 from the comparison](docs/development-log.md#opening-the-p95-input-from-the-lab-table)
+
 The case study uses a second set of 32 matched captures to compare both intervals at p95 across batch settings. You can inspect the exact input from any repeat or download its timed capture. [P95 frame timing comparison](http://127.0.0.1:8080/paired-profile-study.html#slice-frame-timing) · [Measurement method](docs/development-log.md#comparing-frame-timing-across-batch-modes)
 
 With the local server running, pass an individual scripted capture to the runner to repeat the batch comparison. It opens a disposable Chrome session, applies the saved settings and render sizes, and exports the completed captures. The runner accepts `--repeats=N` and `--adapter-luid=HIGH,LOW` on Windows.

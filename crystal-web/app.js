@@ -440,7 +440,7 @@ function showPlaybackCaptures() {
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
   const selected = playbackTimeline && playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
-  playbackTimelineChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
+  playbackTimelineChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report, inspectPlaybackP95);
   playbackTimelinePanel.hidden = playbackTimelineChoices.length === 0;
   el('playback-timeline-controls').hidden = playbackTimelineChoices.length < 2;
   playbackTimelineChoice.replaceChildren(...playbackTimelineChoices.map(({ label }, index) => new Option(label, index)));
@@ -449,15 +449,24 @@ function showPlaybackCaptures() {
   showPlaybackTimeline();
 }
 
-function showPlaybackTimeline() {
+function showPlaybackTimeline(inputIndex) {
   const report = playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
   if (!playbackTimelinePanel.open || !report) return;
   playbackTimeline ??= createPlaybackTimeline(el('playback-timeline-view'));
-  playbackTimeline.show(report);
+  playbackTimeline.show(report, inputIndex, { inspect: inputIndex !== undefined });
 }
 
-playbackTimelinePanel.addEventListener('toggle', showPlaybackTimeline);
-playbackTimelineChoice.addEventListener('change', showPlaybackTimeline);
+function inspectPlaybackP95(report, inputIndex) {
+  const choice = playbackTimelineChoices.findIndex((column) => column.report === report);
+  if (choice < 0) return;
+  playbackTimelineChoice.selectedIndex = choice;
+  playbackTimelinePanel.open = true;
+  showPlaybackTimeline(inputIndex);
+  playbackTimelinePanel.scrollIntoView({ block: 'start' });
+}
+
+playbackTimelinePanel.addEventListener('toggle', () => showPlaybackTimeline());
+playbackTimelineChoice.addEventListener('change', () => showPlaybackTimeline());
 
 function scheduleSliceInput(task, index = 0) {
   const input = captureSlicePlan[index];

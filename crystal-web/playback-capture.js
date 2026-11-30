@@ -340,10 +340,6 @@ export function playbackCapturesMatch(previous, latest) {
 
 const rate = (value) => value === null ? '—' : value.toFixed(1);
 const milliseconds = (value) => value == null ? '—' : value.toFixed(1) + ' ms';
-const latency = (report, key) =>
-  milliseconds(
-    isScriptedPlaybackCapture(report) ? report.slice_response[key] : null,
-  );
 const signedMilliseconds = new Intl.NumberFormat('en', {
   signDisplay: 'exceptZero',
   minimumFractionDigits: 1,
@@ -371,15 +367,19 @@ function playbackCaptureColumns(reports, saved) {
   return columns;
 }
 
-export function renderPlaybackCaptures(target, reports, saved) {
+export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
   const columns = playbackCaptureColumns(reports, saved);
   target.replaceChildren();
   if (!columns.length) return columns;
-  const phases = columns.map(({ report }) =>
-    report.schema_version === sliceSubmissionSchemaVersion
+  const timings = columns.map(({ report }) => {
+    if (!isScriptedPlaybackCapture(report)) return {};
+    const phases = report.schema_version === sliceSubmissionSchemaVersion
       ? p95SlicePhases(report)
-      : null
-  );
+      : null;
+    const response = phases ??
+      nearestRank(rankedSliceResponses(report.slice_inputs), 0.95);
+    return { phases, response };
+  });
   const table = document.createElement('table');
   table.createCaption().append('Recorded playback');
   table.caption.className = 'sr-only';
@@ -443,30 +443,58 @@ export function renderPlaybackCaptures(target, reports, saved) {
             ? `${report.slice_response.completed} of ${report.slice_response.requested} completed`
             : 'Fixed view',
       ],
-      ['Median slice response', (report) => latency(report, 'median_ms')],
-      ['P95 slice response', (report) => latency(report, 'p95_ms')],
+      ['Median slice response', (report) =>
+        milliseconds(
+          isScriptedPlaybackCapture(report)
+            ? report.slice_response.median_ms
+            : null,
+        )],
+      ['P95 slice response', (_, timing) => timing.response?.total, true],
     );
   }
-  if (phases.some(Boolean)) {
+  if (timings.some(({ phases }) => phases)) {
     metrics.push(
       [
         'Input to submission at p95',
-        (_, phase) => milliseconds(phase?.beforeSubmission),
+        (_, timing) => timing.phases?.beforeSubmission,
+        true,
       ],
       [
         'Submission to completion at p95',
-        (_, phase) => milliseconds(phase?.afterSubmission),
+        (_, timing) => timing.phases?.afterSubmission,
+        true,
       ],
     );
   }
-  for (const [label, value] of metrics) {
+  for (const [label, read, inspectable] of metrics) {
     const row = body.insertRow();
     const cell = document.createElement('th');
     cell.scope = 'row';
     cell.textContent = label;
     row.append(cell);
-    for (const [index, { report }] of columns.entries()) {
-      row.insertCell().textContent = value(report, phases[index]);
+    for (const [index, column] of columns.entries()) {
+      const cell = row.insertCell();
+      const timing = timings[index];
+      const value = read(column.report, timing);
+      const text = inspectable ? milliseconds(value) : value;
+      if (inspectable && value != null && inspectP95) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'playback-p95';
+        button.textContent = text;
+        button.setAttribute(
+          'aria-label',
+          'Inspect ' + text + ' ' + label.toLowerCase() +
+            ' for ' + column.label.toLowerCase() + ' capture',
+        );
+        button.addEventListener(
+          'click',
+          () => inspectP95(column.report, timing.response.index),
+        );
+        cell.append(button);
+      } else {
+        cell.textContent = text;
+      }
     }
   }
   const downloads = document.createElement('div');
@@ -496,7 +524,7 @@ export function renderPlaybackCaptures(target, reports, saved) {
         previous.rates.growth_steps_per_second;
       note.textContent = 'Change in growth throughput ' +
         (delta > 0 ? '+' : '') + rate(delta) + ' steps/s';
-      const [firstPhase, secondPhase] = phases;
+      const [firstPhase, secondPhase] = timings.map(({ phases }) => phases);
       if (firstPhase && secondPhase) {
         const timing = document.createElement('p');
         const before = secondPhase.beforeSubmission -

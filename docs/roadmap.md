@@ -68,6 +68,8 @@ The case study splits p95 response at submission for four batch settings on both
 
 The lab shows both p95 intervals side by side and reports signed changes for matching timed captures. [Lab timing comparison](development-log.md#comparing-submission-timing-in-the-lab)
 
-**Open the p95 response from the lab comparison.** Let visitors select a p95 value to inspect that exact input in the corresponding capture timeline.
+The lab’s p95 values open the exact recorded input in the corresponding capture timeline. [P95 timeline navigation](development-log.md#opening-the-p95-input-from-the-lab-table)
+
+**Measure response to rapid slice input.** Add a burst sequence and track which requests reach a completed frame under higher interaction load.
 
 Deployment is deferred during local development.
