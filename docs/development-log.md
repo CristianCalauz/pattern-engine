@@ -861,3 +861,11 @@ Chrome 158.0.8127.37 ran on the RTX 5070 Ti with Direct3D 12. Each grid had thre
 Fusion shortened the GPU span in 46 of 48 matched run and field comparisons. The median paired reduction was 28.2% at 33³, 22.3% at 64³, 15.6% at 65³, and 13.3% at 96³. The two slower measurements were a grown single seed at 64³ and a fresh single seed at 96³. Standard-browser chart medians ranged from 1.2 ms faster to 1.3 ms slower. Both WGSL paths matched every attachment layer count exactly and passed the scalar flow check at every interface. Both reflecting walls stayed at zero.
 
 The Wasm build and all 11 Deno tests passed. Standard Chrome validated both profiles at the supported bounds of 12³ and 160³. The four existing browser benchmark modes validated at the default 64³, and the live staging, saved profile replay, and 15 solver benchmark combinations passed.
+
+### Showing profile scaling in the lab
+
+The paired profile benchmark now has independent grid and field controls. All 16 combinations use the values from the same Chrome scaling sweep, including the updated 64³ measurements. The GPU span uses a fixed 0–40 µs scale, and the chart update uses 0–5 ms, so the same bar length has the same meaning across fields and grid sizes. Each field shows the exact layer count validation, the number of flow interfaces checked, and the maximum absolute flow error.
+
+The dispatch card shows X and Z workgroups per layer and the size of the packed staging map. Compare 64³ and 65³ to see the jump from 64 to 99 tiles per layer. The two rows of 32 lanes show where the corner tile falls inside the field. The 64³ and 96³ corner tiles use all 64 lanes. At 33³ and 65³, only one lane in the corner tile is inside the field.
+
+Chrome verified the timings, validation, and dispatch geometry for all 16 combinations against the 24 scaling reports. Keyboard navigation, layouts down to 320 px, and the recorded panel with WebGPU disabled passed. The existing attachment reduction panel, live paired staging, and all 11 Deno tests also passed.

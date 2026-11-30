@@ -216,15 +216,26 @@
             <summary id="paired-profile-benchmark-title">Paired profile benchmark</summary>
             <div class="attachment-benchmark-body">
               <div class="attachment-benchmark-header">
-                <p><strong>Recorded on GeForce RTX 5070 Ti</strong><br>64³ halite · Chrome 158 · Direct3D 12</p>
-                <label for="paired-profile-field">Recorded field
-                  <select id="paired-profile-field">
-                    <option value="single-fresh">Single seed · Step 0</option>
-                    <option value="single-grown">Single seed · Step 96</option>
-                    <option value="pair-fresh">Nearby pair · Step 0</option>
-                    <option value="pair-grown">Nearby pair · Step 96</option>
-                  </select>
-                </label>
+                <p><strong>Recorded on GeForce RTX 5070 Ti</strong><br>Halite · Chrome 158 · Direct3D 12</p>
+                <div class="profile-benchmark-filters">
+                  <fieldset id="paired-profile-grid" class="profile-grid-options">
+                    <legend>Recorded grid</legend>
+                    <div>
+                      <label><input class="sr-only" type="radio" name="paired-profile-grid" value="33"><span>33³</span></label>
+                      <label><input class="sr-only" type="radio" name="paired-profile-grid" value="64" checked><span>64³</span></label>
+                      <label><input class="sr-only" type="radio" name="paired-profile-grid" value="65"><span>65³</span></label>
+                      <label><input class="sr-only" type="radio" name="paired-profile-grid" value="96"><span>96³</span></label>
+                    </div>
+                  </fieldset>
+                  <label for="paired-profile-field">Recorded field
+                    <select id="paired-profile-field">
+                      <option value="single-fresh">Single seed · Step 0</option>
+                      <option value="single-grown">Single seed · Step 96</option>
+                      <option value="pair-fresh">Nearby pair · Step 0</option>
+                      <option value="pair-grown">Nearby pair · Step 96</option>
+                    </select>
+                  </label>
+                </div>
               </div>
               <div class="attachment-timings">
                 <section class="attachment-timing" aria-label="GPU compute span" data-metric="gpuSpan">
@@ -238,7 +249,7 @@
                     <span>Fused tile + merge</span><strong></strong>
                     <div class="attachment-timing-track" aria-hidden="true"></div>
                   </div>
-                  <div class="attachment-timing-axis" aria-hidden="true"><span>0</span><span>15 µs</span></div>
+                  <div class="attachment-timing-axis" aria-hidden="true"><span>0</span><span>40 µs</span></div>
                 </section>
                 <section class="attachment-timing" aria-label="Paired chart update timing" data-metric="chart">
                   <h3>Chart update</h3>
@@ -254,8 +265,21 @@
                   <div class="attachment-timing-axis" aria-hidden="true"><span>0</span><span>5 ms</span></div>
                 </section>
               </div>
-              <p class="attachment-timing-note">Bars span three run medians per metric, with 21 timed samples per path in each run. Both paths use one 516-byte staging map.</p>
-              <p class="attachment-benchmark-validation" role="status" aria-atomic="true">Both paths matched all 64 layer counts exactly and passed scalar validation at all 65 interfaces, with zero flow at both walls. Largest absolute flow error for this field <strong id="paired-profile-error"></strong>.</p>
+              <p class="attachment-timing-note">Bars show the range of three run medians on fixed scales. Each run used 21 timed samples per path.</p>
+              <section class="profile-dispatch" aria-labelledby="profile-dispatch-title">
+                <div>
+                  <h3 id="profile-dispatch-title">32 × 2 tile dispatch</h3>
+                  <dl class="profile-dispatch-stats">
+                    <div><dt>Tiles per layer</dt><dd><strong id="paired-profile-tiles"></strong> (<span id="paired-profile-dispatch"></span>)</dd></div>
+                    <div><dt>Staging map</dt><dd><strong id="paired-profile-bytes"></strong> bytes</dd></div>
+                  </dl>
+                </div>
+                <div class="profile-corner">
+                  <p><strong>Corner tile</strong> · <span id="paired-profile-corner-lanes"></span> of 64 lanes in bounds</p>
+                  <div class="profile-corner-grid" aria-hidden="true"><div></div><div></div></div>
+                </div>
+              </section>
+              <p class="attachment-benchmark-validation" role="status" aria-atomic="true">Both paths matched all <span id="paired-profile-layers"></span> layer counts exactly and passed scalar validation at all <span id="paired-profile-interfaces"></span> interfaces, with zero flow at both walls. Largest absolute flow error <strong id="paired-profile-error"></strong>.</p>
               <section class="profile-fusion" aria-labelledby="profile-fusion-title">
                 <h3 id="profile-fusion-title">How fusion shares field reads</h3>
                 <div class="profile-fusion-layout">
