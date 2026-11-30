@@ -51,10 +51,12 @@ export function createProfileChartView(viewport) {
     show(id) {
       for (const mode of modes) canvases[mode.id].hidden = id !== mode.id;
     },
-    resize() {
+    resize(size) {
       const ratio = Math.min(devicePixelRatio || 1, 2);
-      const width = Math.round(viewport.clientWidth * ratio);
-      const height = Math.round(viewport.clientHeight * ratio);
+      const [width, height] = size ?? [
+        Math.round(viewport.clientWidth * ratio),
+        Math.round(viewport.clientHeight * ratio),
+      ];
       if (width && height) {
         for (const canvas of Object.values(canvases)) {
           if (canvas.width !== width) canvas.width = width;

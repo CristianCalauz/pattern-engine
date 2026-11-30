@@ -71,6 +71,8 @@ Choose **Load saved capture** in the same panel to compare a downloaded playback
 
 Choose **Apply saved settings** to rebuild the Halite grid and seed, restore the camera and slice, and select the recorded batch and chart controls. The chamber pauses at the saved starting step. The panel reports any differences in the current canvas or chart pixel dimensions before you record again. [Applying saved settings](docs/development-log.md#applying-saved-playback-settings)
 
+Enable **Use saved render sizes** to match the loaded capture’s canvas and live chart pixel dimensions. The previews fit the available space while the renderer uses the saved dimensions. A capture without a live chart supplies only the canvas size. Uncheck the option, replace the reference, or clear it to return to responsive render sizes. [Matching saved render sizes](docs/development-log.md#matching-saved-playback-render-sizes)
+
 ## Verify and benchmark the 3D solver
 
 ```sh

@@ -1219,3 +1219,11 @@ All five previously exported version 1 files passed validation. In Chrome, the s
 The action reuses the paired-profile field restore path and prepares the GPU-resident chart before replacing the field. It checks that the saved field values and camera fit the live controls. The responsive canvas and chart keep their current pixel dimensions. The panel reports the local and saved sizes when they differ, since those sizes affect the work submitted to the GPU.
 
 In Chrome, both GPUs reproduced their saved 160³ field fingerprints and recorded a local run that matched the loaded capture’s field and view. The checks covered surface mode, GPU-resident and packed charts, interactive transport, and a legacy 65³ grid. Applying during growth restored the saved camera even with camera input during preparation. Invalid control values and a failed GPU chart preparation preserved the prior field. Paired-profile restore still reproduced the 128³, 160³, and 65³ fingerprints, and all 35 Deno tests passed.
+
+### Matching saved playback render sizes
+
+Playback comparisons include render dimensions because the scene and chart renderers do work per pixel. **Use saved render sizes** submits the saved scene size to the chamber renderer and uses the saved chart size for either live profile renderer. The setting redraws the current Halite field at its existing step. Captures without a live chart supply only the scene size. Imported dimensions must fit the lab’s existing render size bounds.
+
+The page centers each preview and scales it to fit while preserving the render aspect ratio. The chart axes follow the fitted image and the slice probe uses the fitted canvas coordinates. Turning off the setting, replacing or clearing the reference, or leaving Halite restores responsive sizing.
+
+Chrome recorded a six-second run on both the GeForce RTX 5070 Ti and integrated Radeon with an 833 × 468 scene and an 815 × 242 GPU-resident chart. Both reports matched the saved Radeon capture from a different window size and device pixel ratio. Checks also confirmed that the packed readback chart used the saved dimensions and that the mobile layout and keyboard probe worked at widths down to 320 CSS px. All 38 Deno tests passed.

@@ -71,6 +71,11 @@
               <progress id="playback-capture-progress" aria-label="Recording progress" max="6" value="0" hidden></progress>
             </div>
             <p id="apply-playback-help" hidden>Applying replaces the field and pauses it at the saved starting step.</p>
+            <label id="playback-size-option" class="playback-size-option" hidden>
+              <input id="match-playback-sizes" type="checkbox" aria-describedby="playback-size-status" disabled>
+              Use saved render sizes
+            </label>
+            <p role="status" id="playback-size-status"></p>
             <p role="status" id="playback-capture-status"></p>
             <p role="status" id="playback-capture-file-status"></p>
             <div id="playback-capture-results"></div>

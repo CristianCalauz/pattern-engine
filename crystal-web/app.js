@@ -11,6 +11,7 @@ import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapt
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
 import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
+import { fitRenderBox, savedRenderSizes, sceneWidthLimit } from './render-sizing.js';
 import { createTransportPlot } from './transport-profile.js';
 
 const el = id => document.getElementById(id);
@@ -61,6 +62,8 @@ const applyPlaybackCapture = el('apply-playback-capture');
 const clearPlaybackCapture = el('clear-playback-capture');
 const playbackCaptureFile = el('playback-capture-file');
 const captureFileStatus = el('playback-capture-file-status');
+const matchPlaybackSizes = el('match-playback-sizes');
+const playbackSizeStatus = el('playback-size-status');
 const cancelPlayback = el('cancel-playback');
 const captureProgress = el('playback-capture-progress');
 const captureStatus = el('playback-capture-status');
@@ -187,6 +190,7 @@ let nextPlaybackRefresh = 0;
 let playbackCapture;
 const playbackCaptures = [];
 let savedPlaybackCapture;
+let matchedRenderSizes;
 let captureFileReadId = 0;
 let visible = true;
 let attachmentVisible = false;
@@ -222,6 +226,7 @@ function updateControls() {
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
   loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = disabled || !halite;
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
+  matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
   transportToggle.disabled = Boolean(playbackCapture);
   el('live-grid-control').hidden = !halite;
   liveGrid.disabled = disabled || !halite;
@@ -255,6 +260,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   finishPlaybackCapture(playbackCapture, 'Recording stopped. The graphics device disconnected.');
   resetPlaybackRates();
   playbackMeter.hidden = true;
+  setMatchedRenderSizes(undefined);
   trialSettings = undefined;
   clearSampling();
   attachmentReference = undefined;
@@ -284,15 +290,69 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
 }
 
 function sizeCanvas() {
-  const ratio = Math.min(devicePixelRatio || 1, 1.4, 1050 / Math.max(1, view.clientWidth));
-  const width = Math.max(1, Math.round(view.clientWidth * ratio));
-  const height = Math.max(1, Math.round(view.clientHeight * ratio));
+  let size = matchedRenderSizes?.canvas;
+  if (!size) {
+    const ratio = Math.min(devicePixelRatio || 1, 1.4, sceneWidthLimit / Math.max(1, view.clientWidth));
+    size = [
+      Math.max(1, Math.round(view.clientWidth * ratio)),
+      Math.max(1, Math.round(view.clientHeight * ratio)),
+    ];
+  }
+  const [width, height] = size;
   if (width !== canvas.width || height !== canvas.height) {
     canvas.width = width;
     canvas.height = height;
     lab?.resize(width, height);
   }
 }
+
+function fitRenderTarget(container, size) {
+  if (!size) {
+    delete container.dataset.fixedRender;
+    return;
+  }
+  const { left, top, width, height } = fitRenderBox([container.clientWidth, container.clientHeight], size);
+  container.style.setProperty('--render-left', `${left}px`);
+  container.style.setProperty('--render-top', `${top}px`);
+  container.style.setProperty('--render-width', `${width}px`);
+  container.style.setProperty('--render-height', `${height}px`);
+  container.dataset.fixedRender = '';
+}
+
+function sizeLivePlaybackChart() {
+  return liveProfileChart.resize(matchedRenderSizes?.chart ?? undefined);
+}
+
+function setMatchedRenderSizes(sizes) {
+  const changed = matchedRenderSizes !== sizes;
+  matchedRenderSizes = sizes;
+  matchPlaybackSizes.checked = Boolean(sizes);
+  playbackSizeStatus.textContent = sizes ? [
+    `Canvas ${sizes.canvas.join('×')} px`, sizes.chart && `live chart ${sizes.chart.join('×')} px`,
+  ].filter(Boolean).join(' · ') : '';
+  if (!changed) return;
+  fitRenderTarget(view, sizes?.canvas);
+  fitRenderTarget(liveProfilePreview, sizes?.chart);
+  resetPlaybackHistory();
+  clearSampling();
+  resetAttachmentProfile();
+  dirty = true;
+}
+
+matchPlaybackSizes.addEventListener('change', () => {
+  if (matchPlaybackSizes.disabled) return;
+  if (!matchPlaybackSizes.checked) {
+    setMatchedRenderSizes(undefined);
+    return;
+  }
+  const sizes = savedRenderSizes(savedPlaybackCapture.report);
+  if (sizes) {
+    setMatchedRenderSizes(sizes);
+  } else {
+    matchPlaybackSizes.checked = false;
+    playbackSizeStatus.textContent = 'The saved sizes exceed the lab’s render limits.';
+  }
+});
 
 function experimentParameters() {
   return [Number(salt.value), Number(rotation.value), layout.value, mineral.value,
@@ -364,7 +424,9 @@ function finishPlaybackCapture(task, message) {
 function showPlaybackCaptures() {
   applyPlaybackCapture.hidden = clearPlaybackCapture.hidden = !savedPlaybackCapture;
   el('apply-playback-help').hidden = !savedPlaybackCapture;
+  el('playback-size-option').hidden = !savedPlaybackCapture;
   applyPlaybackCapture.disabled = loadPlaybackCapture.disabled || !savedPlaybackCapture;
+  matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
   renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report);
 }
 
@@ -397,7 +459,7 @@ function updatePlaybackCapture() {
       chart: {
         renderer,
         sample_interval_ms: liveChart ? attachmentProfile.intervalMs : null,
-        viewport_px: liveChart ? liveProfileChart.resize() : null,
+        viewport_px: liveChart ? sizeLivePlaybackChart() : null,
         transport: renderer === 'interactive' && transportToggle.checked,
       },
     };
@@ -468,6 +530,7 @@ playbackCaptureFile.addEventListener('change', async () => {
     const text = await file.text();
     if (readId !== captureFileReadId) return;
     savedPlaybackCapture = { name: file.name, report: parsePlaybackCaptureFile(text) };
+    setMatchedRenderSizes(undefined);
     captureFileStatus.textContent = `Loaded ${file.name}`;
     captureStatus.textContent = '';
     showPlaybackCaptures();
@@ -479,6 +542,7 @@ playbackCaptureFile.addEventListener('change', async () => {
 clearPlaybackCapture.addEventListener('click', () => {
   captureFileReadId++;
   savedPlaybackCapture = undefined;
+  setMatchedRenderSizes(undefined);
   captureFileStatus.textContent = '';
   captureStatus.textContent = '';
   showPlaybackCaptures();
@@ -522,15 +586,16 @@ applyPlaybackCapture.addEventListener('click', async () => {
       selectAttachmentChart(chart.renderer === 'off' ? 'interactive' : chart.renderer);
       updateLabels();
       sizeCanvas();
-      const viewports = [['Canvas', [canvas.width, canvas.height], savedView.viewport_px]];
-      if (chart.viewport_px) viewports.push(['Chart', liveProfileChart.resize(), chart.viewport_px]);
-      const differences = viewports
-        .map(([label, local, saved]) => [label, local.join('×'), saved.join('×')])
-        .filter(([, local, saved]) => local !== saved)
-        .map(([label, local, saved]) => `${label} size is ${local} here and ${saved} in the saved capture.`);
-      captureStatus.textContent = [
-        `Applied saved settings at step ${format.format(stepCount)}.`, ...differences,
-      ].join(' ');
+      if (!matchedRenderSizes) {
+        const viewports = [['Canvas', [canvas.width, canvas.height], savedView.viewport_px]];
+        if (chart.viewport_px) viewports.push(['Chart', sizeLivePlaybackChart(), chart.viewport_px]);
+        playbackSizeStatus.textContent = viewports
+          .map(([label, local, saved]) => [label, local.join('×'), saved.join('×')])
+          .filter(([, local, saved]) => local !== saved)
+          .map(([label, local, saved]) => `${label} size is ${local} here and ${saved} in the saved capture.`)
+          .join(' ');
+      }
+      captureStatus.textContent = `Applied saved settings at step ${format.format(stepCount)}.`;
     });
   } catch (error) {
     captureStatus.textContent = `Could not apply saved settings. ${error}`;
@@ -718,7 +783,7 @@ function updateFrame(now) {
     const profile = attachmentProfile;
     const sampling = Boolean(profile && !attachmentWork && now >= profile.nextAt &&
       (steps || profile.nextAt === -Infinity));
-    const liveSize = sampling && profile.mode !== 'interactive' ? liveProfileChart.resize() : undefined;
+    const liveSize = sampling && profile.mode !== 'interactive' ? sizeLivePlaybackChart() : undefined;
     let measure = sampling && (!liveSize || liveSize.every(Boolean));
     if (adaptive) {
       steps = adaptive.choose(measure, cut && sliceChanged);
@@ -819,6 +884,7 @@ layout.addEventListener('change', () => {
   resetSettings();
 });
 mineral.addEventListener('change', () => {
+  if (mineral.value !== 'halite') setMatchedRenderSizes(undefined);
   layout.value = layouts[mineral.value];
   Object.assign(camera, minerals[mineral.value].camera);
   updateMaterial();
@@ -975,8 +1041,15 @@ function signed(value, digits) {
 }
 
 function positionMarker(marker, selection) {
-  marker.style.left = `${100 * selection.x}%`;
-  marker.style.top = `${100 * selection.y}%`;
+  if (matchedRenderSizes) {
+    const rect = canvas.getBoundingClientRect();
+    const bounds = view.getBoundingClientRect();
+    marker.style.left = `${rect.left - bounds.left + rect.width * selection.x}px`;
+    marker.style.top = `${rect.top - bounds.top + rect.height * selection.y}px`;
+  } else {
+    marker.style.left = `${100 * selection.x}%`;
+    marker.style.top = `${100 * selection.y}%`;
+  }
   marker.hidden = false;
 }
 
@@ -1206,11 +1279,20 @@ canvas.addEventListener('keydown', event => {
   event.preventDefault();
 });
 
-new ResizeObserver(() => {
-  if (playbackCapture?.window) finishPlaybackCapture(playbackCapture, 'Recording stopped. The view changed size.');
-  clearSampling();
-  dirty = true;
-}).observe(view);
+const renderObserver = new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    if (target === view) {
+      if (playbackCapture?.window) finishPlaybackCapture(playbackCapture, 'Recording stopped. The view changed size.');
+      clearSampling();
+      dirty = true;
+      if (matchedRenderSizes) fitRenderTarget(view, matchedRenderSizes.canvas);
+    } else if (matchedRenderSizes?.chart) {
+      fitRenderTarget(liveProfilePreview, matchedRenderSizes.chart);
+    }
+  }
+});
+renderObserver.observe(view);
+renderObserver.observe(liveProfilePreview);
 globalThis.addEventListener('resize', () => {
   if (playbackCapture?.window) finishPlaybackCapture(playbackCapture, 'Recording stopped. The view changed size.');
 });

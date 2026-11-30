@@ -56,6 +56,17 @@ h1 em { color: var(--amber); }
 .view.difference-view canvas, .view.attachment-view canvas { cursor: crosshair; }
 .view canvas:active { cursor: grabbing; }
 .view canvas:focus-visible { outline-offset: -3px; }
+.view[data-fixed-render] #scene,
+#live-paired-preview[data-fixed-render] > canvas {
+  inset: var(--render-top) auto auto var(--render-left);
+  width: var(--render-width);
+  height: var(--render-height);
+}
+#live-paired-preview[data-fixed-render] .resident-chart-axes {
+  inset: var(--render-top) auto auto calc(var(--render-left) + var(--render-width) * 0.045);
+  width: calc(var(--render-width) * 0.94);
+  height: var(--render-height);
+}
 .still { object-fit: cover; background: radial-gradient(ellipse at center, #25382d, #0b1814 72%); }
 .viewport-top { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
 .state, .grid-label, .legend { background: #101c17e8; border: 1px solid #465a48; padding: 5px 8px; border-radius: 5px; }
@@ -88,8 +99,10 @@ h1 em { color: var(--amber); }
 .playback-capture table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--ink); }
 .playback-capture th, .playback-capture td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
 .playback-capture td { font-variant-numeric: tabular-nums; }
-#playback-capture-status:empty, #playback-capture-file-status:empty { display: none; }
+#playback-capture-status:empty, #playback-capture-file-status:empty, #playback-size-status:empty { display: none; }
 #playback-capture-file-status { overflow-wrap: anywhere; }
+.playback-size-option { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--ink); }
+.playback-size-option input { accent-color: var(--mint); }
 .attachment-summary { flex: 1 1 100%; min-width: 0; display: grid; gap: 7px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
 .interactive-attachment-profile, .live-paired-profile { display: grid; gap: 7px; min-width: 0; }
 .live-paired-controls { display: flex; flex-wrap: wrap; gap: 5px 14px; align-items: center; }

@@ -54,6 +54,8 @@ The lab validates saved playback captures and compares them with a matching loca
 
 The lab applies a loaded capture’s field, camera, batch, and chart settings, then pauses at the recorded starting step. It reports when the current canvas or chart dimensions differ. [Applying saved settings](development-log.md#applying-saved-playback-settings)
 
-**Match rendering dimensions for playback comparisons.** Let a comparison reproduce the saved canvas and chart pixel sizes within the responsive layout.
+The lab can use a saved playback capture’s canvas and live chart pixel dimensions while fitting both previews to the responsive layout. [Matching saved render sizes](development-log.md#matching-saved-playback-render-sizes)
+
+**Measure slice response during live playback.** Add a repeatable sequence of slice inputs to the lab and report completed-frame latency alongside growth throughput at matched rendering dimensions.
 
 Deployment is deferred during local development.
