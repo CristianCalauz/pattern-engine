@@ -4,7 +4,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 ## Current baseline
 
-The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The cutaway and live inventory report expose each mineral’s dissolved field and balance. The native benchmark and browser use the same WGSL growth kernels. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The cutaway and live inventory report expose each mineral’s dissolved field and balance. The native benchmark and browser use the same WGSL growth kernels. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
 ## First milestone
 
@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Profile the three-mineral stencil.** Compare Vulkan and Direct3D 12 at matched grid sizes, then test storage layouts and workgroup shapes against the validated three-mineral baseline. Use per-kernel GPU timings to find where the additional time comes from.
+**Show how growth changes GPU performance in the lab.** Add fresh and pre-grown benchmark scenarios to the browser. Use identical input fields for the CPU, direct GPU, and tiled GPU runs. Present the timing and inventory checks together so visitors can compare how grid size and starting state affect both GPU paths.
 
 Deployment is deferred during local development.

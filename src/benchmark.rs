@@ -118,15 +118,21 @@ pub async fn run_chamber(
         &initial,
         [&kernels[0], &kernels[1]],
         |source, scratch| model.advance(source, scratch, STEPS),
-        |reference, output| {
-            let (_, drift) = chamber::measure(totals, output)?;
-            Ok((
-                chamber::max_difference(reference, output),
-                drift.into_iter().map(f64::abs).fold(0.0, f64::max),
-            ))
-        },
+        |reference, output| validate_chamber(totals, reference, output),
     )
     .await
+}
+
+fn validate_chamber(
+    totals: [Inventory; 3],
+    reference: &[ChamberCell],
+    output: &[ChamberCell],
+) -> Result<(f32, f64), String> {
+    let (_, drift) = chamber::measure(totals, output)?;
+    Ok((
+        chamber::max_difference(reference, output),
+        drift.into_iter().map(f64::abs).fold(0.0, f64::max),
+    ))
 }
 
 fn validate_mixed(
@@ -165,13 +171,17 @@ async fn run_case<C: bytemuck::Pod + Default>(
     let (_, drift) = validate(&reference, &reference)?;
     let cpu = summarize(&mut timings, &mut [], 0.0, drift);
 
-    let [direct, tiled]: [Measurement; 2] =
-        measure_kernels(gpu, field, initial, &kernels, SAMPLES, |output| {
-            validate(&reference, output)
-        })
-        .await?
-        .try_into()
-        .expect("one result per kernel");
+    let [direct, tiled]: [Measurement; 2] = measure_kernels(
+        gpu,
+        field,
+        |_| initial,
+        &kernels,
+        SAMPLES,
+        |_, output| validate(&reference, output),
+    )
+    .await?
+    .try_into()
+    .expect("one result per kernel");
     Ok(Benchmark {
         size,
         cpu,
@@ -185,6 +195,59 @@ pub const TUNING_SAMPLES: usize = 11;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub const GROWN_STEPS: u32 = 96;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn tune_chamber(
+    gpu: &Gpu,
+    size: u32,
+    kernels: &[&ComputeKernel],
+    grown: bool,
+) -> Result<Vec<Measurement>, String> {
+    let model = ChamberModel::new(size, DEFAULT_TURN)?;
+    let mut initial = model.seed(chamber::DEFAULT_LEVELS)?;
+    let totals = chamber::inventories(&initial);
+    let mut scratch = vec![ChamberCell::default(); initial.len()];
+    if grown {
+        model.advance(&mut initial, &mut scratch, GROWN_STEPS);
+        chamber::measure(totals, &initial)?;
+    }
+    let mut reference = initial.clone();
+    model.advance(&mut reference, &mut scratch, STEPS);
+    chamber::measure(totals, &reference)?;
+
+    // Transfer the same logical field for every kernel. Packing and readback
+    // validation happen outside the timed passes.
+    let packed: Vec<Cell> = (0..3)
+        .flat_map(|phase| initial.iter().map(move |cell| cell[phase]))
+        .collect();
+    let planes: &[ChamberCell] = bytemuck::cast_slice(&packed);
+    let count = initial.len();
+    measure_kernels(
+        gpu,
+        Field::from_model::<ChamberCell>(gpu, size, &model),
+        |kernel| {
+            if kernel.uses_species_planes() {
+                planes
+            } else {
+                &initial
+            }
+        },
+        kernels,
+        TUNING_SAMPLES,
+        |kernel, output| {
+            if kernel.uses_species_planes() {
+                let data: &[Cell] = bytemuck::cast_slice(output);
+                let field: Vec<_> = (0..count)
+                    .map(|i| [data[i], data[i + count], data[i + 2 * count]])
+                    .collect();
+                validate_chamber(totals, &reference, &field)
+            } else {
+                validate_chamber(totals, &reference, output)
+            }
+        },
+    )
+    .await
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn tune_mixed(
@@ -207,10 +270,10 @@ pub async fn tune_mixed(
     measure_kernels(
         gpu,
         Field::from_model::<MixedCell>(gpu, size, &model),
-        &initial,
+        |_| &initial,
         kernels,
         TUNING_SAMPLES,
-        |output| validate_mixed(totals, &reference, output),
+        |_, output| validate_mixed(totals, &reference, output),
     )
     .await
 }
@@ -240,10 +303,10 @@ pub async fn tune(
     measure_kernels(
         gpu,
         Field::new(gpu, model),
-        &initial,
+        |_| &initial,
         kernels,
         TUNING_SAMPLES,
-        |output| {
+        |_, output| {
             Ok((
                 max_difference(&reference, output),
                 inventory(output) / total - 1.0,
@@ -253,13 +316,13 @@ pub async fn tune(
     .await
 }
 
-async fn measure_kernels<C: bytemuck::Pod>(
+async fn measure_kernels<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
     mut field: Field,
-    initial: &[C],
+    input: impl Fn(&ComputeKernel) -> &'a [C],
     kernels: &[&ComputeKernel],
     sample_count: usize,
-    validate: impl Fn(&[C]) -> Result<(f32, f64), String>,
+    validate: impl Fn(&ComputeKernel, &[C]) -> Result<(f32, f64), String>,
 ) -> Result<Vec<Measurement>, String> {
     let timer = Timer::new(gpu);
     let mut timings = vec![Vec::with_capacity(sample_count); kernels.len()];
@@ -273,7 +336,7 @@ async fn measure_kernels<C: bytemuck::Pod>(
         };
         for order in 0..kernels.len() {
             let i = (order + offset) % kernels.len();
-            field.upload(gpu, initial);
+            field.upload(gpu, input(kernels[i]));
             gpu.queue.submit([]);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
@@ -301,12 +364,12 @@ async fn measure_kernels<C: bytemuck::Pod>(
     // Compare every kernel on a separate run after the timed samples.
     let mut results = Vec::with_capacity(kernels.len());
     for (i, kernel) in kernels.iter().enumerate() {
-        field.upload(gpu, initial);
+        field.upload(gpu, input(kernel));
         let mut encoder = gpu.encoder("Validate timed kernel");
         field.encode(&mut encoder, kernel, STEPS, None);
         gpu.queue.submit([encoder.finish()]);
         let output = field.read_as(gpu).await?;
-        let (error, drift) = validate(&output)?;
+        let (error, drift) = validate(kernel, &output)?;
         results.push(summarize(
             &mut timings[i],
             &mut gpu_timings[i],

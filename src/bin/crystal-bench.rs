@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -38,10 +38,7 @@ async fn run() -> Result<(), String> {
     if (shared || three) && competition {
         return Err("The competition trial compares seeds of the same mineral. See --help.".into());
     }
-    if three && tuning {
-        return Err("Use --chamber with --check or grid sizes. See --help.".into());
-    }
-    let grown = shared && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
+    let grown = (shared || three) && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
     let grid_args = &args[usize::from(tuning) + usize::from(grown)..];
     let grids = if check || trace || competition || grid_args.is_empty() {
         if tuning {
@@ -78,6 +75,9 @@ async fn run() -> Result<(), String> {
         println!("Mineral {}", mineral.name());
     }
     if tuning {
+        if three {
+            return run_chamber_tuning(&gpu, &grids, grown).await;
+        }
         return run_tuning(&gpu, &grids, mineral, shared, grown).await;
     }
     let mixed_kernels = if shared {
@@ -409,41 +409,114 @@ async fn run_tuning(
         } else {
             benchmark::tune(gpu, grid, mineral, &kernels).await?
         };
+        print_tuning_grid(grid, &kernels, &results, if shared { 35 } else { 24 })?;
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn run_chamber_tuning(
+    gpu: &pattern_engine::gpu::Gpu,
+    grids: &[u32],
+    grown: bool,
+) -> Result<(), String> {
+    use pattern_engine::{
+        benchmark,
+        gpu::{BASE_WORKGROUP, ChamberVariant as V, Kernel},
+    };
+
+    let shapes = [
+        BASE_WORKGROUP,
+        [16, 2, 2],
+        [16, 4, 2],
+        [32, 2, 2],
+        [8, 8, 4],
+        [16, 4, 4],
+    ];
+    let mut variants: Vec<_> = [Kernel::Direct, Kernel::TiledStriped]
+        .into_iter()
+        .flat_map(|kind| {
+            shapes
+                .iter()
+                .map(move |&shape| (kind, shape, V::FaceExchange))
+        })
+        .collect();
+    for variant in [
+        V::InverseRoot,
+        V::LiquidDiffusion,
+        V::SpeciesPlanes,
+        V::NoCopy,
+        V::InlineTransport,
+        V::InlineState,
+    ] {
+        variants.push((Kernel::Direct, [32, 2, 2], variant));
+        variants.push((Kernel::TiledStriped, [16, 4, 4], variant));
+    }
+    variants.push((Kernel::DirectOffsets, [32, 2, 2], V::FaceExchange));
+    variants.push((Kernel::DirectOffsets, [16, 4, 2], V::FaceExchange));
+
+    println!("Preparing {} GPU variants…", variants.len());
+    let compiled = gpu.compile_chamber_variants(&variants).await?;
+    let kernels: Vec<_> = compiled.iter().collect();
+    println!(
+        "{} steps per sample · {} timed samples per variant · one warm-up",
+        benchmark::STEPS,
+        benchmark::TUNING_SAMPLES
+    );
+    println!("Reads per voxel are explicit requests in a full workgroup, before caches.");
+    if grown {
         println!(
-            "\n{grid}³ · {} voxel updates per sample",
-            u64::from(grid).pow(3) * u64::from(benchmark::STEPS)
+            "Each sample starts after {} CPU growth steps.",
+            benchmark::GROWN_STEPS
         );
-        let label_width = if shared { 35 } else { 24 };
+    }
+    for &grid in grids {
+        let results = benchmark::tune_chamber(gpu, grid, &kernels, grown).await?;
+        print_tuning_grid(grid, &kernels, &results, 43)?;
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn print_tuning_grid(
+    grid: u32,
+    kernels: &[&pattern_engine::gpu::ComputeKernel],
+    results: &[pattern_engine::benchmark::Measurement],
+    label_width: usize,
+) -> Result<(), String> {
+    println!(
+        "\n{grid}³ · {} voxel updates per sample",
+        u64::from(grid).pow(3) * u64::from(pattern_engine::benchmark::STEPS)
+    );
+    println!(
+        "{:<label_width$} {:>6}   {:>24}   {:>24}   {:>8}   {:>10}",
+        "Kernel and workgroup",
+        "Reads",
+        "Wall ms [range]",
+        "GPU pass ms [range]",
+        "Error",
+        "Inventory drift"
+    );
+    for (kernel, sample) in kernels.iter().zip(results) {
+        let label = kernel.label();
+        let wall = format!(
+            "{:.3} [{:.3}–{:.3}]",
+            sample.median_ms, sample.span_ms.0, sample.span_ms.1
+        );
+        let pass = match (sample.gpu_ms, sample.gpu_span_ms) {
+            (Some(ms), Some((min, max))) => format!("{ms:.3} [{min:.3}–{max:.3}]"),
+            _ => "—".into(),
+        };
         println!(
-            "{:<label_width$} {:>6}   {:>24}   {:>24}   {:>8}   {:>10}",
-            "Kernel and workgroup",
-            "Reads",
-            "Wall ms [range]",
-            "GPU pass ms [range]",
-            "Error",
-            "Inventory drift"
+            "{label:<label_width$} {:>6.2}   {wall:>24}   {pass:>24}   {:>8.2e}   {:>10.2e}",
+            kernel.reads_per_cell(),
+            sample.max_error,
+            sample.mass_drift
         );
-        for (kernel, sample) in kernels.iter().zip(results) {
-            let label = kernel.label();
-            let wall = format!(
-                "{:.3} [{:.3}–{:.3}]",
-                sample.median_ms, sample.span_ms.0, sample.span_ms.1
-            );
-            let pass = match (sample.gpu_ms, sample.gpu_span_ms) {
-                (Some(ms), Some((min, max))) => format!("{ms:.3} [{min:.3}–{max:.3}]"),
-                _ => "—".into(),
-            };
-            println!(
-                "{label:<label_width$} {:>6.2}   {wall:>24}   {pass:>24}   {:>8.2e}   {:>10.2e}",
-                kernel.reads_per_cell(),
-                sample.max_error,
-                sample.mass_drift
-            );
-            if !sample.valid() {
-                return Err(format!(
-                    "Numerical validation failed for {label} at {grid}³."
-                ));
-            }
+        if !sample.valid() {
+            return Err(format!(
+                "Numerical validation failed for {label} at {grid}³."
+            ));
         }
     }
     Ok(())

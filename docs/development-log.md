@@ -208,3 +208,32 @@ In that 64³ three-mineral benchmark, the scalar CPU took 308.704 ms and the dir
 On Direct3D 12 with DXC at 64³, the direct GPU pass took 0.200 ms for two minerals and 0.220 ms for three. The tiled passes took 0.384 ms and 0.514 ms. The same three-mineral shader therefore gave a much smaller penalty on Direct3D 12. The cause of the Vulkan gap remains open.
 
 Chrome passed all 15 benchmark combinations across five experiments and three grid sizes. It reproduced the fluorite pair result, showed zero new fluorite growth when its dissolved supply was set to zero, and balanced all three inventories through step 162 with all dissolved levels at 0.90. The largest relative drift in that browser snapshot was `6.03e-9`. We captured fresh fluorite and three-mineral previews from the live renderer. Chrome also verified the cutaway controls, mobile layout, and preview fallback. The final Chrome session timed the 64³ two-mineral scalar reference at 286.4 ms, above 178.7 ms in the earlier session. Those sessions were separate, and the reference timing needs a matched comparison to establish the effect of the model changes.
+
+### Profiling the three-mineral stencil
+
+The native `--chamber --tune` sweep compares direct and striped workgroups, linear neighbor offsets, species-major storage, reciprocal arithmetic, liquid shortcuts, and three forms of the transport loop. On the RTX 5070 Ti with NVIDIA driver 610.88, we ran Vulkan and Direct3D 12 with DXC at the same four grid edges from 33 to 128. Each variant ran 24 steps per sample from an identical fresh field or a field pre-grown for 96 scalar CPU steps. We warmed each kernel once and rotated the order across 11 timed samples. CPU preparation, storage packing, transfers, and readback were outside the GPU pass measurement.
+
+With the original inline loop at 64³ on Vulkan, removing the uniform-liquid copy path increased fresh direct time from 1.649 to 6.464 ms. Adding a diffusion-only branch for nonuniform liquid neighborhoods reduced grown direct time from 6.615 to 5.199 ms in that sweep. Changing the workgroup shape, packing each mineral into a separate plane, and using `inverseSqrt(p * p)` in place of `1 / p` left most of the Vulkan gap in place.
+
+During an unrolling experiment, both the six explicit calls and the loop calling the same helper ran in about 0.21 ms on the grown 64³ field. A follow-up compared three forms of the loop in the same sweep. The default calls `exchange` at each face and carries a `Transport` value with the running flux and support. The two inline controls perform the same arithmetic in the loop, one with separate variables and the other with the same `Transport` struct. Both controls reproduced the Vulkan slowdown. The measurements isolate the source-level difference to the function boundary. Identifying the GPU instructions or stalls responsible requires a shader profile with hardware counters. [NVIDIA Nsight Graphics Shader Profiler](https://docs.nvidia.com/nsight-graphics/UserGuide/shader-profiler.html)
+
+The table compares median GPU pass time in milliseconds for the 32 × 2 × 2 direct workgroup. Inline uses separate flux and support variables, matching the original loop.
+
+| Grid | Starting field | Vulkan inline | Vulkan helper | Direct3D 12 inline | Direct3D 12 helper |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 33³ | Fresh | 0.643 | 0.066 | 0.087 | 0.091 |
+| 33³ | Grown | 1.158 | 0.066 | 0.090 | 0.096 |
+| 64³ | Fresh | 1.671 | 0.195 | 0.221 | 0.219 |
+| 64³ | Grown | 6.297 | 0.205 | 0.272 | 0.266 |
+| 96³ | Fresh | 3.750 | 0.604 | 0.641 | 0.639 |
+| 96³ | Grown | 14.897 | 0.615 | 0.755 | 0.738 |
+| 128³ | Fresh | 6.619 | 3.146 | 3.289 | 3.126 |
+| 128³ | Grown | 23.897 | 3.288 | 3.413 | 3.108 |
+
+At grown 64³, the Vulkan direct pass was 30.7 times faster and the measured submit-to-completion time fell from 6.385 to 0.275 ms. The striped 16 × 4 × 4 pass fell from 6.199 to 0.267 ms on Vulkan and moved from 0.580 to 0.578 ms on Direct3D 12. At 128³, the helper raised the Direct3D 12 striped pass from 3.629 to 3.847 ms fresh and from 3.842 to 3.998 ms grown. We use the helper for both shipped kernels and keep the 24-byte interleaved storage and existing workgroup shapes. This keeps the renderer and solver on the same storage layout.
+
+All 416 combinations in the matched sweep met the field and inventory checks. Across both backends, four grid edges, two starting fields, and 26 variants, the largest field difference was `1.43e-6` and the largest relative inventory drift was `2.44e-8`. A separate grown 160³ Vulkan sweep also passed all 26 variants. The direct GPU pass there fell from 32.892 to 6.306 ms.
+
+Both shipped kernels passed all eight chamber stress cases on Vulkan and Direct3D 12. These include zero supply for each mineral, partial workgroups, and dense 160-step runs. The largest field difference was `1.19e-4` and the largest relative inventory drift was `3.55e-8`. All 15 Rust tests, the individual-mineral and mixed GPU checks on Vulkan, and the 105-variant mixed sweep at 33³ also passed.
+
+Chrome passed all 15 benchmarks across the five experiments, the cutaway controls, growth comparisons, mobile layout, and preview fallback. The live three-mineral audit balanced all three inventories through step 160 at dissolved levels of 0.90, with a maximum relative drift of `6.05e-9`. The fresh 64³ chamber reported GPU pass medians of 0.20 ms direct and 0.26 ms tiled in that browser session.

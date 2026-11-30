@@ -19,6 +19,15 @@ const MIXED_SHADER: &str = concat!(
     "\n",
     include_str!("shaders/mixed_cached.wgsl")
 );
+const CHAMBER_SHADER: &str = concat!(
+    include_str!("shaders/attachment.wgsl"),
+    "\n",
+    include_str!("shaders/chamber_transport.wgsl"),
+    "\n",
+    include_str!("shaders/chamber_growth.wgsl"),
+    "\n",
+    include_str!("shaders/growth_dispatch.wgsl")
+);
 
 #[derive(Debug, Clone, Copy)]
 pub enum Kernel {
@@ -41,6 +50,28 @@ pub enum MixedTransport {
     Original = 0,
     LiquidShortcut = 1,
     FaceRatio = 2,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[repr(u32)]
+#[derive(Clone, Copy)]
+pub enum ChamberVariant {
+    FaceExchange = 0,
+    InverseRoot = 1,
+    LiquidDiffusion = 2,
+    SpeciesPlanes = 3,
+    NoCopy = 4,
+    InlineTransport = 5,
+    InlineState = 6,
+}
+
+#[derive(Clone, Copy)]
+enum ShaderVariant {
+    Default,
+    #[cfg(not(target_arch = "wasm32"))]
+    Mixed(MixedTransport),
+    #[cfg(not(target_arch = "wasm32"))]
+    Chamber(ChamberVariant),
 }
 
 impl Kernel {
@@ -67,7 +98,7 @@ pub struct ComputeKernel {
     #[cfg(not(target_arch = "wasm32"))]
     kind: Kernel,
     #[cfg(not(target_arch = "wasm32"))]
-    mixed_transport: Option<MixedTransport>,
+    variant: ShaderVariant,
 }
 
 impl ComputeKernel {
@@ -87,12 +118,26 @@ impl ComputeKernel {
             Kernel::TiledConcentrations => "Tiled concentrations",
             Kernel::TiledBox => "Tiled box",
         };
-        let suffix = match self.mixed_transport {
-            Some(MixedTransport::LiquidShortcut) => " / liquid",
-            Some(MixedTransport::FaceRatio) => " / face ratio",
+        let suffix = match self.variant {
+            ShaderVariant::Mixed(MixedTransport::LiquidShortcut) => " / liquid",
+            ShaderVariant::Mixed(MixedTransport::FaceRatio) => " / face ratio",
+            ShaderVariant::Chamber(ChamberVariant::InverseRoot) => " / inverse root",
+            ShaderVariant::Chamber(ChamberVariant::LiquidDiffusion) => " / liquid diffusion",
+            ShaderVariant::Chamber(ChamberVariant::SpeciesPlanes) => " / species planes",
+            ShaderVariant::Chamber(ChamberVariant::NoCopy) => " / no copy",
+            ShaderVariant::Chamber(ChamberVariant::InlineTransport) => " / inline transport",
+            ShaderVariant::Chamber(ChamberVariant::InlineState) => " / inline state",
             _ => "",
         };
         format!("{loader} {}{suffix}", self.workgroup_label())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn uses_species_planes(&self) -> bool {
+        matches!(
+            self.variant,
+            ShaderVariant::Chamber(ChamberVariant::SpeciesPlanes)
+        )
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -175,7 +220,7 @@ fn compile(
     layout: &wgpu::PipelineLayout,
     kind: Kernel,
     workgroup: [u32; 3],
-    mixed_transport: Option<MixedTransport>,
+    variant: ShaderVariant,
 ) -> ComputeKernel {
     let [x, y, z] = workgroup;
     let mut constants = vec![
@@ -183,9 +228,14 @@ fn compile(
         ("Y", f64::from(y)),
         ("Z", f64::from(z)),
     ];
-    if let Some(transport) = mixed_transport {
-        constants.push(("MIXED_TRANSPORT", f64::from(transport as u32)));
-    }
+    let specialization: Option<(&str, f64)> = match variant {
+        ShaderVariant::Default => None,
+        #[cfg(not(target_arch = "wasm32"))]
+        ShaderVariant::Mixed(transport) => Some(("MIXED_TRANSPORT", f64::from(transport as u32))),
+        #[cfg(not(target_arch = "wasm32"))]
+        ShaderVariant::Chamber(variant) => Some(("CHAMBER_VARIANT", f64::from(variant as u32))),
+    };
+    constants.extend(specialization);
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(kind.entry()),
         layout: Some(layout),
@@ -203,7 +253,7 @@ fn compile(
         #[cfg(not(target_arch = "wasm32"))]
         kind,
         #[cfg(not(target_arch = "wasm32"))]
-        mixed_transport,
+        variant,
     }
 }
 
@@ -275,7 +325,7 @@ impl Gpu {
             &pipeline_layout,
             Kernel::Direct,
             DIRECT_WORKGROUP,
-            None,
+            ShaderVariant::Default,
         );
         let tiled = compile(
             &device,
@@ -283,7 +333,7 @@ impl Gpu {
             &pipeline_layout,
             Kernel::TiledStriped,
             TILED_WORKGROUP,
-            None,
+            ShaderVariant::Default,
         );
         if let Some(error) = scope.pop().await {
             return Err(format!("Growth shader validation failed. {error}"));
@@ -307,19 +357,8 @@ impl Gpu {
     }
 
     pub async fn chamber_kernels(&self) -> Result<[ComputeKernel; 2], String> {
-        self.shared_kernels(
-            "Three-mineral growth",
-            concat!(
-                include_str!("shaders/attachment.wgsl"),
-                "\n",
-                include_str!("shaders/chamber_transport.wgsl"),
-                "\n",
-                include_str!("shaders/chamber_growth.wgsl"),
-                "\n",
-                include_str!("shaders/growth_dispatch.wgsl")
-            ),
-        )
-        .await
+        self.shared_kernels("Three-mineral growth", CHAMBER_SHADER)
+            .await
     }
 
     async fn shared_kernels(
@@ -340,7 +379,7 @@ impl Gpu {
             &self.pipeline_layout,
             Kernel::Direct,
             DIRECT_WORKGROUP,
-            None,
+            ShaderVariant::Default,
         );
         let tiled = compile(
             &self.device,
@@ -348,7 +387,7 @@ impl Gpu {
             &self.pipeline_layout,
             Kernel::TiledStriped,
             TILED_WORKGROUP,
-            None,
+            ShaderVariant::Default,
         );
         if let Some(error) = scope.pop().await {
             return Err(format!("{label} shader validation failed. {error}"));
@@ -383,12 +422,45 @@ impl Gpu {
                     &self.pipeline_layout,
                     kind,
                     workgroup,
-                    mixed_transport,
+                    mixed_transport.map_or(ShaderVariant::Default, ShaderVariant::Mixed),
                 )
             })
             .collect();
         if let Some(error) = scope.pop().await {
             return Err(format!("A tuning kernel could not compile. {error}"));
+        }
+        Ok(kernels)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn compile_chamber_variants(
+        &self,
+        variants: &[(Kernel, [u32; 3], ChamberVariant)],
+    ) -> Result<Vec<ComputeKernel>, String> {
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("Three-mineral tuning"),
+                source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(CHAMBER_SHADER)),
+            });
+        let kernels = variants
+            .iter()
+            .map(|&(kind, workgroup, variant)| {
+                compile(
+                    &self.device,
+                    &module,
+                    &self.pipeline_layout,
+                    kind,
+                    workgroup,
+                    ShaderVariant::Chamber(variant),
+                )
+            })
+            .collect();
+        if let Some(error) = scope.pop().await {
+            return Err(format!(
+                "A chamber tuning kernel could not compile. {error}"
+            ));
         }
         Ok(kernels)
     }
