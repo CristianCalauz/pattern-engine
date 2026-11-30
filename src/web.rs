@@ -5,7 +5,7 @@ use wasm_bindgen_futures::future_to_promise;
 use web_sys::HtmlCanvasElement;
 
 use crate::{
-    attachment_profile::{self, AttachmentProfile, ProfileDiffusion, Reduction, VIEW_FIELD_SHADER},
+    attachment_profile::{self, AttachmentProfile, Reduction, VIEW_FIELD_SHADER},
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
     competition,
@@ -437,12 +437,8 @@ pub async fn create_lab(
         1,
         None,
     );
-    let attachment_profile = AttachmentProfile::new(
-        &gpu.device,
-        &layout,
-        SIZE,
-        Reduction::Tiled(64, ProfileDiffusion::AllCells),
-    );
+    let attachment_profile =
+        AttachmentProfile::new(&gpu.device, &layout, SIZE, Reduction::Rectangular([32, 2]));
     let profile_endpoints = gpu::buffer(
         &gpu.device,
         "Line profile endpoints",

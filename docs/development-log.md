@@ -594,3 +594,35 @@ The browser keeps 64 lanes. The nearby-pair runs gave 32 lanes a roughly 0.4 µs
 All seven configurations matched the scalar profile on both backends for the standard sweep and nearby-pair runs. The offscreen verifier checks 970 layer counts per configuration and backend, including odd widths and reflecting-wall inflow.
 
 The 12³, 17³, and 160³ grids, a custom 17³ nearby-pair run, and the native fusion checks passed on both backends. The WebAssembly release build, 18 Rust tests, 11 Deno tests, and all 15 Chrome benchmark combinations passed. The browser also passed playback during readback, chart and point probe checks, line profiles, and replay.
+
+### Comparing attachment tile layouts
+
+The native profile benchmark now measures 32 × 2, 16 × 4, and 8 × 8 rectangles in the X–Z plane. Each uses 64 lanes, the same diffusion stencil, and the same workgroup sum as the flattened 64-lane stripe. The rectangle dispatch assigns X and Z coordinates directly, with independent bounds checks. Padding votes zero and all lanes participate in the sum. At 64³ all four paths dispatch 4,096 workgroups. At 33³ a 32 × 2 rectangle needs 34 workgroups per layer, while the stripe needs 18.
+
+GPU pass medians in µs on the RTX 5070 Ti for the first single-seed sweep. Each cell lists the flat stripe, 32 × 2, 16 × 4, and 8 × 8 layouts, in that order. Direct3D 12 used DXC. Both backends repeated the sweep with fresh and step-96 fields.
+
+| Grid | Field | Vulkan | Direct3D 12 |
+| ---: | --- | ---: | ---: |
+| 33³ | Fresh | 4.64 / 4.48 / 4.67 / 4.61 | 2.53 / 3.07 / 2.82 / 2.78 |
+| 33³ | Pre-grown | 4.67 / 4.51 / 4.58 / 4.80 | 2.50 / 3.17 / 2.98 / 2.78 |
+| 64³ | Fresh | 6.66 / 6.59 / 6.53 / 6.82 | 8.45 / 8.26 / 8.22 / 8.38 |
+| 64³ | Pre-grown | 6.94 / 6.78 / 6.82 / 6.69 | 8.48 / 8.19 / 8.35 / 8.38 |
+| 96³ | Fresh | 14.56 / 12.99 / 13.06 / 14.53 | 20.77 / 20.29 / 20.29 / 20.96 |
+| 96³ | Pre-grown | 15.07 / 13.31 / 13.15 / 14.82 | 20.80 / 20.29 / 20.29 / 20.93 |
+| 128³ | Fresh | 27.46 / 27.33 / 27.23 / 29.06 | 46.14 / 45.15 / 45.12 / 47.30 |
+| 128³ | Pre-grown | 29.34 / 27.39 / 27.33 / 29.34 | 46.18 / 45.15 / 45.12 / 47.30 |
+
+The 64³ nearby-pair runs used the browser’s seed layout and the same native timing protocol. Values are the ranges of GPU pass medians in µs across two sweeps.
+
+| 64³ nearby pair | Flat stripe | 32 × 2 | 16 × 4 | 8 × 8 |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan fresh | 6.72–7.01 | 6.72–6.91 | 6.78–6.94 | 6.85–7.01 |
+| Vulkan pre-grown | 6.82–6.91 | 6.59–6.82 | 6.82–6.88 | 6.75–6.82 |
+| Direct3D 12 fresh | 8.38–8.45 | 8.10–8.16 | 8.13–8.16 | 8.35 |
+| Direct3D 12 pre-grown | 8.38–8.42 | 8.16–8.19 | 8.16–8.19 | 8.32–8.38 |
+
+The browser now uses 32 × 2. It tied or improved on the stripe in each nearby-pair run by up to 0.29 µs per GPU pass. On the Vulkan single-seed repeat, the pre-grown stripe took 6.75 µs and the rectangle took 6.85 µs. On 33³ Direct3D 12, the stripe led the rectangles on both fields in both sweeps. The native benchmark retains every layout.
+
+The offscreen fixture places two empty voxels on different layers. Five contributing faces raise the wall voxel to 0.15 dissolved supply and four raise the corner voxel to 0.12, putting them on opposite sides of the 0.13 threshold. The corner sits in the last tile on both axes. All ten configurations matched the scalar counts on both backends, including the partial tiles at 33³ and the native cases at 12³, 17³, and 160³.
+
+Chrome confirmed the selected rectangle dispatched 2 × 64 × 32 workgroups and preserved the attachment chart and playback while a readback stayed mapped. The WebAssembly release build, 18 Rust tests, 11 Deno tests, native fusion regressions, and all 15 Chrome benchmark combinations passed. Chrome also passed the point probe, line profiles, and replay.

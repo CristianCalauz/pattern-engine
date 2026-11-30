@@ -31,7 +31,9 @@ pub(crate) fn field_layout(
 
 #[derive(Clone, Copy)]
 pub(crate) enum Reduction {
+    #[cfg(not(target_arch = "wasm32"))]
     Tiled(u32, ProfileDiffusion),
+    Rectangular([u32; 2]),
     #[cfg(not(target_arch = "wasm32"))]
     ByLayer,
 }
@@ -51,7 +53,7 @@ pub(crate) struct AttachmentProfile {
     output: wgpu::Buffer,
     output_group: wgpu::BindGroup,
     readback: wgpu::Buffer,
-    groups: [u32; 2],
+    groups: [u32; 3],
     clear_output: bool,
 }
 
@@ -62,25 +64,32 @@ impl AttachmentProfile {
         size: u32,
         reduction: Reduction,
     ) -> Self {
-        let (kernel, lanes, binding, groups_x, clear_output, diffusion) = match reduction {
+        let (kernel, [tile_x, tile_z], binding, groups, diffusion) = match reduction {
+            #[cfg(not(target_arch = "wasm32"))]
             Reduction::Tiled(lanes, diffusion) => (
                 "profile_attachment",
-                lanes,
+                [lanes, 1],
                 0,
-                (size * size).div_ceil(lanes),
-                true,
+                [(size * size).div_ceil(lanes), size, 1],
                 diffusion,
+            ),
+            Reduction::Rectangular([x, z]) => (
+                "profile_attachment_rect",
+                [x, z],
+                0,
+                [size.div_ceil(x), size, size.div_ceil(z)],
+                ProfileDiffusion::AllCells,
             ),
             #[cfg(not(target_arch = "wasm32"))]
             Reduction::ByLayer => (
                 "profile_attachment_by_layer",
-                256,
+                [256, 1],
                 1,
-                1,
-                false,
+                [1, size, 1],
                 ProfileDiffusion::AllCells,
             ),
         };
+        let lanes = tile_x * tile_z;
         debug_assert!(
             lanes.is_power_of_two(),
             "the reduction halves at each stride"
@@ -113,6 +122,8 @@ impl AttachmentProfile {
             compilation_options: wgpu::PipelineCompilationOptions {
                 constants: &[
                     ("ATTACHMENT_COUNT_LANES", f64::from(lanes)),
+                    ("ATTACHMENT_TILE_X", f64::from(tile_x)),
+                    ("ATTACHMENT_TILE_Z", f64::from(tile_z)),
                     ("PROFILE_DIFFUSION", f64::from(diffusion as u8)),
                 ],
                 ..Default::default()
@@ -144,8 +155,8 @@ impl AttachmentProfile {
             output,
             output_group,
             readback,
-            groups: [groups_x, size],
-            clear_output,
+            groups,
+            clear_output: binding == 0,
         }
     }
 
@@ -165,7 +176,8 @@ impl AttachmentProfile {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, field, &[]);
         pass.set_bind_group(1, &self.output_group, &[]);
-        pass.dispatch_workgroups(self.groups[0], self.groups[1], 1);
+        let [x, y, z] = self.groups;
+        pass.dispatch_workgroups(x, y, z);
     }
 
     pub(crate) fn encode_copy(&self, encoder: &mut wgpu::CommandEncoder) {
@@ -305,7 +317,7 @@ pub async fn benchmark(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-const KERNELS: [(Reduction, &str); 7] = [
+const KERNELS: [(Reduction, &str); 10] = [
     (
         Reduction::Tiled(32, ProfileDiffusion::AllCells),
         "Tiled (32)",
@@ -314,6 +326,9 @@ const KERNELS: [(Reduction, &str); 7] = [
         Reduction::Tiled(64, ProfileDiffusion::AllCells),
         "Tiled (64)",
     ),
+    (Reduction::Rectangular([32, 2]), "Rect (32x2)"),
+    (Reduction::Rectangular([16, 4]), "Rect (16x4)"),
+    (Reduction::Rectangular([8, 8]), "Rect (8x8)"),
     (
         Reduction::Tiled(128, ProfileDiffusion::AllCells),
         "Tiled (128)",

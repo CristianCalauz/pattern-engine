@@ -172,13 +172,17 @@ async function checkAttachmentProfiles(viewSources) {
     ...[32, 64, 128, 256].map((
       lanes,
     ) => [`Tiled (${lanes})`, 'profile_attachment', lanes, 0, 0]),
+    ...[[32, 2], [16, 4], [8, 8]].map((
+      [x, z],
+    ) => [`Rect (${x}x${z})`, 'profile_attachment_rect', x * z, 0, 0, [x, z]]),
     ['Tiled gated', 'profile_attachment', 64, 0, 1],
     ['Tiled staged', 'profile_attachment', 64, 0, 2],
     ['One layer', 'profile_attachment_by_layer', 256, 1, 0],
-  ].map(async ([name, entryPoint, lanes, binding, diffusion]) => ({
+  ].map(async ([name, entryPoint, lanes, binding, diffusion, rect]) => ({
     name,
     lanes,
     binding,
+    rect,
     pipeline: await device.createComputePipelineAsync({
       layout: 'auto',
       compute: {
@@ -186,6 +190,8 @@ async function checkAttachmentProfiles(viewSources) {
         entryPoint,
         constants: {
           ATTACHMENT_COUNT_LANES: lanes,
+          ATTACHMENT_TILE_X: rect?.[0] ?? lanes,
+          ATTACHMENT_TILE_Z: rect?.[1] ?? 1,
           PROFILE_DIFFUSION: diffusion,
         },
       },
@@ -240,7 +246,7 @@ async function checkAttachmentProfiles(viewSources) {
       })
     );
     const variants = reducers.map(
-      ({ name, lanes, binding, pipeline }) => {
+      ({ name, lanes, binding, rect, pipeline }) => {
         const output = device.createBuffer({
           size: profileBytes,
           usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC |
@@ -265,7 +271,9 @@ async function checkAttachmentProfiles(viewSources) {
           outputGroup,
           fieldGroups,
           pipeline,
-          groupsX: binding === 0 ? Math.ceil(edge ** 2 / lanes) : 1,
+          groups: rect
+            ? [Math.ceil(edge / rect[0]), edge, Math.ceil(edge / rect[1])]
+            : [binding === 0 ? Math.ceil(edge ** 2 / lanes) : 1, edge, 1],
           clear: binding === 0,
         };
       },
@@ -295,7 +303,7 @@ async function checkAttachmentProfiles(viewSources) {
           outputGroup,
           fieldGroups,
           pipeline,
-          groupsX,
+          groups,
           clear,
         } of variants
       ) {
@@ -305,7 +313,7 @@ async function checkAttachmentProfiles(viewSources) {
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, fieldGroups[current]);
         pass.setBindGroup(1, outputGroup);
-        pass.dispatchWorkgroups(groupsX, edge);
+        pass.dispatchWorkgroups(...groups);
         pass.end();
         encoder.copyBufferToBuffer(output, 0, readback, 0, profileBytes);
         device.queue.submit([encoder.finish()]);
@@ -345,19 +353,27 @@ async function checkAttachmentProfiles(viewSources) {
         );
       }
     }
-    for (let i = 0; i < voxels.length; i += 2) voxels.set([0.64, 0.5], i);
-    // A cell on a reflecting wall starts below saturation and has enough inflow to attach.
-    const boundaryCell = Math.floor(edge / 2) * (edge ** 2 + edge);
-    voxels.set([0.06, 0], 2 * boundaryCell);
+    for (let i = 0; i < voxels.length; i += 2) voxels.set([0.4, 0.5], i);
+    // Five feeding faces at a wall reach 0.15. Four at an X–Z corner reach 0.12.
+    const mid = Math.floor(edge / 2);
+    const wall = mid * (edge ** 2 + edge);
+    const cornerLayer = mid + 1;
+    const corner = ((edge - 1) * edge + cornerLayer) * edge + edge - 1;
+    voxels.set([0, 0], 2 * wall);
+    voxels.set([0, 0], 2 * corner);
     device.queue.writeBuffer(fields[current], 0, voxels);
-    const inflow = await verify('Diffusion supplies an empty wall cell');
-    if (!inflow.every((count) => count === edge ** 2)) {
+    const inflow = await verify('Wall and corner inflow');
+    if (
+      !inflow.every((count, layer) =>
+        count === edge ** 2 - Number(layer === cornerLayer)
+      )
+    ) {
       throw new Error(
-        `${edge}³ diffused supply case should activate every voxel`,
+        `${edge}³ diffused supply case should activate every voxel except the corner`,
       );
     }
     console.log(
-      `${edge}³ · all reducers matched every layer on six uniform fields and the reflecting-wall inflow case`,
+      `${edge}³ · all reducers matched every layer on six uniform fields and the wall and corner inflow case`,
     );
 
     const center = (edge - 1) / 2;

@@ -1,4 +1,6 @@
 override ATTACHMENT_COUNT_LANES: u32 = 64u;
+override ATTACHMENT_TILE_X: u32 = 16u;
+override ATTACHMENT_TILE_Z: u32 = 4u;
 override PROFILE_DIFFUSION: u32 = 0u;
 const DIFFUSE_ALL = 0u;
 const CHECK_SUPPORT_FIRST = 1u;
@@ -21,8 +23,7 @@ fn diffused_vote(center: SingleCell, neighbors: array<SingleCell, 6>) -> u32 {
     return select(0u, 1u, transport.x > view.material.w);
 }
 
-fn attachment_vote(index: u32, layer: u32, edge: u32) -> u32 {
-    let q = vec3i(i32(index % edge), i32(layer), i32(index / edge));
+fn attachment_vote(q: vec3i) -> u32 {
     if PROFILE_DIFFUSION == DIFFUSE_ALL {
         return select(0u, 1u, attachment_voxel(q, view.material.zw).eligible);
     }
@@ -55,6 +56,10 @@ fn attachment_vote(index: u32, layer: u32, edge: u32) -> u32 {
     return diffused_vote(SingleCell(field[cell].x, solid), neighbors);
 }
 
+fn layer_voxel(index: u32, layer: u32, edge: u32) -> vec3i {
+    return vec3i(i32(index % edge), i32(layer), i32(index / edge));
+}
+
 fn reduce_votes(lane: u32, vote: u32) {
     attachment_votes[lane] = vote;
     for (var stride = ATTACHMENT_COUNT_LANES / 2u; stride > 0u; stride /= 2u) {
@@ -65,18 +70,31 @@ fn reduce_votes(lane: u32, vote: u32) {
     }
 }
 
+fn count_tile(layer: u32, lane: u32, vote: u32) {
+    reduce_votes(lane, vote);
+    if (lane == 0u && attachment_votes[0] > 0u) {
+        atomicAdd(&attachment_counts[layer], attachment_votes[0]);
+    }
+}
+
 @compute @workgroup_size(ATTACHMENT_COUNT_LANES)
 fn profile_attachment(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {
     let edge = u32(view.angle.z);
     var vote = 0u;
     if (id.x < edge * edge) {
-        vote = attachment_vote(id.x, id.y, edge);
+        vote = attachment_vote(layer_voxel(id.x, id.y, edge));
     }
-    reduce_votes(lane, vote);
-    // Each row of workgroups reduces into its own layer counter.
-    if (lane == 0u && attachment_votes[0] > 0u) {
-        atomicAdd(&attachment_counts[id.y], attachment_votes[0]);
+    count_tile(id.y, lane, vote);
+}
+
+@compute @workgroup_size(ATTACHMENT_TILE_X, 1, ATTACHMENT_TILE_Z)
+fn profile_attachment_rect(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) lane: u32) {
+    let edge = u32(view.angle.z);
+    var vote = 0u;
+    if (id.x < edge && id.z < edge) {
+        vote = attachment_vote(vec3i(id));
     }
+    count_tile(id.y, lane, vote);
 }
 
 @compute @workgroup_size(ATTACHMENT_COUNT_LANES)
@@ -84,7 +102,7 @@ fn profile_attachment_by_layer(@builtin(workgroup_id) group: vec3u, @builtin(loc
     let edge = u32(view.angle.z);
     var total = 0u;
     for (var index = lane; index < edge * edge; index += ATTACHMENT_COUNT_LANES) {
-        total += attachment_vote(index, group.y, edge);
+        total += attachment_vote(layer_voxel(index, group.y, edge));
     }
     reduce_votes(lane, total);
     // Each layer has one writer, including when its new count is zero.
