@@ -9,10 +9,43 @@ pub(crate) struct ProfileChart {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     scale: wgpu::ComputePipeline,
-    scale_group: wgpu::BindGroup,
     draw: wgpu::RenderPipeline,
+    maxima: wgpu::Buffer,
+    bindings: ProfileChartBindings,
+}
+
+pub(crate) struct ProfileChartBindings {
+    scale_group: wgpu::BindGroup,
     draw_group: wgpu::BindGroup,
     instances: u32,
+}
+
+impl ProfileChartBindings {
+    fn new(
+        device: &wgpu::Device,
+        scale: &wgpu::ComputePipeline,
+        draw: &wgpu::RenderPipeline,
+        maxima: &wgpu::Buffer,
+        counts: &LayerProfile,
+        flow: &LayerProfile,
+    ) -> Self {
+        let group = |layout: &wgpu::BindGroupLayout, binding| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Paired height profile chart data"),
+                layout,
+                entries: &[
+                    entry(0, &counts.output),
+                    entry(1, &flow.output),
+                    entry(binding, maxima),
+                ],
+            })
+        };
+        Self {
+            scale_group: group(&scale.get_bind_group_layout(0), 2),
+            draw_group: group(&draw.get_bind_group_layout(0), 3),
+            instances: 6 + (counts.output.size() + flow.output.size()) as u32 / 4,
+        }
+    }
 }
 
 impl ProfileChart {
@@ -78,32 +111,31 @@ impl ProfileChart {
             multiview_mask: None,
             cache: None,
         });
-        let group = |layout: &wgpu::BindGroupLayout, binding| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Paired height profile chart data"),
-                layout,
-                entries: &[
-                    entry(0, &counts.output),
-                    entry(1, &flow.output),
-                    entry(binding, &maxima),
-                ],
-            })
-        };
-        let scale_group = group(&scale.get_bind_group_layout(0), 2);
-        let draw_group = group(&draw.get_bind_group_layout(0), 3);
+        let bindings = ProfileChartBindings::new(device, &scale, &draw, &maxima, counts, flow);
         if let Some(error) = scope.pop().await {
             return Err(error.to_string());
         }
-        let instances = 6 + (counts.output.size() + flow.output.size()) as u32 / 4;
         Ok(Self {
             surface,
             config,
             scale,
-            scale_group,
             draw,
-            draw_group,
-            instances,
+            maxima,
+            bindings,
         })
+    }
+
+    pub(crate) fn profile_bindings(
+        &self,
+        device: &wgpu::Device,
+        counts: &LayerProfile,
+        flow: &LayerProfile,
+    ) -> ProfileChartBindings {
+        ProfileChartBindings::new(device, &self.scale, &self.draw, &self.maxima, counts, flow)
+    }
+
+    pub(crate) fn set_profile_bindings(&mut self, bindings: ProfileChartBindings) {
+        self.bindings = bindings;
     }
 
     pub(crate) fn acquire(
@@ -141,7 +173,7 @@ impl ProfileChart {
                 timestamp_writes: None,
             });
             pass.set_pipeline(&self.scale);
-            pass.set_bind_group(0, &self.scale_group, &[]);
+            pass.set_bind_group(0, &self.bindings.scale_group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
         }
         let target = texture.create_view(&Default::default());
@@ -165,7 +197,7 @@ impl ProfileChart {
             ..Default::default()
         });
         pass.set_pipeline(&self.draw);
-        pass.set_bind_group(0, &self.draw_group, &[]);
-        pass.draw(0..6, 0..self.instances);
+        pass.set_bind_group(0, &self.bindings.draw_group, &[]);
+        pass.draw(0..6, 0..self.bindings.instances);
     }
 }

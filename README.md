@@ -23,6 +23,8 @@ deno run --allow-net=127.0.0.1:8080 --allow-read=crystal-web,dist serve.js
 
 `crystal-web/` contains the static site. The `pkg/` directory contains generated JavaScript and WebAssembly. Serve it over HTTPS or localhost with `application/wasm` for the Wasm file.
 
+In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 128³, or 160³ field with the current seed layout, dissolved level, and rotation. The viewport shows the active grid.
+
 ## Paired-profile performance case study
 
 The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti and integrated Radeon graphics. It covers 33³, 64³, 65³, and 96³ halite fields, a 32 × 2 tile boundary analysis, and voxel differences across adapters. Download the timing reports, readback samples, and empty and copy-only controls or restore an individual recipe in the lab. The charts and downloads work on browsers without WebGPU. [Open the local case study](http://127.0.0.1:8080/paired-profile-study.html) · [GeForce measurements](docs/development-log.md#measuring-matched-fields-for-the-portfolio-case-study) · [Radeon measurements](docs/development-log.md#repeating-the-study-on-integrated-radeon-graphics) · [Readback breakdown](docs/development-log.md#timing-the-queue-and-packed-readback) · [Completion controls](docs/development-log.md#measuring-empty-and-copy-only-submissions)
@@ -143,7 +145,7 @@ Choose **Load saved run** to compare a version 1 file with a completed live prof
 
 New reports include `field_sha256` for the sampled voxel bytes. The comparison shows whether those bytes match once the field settings and protocol match. Older version 1 files still compare, with field identity marked unavailable. [Sampled field fingerprints](docs/development-log.md#fingerprinting-the-sampled-halite-field)
 
-On a matching live grid, choose **Restore saved field** to reseed halite with the saved settings and grow to the recorded step. The chamber pauses there for **Run profile benchmark**. **Cancel restore** leaves it paused after the last completed batch. [Restoring a saved field](docs/development-log.md#restoring-a-saved-halite-workload)
+Choose **Restore saved field** to open the recorded grid, reseed Halite with the saved settings, and grow to the recorded step. The chamber pauses there for **Run profile benchmark**. **Cancel restore** leaves it paused after the last completed batch. The larger-grid charts offer individual 128³ and 160³ recipes for the selected adapter. [Larger-grid recipes](http://127.0.0.1:8080/paired-profile-study.html#large-grids) · [Selecting and restoring Halite grids](docs/development-log.md#selecting-larger-halite-grids)
 
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
 

@@ -117,6 +117,7 @@ pub struct Lab {
     surface: wgpu::Surface<'static>,
     gpu: Gpu,
     single: Scene,
+    halite_override: Option<Scene>,
     halite_transport: [f32; 2],
     mixed: Scene,
     mixed_kernels: [ComputeKernel; 2],
@@ -146,6 +147,37 @@ pub struct Lab {
 struct Scene {
     field: Field,
     groups: [wgpu::BindGroup; 2],
+}
+
+impl Scene {
+    fn new(gpu: &Gpu, layout: &wgpu::BindGroupLayout, view: &wgpu::Buffer, field: Field) -> Self {
+        let groups =
+            std::array::from_fn(|i| volume_binding(&gpu.device, layout, view, &field.buffers[i]));
+        Self { field, groups }
+    }
+
+    fn active_group(&self) -> &wgpu::BindGroup {
+        &self.groups[self.field.index]
+    }
+}
+
+fn halite_profiles(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    size: u32,
+) -> (LayerProfile, LayerProfile, PairedProfileReadback) {
+    let attachment = LayerProfile::new(
+        device,
+        layout,
+        size,
+        Reduction::Rectangular {
+            tile: [32, 2],
+            cache_neighbors: false,
+        },
+    );
+    let transport = LayerProfile::new(device, layout, size, Reduction::Transport);
+    let readback = PairedProfileReadback::new(device, &attachment, &transport);
+    (attachment, transport, readback)
 }
 
 struct TrialViews {
@@ -382,11 +414,7 @@ pub async fn create_lab(
     });
     let view_stages = wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE;
     let layout = attachment_profile::field_layout(&gpu.device, view_stages);
-    let scene = |field: Field| {
-        let groups =
-            std::array::from_fn(|i| volume_binding(&gpu.device, &layout, &view, &field.buffers[i]));
-        Scene { field, groups }
-    };
+    let scene = |field| Scene::new(&gpu, &layout, &view, field);
     let single = scene(field);
     let mixed = scene(mixed_field);
     let chamber = scene(chamber_field);
@@ -441,18 +469,8 @@ pub async fn create_lab(
         1,
         None,
     );
-    let attachment_profile = LayerProfile::new(
-        &gpu.device,
-        &layout,
-        size,
-        Reduction::Rectangular {
-            tile: [32, 2],
-            cache_neighbors: false,
-        },
-    );
-    let transport_profile = LayerProfile::new(&gpu.device, &layout, size, Reduction::Transport);
-    let paired_readback =
-        PairedProfileReadback::new(&gpu.device, &attachment_profile, &transport_profile);
+    let (attachment_profile, transport_profile, paired_readback) =
+        halite_profiles(&gpu.device, &layout, size);
     let profile_endpoints = gpu::buffer(
         &gpu.device,
         "Line profile endpoints",
@@ -476,6 +494,7 @@ pub async fn create_lab(
         surface,
         gpu,
         single,
+        halite_override: None,
         halite_transport: [halite.diffusion(), halite.saturation()],
         mixed,
         mixed_kernels,
@@ -523,7 +542,68 @@ impl Lab {
     }
 
     pub fn grid_edge(&self) -> u32 {
-        self.single.field.size
+        if matches!(self.experiment, Experiment::Single(Mineral::Halite)) {
+            self.halite_grid_edge()
+        } else {
+            self.single.field.size
+        }
+    }
+
+    pub fn halite_grid_edge(&self) -> u32 {
+        self.halite_scene().field.size
+    }
+
+    pub async fn set_halite_grid(
+        &mut self,
+        size: u32,
+        salt: f32,
+        rotation: f32,
+        layout: String,
+    ) -> Result<(), JsValue> {
+        let model = Model::new(size, rotation).map_err(js)?;
+        let initial = model.seed_layout(salt, seed_layout(&layout)?).map_err(js)?;
+        let device = &self.gpu.device;
+        let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut field = Field::new(&self.gpu, model);
+        field.upload(&self.gpu, &initial);
+        drop(initial);
+        let scene = Scene::new(&self.gpu, &self.render_layout, &self.view, field);
+        let (attachment, transport, readback) = halite_profiles(device, &self.render_layout, size);
+        let bindings = [&self.profile_chart, &self.live_profile_chart].map(|chart| {
+            chart
+                .as_ref()
+                .map(|chart| chart.profile_bindings(device, &attachment, &transport))
+        });
+        self.gpu.queue.submit([]);
+        let validation = validation.pop();
+        let memory = memory.pop();
+        self.gpu.finish().await.map_err(js)?;
+        if let Some(error) = validation.await.or(memory.await) {
+            return Err(js(error));
+        }
+
+        if size == self.single.field.size {
+            self.single = scene;
+            self.halite_override = None;
+        } else {
+            self.halite_override = Some(scene);
+        }
+        self.attachment_profile = attachment;
+        self.transport_profile = transport;
+        self.paired_readback = readback;
+        for (chart, bindings) in [&mut self.profile_chart, &mut self.live_profile_chart]
+            .into_iter()
+            .zip(bindings)
+        {
+            if let Some((chart, bindings)) = chart.as_mut().zip(bindings) {
+                chart.set_profile_bindings(bindings);
+            }
+        }
+        self.halite_transport = [model.diffusion(), model.saturation()];
+        self.experiment = Experiment::Single(Mineral::Halite);
+        self.trials = None;
+        Ok(())
     }
 
     pub fn direct_workgroup(&self) -> String {
@@ -543,7 +623,7 @@ impl Lab {
         calcite_level: f32,
         fluorite_level: f32,
     ) -> Result<(), JsValue> {
-        let size = self.grid_edge();
+        let size = self.single.field.size;
         self.experiment = match mineral {
             "mixed" => {
                 let model = MixedModel::new(size, rotation).map_err(js)?;
@@ -565,8 +645,13 @@ impl Lab {
             }
             _ => {
                 let mineral = selected_mineral(mineral)?;
-                let model = Model::for_mineral(size, rotation, mineral).map_err(js)?;
-                self.single.field.reset(
+                let scene = if mineral == Mineral::Halite {
+                    self.halite_override.as_mut().unwrap_or(&mut self.single)
+                } else {
+                    &mut self.single
+                };
+                let model = Model::for_mineral(scene.field.size, rotation, mineral).map_err(js)?;
+                scene.field.reset(
                     &self.gpu,
                     model,
                     &model.seed_layout(salt, seed_layout(layout)?).map_err(js)?,
@@ -603,7 +688,9 @@ impl Lab {
             .device
             .push_error_scope(wgpu::ErrorFilter::Validation);
         let mut encoder = self.gpu.encoder("Advance restored halite");
-        self.single
+        self.halite_override
+            .as_mut()
+            .unwrap_or(&mut self.single)
             .field
             .encode(&mut encoder, &self.gpu.direct, steps, None);
         self.gpu.queue.submit([encoder.finish()]);
@@ -716,6 +803,11 @@ impl Lab {
                 .ok_or_else(|| js("This growth trial is unavailable."))?
         } else {
             let (scene, kernel, mode) = match self.experiment {
+                Experiment::Single(Mineral::Halite) => (
+                    self.halite_override.as_mut().unwrap_or(&mut self.single),
+                    &self.gpu.direct,
+                    Mineral::Halite as u32,
+                ),
                 Experiment::Single(mineral) => (&mut self.single, &self.gpu.direct, mineral as u32),
                 Experiment::Mixed => (&mut self.mixed, &self.mixed_kernels[0], 3),
                 Experiment::Chamber => (&mut self.chamber, &self.chamber_kernels[0], 4),
@@ -726,7 +818,7 @@ impl Lab {
                 steps.min(MAX_STEPS_PER_SUBMISSION),
                 None,
             );
-            (mode, &scene.groups[scene.field.index], None)
+            (mode, scene.active_group(), None)
         };
         let attachment = attachment.unwrap_or(false)
             && mode == Mineral::Halite as u32
@@ -888,7 +980,7 @@ impl Lab {
         }
         let uniforms = self.halite_profile_uniforms();
         let mut encoder = self.gpu.encoder("Update paired profile chart");
-        let field = &self.single.groups[self.single.field.index];
+        let field = self.halite_scene().active_group();
         self.attachment_profile.encode(&mut encoder, field, None);
         self.transport_profile.encode(&mut encoder, field, None);
         let texture = if resident {
@@ -950,7 +1042,7 @@ impl Lab {
         self.gpu
             .queue
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
-        let field = &self.single.groups[self.single.field.index];
+        let field = self.halite_scene().active_group();
         let bytes = self.attachment_probe.sample(&self.gpu, &[field]).await?;
         let [
             dissolved,
@@ -1119,7 +1211,8 @@ impl Lab {
         }
         self.gpu.finish().await.map_err(js)?;
         let model = Model::new(self.grid_edge(), rotation).map_err(js)?;
-        let cells = self.single.field.read(&self.gpu).await.map_err(js)?;
+        let halite = &self.halite_scene().field;
+        let cells = halite.read(&self.gpu).await.map_err(js)?;
         let view = gpu::buffer(
             &self.gpu.device,
             "Paired benchmark view",
@@ -1136,7 +1229,7 @@ impl Lab {
             &self.gpu.device,
             &self.render_layout,
             &view,
-            &self.single.field.buffers[self.single.field.index],
+            &halite.buffers[halite.index],
         );
         let measurements = attachment_profile::browser::measure(
             &self.gpu,
@@ -1242,6 +1335,10 @@ impl Lab {
 }
 
 impl Lab {
+    fn halite_scene(&self) -> &Scene {
+        self.halite_override.as_ref().unwrap_or(&self.single)
+    }
+
     fn halite_profile_uniforms(&self) -> [f32; 12] {
         let [diffusion, saturation] = self.halite_transport;
         view_uniforms(

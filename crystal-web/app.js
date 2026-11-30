@@ -47,6 +47,8 @@ const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const growthBatch = el('growth-batch');
 const adaptiveGrowthStatus = el('adaptive-growth-status');
+const liveGrid = el('live-grid');
+const liveGridStatus = el('live-grid-status');
 const salt = el('salt');
 const haliteMinimumDissolved = salt.min;
 const calciteLevel = el('calcite-level');
@@ -141,6 +143,7 @@ let savedProfileRun;
 let savedFieldRestore;
 let profileFileReadId = 0;
 let trialGridEdge;
+let haliteGridEdge;
 let trialSteps;
 let profileSampleCount;
 let benchmarkProtocol;
@@ -189,6 +192,8 @@ function updateControls() {
   const disabled = !lab || Boolean(activity);
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
   const halite = mineral.value === 'halite';
+  el('live-grid-control').hidden = !halite;
+  liveGrid.disabled = disabled || !halite;
   el('growth-batch-control').hidden = !halite;
   growthBatch.disabled = disabled || !halite;
   runProfileBenchmark.disabled = disabled || !halite;
@@ -263,9 +268,29 @@ function experimentParameters() {
 function resetField(active) {
   const settings = experimentParameters();
   active.reset(...settings);
+  startFreshField(active, settings);
+}
+
+function syncLiveGrid(active) {
+  el('live-grid-edge').textContent = `${active.grid_edge()}³ volume`;
+  haliteGridEdge = active.halite_grid_edge();
+  const current = String(haliteGridEdge);
+  for (const option of liveGrid.querySelectorAll('[data-recipe-grid]')) {
+    if (option.value !== current) option.remove();
+  }
+  if (!Array.from(liveGrid.options).some(option => option.value === current)) {
+    const option = new Option(`${current}³ · ${format.format(haliteGridEdge ** 3)} voxels`, current);
+    option.dataset.recipeGrid = '';
+    liveGrid.add(option);
+  }
+  liveGrid.value = current;
+}
+
+function startFreshField(active, settings) {
   appliedFieldSettings = settings;
   stepCount = 0;
   resetAdaptiveGrowth();
+  syncLiveGrid(active);
   dirty = true;
   reset = false;
 }
@@ -493,6 +518,7 @@ function updateLabels() {
 
 function resetSettings() {
   reset = true;
+  liveGridStatus.hidden = true;
   if (!savedFieldRestore) showRestoreStatus('');
   trialSettings = undefined;
   showReplayStatus('');
@@ -526,6 +552,24 @@ mineral.addEventListener('change', () => {
   updateMaterial();
   resetSettings();
   showBenchmark();
+});
+liveGrid.addEventListener('change', async () => {
+  const size = Number(liveGrid.value);
+  if (liveGrid.disabled || size === haliteGridEdge) return;
+  liveGridStatus.hidden = true;
+  try {
+    await analyze(`Preparing ${size}³ halite`, async active => {
+      const settings = experimentParameters();
+      await active.set_halite_grid(size, ...settings.slice(0, 3));
+      resetSettings();
+      startFreshField(active, settings);
+      warmStart = false;
+    });
+  } catch (error) {
+    liveGrid.value = String(haliteGridEdge);
+    liveGridStatus.textContent = `Could not prepare the ${size}³ field. ${error}`;
+    liveGridStatus.hidden = false;
+  }
 });
 grid.addEventListener('change', showBenchmark);
 startingField.addEventListener('change', showBenchmark);
@@ -1265,9 +1309,6 @@ function fitsRangeControl(input, value, min = input.min) {
 
 function savedFieldRestoreProblem(workload) {
   if (!lab) return 'Restoring a saved field requires live WebGPU.';
-  if (workload.grid_edge !== trialGridEdge) {
-    return `Restore needs a ${workload.grid_edge}³ grid. This live chamber uses ${trialGridEdge}³.`;
-  }
   if (
     !fitsRangeControl(salt, workload.initial_dissolved_level, haliteMinimumDissolved) ||
     !fitsRangeControl(rotation, workload.rotation_degrees)
@@ -1283,8 +1324,9 @@ function updateRestoreControls() {
   restorePairedProfile.disabled = !workload || Boolean(activity) || restoring || Boolean(problem);
   clearPairedProfile.disabled = loadPairedProfile.disabled = restoring;
   const hint = el('paired-restore-hint');
-  hint.textContent = problem ?? '';
-  hint.hidden = !problem;
+  const resize = workload && workload.grid_edge !== haliteGridEdge;
+  hint.textContent = problem ?? (resize ? `Restore will switch Halite to ${workload.grid_edge}³.` : '');
+  hint.hidden = !hint.textContent;
 }
 
 function showRestoreStatus(message) {
@@ -1327,8 +1369,15 @@ restorePairedProfile.addEventListener('click', async () => {
         showRestoreStatus('Restore cancelled before reseeding.');
         return;
       }
+      const resize = workload.grid_edge !== haliteGridEdge;
+      if (resize) {
+        await active.set_halite_grid(
+          workload.grid_edge, workload.initial_dissolved_level, workload.rotation_degrees, workload.seed_layout,
+        );
+      }
       applySavedField(workload);
-      resetField(active);
+      if (resize) startFreshField(active, experimentParameters());
+      else resetField(active);
       warmStart = false;
       try {
         while (stepCount < workload.step && !task.cancelled) {
@@ -1837,7 +1886,7 @@ async function start() {
     lab = await engine.create_lab(canvas, ...settings, globalThis.profileBenchmarkGridEdge);
     appliedFieldSettings = settings;
     trialGridEdge = lab.grid_edge();
-    el('live-grid-edge').textContent = `${trialGridEdge}³ volume`;
+    syncLiveGrid(lab);
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
     updateControls();
     showBenchmarkScaling();

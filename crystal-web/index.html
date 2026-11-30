@@ -471,6 +471,17 @@
               <option value="mixed" hidden>One seed of each</option>
             </select>
           </div>
+          <div class="control layout-control" id="live-grid-control">
+            <label for="live-grid">Halite grid</label>
+            <select id="live-grid" aria-describedby="live-grid-hint">
+              <option value="64" selected>64³ · 262,144 voxels</option>
+              <option value="96">96³ · 884,736 voxels</option>
+              <option value="128">128³ · 2,097,152 voxels</option>
+              <option value="160">160³ · 4,096,000 voxels</option>
+            </select>
+            <p id="live-grid-hint">Changing size starts a fresh field.</p>
+            <p id="live-grid-status" role="status" hidden></p>
+          </div>
           <div class="control">
             <div class="label-row"><label id="salt-label" for="salt">Initial dissolved level</label><output id="salt-value" for="salt">0.64</output></div>
             <input id="salt" type="range" min="0.06" max="0.90" step="0.01" value="0.64">

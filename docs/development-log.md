@@ -1173,3 +1173,13 @@ On GeForce, eight-step batches accounted for 90% of adaptive growth submissions 
 On Radeon, adaptive used two- and four-step batches and drew 178 of 180 slices on frames devoted to the cutaway. It sustained about 19.3 growth submissions/s on both renderer paths. The GPU-resident adaptive cutaway p95 ranged from 42.1 to 56.5 ms across windows. The controller favored responsiveness on this workload, with throughput close to the fixed two-step batch.
 
 Adaptive and fixed two-step playback produced identical field fingerprints at step 220 on GeForce and step 216 on Radeon. Chrome verified the live control by keyboard, the adaptive status after a field restore, and the 360 px lab layout. The case-study charts and downloads worked down to 320 px with WebGPU disabled. All 26 Deno tests passed.
+
+### Selecting larger Halite grids
+
+The **Halite grid** control offers 64³, 96³, 128³, and 160³. Each selection shows the voxel count and starts a fresh field with the current seed layout, dissolved level, and rotation. The viewport badge follows the active field. Changing experiments keeps the selected Halite size available when returning to Halite.
+
+Rust allocates the new Halite buffers and layer profiles on the current WebGPU device. It binds the new layer outputs to the existing chart pipelines and commits the field after allocation and queue checks. Grid changes clear pinned profiles and adaptive timing history. The other mineral experiments use the chamber’s original grid.
+
+**Load saved run** previews the recorded workload. **Restore saved field** switches to its recorded grid when needed and grows the seed to the saved step. Recipes from earlier studies can supply another supported grid such as 65³, which appears in the selector while that field is active. The larger-grid study offers individual 128³ and 160³ recipe downloads for the selected adapter. [Playback scaling charts](../crystal-web/paired-profile-study.html#large-grids)
+
+Chrome verified all four presets, keyboard selection, both GPU chart views, and adaptive growth after a grid change on GeForce RTX 5070 Ti and integrated Radeon. Each adapter reproduced its original SHA-256 fingerprints at 128³, 160³, and 65³. Invalid grid changes preserved the current field, and cancelling a restore during resizing left the new seed paused at step zero. The lab controls fit down to 320 px. The static case study and recipe downloads also worked with WebGPU disabled. The WebAssembly build and all 26 Deno tests passed.

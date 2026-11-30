@@ -364,6 +364,32 @@ function showPlaybackPhases() {
   update();
 }
 
+function largerGridRecipes() {
+  const buttons = [...el('study-grid-recipes').querySelectorAll('button')];
+  const status = el('study-grid-recipe-status');
+  let reports;
+  for (const button of buttons) {
+    button.addEventListener('click', async () => {
+      const adapter = el('study-grid-adapter').value;
+      const edge = Number(button.value);
+      status.hidden = true;
+      for (const item of buttons) item.disabled = true;
+      try {
+        reports ??= await loadReports('live-profile-grid-data.json');
+        const { saved_run: saved } = reports.cases.find(row => row.id === adapter &&
+          row.starting_workload.grid_edge === edge);
+        const { seed_layout: layout, step } = saved.workload;
+        downloadJson(`pattern-engine-paired-profiles-${edge}-${layout}-step-${step}-${adapter}.json`, saved);
+      } catch {
+        status.textContent = 'The selected recipe could not be loaded. Try downloading it again.';
+        status.hidden = false;
+      } finally {
+        for (const item of buttons) item.disabled = false;
+      }
+    });
+  }
+}
+
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';
 });
@@ -398,6 +424,7 @@ showPlaybackSweep({
   ],
 });
 showPlaybackPhases();
+largerGridRecipes();
 showPlaybackSweep({
   name: 'adaptive', setting: 'batch_label', levels: ['2 steps', '4 steps', '8 steps', 'Adaptive'],
   unitLabel: '', defaultLevel: 'Adaptive',
