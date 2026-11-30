@@ -103,6 +103,8 @@ Choose **Download run JSON** after a live profile run passes validation. The ver
 
 Choose **Load saved run** to compare a version 1 file with a completed live profile run. Match the saved grid, seed layout, growth step, dissolved level, and rotation. For a matching timing protocol, the panel shows saved and local medians and calculates local minus saved for each path. GPU differences require usable spans in both runs. The saved and local adapter labels identify the hardware used for each measurement. [Comparing paired profile runs](docs/development-log.md#comparing-saved-paired-profile-runs)
 
+On a matching live grid, choose **Restore saved field** to reseed halite with the saved settings and grow to the recorded step. The chamber pauses there for **Run profile benchmark**. **Cancel restore** leaves it paused after the last completed batch. [Restoring a saved field](docs/development-log.md#restoring-a-saved-halite-workload)
+
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
 
 **Diffusion by face** reports the dissolved amount before diffusion and the net exchange from all six neighbors. Positive values add dissolved material to the selected voxel and negative values take it away. Wall faces are marked and have exactly zero exchange. All values use the model’s dimensionless units.

@@ -173,6 +173,10 @@ h1 em { color: var(--amber); }
 #paired-profile-comparison h4, #paired-profile-comparison h5 { margin: 0; color: var(--ink); font-size: 1rem; }
 #paired-profile-comparison h5 { margin-bottom: 7px; }
 .paired-comparison-context, #paired-comparison-status { font-size: 0.875rem; }
+#paired-restore-hint, #paired-restore-status, #paired-restore-work { font-size: 0.875rem; }
+#paired-restore-work { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#paired-restore-progress { flex: 1 1 8rem; min-width: 0; max-width: 20rem; accent-color: var(--mint); }
+#paired-restore-step { font-family: var(--mono); }
 #paired-comparison-paths:empty { display: none; }
 #paired-profile-comparison .comparison-timings :is(dt, dd) { font-size: 0.875rem; }
 .profile-benchmark-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; max-width: 100%; font-size: 0.875rem; }

@@ -111,7 +111,9 @@ export function renderPairedProfileComparison(section, saved, local, { problem, 
   section.querySelector('#paired-comparison-saved').textContent =
     `Saved adapter · ${adapterLabel(runtime.adapter)}`;
   const localAdapter = section.querySelector('#paired-comparison-local');
-  localAdapter.textContent = local ? `Local adapter · ${adapterLabel(local.runtime.adapter)}` : '';
+  localAdapter.textContent = local
+    ? `Last local run · Step ${stepFormat.format(local.workload.step)} · ${adapterLabel(local.runtime.adapter)}`
+    : '';
   localAdapter.hidden = !local;
   section.querySelector('#paired-comparison-status').textContent =
     problem ?? 'Saved → local medians. Changes are local minus saved.';

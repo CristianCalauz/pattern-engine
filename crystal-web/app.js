@@ -22,6 +22,9 @@ const loadPairedProfile = el('load-paired-profile');
 const pairedProfileFile = el('paired-profile-file');
 const pairedProfileFileStatus = el('paired-profile-file-status');
 const pairedProfileComparison = el('paired-profile-comparison');
+const restorePairedProfile = el('restore-paired-profile');
+const clearPairedProfile = el('clear-paired-profile');
+const cancelPairedRestore = el('cancel-paired-restore');
 const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
@@ -39,6 +42,7 @@ const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
 const salt = el('salt');
+const haliteMinimumDissolved = salt.min;
 const calciteLevel = el('calcite-level');
 const fluoriteLevel = el('fluorite-level');
 const channel = el('channel');
@@ -68,6 +72,7 @@ const format = new Intl.NumberFormat('en');
 const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 const warmSteps = 64;
+const restoreBatchSteps = 24;
 const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', mixed: 'mixed', chamber: 'mixed' };
 const minerals = {
   halite: {
@@ -120,6 +125,7 @@ let lab;
 let appliedFieldSettings;
 let completedProfileRun;
 let savedProfileRun;
+let savedFieldRestore;
 let profileFileReadId = 0;
 let trialGridEdge;
 let trialSteps;
@@ -134,6 +140,7 @@ let attachmentView = false;
 let attachmentProfile;
 let attachmentReference;
 let stepCount = 0;
+let warmStart = true;
 let lastAdvance = -Infinity;
 let dirty = true;
 let visible = true;
@@ -167,6 +174,7 @@ function updateControls() {
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
   const halite = mineral.value === 'halite';
   runProfileBenchmark.disabled = disabled || !halite;
+  updateRestoreControls();
   el('live-profile-hint').textContent = !lab
     ? 'A WebGPU adapter is required to run this comparison.'
     : halite ? 'Measures the current halite field and pauses growth.' : 'Select Halite to measure the current field.';
@@ -328,7 +336,7 @@ function updateFrame(now) {
     if (reset) {
       resetField(active);
       steps = 0;
-    } else if (canvas.hidden) {
+    } else if (warmStart) {
       steps = warmSteps;
     }
     const profile = attachmentProfile;
@@ -342,6 +350,7 @@ function updateFrame(now) {
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport, transport);
     if (!drawn) return;
+    warmStart = false;
     if (steps) lastAdvance = now;
     stepCount += steps;
     dirty = false;
@@ -375,6 +384,7 @@ function updateLabels() {
 
 function resetSettings() {
   reset = true;
+  if (!savedFieldRestore) showRestoreStatus('');
   trialSettings = undefined;
   showReplayStatus('');
   clearSampling();
@@ -420,6 +430,7 @@ slice.addEventListener('input', changeSlice);
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => {
   growing = !growing;
+  if (growing) showRestoreStatus('');
   if (!growing && attachmentProfile && attachmentProfile.requestedStep !== stepCount) {
     attachmentProfile.nextAt = -Infinity;
   }
@@ -952,7 +963,7 @@ function updateMaterial() {
   if (!three && channel.value === '3') channel.value = '1';
   for (const row of document.querySelectorAll('.fluorite-inventory')) row.hidden = !three;
   el('inventory-values').classList.toggle('three', three);
-  salt.min = shared ? '0' : '0.06';
+  salt.min = shared ? '0' : haliteMinimumDissolved;
   el('salt-label').textContent = shared ? 'Dissolved halite' : 'Initial dissolved level';
   el('growth-link').textContent = shared ? 'Growth trials' : 'Competition';
   el('competition-title').textContent = shared ? 'Compare mineral growth' : 'Growing together';
@@ -1122,6 +1133,7 @@ function showProfileRun(run, layoutName) {
 }
 
 function showSavedPairedProfile() {
+  updateRestoreControls();
   if (!savedProfileRun) {
     pairedProfileComparison.hidden = true;
     return;
@@ -1130,9 +1142,119 @@ function showSavedPairedProfile() {
   renderPairedProfileComparison(pairedProfileComparison, savedProfileRun, completedProfileRun, comparison);
 }
 
+function fitsRangeControl(input, value, min = input.min) {
+  const check = input.cloneNode();
+  check.min = min;
+  check.value = String(value);
+  return Number(check.value) === value;
+}
+
+function savedFieldRestoreProblem(workload) {
+  if (!lab) return 'Restoring a saved field requires live WebGPU.';
+  if (workload.grid_edge !== trialGridEdge) {
+    return `Restore needs a ${workload.grid_edge}³ grid. This live chamber uses ${trialGridEdge}³.`;
+  }
+  if (
+    !fitsRangeControl(salt, workload.initial_dissolved_level, haliteMinimumDissolved) ||
+    !fitsRangeControl(rotation, workload.rotation_degrees)
+  ) {
+    return 'The saved dissolved level or rotation falls outside the live halite controls.';
+  }
+}
+
+function updateRestoreControls() {
+  const restoring = Boolean(savedFieldRestore);
+  const workload = savedProfileRun?.workload;
+  const problem = workload && savedFieldRestoreProblem(workload);
+  restorePairedProfile.disabled = !workload || Boolean(activity) || restoring || Boolean(problem);
+  clearPairedProfile.disabled = loadPairedProfile.disabled = restoring;
+  const hint = el('paired-restore-hint');
+  hint.textContent = problem ?? '';
+  hint.hidden = !problem;
+}
+
+function showRestoreStatus(message) {
+  const status = el('paired-restore-status');
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+function applySavedField(workload) {
+  if (mineral.value !== 'halite') Object.assign(camera, minerals.halite.camera);
+  mineral.value = 'halite';
+  layout.value = layouts.halite = workload.seed_layout;
+  updateMaterial();
+  salt.value = String(workload.initial_dissolved_level);
+  rotation.value = String(workload.rotation_degrees);
+  resetSettings();
+  updateLabels();
+  showBenchmark();
+}
+
+restorePairedProfile.addEventListener('click', async () => {
+  if (restorePairedProfile.disabled) return;
+  const workload = savedProfileRun.workload;
+  const task = savedFieldRestore = { cancelled: false };
+  profileFileReadId++;
+  growing = false;
+  const work = el('paired-restore-work');
+  const progress = el('paired-restore-progress');
+  const stepLabel = el('paired-restore-step');
+  const target = format.format(workload.step);
+  progress.max = workload.step || 1;
+  progress.value = 0;
+  stepLabel.textContent = `0 / ${target} steps`;
+  cancelPairedRestore.disabled = false;
+  work.hidden = false;
+  showRestoreStatus('Restoring the saved halite field…');
+  try {
+    await analyze('Restoring field', async active => {
+      if (task.cancelled) {
+        showRestoreStatus('Restore cancelled before reseeding.');
+        return;
+      }
+      applySavedField(workload);
+      resetField(active);
+      warmStart = false;
+      try {
+        while (stepCount < workload.step && !task.cancelled) {
+          const steps = Math.min(restoreBatchSteps, workload.step - stepCount);
+          await active.advance_halite(steps);
+          stepCount += steps;
+          progress.value = stepCount;
+          stepLabel.textContent = `${format.format(stepCount)} / ${target} steps`;
+          status();
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      } catch (error) {
+        // The last submission may have changed the field before reporting an error.
+        reset = true;
+        throw error;
+      }
+      showRestoreStatus(stepCount === workload.step
+        ? `Restored halite at step ${target}. Run the profile benchmark to compare.`
+        : `Restore cancelled. The chamber is paused at step ${format.format(stepCount)}.`);
+    });
+  } catch (error) {
+    showRestoreStatus(`Restore stopped. ${error}`);
+  } finally {
+    savedFieldRestore = undefined;
+    work.hidden = true;
+    updateRestoreControls();
+  }
+});
+
+cancelPairedRestore.addEventListener('click', () => {
+  if (!savedFieldRestore) return;
+  savedFieldRestore.cancelled = true;
+  cancelPairedRestore.disabled = true;
+  showRestoreStatus('Stopping after the current batch…');
+});
+
 runProfileBenchmark.addEventListener('click', async () => {
   if (runProfileBenchmark.disabled) return;
   const message = el('live-profile-status');
+  showRestoreStatus('');
   el('live-profile-results').hidden = true;
   completedProfileRun = undefined;
   showSavedPairedProfile();
@@ -1174,17 +1296,20 @@ downloadProfileBenchmark.addEventListener('click', () => {
   downloadJson(`pattern-engine-paired-profiles-${grid_edge}-${seed_layout}-step-${step}.json`, completedProfileRun);
 });
 
-loadPairedProfile.addEventListener('click', () => pairedProfileFile.click());
+loadPairedProfile.addEventListener('click', () => {
+  if (!loadPairedProfile.disabled) pairedProfileFile.click();
+});
 pairedProfileFile.addEventListener('change', async () => {
   const [file] = pairedProfileFile.files;
   pairedProfileFile.value = '';
-  if (!file) return;
+  if (!file || loadPairedProfile.disabled) return;
   const readId = ++profileFileReadId;
   try {
-    const parsed = parsePairedProfileFile(await file.text());
+    const text = await file.text();
     if (readId !== profileFileReadId) return;
-    savedProfileRun = parsed;
+    savedProfileRun = parsePairedProfileFile(text);
     pairedProfileFileStatus.hidden = true;
+    showRestoreStatus('');
     showSavedPairedProfile();
     pairedProfileComparison.scrollIntoView({ block: 'nearest' });
   } catch (error) {
@@ -1194,10 +1319,12 @@ pairedProfileFile.addEventListener('change', async () => {
   }
 });
 
-el('clear-paired-profile').addEventListener('click', () => {
+clearPairedProfile.addEventListener('click', () => {
+  if (clearPairedProfile.disabled) return;
   profileFileReadId++;
   savedProfileRun = undefined;
   pairedProfileFileStatus.hidden = true;
+  showRestoreStatus('');
   showSavedPairedProfile();
   loadPairedProfile.focus();
 });

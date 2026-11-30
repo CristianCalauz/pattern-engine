@@ -16,6 +16,7 @@ use crate::{
 };
 
 const SIZE: u32 = 64;
+const MAX_STEPS_PER_SUBMISSION: u32 = 128;
 const ATTACHMENT_CUT: u32 = 4;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
 const ATTACHMENT_PROBE_FLOATS: usize = 20;
@@ -579,6 +580,37 @@ impl Lab {
         }
     }
 
+    pub fn advance_halite(&mut self, steps: u32) -> Result<js_sys::Promise, JsValue> {
+        if !matches!(self.experiment, Experiment::Single(Mineral::Halite)) {
+            return Err(js(
+                "Select the live halite chamber to advance the saved field.",
+            ));
+        }
+        if !(1..=MAX_STEPS_PER_SUBMISSION).contains(&steps) {
+            return Err(js(format!(
+                "Submit between 1 and {MAX_STEPS_PER_SUBMISSION} growth steps."
+            )));
+        }
+        let scope = self
+            .gpu
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut encoder = self.gpu.encoder("Advance restored halite");
+        self.single
+            .field
+            .encode(&mut encoder, &self.gpu.direct, steps, None);
+        self.gpu.queue.submit([encoder.finish()]);
+        let validation = scope.pop();
+        let submitted = self.gpu.submitted_work();
+        Ok(future_to_promise(async move {
+            submitted.await.map_err(js)?;
+            if let Some(error) = validation.await {
+                return Err(js(error));
+            }
+            Ok(JsValue::UNDEFINED)
+        }))
+    }
+
     pub fn frame(
         &mut self,
         steps: u32,
@@ -648,9 +680,12 @@ impl Lab {
                 Experiment::Mixed => (&mut self.mixed, &self.mixed_kernels[0], 3),
                 Experiment::Chamber => (&mut self.chamber, &self.chamber_kernels[0], 4),
             };
-            scene
-                .field
-                .encode(&mut encoder, kernel, steps.min(128), None);
+            scene.field.encode(
+                &mut encoder,
+                kernel,
+                steps.min(MAX_STEPS_PER_SUBMISSION),
+                None,
+            );
             (mode, &scene.groups[scene.field.index], None)
         };
         let attachment = attachment.unwrap_or(false)

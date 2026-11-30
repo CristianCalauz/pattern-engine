@@ -258,12 +258,22 @@
                 <section id="paired-profile-comparison" aria-labelledby="paired-comparison-title" hidden>
                   <div class="live-profile-header">
                     <h4 id="paired-comparison-title">Saved run comparison</h4>
-                    <button id="clear-paired-profile" type="button">Clear comparison</button>
+                    <div class="live-profile-actions">
+                      <button id="restore-paired-profile" type="button" disabled>Restore saved field</button>
+                      <button id="clear-paired-profile" type="button">Clear comparison</button>
+                    </div>
                   </div>
                   <div class="paired-comparison-context">
                     <p id="paired-comparison-workload"></p>
                     <p id="paired-comparison-saved"></p>
                     <p id="paired-comparison-local" hidden></p>
+                  </div>
+                  <p id="paired-restore-hint" hidden></p>
+                  <p id="paired-restore-status" role="status" hidden></p>
+                  <div id="paired-restore-work" hidden>
+                    <progress id="paired-restore-progress" aria-label="Saved field growth" value="0" max="1"></progress>
+                    <span id="paired-restore-step"></span>
+                    <button id="cancel-paired-restore" type="button">Cancel restore</button>
                   </div>
                   <p id="paired-comparison-status" role="status"></p>
                   <div class="live-profile-paths" id="paired-comparison-paths"></div>

@@ -10,7 +10,7 @@ The live halite attachment cutaway shows which voxels reach the solver’s attac
 
 The Chrome paired-profile runner measures separate and fused passes at custom grid edges. The lab shows the 33³, 64³, 65³, and 96³ results on shared timing scales with field-specific validation. The dispatch diagram shows the difference between full and partial 32 × 2 corner tiles. [Chrome scaling results](development-log.md#measuring-paired-profile-scaling-in-chrome)
 
-The paired-profile panel can also benchmark both paths on the current adapter using the same paused halite field and packed readback. Each sample is checked against a scalar reference before the timings are shown. Completed runs can be downloaded with the measured field settings, timing ranges, and validation. A saved run can be compared with a matching live run, with both adapters identified. [Live profile benchmark](development-log.md#running-the-paired-profile-comparison-on-the-current-gpu) · [Paired profile export](development-log.md#exporting-a-live-paired-profile-run) · [Saved run comparison](development-log.md#comparing-saved-paired-profile-runs)
+The paired-profile panel can also benchmark both paths on the current adapter using the same paused halite field and packed readback. Each sample is checked against a scalar reference before the timings are shown. Completed runs can be downloaded with the measured field settings, timing ranges, and validation. A saved run can be compared with a matching live run, with both adapters identified. The lab can recreate that workload at the saved growth step on a matching grid. [Live profile benchmark](development-log.md#running-the-paired-profile-comparison-on-the-current-gpu) · [Paired profile export](development-log.md#exporting-a-live-paired-profile-run) · [Saved run comparison](development-log.md#comparing-saved-paired-profile-runs) · [Saved field restoration](development-log.md#restoring-a-saved-halite-workload)
 
 ## First milestone
 
@@ -24,6 +24,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Restore a saved halite workload.** Apply the saved seed settings and advance to the recorded growth step on the matching grid to prepare a live profile run for comparison.
+**Record the sampled field’s fingerprint.** Include a digest of the voxel values in new paired-profile exports so comparisons can distinguish matching seed settings from identical GPU inputs. Keep older exports loadable.
 
 Deployment is deferred during local development.

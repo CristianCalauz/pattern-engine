@@ -1,3 +1,8 @@
+#[cfg(target_arch = "wasm32")]
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::{borrow::Cow, mem::size_of};
 
 use futures_channel::oneshot;
@@ -201,6 +206,8 @@ pub struct Gpu {
     pub direct: ComputeKernel,
     pub tiled: ComputeKernel,
     layout: wgpu::BindGroupLayout,
+    #[cfg(target_arch = "wasm32")]
+    lost: Arc<AtomicBool>,
     #[cfg(not(target_arch = "wasm32"))]
     module: wgpu::ShaderModule,
     pipeline_layout: wgpu::PipelineLayout,
@@ -334,6 +341,13 @@ impl Gpu {
             })
             .await
             .map_err(|error| error.to_string())?;
+        #[cfg(target_arch = "wasm32")]
+        let lost = {
+            let lost = Arc::new(AtomicBool::new(false));
+            let signal = Arc::clone(&lost);
+            device.set_device_lost_callback(move |_, _| signal.store(true, Ordering::Relaxed));
+            lost
+        };
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Single-mineral diffusion and attachment"),
@@ -388,6 +402,8 @@ impl Gpu {
             queue,
             adapter,
             layout,
+            #[cfg(target_arch = "wasm32")]
+            lost,
             direct,
             tiled,
             #[cfg(not(target_arch = "wasm32"))]
@@ -566,10 +582,17 @@ impl Gpu {
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn submitted_work(&self) -> impl Future<Output = Result<(), String>> + use<> {
         let (sender, receiver) = oneshot::channel();
+        let lost = Arc::clone(&self.lost);
         self.queue.on_submitted_work_done(move || {
             let _ = sender.send(());
         });
-        async move { receiver.await.map_err(|error| error.to_string()) }
+        async move {
+            receiver.await.map_err(|error| error.to_string())?;
+            if lost.load(Ordering::Relaxed) {
+                return Err("The graphics device disconnected.".into());
+            }
+            Ok(())
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
