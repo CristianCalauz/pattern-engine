@@ -1,3 +1,4 @@
+import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { renderBenchmarkComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
@@ -36,6 +37,8 @@ const layout = el('layout');
 const slice = el('slice');
 const attachment = el('attachment');
 const attachmentSummary = el('attachment-summary');
+const pinAttachment = el('pin-attachment');
+const drawAttachmentProfile = createAttachmentPlot(el('attachment-chart'), selectAttachmentLayer);
 const grid = el('bench-size');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');
@@ -108,11 +111,13 @@ let trialSettings;
 let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
 let attachmentView = false;
-let attachmentCount;
+let attachmentProfile;
+let attachmentReference;
 let stepCount = 0;
 let lastAdvance = -Infinity;
 let dirty = true;
 let visible = true;
+let attachmentVisible = false;
 let activity;
 let reset = false;
 let frameWork;
@@ -150,6 +155,7 @@ function updateControls() {
   el('surface').disabled = viewingDifference();
   attachment.hidden = !lab || mineral.value !== 'halite';
   attachment.disabled = disabled || attachment.hidden;
+  pinAttachment.disabled = disabled || !attachmentProfile?.latest;
   el('sample-point').disabled = el('sample-line').disabled = disabled;
   for (const button of document.querySelectorAll('.inspect-trial')) button.disabled = disabled;
 }
@@ -158,7 +164,8 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   lab = undefined;
   trialSettings = undefined;
   clearSampling();
-  resetAttachmentCount();
+  attachmentReference = undefined;
+  resetAttachmentProfile();
   el('state').textContent = 'Simulation preview';
   el('dot').classList.remove('live');
   canvas.hidden = true;
@@ -206,16 +213,50 @@ function resetField(active) {
   reset = false;
 }
 
-function resetAttachmentCount() {
-  attachmentCount = lab && attachmentView ? { nextAt: -Infinity } : undefined;
-  attachmentSummary.hidden = !attachmentCount;
-  el('attachment-count').textContent = 'Counting…';
-  el('attachment-count-step').textContent = '';
+function showAttachmentProfile() {
+  const current = attachmentProfile?.latest;
+  const reference = attachmentReference;
+  const layers = current?.counts.length;
+  const layer = layers ? attachmentLayer(Number(slice.value), layers) : undefined;
+  const referenceCount = el('attachment-reference-count');
+  drawAttachmentProfile(current?.counts, reference?.counts, layer);
+  pinAttachment.disabled = !current || Boolean(activity);
+  pinAttachment.textContent = reference ? 'Clear reference' : 'Pin current profile';
+  el('attachment-reference-key').hidden = referenceCount.hidden = !(reference && current);
+  el('attachment-reference-step').textContent = reference ? `· Step ${format.format(reference.step)}` : '';
+  referenceCount.textContent = reference && current ? `Reference ${format.format(reference.counts[layer])}` : '';
+  el('attachment-count-step').textContent = current ? `· Step ${format.format(current.step)}` : '';
+  el('attachment-layer').textContent = layers ? `Layer ${layer} · Eligible` : 'Eligible voxels on slice';
+  if (current) {
+    const eligible = current.counts[layer];
+    const total = layers ** 2;
+    el('attachment-count').textContent = `${format.format(eligible)} / ${format.format(total)} (${(100 * eligible / total).toFixed(2)}%)`;
+  } else {
+    el('attachment-count').textContent = 'Counting…';
+  }
 }
+
+function resetAttachmentProfile() {
+  attachmentProfile = lab && attachmentView ? { nextAt: -Infinity } : undefined;
+  attachmentSummary.hidden = !attachmentProfile;
+  showAttachmentProfile();
+}
+
+function selectAttachmentLayer(layer) {
+  const layers = attachmentProfile?.latest?.counts.length;
+  if (!layers) return;
+  slice.value = String(layerHeight(layer, layers));
+  changeSlice();
+}
+pinAttachment.addEventListener('click', () => {
+  if (!attachmentProfile?.latest) return;
+  attachmentReference = attachmentReference ? undefined : attachmentProfile.latest;
+  showAttachmentProfile();
+});
 
 function updateFrame(now) {
   requestAnimationFrame(updateFrame);
-  if (!lab || frameWork || sampleWork || activity || !visible) return;
+  if (!lab || frameWork || sampleWork || activity || (!visible && !attachmentVisible)) return;
   const active = lab;
   try {
     const trial = viewedTrial();
@@ -230,9 +271,9 @@ function updateFrame(now) {
     sizeCanvas();
     const cutMode = cut ? (sharedChamber() ? Number(channel.value) : 1) : 0;
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
-    const countState = attachmentCount;
-    const measure = Boolean(countState && now >= countState.nextAt &&
-      (steps || countState.nextAt === -Infinity));
+    const profile = attachmentProfile;
+    const measure = Boolean(profile && now >= profile.nextAt &&
+      (steps || profile.nextAt === -Infinity));
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure);
     if (!drawn) return;
@@ -240,17 +281,16 @@ function updateFrame(now) {
     stepCount += steps;
     const sampledStep = stepCount;
     if (measure) {
-      countState.step = sampledStep;
-      countState.nextAt = now + 250;
+      profile.step = sampledStep;
+      profile.nextAt = now + 250;
     }
     dirty = false;
-    frameWork = (measure ? active.read_attachment_count() : active.wait_for_frame()).then(count => {
+    frameWork = (measure ? active.read_attachment_profile() : active.wait_for_frame()).then(counts => {
       canvas.hidden = false;
       poster.hidden = true;
-      if (count && countState === attachmentCount && active === lab) {
-        const [eligible, total] = count;
-        el('attachment-count').textContent = `${format.format(eligible)} / ${format.format(total)} (${(100 * eligible / total).toFixed(2)}%)`;
-        el('attachment-count-step').textContent = `Step ${format.format(sampledStep)}`;
+      if (counts && profile === attachmentProfile && active === lab) {
+        profile.latest = { counts, step: sampledStep };
+        showAttachmentProfile();
       }
       status();
     }).catch(error => unavailable(error, 'The graphics device disconnected. Reload to retry.'))
@@ -273,7 +313,8 @@ function resetSettings() {
   trialSettings = undefined;
   showReplayStatus('');
   clearSampling();
-  resetAttachmentCount();
+  attachmentReference = undefined;
+  resetAttachmentProfile();
   trialView.value = 'live';
   el('trial-view-control').hidden = el('shared-trials').hidden = true;
   sharedTrialStatus.textContent = 'Run matched trials to compare mineral growth.';
@@ -304,17 +345,18 @@ mineral.addEventListener('change', () => {
 });
 grid.addEventListener('change', showBenchmark);
 startingField.addEventListener('change', showBenchmark);
-slice.addEventListener('input', () => {
+function changeSlice() {
   clearSampling();
-  resetAttachmentCount();
   updateLabels();
+  if (attachmentProfile) showAttachmentProfile();
   dirty = true;
-});
+}
+slice.addEventListener('input', changeSlice);
 el('reset').addEventListener('click', resetSettings);
 play.addEventListener('click', () => {
   growing = !growing;
-  if (!growing && attachmentCount && attachmentCount.step !== stepCount) {
-    attachmentCount.nextAt = -Infinity;
+  if (!growing && attachmentProfile && attachmentProfile.step !== stepCount) {
+    attachmentProfile.nextAt = -Infinity;
     dirty = true;
   }
   status();
@@ -323,8 +365,14 @@ play.addEventListener('click', () => {
 function setCut(value, showAttachment = false) {
   clearSampling();
   cut = value;
-  attachmentView = cut && showAttachment && mineral.value === 'halite';
-  resetAttachmentCount();
+  const nextAttachmentView = cut && showAttachment && mineral.value === 'halite';
+  if (nextAttachmentView !== attachmentView) {
+    attachmentView = nextAttachmentView;
+    slice.min = attachmentView ? '-99' : '-80';
+    slice.max = attachmentView ? '99' : '80';
+    updateLabels();
+    resetAttachmentProfile();
+  }
   el('cut').setAttribute('aria-pressed', String(cut && !attachmentView));
   el('surface').setAttribute('aria-pressed', String(!cut));
   attachment.setAttribute('aria-pressed', String(attachmentView));
@@ -638,7 +686,14 @@ canvas.addEventListener('keydown', event => {
 });
 
 new ResizeObserver(() => { clearSampling(); dirty = true; }).observe(view);
-new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(view);
+const viewerObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (entry.target === view) visible = entry.isIntersecting;
+    else attachmentVisible = entry.isIntersecting;
+  }
+});
+viewerObserver.observe(view);
+viewerObserver.observe(attachmentSummary);
 
 function drawLattice(ctx) {
   const points = [];

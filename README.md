@@ -83,7 +83,9 @@ Each voxel stores dissolved and solid amounts in the same normalized units. Exch
 
 Select **Attachment** in the halite viewer and move **Slice height** through the chamber. Mint cells meet the attachment conditions after the next diffusion update. Gold marks solid outside the active region, and dark teal marks inactive solution. The display updates as the live field grows and works on a paused field.
 
-Below the viewer, the count and percentage cover all 4,096 voxels on the selected slice. The count refreshes about four times per second during playback and updates at the paused step. Each reading shows its simulation step. The GPU reduces the slice to one 32-bit count.
+**Attachment by height** charts the share of eligible voxels in each of the 64 horizontal layers. Click or tap the chart to move the cutaway. With chart focus, use the arrow keys to move one layer and **Home** or **End** to reach the bottom or top. The selected layer shows its exact count out of 4,096 voxels.
+
+Select **Pin current profile** to overlay a dashed reference while growth continues. Both profiles show their sampled steps and selected-layer counts. **Clear reference** removes the overlay, and restarting clears it for the next run. The live profile refreshes about four times per second and updates at the paused step. One GPU dispatch fills the profile and transfers 256 bytes.
 
 Click or tap the attachment slice to read its dissolved supply after diffusion, solid support, and room to grow. With focus on the viewer, **Enter** samples the center and **Shift + arrows** move the probe. Each reading identifies the voxel and the simulation step it sampled. Select a point again to refresh its values during playback.
 
@@ -109,7 +111,7 @@ Select **Download JSON** to save the completed profile. The versioned file recor
 
 Select **Replay JSON** in **Growth chamber** to open a version 1 export from the 64³, 120-step direct WebGPU trials. The lab applies the saved settings to the chamber, rebuilds the matched trials, and draws the saved line on the difference map. The chart shows the rerun values. Below it, the lab reports the maximum absolute error for distance, shared concentration, isolated concentration, and the signed difference. Run `deno test profile-file.test.js` to check the file format and error calculation.
 
-Run the offscreen shader check with Deno to verify attachment colors, probe readings, and exact slice counts alongside rendered difference pixels, difference probes, and complete 64-sample profiles. The count fixtures cover fresh and grown fields on 64³ and 33³ grids.
+Run the offscreen shader check with Deno to verify attachment colors, probe readings, and exact counts for every layer alongside rendered difference pixels, difference probes, and complete 64-sample line profiles. The attachment fixtures cover fresh, grown, fully eligible, and undersaturated fields on 64³ and 33³ grids. Run `deno test attachment-profile.test.js` to check that the chart and cutaway slider select the same layer at every height.
 
 ```sh
 deno run --allow-read=src/shaders verify-difference.js

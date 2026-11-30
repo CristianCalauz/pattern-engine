@@ -161,9 +161,9 @@ function trialGroups(pipeline, uniforms, chamber, control) {
   return [shared, isolated];
 }
 
-async function checkAttachmentCounts(viewSources) {
+async function checkAttachmentProfiles(viewSources) {
   const reduction = await Deno.readTextFile(
-    new URL('./src/shaders/attachment_count.wgsl', import.meta.url),
+    new URL('./src/shaders/attachment_profile.wgsl', import.meta.url),
   );
   const count = await device.createComputePipelineAsync({
     layout: 'auto',
@@ -171,7 +171,7 @@ async function checkAttachmentCounts(viewSources) {
       module: device.createShaderModule({
         code: [...viewSources, reduction].join('\n'),
       }),
-      entryPoint: 'count_attachment',
+      entryPoint: 'profile_attachment',
     },
   });
   const growthSources = await Promise.all(
@@ -192,20 +192,22 @@ async function checkAttachmentCounts(viewSources) {
     new Float32Array([1, 1, 0, 0, 0, 4, 0, 0, 0, 0, 0.15, 0.13]),
     GPUBufferUsage.UNIFORM,
   );
-  const counter = device.createBuffer({
-    size: 4,
-    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC |
-      GPUBufferUsage.COPY_DST,
-  });
-  const readback = device.createBuffer({
-    size: 4,
-    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
-  });
-  const countOutput = device.createBindGroup({
-    layout: count.getBindGroupLayout(1),
-    entries: [{ binding: 0, resource: { buffer: counter } }],
-  });
   for (const edge of [64, 33]) {
+    const profileBytes = edge * Uint32Array.BYTES_PER_ELEMENT;
+    const counter = device.createBuffer({
+      size: profileBytes,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC |
+        GPUBufferUsage.COPY_DST,
+    });
+    const readback = device.createBuffer({
+      size: profileBytes,
+      usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+    });
+    const countOutput = device.createBindGroup({
+      layout: count.getBindGroupLayout(1),
+      entries: [{ binding: 0, resource: { buffer: counter } }],
+    });
+    device.queue.writeBuffer(uniforms, 24, new Float32Array([edge]));
     const voxels = new Float32Array(edge ** 3 * 2);
     const fields = Array.from(
       { length: 2 },
@@ -239,56 +241,61 @@ async function checkAttachmentCounts(viewSources) {
       })
     );
     let current = 0;
-    const verify = async (height, stage) => {
-      device.queue.writeBuffer(uniforms, 24, new Float32Array([edge, height]));
+    const verify = async (stage) => {
       const encoder = device.createCommandEncoder();
       encoder.clearBuffer(counter);
       const pass = encoder.beginComputePass();
       pass.setPipeline(count);
       pass.setBindGroup(0, countGroups[current]);
       pass.setBindGroup(1, countOutput);
-      pass.dispatchWorkgroups(Math.ceil(edge ** 2 / 64));
+      pass.dispatchWorkgroups(Math.ceil(edge ** 2 / 64), edge);
       pass.end();
-      encoder.copyBufferToBuffer(counter, 0, readback, 0, 4);
+      encoder.copyBufferToBuffer(counter, 0, readback, 0, profileBytes);
       device.queue.submit([encoder.finish()]);
       await readback.mapAsync(GPUMapMode.READ);
-      const actual = new Uint32Array(readback.getMappedRange())[0];
+      const actual = new Uint32Array(readback.getMappedRange()).slice();
       readback.unmap();
-      const layer = Math.min(edge - 1, Math.floor((height + 1) * edge / 2));
-      let expected = 0;
-      for (let z = 0; z < edge; z++) {
-        for (let x = 0; x < edge; x++) {
-          const [supply, support, room] = referenceAttachment(voxels, [
-            x,
-            layer,
-            z,
-          ], edge);
-          expected += Number(
-            Math.fround(supply) > Math.fround(0.13) &&
-              support > Math.fround(0.08) && room > 0,
+      for (const [layer, measured] of actual.entries()) {
+        let expected = 0;
+        for (let z = 0; z < edge; z++) {
+          for (let x = 0; x < edge; x++) {
+            const [supply, support, room] = referenceAttachment(voxels, [
+              x,
+              layer,
+              z,
+            ], edge);
+            expected += Number(
+              Math.fround(supply) > Math.fround(0.13) &&
+                support > Math.fround(0.08) && room > 0,
+            );
+          }
+        }
+        if (measured !== expected) {
+          throw new Error(
+            `${edge}³ ${stage}, layer ${layer} counted ${measured} · expected ${expected}`,
           );
         }
-      }
-      if (actual !== expected) {
-        throw new Error(
-          `${edge}³ ${stage}, layer ${layer} counted ${actual} · expected ${expected}`,
-        );
       }
       return actual;
     };
     for (let i = 0; i < voxels.length; i += 2) voxels.set([0.64, 0.5], i);
     device.queue.writeBuffer(fields[current], 0, voxels);
-    const full = await verify(0, 'all eligible');
+    const full = await verify('all eligible');
     for (let i = 0; i < voxels.length; i += 2) voxels[i] = 0.06;
     device.queue.writeBuffer(fields[current], 0, voxels);
-    const empty = await verify(0, 'undersaturated');
-    if (full !== edge ** 2 || empty !== 0) {
+    const empty = await verify('undersaturated');
+    if (
+      !full.every((value) => value === edge ** 2) ||
+      !empty.every((value) => value === 0)
+    ) {
       throw new Error(
         `${edge}³ full and empty counts were ${full} and ${empty}`,
       );
     }
     console.log(
-      `${edge}³ · all eligible then undersaturated · ${full}, ${empty}`,
+      `${edge}³ · ${edge} layers each counted ${
+        edge ** 2
+      } eligible and then zero`,
     );
 
     const center = (edge - 1) / 2;
@@ -307,7 +314,6 @@ async function checkAttachmentCounts(viewSources) {
     }
     device.queue.writeBuffer(fields[current], 0, voxels);
     let previous = 0;
-    const heights = [-1, -0.34, 0, 0.34, 1];
     for (const step of [0, 24, 65]) {
       if (step > previous) {
         const encoder = device.createCommandEncoder();
@@ -336,12 +342,11 @@ async function checkAttachmentCounts(viewSources) {
         fieldReadback.unmap();
       }
       previous = step;
-      const counts = [];
-      for (const height of heights) {
-        counts.push(await verify(height, `step ${step}`));
-      }
+      const counts = await verify(`step ${step}`);
       console.log(
-        `${edge}³ · step ${step} · slice counts ${counts.join(', ')}`,
+        `${edge}³ · step ${step} · all ${counts.length} layers matched · midplane ${
+          counts[Math.floor(edge / 2)]
+        } · peak ${Math.max(...counts)}`,
       );
     }
   }
@@ -814,7 +819,7 @@ try {
   if (!missed) {
     throw new Error('An attachment miss retained data from its previous hit.');
   }
-  await checkAttachmentCounts(sources.slice(0, -1));
+  await checkAttachmentProfiles(sources.slice(0, -1));
 } finally {
   device.destroy();
 }

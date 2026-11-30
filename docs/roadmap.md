@@ -6,7 +6,7 @@ Pattern Engine is a portfolio project about 3D crystal growth and parallel compu
 
 The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth, maps their signed concentration difference, and samples both fields at a point or along a line. Line profiles can be saved and replayed with their trial settings and per-series error checks. The native benchmark and browser use the same WGSL growth kernels. The browser measures fresh and pre-grown fields at one grid size or sweeps all three in one action. The scaling chart shows median wall and GPU pass times and sample ranges. A saved JSON benchmark can be compared with matching validated local runs. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
 
-The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel, and the GPU counts eligible voxels across the selected slice. Both readings identify their sampled steps.
+The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel. The GPU counts eligible voxels in every layer for an interactive height profile, with a pinned reference for comparing growth stages.
 
 ## First milestone
 
@@ -20,6 +20,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Profile attachment activity by height.** Count eligible voxels for every horizontal layer in one GPU dispatch and chart the results beside the halite cutaway. Let visitors select a layer from the chart and compare the profile across growth stages.
+**Benchmark the height profile.** Compare the current tiled reduction with a workgroup that owns each layer. Verify identical counts on fresh and grown fields, then measure GPU pass time and readback cost across grid sizes.
 
 Deployment is deferred during local development.

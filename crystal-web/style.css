@@ -72,8 +72,11 @@ h1 em { color: var(--amber); }
 .cool { --amber: #acd9fb; }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
-.attachment-summary { flex: 1 1 100%; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
-.attachment-summary strong { display: inline-block; margin-left: 5px; color: var(--mint); font: 0.86rem var(--mono); }
+.attachment-summary { flex: 1 1 100%; min-width: 0; display: grid; gap: 7px; padding: 0 0 8px; margin-bottom: 5px; border-bottom: 1px solid var(--line); }
+.attachment-chart-heading, .attachment-reading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; }
+.attachment-chart-heading h3 { color: var(--ink); font-size: 0.96rem; }
+.attachment-reading strong { display: inline-block; margin-left: 5px; color: var(--mint); font: 0.86rem var(--mono); }
+.attachment-reading > span:last-child { color: var(--amber); }
 .difference-legend { flex: 1 1 100%; max-width: 100%; margin: 3px 0 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .difference-legend strong { color: var(--ink); font-weight: 600; }
 .difference-ramp { height: 9px; margin: 6px 0 4px; border: 1px solid #52675c; border-radius: 3px; background: linear-gradient(90deg, #74bfff, #253530, #ffb971); }
@@ -102,6 +105,9 @@ h1 em { color: var(--amber); }
 .profile-key li:nth-child(2)::before { border-top: 2px dashed #92bce6; }
 .profile-key li:nth-child(3)::before { border-color: #eec18a; }
 .profile-chart { display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); }
+.profile-chart.attachment-chart { height: 190px; cursor: crosshair; touch-action: pan-y; }
+.attachment-key li:nth-child(1)::before { border: 0; height: 7px; background: #82d5a8; }
+.attachment-key li:nth-child(2)::before { border-color: var(--amber); }
 .profile-sample { display: grid; gap: 1px; margin-top: 5px; }
 .profile-sample input { width: 100%; margin: 0; min-height: 24px; accent-color: var(--mint); }
 .profile-reading { color: var(--ink); font: 0.78rem/1.5 var(--mono); overflow-wrap: anywhere; }

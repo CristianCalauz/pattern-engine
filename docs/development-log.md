@@ -485,3 +485,13 @@ The renderer, probe, and counter derive their layer directly from the slider. Th
 The GPU matched the scalar count exactly for five heights at steps 0, 24, and 65 on both 64³ and 33³ fields, plus full and undersaturated slices on each grid. The odd grid leaves one valid lane in its final workgroup. Vulkan and Direct3D 12 with DXC produced the same counts. The older FXC compiler also failed to compile the pre-change render fixture. Chrome showed 1,324 of 4,096 eligible voxels at the default mid-slice and step 64. The upper slice at 80% and the undersaturated restart both reached zero. Browser checks covered a slice change during a pending read, playback, exact paused-step counts, and layouts at 390 and 320 pixels.
 
 The nine file-format tests, all 15 Chrome benchmark combinations, and browser point, line, and replay checks passed. The native Rust suite could not be rebuilt with the local Windows linker. The WebAssembly release build and offscreen tests exercised the updated solver shader.
+
+### Profiling attachment across chamber height
+
+The live halite view charts the eligible share of every horizontal layer. Select a layer from the chart with a mouse, touch, or keyboard and the cutaway follows it. Moving the existing height slider updates the chart selection. A pinned profile retains its sampled step and exact counts while the live bars evolve. Restarts and changes to the starting conditions clear the reference.
+
+The GPU extends the slice reduction to a two-dimensional dispatch. The first dimension distributes contiguous cells within an X–Z layer, and the second selects the Y layer. Each workgroup sums 64 votes and adds its subtotal to the counter for its own layer. A 64³ field uses 4,096 workgroups and transfers 64 integers, or 256 bytes. The same snapshot supplies the entire chart and the selected-layer reading. Moving the cutaway while paused reuses it without another readback.
+
+Vulkan and Direct3D 12 with DXC matched all 485 scalar layer counts across the 64³ and 33³ fixtures at steps 0, 24, and 65 and on fully eligible and undersaturated fields. Chrome pinned the default halite profile at step 64 and compared it with step 100. On layer 32, the count rose from 1,324 to 1,868 eligible voxels. Browser checks covered both edge layers, layer selection during an in-flight readback, keyboard navigation, touch at 390 and 320 pixels, and reference retention when switching views within the same run.
+
+The WebAssembly release build, 11 Deno tests, all 15 Chrome benchmark combinations, and the browser point, line, and replay regressions passed.

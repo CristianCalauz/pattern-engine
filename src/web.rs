@@ -15,7 +15,7 @@ use crate::{
 const SIZE: u32 = 64;
 const ATTACHMENT_CUT: u32 = 4;
 const ATTACHMENT_COUNT_LANES: u32 = 64;
-const ATTACHMENT_COUNT_BYTES: u64 = std::mem::size_of::<u32>() as u64;
+const ATTACHMENT_PROFILE_BYTES: u64 = std::mem::size_of::<[u32; SIZE as usize]>() as u64;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
 const ATTACHMENT_PROBE_BYTES: u64 = std::mem::size_of::<[f32; 12]>() as u64;
 const PROFILE_SAMPLES: usize = 64;
@@ -128,7 +128,7 @@ pub struct Lab {
     view: wgpu::Buffer,
     probe: SliceSampler,
     attachment_probe: SliceSampler,
-    attachment_count: SliceSampler,
+    attachment_profile: SliceSampler,
     profile: SliceSampler,
     profile_endpoints: wgpu::Buffer,
     trials: Option<TrialViews>,
@@ -228,7 +228,7 @@ impl SliceSampler {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         inputs: &[&wgpu::BindGroup],
-        workgroups: u32,
+        [groups_x, groups_y]: [u32; 2],
     ) {
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -240,14 +240,14 @@ impl SliceSampler {
                 pass.set_bind_group(index as u32, group, &[]);
             }
             pass.set_bind_group(inputs.len() as u32, &self.group, &[]);
-            pass.dispatch_workgroups(workgroups, 1, 1);
+            pass.dispatch_workgroups(groups_x, groups_y, 1);
         }
         encoder.copy_buffer_to_buffer(&self.output, 0, &self.readback, 0, self.output.size());
     }
 
     async fn sample(&self, gpu: &Gpu, inputs: &[&wgpu::BindGroup]) -> Result<Vec<u8>, JsValue> {
         let mut encoder = gpu.encoder("Sample chamber slice");
-        self.encode(&mut encoder, inputs, 1);
+        self.encode(&mut encoder, inputs, [1, 1]);
         gpu.queue.submit([encoder.finish()]);
         gpu.map_bytes(&self.readback).await.map_err(js)
     }
@@ -426,9 +426,9 @@ pub async fn create_lab(
             })
     };
     let shader = view_shader("Crystal ray marcher", include_str!("shaders/view.wgsl"));
-    let attachment_count_shader = view_shader(
-        "Attachment slice reduction",
-        include_str!("shaders/attachment_count.wgsl"),
+    let attachment_profile_shader = view_shader(
+        "Attachment height reduction",
+        include_str!("shaders/attachment_profile.wgsl"),
     );
     let pipeline = view_pipeline(
         &gpu.device,
@@ -462,12 +462,12 @@ pub async fn create_lab(
         1,
         None,
     );
-    let attachment_count = SliceSampler::new(
+    let attachment_profile = SliceSampler::new(
         &gpu.device,
         &[&layout],
-        &attachment_count_shader,
-        "count_attachment",
-        ATTACHMENT_COUNT_BYTES,
+        &attachment_profile_shader,
+        "profile_attachment",
+        ATTACHMENT_PROFILE_BYTES,
         0,
         None,
     );
@@ -509,7 +509,7 @@ pub async fn create_lab(
         view,
         probe,
         attachment_probe,
-        attachment_count,
+        attachment_profile,
         profile,
         profile_endpoints,
         trials: None,
@@ -702,11 +702,11 @@ impl Lab {
             pass.draw(0..3, 0..1);
         }
         if attachment && measure_attachment.unwrap_or(false) {
-            encoder.clear_buffer(&self.attachment_count.output, 0, None);
-            self.attachment_count.encode(
+            encoder.clear_buffer(&self.attachment_profile.output, 0, None);
+            self.attachment_profile.encode(
                 &mut encoder,
                 &[group],
-                (SIZE * SIZE).div_ceil(ATTACHMENT_COUNT_LANES),
+                [(SIZE * SIZE).div_ceil(ATTACHMENT_COUNT_LANES), SIZE],
             );
         }
         self.gpu.queue.submit([encoder.finish()]);
@@ -718,13 +718,14 @@ impl Lab {
         self.gpu.finish().await.map_err(js)
     }
 
-    pub async fn read_attachment_count(&self) -> Result<Vec<u32>, JsValue> {
+    pub async fn read_attachment_profile(&self) -> Result<Vec<u32>, JsValue> {
         let bytes = self
             .gpu
-            .map_bytes(&self.attachment_count.readback)
+            .map_bytes(&self.attachment_profile.readback)
             .await
             .map_err(js)?;
-        Ok(vec![bytemuck::pod_read_unaligned(&bytes), SIZE * SIZE])
+        let counts: [u32; SIZE as usize] = bytemuck::pod_read_unaligned(&bytes);
+        Ok(counts.to_vec())
     }
 
     pub async fn probe_attachment(

@@ -48,8 +48,20 @@
         </div>
         <figcaption>
           <div id="attachment-summary" class="attachment-summary" hidden>
-            <span>Eligible voxels on slice <strong id="attachment-count"></strong></span>
-            <span id="attachment-count-step"></span>
+            <div class="attachment-chart-heading">
+              <h3>Attachment by height</h3>
+              <button type="button" id="pin-attachment" disabled>Pin current profile</button>
+            </div>
+            <canvas id="attachment-chart" class="profile-chart attachment-chart" role="slider" tabindex="-1" aria-disabled="true" aria-label="Cutaway voxel layer" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="attachment-chart-help attachment-layer attachment-count"></canvas>
+            <p id="attachment-chart-help" class="sr-only">Use the arrow keys to move one layer. Home selects the bottom and End selects the top.</p>
+            <ul class="profile-key attachment-key" aria-label="Attachment profile legend">
+              <li>Live <span id="attachment-count-step"></span></li>
+              <li id="attachment-reference-key" hidden>Reference <span id="attachment-reference-step"></span></li>
+            </ul>
+            <div class="attachment-reading">
+              <span><span id="attachment-layer">Eligible voxels on slice</span> <strong id="attachment-count"></strong></span>
+              <span id="attachment-reference-count" hidden></span>
+            </div>
           </div>
           <div id="difference-legend" class="difference-legend" hidden>
             <strong id="difference-title">Dissolved concentration difference</strong>
