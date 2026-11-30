@@ -674,3 +674,22 @@ The direct subgroup sum shortened Direct3D 12 GPU passes by 16–17% for the nea
 Every timed sample matched all scalar layer counts. The 64³ nearby pair had 2,688 fresh and 84,188 pre-grown eligible voxels. The single seed had 4,232 and 87,144. Untimed fields with every voxel eligible and then every voxel inactive also produced the expected counts in both subgroup kernels. The fixtures exercised partial tiles at 12³, 17³, and 33³ and full tiles up to 160³ on both backends.
 
 Direct3D 12 with FXC exposed no subgroup support and ran the twelve portable kernels with exact counts on both 64³ pair fields. The WebAssembly release build, 18 Rust tests, 11 Deno tests, and offscreen shader and native fusion checks on both backends passed. Chrome confirmed the portable 32 × 2 dispatch, uninterrupted playback during a pending readback, attachment chart and probe, line profiles and replay, and all 15 benchmark combinations.
+
+### Measuring subgroups in Chrome
+
+Chrome 158.0.8127.37 exposed 32-lane subgroups on the RTX 5070 Ti through Direct3D 12. The local benchmark requests the browser's `subgroups` feature when the adapter advertises it. The WebGPU backend in the pinned `wgpu` 30.0.2 omits that feature from its mapping, so the benchmark requests it with the browser API and substitutes the subgroup pipeline inside a disposable Chrome session. Both variants use the lab's field, bindings, and 32 × 2 dispatch. The normal lab continues to use the workgroup tree. [WebGPU subgroup feature](https://www.w3.org/TR/webgpu/#subgroups) · [wgpu subgroup tracking issue](https://github.com/gfx-rs/wgpu/issues/5555)
+
+The live lab prepared the fresh and step-96 fields at 18° and an initial dissolved level of 0.64. The benchmark copied each paused field once and evaluated its attachment conditions with the offscreen verifier's scalar stencil. Every sample matched all 64 layer counts in both the isolated compute pass and the live chart path. The nearby pair had 2,688 and 84,188 eligible voxels. The single seed had 4,232 and 87,144.
+
+Each run alternated the order of the variants for three warm-ups and 21 measured samples. GPU timestamps bracketed the isolated compute pass. The live readback timer began at the frame call and stopped when the 256-byte WebAssembly read returned to JavaScript. The chart timer continued until a mutation observer saw the sampled step after the chart update. Three runs used Chrome's developer flag for detailed GPU timestamps, since Chrome's default timestamp quantization exceeds the pass duration. Three runs used standard browser settings for the live latency figures. The table shows ranges of the resulting medians. [Chrome timestamp precision](https://developer.chrome.com/docs/web-platform/webgpu/developer-features#disable_timestamp_queries_quantization)
+
+| 64³ field | GPU pass, µs tree / subgroup | Readback, ms tree / subgroup | Chart update, ms tree / subgroup |
+| --- | ---: | ---: | ---: |
+| Nearby pair, fresh | 5.92–5.98 / 5.41–5.47 | 2.10–2.40 / 1.70–2.40 | 2.60–3.10 / 2.00–2.90 |
+| Nearby pair, step 96 | 5.95–5.98 / 5.63–5.70 | 1.60–1.80 / 1.50–2.20 | 2.00–2.20 / 1.70–2.70 |
+| Single seed, fresh | 5.98 / 5.06–5.09 | 1.70–1.90 / 1.90–2.10 | 2.10–2.40 / 2.30–2.40 |
+| Single seed, step 96 | 5.95–5.98 / 5.92 | 1.30–2.00 / 1.30–2.00 | 1.60–2.40 / 1.60–2.30 |
+
+The largest GPU pass savings were on the fresh single seed, about 0.9 µs or 15–16%. Readback and chart update times varied by tenths of a millisecond between runs. The nearby pair at step 96 showed both faster and slower chart updates with subgroups. These measurements support keeping subgroups in the benchmark while retaining the workgroup tree in the live lab.
+
+All 11 Deno tests and the offscreen verifier passed on Vulkan and Direct3D 12. Uninstrumented Chrome passed the attachment chart, point probe, playback during profile readback, and all 15 solver benchmark combinations.

@@ -1,3 +1,5 @@
+import { referenceAttachment } from './attachment-reference.js';
+
 const size = 33;
 const bytesPerRow = 256;
 const distance = 2.58;
@@ -106,30 +108,6 @@ function referenceSample(data, { count, mineral }, [x, y, z]) {
   }
   const liquid = 1 - .92 * solid;
   return [dissolved / liquid, liquid];
-}
-
-function referenceAttachment(voxels, [x, y, z], edge = 3) {
-  const clamp = (value) => Math.min(edge - 1, Math.max(0, value));
-  const voxel = (x, y, z) => {
-    const i = 2 * ((clamp(z) * edge + clamp(y)) * edge + clamp(x));
-    return [voxels[i], voxels[i + 1]];
-  };
-  const [dissolved, solid] = voxel(x, y, z);
-  const neighbors = [
-    voxel(x - 1, y, z),
-    voxel(x + 1, y, z),
-    voxel(x, y - 1, z),
-    voxel(x, y + 1, z),
-    voxel(x, y, z - 1),
-    voxel(x, y, z + 1),
-  ];
-  let flux = 0;
-  let support = solid;
-  for (const [supply, occupancy] of neighbors) {
-    flux += (1 - Math.max(solid, occupancy)) * (supply - dissolved);
-    support = Math.max(occupancy, support);
-  }
-  return [dissolved + 0.15 * flux, support, 1 - solid];
 }
 
 const adapter = await navigator.gpu?.requestAdapter();

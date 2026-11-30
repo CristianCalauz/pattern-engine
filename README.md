@@ -93,6 +93,12 @@ Click or tap the attachment slice to read its dissolved supply after diffusion, 
 
 The native `--attachment-profile` mode compares flattened stripes, rectangular tiles with direct or cached face-neighbor loads, two paths that check capacity and support before diffusion, and one workgroup per layer. Adapters that expose subgroup operations also compare a shared subtotal per tile with direct subgroup writes to the layer counters. It uses a single halite seed on 33³, 64³, 96³, and 128³ grids at steps 0 and 96. Add `--nearby-pair` to use the browser’s starting layout and default to 64³. Either mode accepts explicit grid edges. Every sample checks all layer counts against the scalar model and reports GPU pass time, dispatch wall time, and copy-and-map time in microseconds. Each case also reports the share of voxels that fail the capacity or support checks. The browser uses a 32 × 2 X–Z tile with direct reads and a workgroup tree. See the [subgroup measurements](docs/development-log.md#reducing-attachment-votes-with-subgroups) and [neighbor-cache measurements](docs/development-log.md#caching-attachment-face-neighbors).
 
+With the local lab running, benchmark both attachment reducers in a temporary Chrome session. Pass the path to your Chrome executable. The script verifies every layer against a scalar reference on the fresh and step-96 fields, then reports GPU pass, readback, and chart update timings as JSON. Add `--latency-only` after the Chrome path to measure readback and chart updates with Chrome's standard timestamp settings. [Browser subgroup measurements](docs/development-log.md#measuring-subgroups-in-chrome)
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=src/shaders,target --allow-write=target --allow-run="/path/to/chrome" benchmark-attachment-browser.js "/path/to/chrome"
+```
+
 ## Compare crystal growth
 
 Select **Nearby pair** or **Wide pair**, then use **Compare growth**. The lab runs two fresh 120-step trials at the chosen dissolved level and lattice rotation. Both start with the same left seed in the same position. One trial adds a second seed of the same mineral on the right. The measured gain is the change in solid material in the left half of the volume. Both trials report inventory conservation. The native `--competition` command checks the default level and rotation against the CPU reference and both GPU paths. See the [halite comparison results](docs/development-log.md#neighboring-crystals-in-one-chamber) and the [calcite model notes](docs/development-log.md#calcite-as-a-second-mineral).
