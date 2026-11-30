@@ -351,3 +351,25 @@ The comparison checks seed settings, sample protocol, runtime method, and valida
 Chrome opened the previously downloaded halite file with calcite selected, then compared one grid after a local single run and all three after a sweep. All nine wall-time comparisons and four timestamp pairs matched the stored medians and local WebAssembly results. Edited files exercised a different sample count, a different workgroup size, a failed grid, and a missing timestamp. The 320-pixel layout fit the viewport, and clearing the comparison preserved the local chart data.
 
 All 15 single-grid browser benchmark combinations, the export and sweep regressions, 16 Rust tests, and nine file-format and comparison tests passed.
+
+### Computing two halite steps in one dispatch
+
+The native `--fuse` experiment runs one 24-step batch with four kernel variants. The two fused variants combine pairs of steps with one buffer swap per dispatch. Each group stages a rectangular input tile with a two-cell halo, computes the intermediate centers and face neighbors in workgroup memory, then runs the existing stencil again. Near a reflecting wall the intermediate halo uses the updated boundary cell. Threads outside the grid load inputs and synchronize before the bounds check for the final write.
+
+The 16 × 4 × 4 variant stages 1,280 input cells and caches 544 intermediate results for 256 outputs. Its arrays use 15,424 bytes of workgroup storage. That gives 2.50 explicit input reads per voxel update before caching, versus 7.00 for direct and 2.125 for the single-step striped tile. It also evaluates 800 cell updates per full workgroup, including overlapping intermediate halo work, for 512 logical updates. The fused path writes only the second step to global storage.
+
+Both fused shapes matched the direct solver exactly in six fixtures on Vulkan and Direct3D 12. The fixtures include full and partial workgroups, 2 through 24 steps, and asymmetric growth at reflecting walls. The maximum field difference against the CPU was `4.17e-7` and the maximum relative inventory drift was `1.19e-8`.
+
+The table shows median GPU pass times in milliseconds from the second Vulkan sweep on the RTX 5070 Ti with NVIDIA 610.88. Each path starts from the same fresh seed snapshot for 11 timed samples and one warm-up.
+
+| Grid | Direct 32 × 2 × 2 | Tiled 16 × 4 × 4 | Fused 8 × 4 × 4 | Fused 16 × 4 × 4 |
+| --- | ---: | ---: | ---: | ---: |
+| 33³ | 0.041 | 0.047 | 0.042 | 0.042 |
+| 64³ | 0.085 | 0.107 | 0.132 | 0.114 |
+| 96³ | 0.215 | 0.277 | 0.393 | 0.331 |
+| 128³ | 0.487 | 0.605 | 0.888 | 0.750 |
+| 160³ | 1.589 | 2.034 | 2.024 | 1.741 |
+
+At 128³, the direct and 16 × 4 × 4 fused passes took 0.802 ms and 1.868 ms on Direct3D 12 with DXC. The 160³ Vulkan result varied across sweeps. The wider fused shape led direct in the first sweep at 2.439 ms against 2.793 ms, then trailed it on the repeat. The fused kernels are available as a native experiment. The next test will cut the input load to the two-step stencil’s footprint.
+
+The native single-mineral regressions, all 16 Rust tests, and all nine file-format and comparison tests passed. The rebuilt WebAssembly lab passed 15 Chrome benchmark combinations and the saved benchmark comparison checks.

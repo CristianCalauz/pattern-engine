@@ -30,6 +30,8 @@ cargo test --locked --release --lib
 cargo run --locked --release --bin crystal-bench -- --check
 cargo run --locked --release --bin crystal-bench -- 33 64 96 128
 cargo run --locked --release --bin crystal-bench -- --tune
+cargo run --locked --release --bin crystal-bench -- --fuse --check
+cargo run --locked --release --bin crystal-bench -- --fuse 33 64 96 128 160
 cargo run --locked --release --bin crystal-bench -- --competition
 cargo run --locked --release --bin crystal-bench -- --calcite --check
 cargo run --locked --release --bin crystal-bench -- --calcite 64
@@ -63,6 +65,8 @@ Choose **Compare saved JSON** to open a version 1 export. The comparison finds c
 Run `deno test benchmark-file.test.js` to check the benchmark file format.
 
 The live solver uses 32 × 2 × 2 direct workgroups. The benchmark's tiled path uses 16 × 4 × 4 workgroups and assigns neighboring lanes to neighboring cells across each halo face. The native `--tune` mode compares five shapes across direct reads and three tiled loaders. It uses 11 timed samples per variant, rotates the run order, and validates each result in a separate untimed run. Append grid edges to limit the sweep, for example `--tune 64 128`. The reads column counts requests per voxel in a full workgroup before caching. See the [3D tuning results](docs/development-log.md#3d-workgroup-and-halo-tuning) for the measured trade-offs.
+
+The native halite `--fuse` experiment measures the direct and tiled paths alongside two two-step workgroup shapes. Each fused dispatch reads a tile with a two-cell halo, computes the intermediate field in workgroup memory, and writes the final field to storage. All paths execute 24 growth steps per sample. The reads column counts input loads per voxel update. `--fuse --check` checks both fused shapes against the CPU reference and direct GPU output, including partial workgroups and growth at reflecting walls. See the [two-step measurements](docs/development-log.md#computing-two-halite-steps-in-one-dispatch).
 
 The mixed tuning sweep compares seven workgroup shapes across the four original loaders and three equivalent transport formulas. Rows with no suffix use the original concentration difference. `/ liquid` skips the growth calculation where all seven cells are liquid, and `/ face ratio` shares one liquid-fraction ratio between both minerals. The sweep also tests direct reads using offsets from a single linear index and two tiled loaders that reuse dissolved concentrations. `Tiled cached` keeps the original voxel and stores two concentrations alongside it. `Tiled concentrations` stages solid amounts and dissolved concentrations, keeping the center voxel’s dissolved amounts in the calling thread. `--grown` starts each sample from the same field after 96 scalar CPU steps. The field comparison and both inventory checks run for every variant, with the larger drift magnitude shown in the table. See the [mixed tuning results](docs/development-log.md#tuning-the-mixed-stencil) and [concentration cache comparison](docs/development-log.md#tracing-dense-growth-and-reusing-concentrations).
 

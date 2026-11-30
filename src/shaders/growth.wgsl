@@ -11,7 +11,7 @@ fn edge() -> u32 { return model.grid.x; }
 
 fn read_cell(i: u32) -> Cell { return source[i]; }
 
-fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) {
+fn next_cell(center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) -> Cell {
     let neighbors = array(west, east, down, up, back, front);
     var flux = 0.0;
     var support = center.solid;
@@ -26,5 +26,9 @@ fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, 
     let nearby = array(west.solid, east.solid, down.solid, up.solid, back.solid, front.solid);
     let min_gradient = select(0.0, 1.25, model.grid.y == 2u);
     let attached = min(requested(model, center.solid, nearby, available, support, min_gradient), 1.0 - center.solid);
-    destination[index(p)] = Cell(dissolved - attached, center.solid + attached);
+    return Cell(dissolved - attached, center.solid + attached);
+}
+
+fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) {
+    destination[index(p)] = next_cell(center, west, east, down, up, back, front);
 }

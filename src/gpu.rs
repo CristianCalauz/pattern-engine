@@ -8,6 +8,13 @@ use crate::model::{Cell, Model};
 pub const BASE_WORKGROUP: [u32; 3] = [8, 4, 4];
 const DIRECT_WORKGROUP: [u32; 3] = [32, 2, 2];
 const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
+const SINGLE_SHADER: &str = concat!(
+    include_str!("shaders/attachment.wgsl"),
+    "\n",
+    include_str!("shaders/growth.wgsl"),
+    "\n",
+    include_str!("shaders/growth_dispatch.wgsl")
+);
 const MIXED_SHADER: &str = concat!(
     include_str!("shaders/attachment.wgsl"),
     "\n",
@@ -42,6 +49,8 @@ pub enum Kernel {
     TiledConcentrations,
     #[cfg(not(target_arch = "wasm32"))]
     TiledBox,
+    #[cfg(not(target_arch = "wasm32"))]
+    FusedPair,
 }
 
 #[repr(u32)]
@@ -88,6 +97,8 @@ impl Kernel {
             Self::TiledConcentrations => "tiled_concentrations",
             #[cfg(not(target_arch = "wasm32"))]
             Self::TiledBox => "tiled_box",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::FusedPair => "fused_pair",
         }
     }
 }
@@ -102,6 +113,14 @@ pub struct ComputeKernel {
 }
 
 impl ComputeKernel {
+    fn steps_per_dispatch(&self) -> u32 {
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(self.kind, Kernel::FusedPair) {
+            return 2;
+        }
+        1
+    }
+
     pub fn workgroup_label(&self) -> String {
         let [x, y, z] = self.workgroup;
         format!("{x}×{y}×{z}")
@@ -117,6 +136,7 @@ impl ComputeKernel {
             Kernel::TiledCached => "Tiled cached",
             Kernel::TiledConcentrations => "Tiled concentrations",
             Kernel::TiledBox => "Tiled box",
+            Kernel::FusedPair => "Fused pair",
         };
         let suffix = match self.variant {
             ShaderVariant::Mixed(MixedTransport::LiquidShortcut) => " / liquid",
@@ -151,8 +171,9 @@ impl ComputeKernel {
             | Kernel::TiledCached
             | Kernel::TiledConcentrations => cells + 2 * (x * y + x * z + y * z),
             Kernel::TiledBox => (x + 2) * (y + 2) * (z + 2),
+            Kernel::FusedPair => (x + 4) * (y + 4) * (z + 4),
         };
-        f64::from(reads) / f64::from(cells)
+        f64::from(reads) / f64::from(cells * self.steps_per_dispatch())
     }
 }
 
@@ -286,13 +307,7 @@ impl Gpu {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Single-mineral diffusion and attachment"),
-            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(concat!(
-                include_str!("shaders/attachment.wgsl"),
-                "\n",
-                include_str!("shaders/growth.wgsl"),
-                "\n",
-                include_str!("shaders/growth_dispatch.wgsl")
-            ))),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(SINGLE_SHADER)),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Growth buffers"),
@@ -359,6 +374,34 @@ impl Gpu {
     pub async fn chamber_kernels(&self) -> Result<[ComputeKernel; 2], String> {
         self.shared_kernels("Three-mineral growth", CHAMBER_SHADER)
             .await
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn fused_kernels(&self) -> Result<[ComputeKernel; 2], String> {
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("Two-step halite growth"),
+                source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
+                    "{SINGLE_SHADER}\n{}",
+                    include_str!("shaders/fused_growth.wgsl")
+                ))),
+            });
+        let kernels = [BASE_WORKGROUP, TILED_WORKGROUP].map(|workgroup| {
+            compile(
+                &self.device,
+                &module,
+                &self.pipeline_layout,
+                Kernel::FusedPair,
+                workgroup,
+                ShaderVariant::Default,
+            )
+        });
+        if let Some(error) = scope.pop().await {
+            return Err(format!("Two-step shader validation failed. {error}"));
+        }
+        Ok(kernels)
     }
 
     async fn shared_kernels(
@@ -607,13 +650,15 @@ impl Field {
         if steps == 0 {
             return;
         }
+        let stride = kernel.steps_per_dispatch();
+        assert_eq!(steps % stride, 0, "growth steps must fill each dispatch");
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("Grow crystal"),
             timestamp_writes: timestamps,
         });
         pass.set_pipeline(&kernel.pipeline);
         let [x, y, z] = kernel.workgroup.map(|edge| self.size.div_ceil(edge));
-        for _ in 0..steps {
+        for _ in 0..steps / stride {
             pass.set_bind_group(0, &self.groups[self.index], &[]);
             pass.dispatch_workgroups(x, y, z);
             self.index = 1 - self.index;

@@ -449,3 +449,62 @@ pub async fn verify(
     }
     Ok((errors[0], errors[1], drift))
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn verify_fused(
+    gpu: &Gpu,
+    kernels: &[ComputeKernel; 2],
+    size: u32,
+    angle: f32,
+    steps: u32,
+    wall_growth: bool,
+) -> Result<(f32, f32, f64), String> {
+    let model = Model::for_mineral(size, angle, Mineral::Halite)?;
+    let mut initial = model.seed(DEFAULT_SALT)?;
+    if wall_growth {
+        let n = size as usize;
+        for (i, cell) in initial.iter_mut().enumerate() {
+            let [x, y, z] = [i % n, i / n % n, i / (n * n)];
+            if [x, y, z].into_iter().any(|p| p == 0 || p == n - 1) {
+                // Give the reflecting walls an asymmetric growing field.
+                cell.dissolved = 0.18 + 0.02 * ((x + 3 * y + 7 * z) % 17) as f32;
+                cell.solid = 0.11 + 0.035 * ((5 * x + y + 3 * z) % 13) as f32;
+            }
+        }
+    }
+    let total = inventory(&initial);
+    let mut reference = initial.clone();
+    advance_cpu(
+        model,
+        &mut reference,
+        &mut vec![Cell::default(); initial.len()],
+        steps,
+    );
+
+    let mut field = Field::new(gpu, model);
+    let mut solve = async |kernel: &ComputeKernel| {
+        field.upload(gpu, &initial);
+        let mut encoder = gpu.encoder("Check two-step halite");
+        field.encode(&mut encoder, kernel, steps, None);
+        gpu.queue.submit([encoder.finish()]);
+        field.read(gpu).await
+    };
+    let direct = solve(&gpu.direct).await?;
+    let mut cpu_error = max_difference(&reference, &direct);
+    let mut direct_error = 0.0_f32;
+    let mut drift = (inventory(&reference) / total - 1.0)
+        .abs()
+        .max((inventory(&direct) / total - 1.0).abs());
+    for kernel in kernels {
+        let output = solve(kernel).await?;
+        cpu_error = cpu_error.max(max_difference(&reference, &output));
+        direct_error = direct_error.max(max_difference(&direct, &output));
+        drift = drift.max((inventory(&output) / total - 1.0).abs());
+    }
+    if cpu_error > FIELD_TOLERANCE || direct_error > FIELD_TOLERANCE || drift > MASS_TOLERANCE {
+        return Err(format!(
+            "Two-step validation failed for {size}³, {angle}° and {steps} steps. CPU error {cpu_error:.3e}, direct error {direct_error:.3e}, inventory drift {drift:.3e}."
+        ));
+    }
+    Ok((cpu_error, direct_error, drift))
+}

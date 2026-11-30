@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --fuse [--check | GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -35,9 +35,14 @@ async fn run() -> Result<(), String> {
     let trace = shared && args == ["--trace"];
     let competition = args == ["--competition"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
+    let fused = !shared && !three && args.first().is_some_and(|arg| arg == "--fuse");
+    if fused && !matches!(mineral, model::Mineral::Halite) {
+        return Err("The two-step experiment uses halite.".into());
+    }
+    let fused_check = fused && args == ["--fuse", "--check"];
     let grown = (shared || three) && tuning && args.get(1).is_some_and(|arg| arg == "--grown");
-    let grid_args = &args[usize::from(tuning) + usize::from(grown)..];
-    let grids = if check || trace || competition || grid_args.is_empty() {
+    let grid_args = &args[usize::from(tuning || fused) + usize::from(grown)..];
+    let grids = if check || fused_check || trace || competition || grid_args.is_empty() {
         if tuning {
             vec![33, 64, 96, 128, 160]
         } else {
@@ -70,6 +75,9 @@ async fn run() -> Result<(), String> {
         println!("Minerals Halite + Calcite");
     } else {
         println!("Mineral {}", mineral.name());
+    }
+    if fused {
+        return run_fusion(&gpu, &grids, fused_check).await;
     }
     if tuning {
         if three {
@@ -255,6 +263,48 @@ async fn run() -> Result<(), String> {
                 ));
             }
         }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn run_fusion(
+    gpu: &pattern_engine::gpu::Gpu,
+    grids: &[u32],
+    check: bool,
+) -> Result<(), String> {
+    use pattern_engine::{benchmark, model::Mineral};
+
+    let fused = gpu.fused_kernels().await?;
+    if check {
+        for (size, angle, steps, wall) in [
+            (12, 0.0, 2, true),
+            (16, 18.0, 2, true),
+            (17, 27.0, 6, true),
+            (32, 18.0, 24, false),
+            (33, 37.0, 24, true),
+            (64, 18.0, 24, false),
+        ] {
+            let (cpu, direct, drift) =
+                benchmark::verify_fused(gpu, &fused, size, angle, steps, wall).await?;
+            let field = if wall { "wall growth" } else { "center seed" };
+            println!(
+                "{size}³ / {angle}° / {steps} steps / {field}: CPU {cpu:.3e}, direct {direct:.3e}, inventory drift {drift:.3e}"
+            );
+        }
+        return Ok(());
+    }
+
+    let kernels = [&gpu.direct, &gpu.tiled, &fused[0], &fused[1]];
+    println!(
+        "{} growth steps · median of {} samples · one warm-up per path\nThe fused paths use {} dispatches. Reads are explicit input loads per voxel update in a full workgroup.",
+        benchmark::STEPS,
+        benchmark::TUNING_SAMPLES,
+        benchmark::STEPS / 2,
+    );
+    for &grid in grids {
+        let results = benchmark::tune(gpu, grid, Mineral::Halite, &kernels).await?;
+        print_tuning_grid(grid, &kernels, &results, 23)?;
     }
     Ok(())
 }

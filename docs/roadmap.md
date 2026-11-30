@@ -18,6 +18,6 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 
 ## Planned work
 
-**Test two growth steps in one GPU dispatch.** Start with halite in the native benchmark. Stage a wider tile halo, calculate an intermediate step in workgroup memory, and compare the results and timings with two direct dispatches on full and partial workgroups.
+**Reduce the two-step halo load.** Stage the cells reachable from the output tile in two face-neighbor moves. Compare the reduced loader with the rectangular halo and direct solver at the same grid sizes, and recheck growth at reflecting walls.
 
 Deployment is deferred during local development.
