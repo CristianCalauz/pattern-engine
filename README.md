@@ -1,6 +1,6 @@
 # Pattern Engine
 
-Pattern Engine is an interactive Gray–Scott reaction–diffusion lab and a reproducible stencil benchmark. The pattern you see is a visualization of the simulated V concentration. In the live WebGPU path, simulation state stays in GPU memory between compute and render passes. A smaller CPU simulation runs in a worker if WebGPU is unavailable.
+Pattern Engine is a parallel computing portfolio project focused on 3D crystal growth. The current prototype is an interactive 2D Gray–Scott reaction–diffusion lab and stencil benchmark. Its WebGPU path keeps the simulation state in GPU memory between compute and render passes. A smaller CPU simulation runs in a worker if WebGPU is unavailable.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 

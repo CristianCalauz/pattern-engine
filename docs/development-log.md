@@ -17,3 +17,9 @@ In one Chrome 158 reference run on the RTX 5070 Ti, the 512 × 512 workload took
 ### Local version control
 
 Established the prototype and documentation as the first local Git baseline on `main`. The project will track plans and development findings alongside the code while deployment is deferred.
+
+### 3D crystal growth and the Rust stack
+
+The lab shifted from general reaction–diffusion patterns to mineral growth because crystal structure gives us a way to connect the simulation rules to the shapes visitors see. We chose to model both growth and rendering in 3D. Halite is the first material. Its faceted growth gives us a visible starting point, and a single seed in solution gives us a small enough scenario to check diffusion, attachment, and salt balance.
+
+Chose Rust, `wgpu`, and WGSL so the same GPU kernels can run in a native benchmark and in a live browser demo. We can compare native and browser measurements while developing one solver. The next milestone is the CPU reference for one growing crystal, followed by a direct GPU implementation we can test against it. The [roadmap](roadmap.md) records the scope and how it can expand to more crystals and materials.
