@@ -710,7 +710,24 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="chamber-pass-timing-change" class="study-chart-note" aria-live="polite"></p>
             <p class="study-chart-note">Bars show the median of four session medians. Whiskers show their range. The paired change matches frames by growth step and slice. The runner waits for each frame to complete before submitting the next.</p>
           </div>
+          <a class="study-link" href="#empty-space-comparison">See the empty-space experiment <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./chamber-pass-timing-data.json" download>Download the per-frame timings <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="empty-space-comparison" aria-labelledby="empty-space-comparison-title">
+          <h4 id="empty-space-comparison-title">Does skipping empty blocks save GPU time?</h4>
+          <p>A compute pass marks occupied 8 × 8 × 8 blocks. Rays can skip voxel reads inside empty blocks and keep their original sample positions. The experiment rebuilds the map for every grown field.</p>
+          <p id="empty-space-comparison-status" class="study-chart-note" role="status">Loading the empty-space comparison…</p>
+          <div id="empty-space-comparison-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="empty-space-comparison-adapter">WebGPU adapter <select id="empty-space-comparison-adapter"></select></label>
+              <label for="empty-space-comparison-size">Cutaway size <select id="empty-space-comparison-size"></select></label>
+            </div>
+            <div id="empty-space-comparison-chart" role="group" aria-label="Draw time and block map build cost" aria-live="polite"></div>
+            <p id="empty-space-comparison-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="empty-space-comparison-pixels" class="study-chart-note" aria-live="polite"></p>
+            <p class="study-chart-note">Bars show the median of four session medians. Whiskers show their range. The full path includes building the map and drawing the cutaway.</p>
+          </div>
+          <a class="study-link" href="./empty-space-benchmark-data.json" download>Download the timings and pixel checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

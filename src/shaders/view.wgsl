@@ -232,8 +232,10 @@ fn background(pixel: vec2f, uv: vec2f) -> vec3f {
 
     let delta = 1.45 / view.angle.z;
     var t = start;
+    // Empty-space experiment state.
     for (var i = 0u; i < 340u && t <= limit; i++) {
         let p = camera + direction * t;
+        // Empty-space experiment guard.
         if (nearest(p) >= 0.08 && solid(sample_field(p)) >= 0.38) {
             var near = max(start, t - delta);
             var far = t;

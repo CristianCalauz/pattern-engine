@@ -1,0 +1,362 @@
+use std::borrow::Cow;
+use wasm_bindgen::prelude::*;
+
+use crate::gpu::{self, Field, Gpu, buffer_binding, entry};
+
+use super::{VIEW_FIELD_SHADER, VIEW_SHADER, js, view_pipeline, view_uniforms, volume_binding};
+
+const BLOCK_EDGE: u32 = 8;
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+const QUERY_BYTES: u64 = 6 * size_of::<u64>() as u64;
+const DIFFERENCE_BYTES: u64 = 2 * size_of::<u32>() as u64;
+const BLOCK_INDEX_SHADER: &str = include_str!("../shaders/empty_space_index.wgsl");
+const STATE_MARKER: &str = "// Empty-space experiment state.";
+const GUARD_MARKER: &str = "// Empty-space experiment guard.";
+
+#[wasm_bindgen]
+pub struct WasmEmptySpaceSample {
+    pub baseline_ms: f64,
+    pub blocks_ms: f64,
+    pub skip_render_ms: f64,
+    pub skip_total_ms: f64,
+    pub changed_pixels: u32,
+    pub max_byte_error: u32,
+}
+
+pub(super) struct EmptySpaceComparison {
+    size: [u32; 2],
+    view: wgpu::Buffer,
+    query: wgpu::QuerySet,
+    resolve: wgpu::Buffer,
+    readback: wgpu::Buffer,
+    differences: wgpu::Buffer,
+    baseline: wgpu::RenderPipeline,
+    skip: wgpu::RenderPipeline,
+    targets: [wgpu::TextureView; 2],
+    baseline_groups: [wgpu::BindGroup; 2],
+    skip_groups: [wgpu::BindGroup; 2],
+    build_blocks: wgpu::ComputePipeline,
+    block_groups: [wgpu::BindGroup; 2],
+    compare: wgpu::ComputePipeline,
+    compare_group: wgpu::BindGroup,
+}
+
+fn shader(device: &wgpu::Device, label: &str, source: Cow<'_, str>) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source),
+    })
+}
+
+fn compute(device: &wgpu::Device, label: &str, source: Cow<'_, str>) -> wgpu::ComputePipeline {
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(label),
+        layout: None,
+        module: &shader(device, label, source),
+        entry_point: Some(label),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}
+
+impl EmptySpaceComparison {
+    pub(super) fn new(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        field: &Field,
+        size: [u32; 2],
+    ) -> Result<Self, JsValue> {
+        if VIEW_SHADER.matches(STATE_MARKER).count() != 1
+            || VIEW_SHADER.matches(GUARD_MARKER).count() != 1
+        {
+            return Err(js(
+                "The original ray marcher is missing its empty-space comparison markers.",
+            ));
+        }
+        let device = &gpu.device;
+        let storage = wgpu::BufferUsages::STORAGE;
+        let view = gpu::buffer(
+            device,
+            "Comparison view",
+            48,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        );
+        let blocks = gpu::buffer(
+            device,
+            "Occupied chamber blocks",
+            u64::from(field.size.div_ceil(BLOCK_EDGE)).pow(3) * 4,
+            storage,
+        );
+        let view_source = format!("{VIEW_FIELD_SHADER}\n{VIEW_SHADER}");
+        let baseline = view_pipeline(
+            device,
+            &[Some(layout)],
+            &shader(device, "Original cutaway", Cow::Borrowed(&view_source)),
+            FORMAT,
+            "crystal",
+        );
+        let skip_source = VIEW_SHADER
+            .replace(STATE_MARKER, "var empty_until = -1.0;")
+            .replace(
+                GUARD_MARKER,
+                "if (t >= empty_until) { empty_until = empty_block_exit(ray, p); }\n\
+                if (t < empty_until) { t += delta; continue; }",
+            );
+        let skip_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Cutaway with occupied blocks"),
+            entries: &[
+                buffer_binding(
+                    0,
+                    wgpu::ShaderStages::FRAGMENT,
+                    wgpu::BufferBindingType::Uniform,
+                ),
+                buffer_binding(
+                    1,
+                    wgpu::ShaderStages::FRAGMENT,
+                    wgpu::BufferBindingType::Storage { read_only: true },
+                ),
+                buffer_binding(
+                    2,
+                    wgpu::ShaderStages::FRAGMENT,
+                    wgpu::BufferBindingType::Storage { read_only: true },
+                ),
+            ],
+        });
+        let skip_shader = shader(
+            device,
+            "Cutaway with empty-space skipping",
+            Cow::Owned(format!(
+                "{VIEW_FIELD_SHADER}\n{skip_source}\n{BLOCK_INDEX_SHADER}\n{}",
+                include_str!("../shaders/view_empty_space.wgsl")
+            )),
+        );
+        let skip = view_pipeline(
+            device,
+            &[Some(&skip_layout)],
+            &skip_shader,
+            FORMAT,
+            "crystal",
+        );
+        let build_blocks = compute(
+            device,
+            "build_blocks",
+            Cow::Owned(format!(
+                "{VIEW_FIELD_SHADER}\n{BLOCK_INDEX_SHADER}\n{}",
+                include_str!("../shaders/empty_space_blocks.wgsl")
+            )),
+        );
+        let baseline_groups =
+            std::array::from_fn(|i| volume_binding(device, layout, &view, &field.buffers[i]));
+        let scene_groups = |layout| {
+            std::array::from_fn(|i| {
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("Field and occupied blocks"),
+                    layout,
+                    entries: &[
+                        entry(0, &view),
+                        entry(1, &field.buffers[i]),
+                        entry(2, &blocks),
+                    ],
+                })
+            })
+        };
+        let skip_groups = scene_groups(&skip_layout);
+        let block_groups = scene_groups(&build_blocks.get_bind_group_layout(0));
+        let targets = std::array::from_fn(|_| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("Offscreen cutaway"),
+                    size: wgpu::Extent3d {
+                        width: size[0],
+                        height: size[1],
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: FORMAT,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        });
+        let differences = gpu::buffer(
+            device,
+            "Pixel difference counts",
+            DIFFERENCE_BYTES,
+            storage | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+        );
+        let compare = compute(
+            device,
+            "compare_pixels",
+            Cow::Borrowed(include_str!("../shaders/compare_cutaway_pixels.wgsl")),
+        );
+        let compare_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Both offscreen cutaways"),
+            layout: &compare.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&targets[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&targets[1]),
+                },
+                entry(2, &differences),
+            ],
+        });
+
+        Ok(Self {
+            size,
+            view,
+            baseline,
+            skip,
+            targets,
+            baseline_groups,
+            skip_groups,
+            build_blocks,
+            block_groups,
+            compare,
+            compare_group,
+            differences,
+            query: device.create_query_set(&wgpu::QuerySetDescriptor {
+                label: Some("Cutaway comparison timestamps"),
+                ty: wgpu::QueryType::Timestamp,
+                count: 6,
+            }),
+            resolve: gpu::buffer(
+                device,
+                "Cutaway timestamp resolve",
+                QUERY_BYTES,
+                wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+            ),
+            readback: gpu::buffer(
+                device,
+                "Cutaway comparison readback",
+                QUERY_BYTES + DIFFERENCE_BYTES,
+                wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            ),
+        })
+    }
+
+    fn draw(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, skip: bool) {
+        let (pipeline, groups, target, start) = if skip {
+            (&self.skip, &self.skip_groups, &self.targets[1], 4)
+        } else {
+            (&self.baseline, &self.baseline_groups, &self.targets[0], 0)
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(if skip {
+                "Skip empty blocks"
+            } else {
+                "Draw original cutaway"
+            }),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            timestamp_writes: Some(wgpu::RenderPassTimestampWrites {
+                query_set: &self.query,
+                beginning_of_pass_write_index: Some(start),
+                end_of_pass_write_index: Some(start + 1),
+            }),
+            ..Default::default()
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &groups[field.index], &[]);
+        pass.draw(0..3, 0..1);
+    }
+
+    fn draw_skipping(&self, encoder: &mut wgpu::CommandEncoder, field: &Field) {
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Mark occupied chamber blocks"),
+                timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
+                    query_set: &self.query,
+                    beginning_of_pass_write_index: Some(2),
+                    end_of_pass_write_index: Some(3),
+                }),
+            });
+            pass.set_pipeline(&self.build_blocks);
+            pass.set_bind_group(0, &self.block_groups[field.index], &[]);
+            let blocks = field.size.div_ceil(BLOCK_EDGE);
+            pass.dispatch_workgroups(blocks, blocks, blocks);
+        }
+        self.draw(encoder, field, true);
+    }
+
+    pub(super) async fn measure(
+        &self,
+        gpu: &Gpu,
+        field: &Field,
+        camera: [f32; 3],
+        channel: u32,
+        slice: f32,
+        skip_first: bool,
+    ) -> Result<WasmEmptySpaceSample, JsValue> {
+        let view = view_uniforms(
+            self.size,
+            field.size,
+            camera,
+            channel,
+            slice,
+            [4.0, 0.0, 0.0, 0.0],
+        );
+        gpu.queue
+            .write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
+        let mut encoder = gpu.encoder("Measure two cutaways of the same chamber field");
+        if skip_first {
+            self.draw_skipping(&mut encoder, field);
+            self.draw(&mut encoder, field, false);
+        } else {
+            self.draw(&mut encoder, field, false);
+            self.draw_skipping(&mut encoder, field);
+        }
+        encoder.clear_buffer(&self.differences, 0, None);
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("Compare rendered pixels"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.compare);
+            pass.set_bind_group(0, &self.compare_group, &[]);
+            let [width, height] = self.size;
+            pass.dispatch_workgroups(width.div_ceil(8), height.div_ceil(8), 1);
+        }
+        encoder.resolve_query_set(&self.query, 0..6, &self.resolve, 0);
+        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.readback, 0, QUERY_BYTES);
+        encoder.copy_buffer_to_buffer(
+            &self.differences,
+            0,
+            &self.readback,
+            QUERY_BYTES,
+            DIFFERENCE_BYTES,
+        );
+        gpu.queue.submit([encoder.finish()]);
+        let bytes = gpu.map_bytes(&self.readback).await.map_err(js)?;
+        let tick = |i: usize| u64::from_le_bytes(bytes[i * 8..i * 8 + 8].try_into().unwrap());
+        let elapsed = |start, end| {
+            let a = tick(start);
+            let b = tick(end);
+            if a == 0 || b <= a {
+                return Err(js("The GPU did not return a positive pass timing."));
+            }
+            Ok((b - a) as f64 * f64::from(gpu.queue.get_timestamp_period()) / 1e6)
+        };
+        Ok(WasmEmptySpaceSample {
+            baseline_ms: elapsed(0, 1)?,
+            blocks_ms: elapsed(2, 3)?,
+            skip_render_ms: elapsed(4, 5)?,
+            skip_total_ms: elapsed(2, 5)?,
+            changed_pixels: u32::from_le_bytes(bytes[48..52].try_into().unwrap()),
+            max_byte_error: u32::from_le_bytes(bytes[52..56].try_into().unwrap()),
+        })
+    }
+}

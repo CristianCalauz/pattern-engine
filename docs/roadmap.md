@@ -212,6 +212,8 @@ One local command repeats the captured walkthrough, chart navigation, archive an
 
 The matched-frame GPU comparison measures growth and cutaway rendering separately. The 960 × 672 cutaway added about 1.0 ms of render time on Radeon with either kernel, while the median paired growth-time changes stayed below 0.07 ms in magnitude. [GPU pass comparison](development-log.md#timing-chamber-growth-and-drawing-separately)
 
-Next, measure whether the cutaway shader can skip empty regions during ray marching. Use the same matched-frame runner and compare the rendered pixels against the existing shader before changing the live renderer.
+The empty-block prototype compared 612.9 million pixels byte for byte. At 960 × 672 on Radeon, drawing with the map saved about 0.17 ms, while rebuilding the map for each grown frame made the full path about 0.25 ms slower. [Empty-space experiment](development-log.md#skipping-empty-blocks-in-the-ray-marcher)
+
+Next, reuse the block map across paused slice and orbit changes on Radeon. Measure how many redraws repay one build and verify that growth and resets invalidate the cached map.
 
 Deployment is deferred during local development.

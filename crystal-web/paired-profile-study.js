@@ -12,6 +12,7 @@ import { endToEndPolicies, summarizeEndToEndPlayback } from './calibration-end-t
 import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from './calibration-reuse.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
+import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
@@ -996,6 +997,46 @@ async function showChamberPassTiming() {
   field('results').hidden = false;
 }
 
+async function showEmptySpaceComparison() {
+  const datasets = summarizeEmptySpaceStudy(await loadReports('empty-space-benchmark-data.json'));
+  const field = name => el(`empty-space-comparison-${name}`);
+  const adapter = field('adapter');
+  const size = field('size');
+  const passes = [
+    ['baseline_ms', 'Original draw', 'study-control'],
+    ['skip_render_ms', 'Draw with skipping', 'study-separate'],
+    ['skip_total_ms', 'Build map and draw', 'study-fused'],
+  ];
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  for (const { id, viewport_px } of chamberPlaybackSizes) size.add(new Option(viewport_px.join(' × '), id));
+  size.value = 'large';
+  const update = () => {
+    const { sessions } = datasets[adapter.selectedIndex];
+    const rows = sessions.map(run => run[size.value]);
+    const maximum = Math.max(...sessions.flatMap(run => chamberPlaybackSizes.flatMap(({ id }) =>
+      passes.map(([key]) => run[id][key])
+    )));
+    const axisMax = maximum <= 0.25 ? 0.25 : Math.ceil(maximum);
+    timingBars(field('chart'), passes.map(([key, label, series]) => ({
+      label, series, timing: timingRange(rows.map(row => row[key])),
+    })), { axisMax, unit: 'ms', digits: axisMax < 1 ? 3 : 2 });
+    const { median: build } = timingRange(rows.map(row => row.blocks_ms));
+    const { median: delta } = timingRange(rows.map(row => row.paired_ms));
+    field('change').textContent = `Building the map took ${build.toFixed(3)} ms. The median paired change for the full path was ${signed.format(delta)} ms.`;
+    const count = key => rows.reduce((sum, row) => sum + row[key], 0);
+    const changed = count('changed_pixels');
+    const checked = count('compared_pixels').toLocaleString('en');
+    field('pixels').textContent = changed === 0
+      ? `All ${checked} checked RGBA pixels matched byte for byte.`
+      : `${changed.toLocaleString('en')} of ${checked} checked pixels changed. The largest byte difference was ${Math.max(...rows.map(row => row.max_byte_error))}.`;
+  };
+  for (const select of [adapter, size]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1712,6 +1753,7 @@ loadLinkedStudy('live-dispatch-sweep', showLiveDispatchSweep, 'Could not load th
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');
+loadLinkedStudy('empty-space-comparison', showEmptySpaceComparison, 'Could not load the empty-space comparison.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

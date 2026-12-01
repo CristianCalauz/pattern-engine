@@ -4,7 +4,9 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
 use web_sys::{HtmlCanvasElement, Performance};
 
+mod empty_space;
 mod frame_timestamps;
+use empty_space::{EmptySpaceComparison, WasmEmptySpaceSample};
 use frame_timestamps::FrameTimestamps;
 
 use crate::{
@@ -22,6 +24,7 @@ use crate::{
 };
 
 const SIZE: u32 = 64;
+const VIEW_SHADER: &str = include_str!("shaders/view.wgsl");
 const MAX_STEPS_PER_SUBMISSION: u32 = 128;
 const ATTACHMENT_CUT: u32 = 4;
 const PROBE_BYTES: u64 = std::mem::size_of::<[f32; 8]>() as u64;
@@ -155,6 +158,7 @@ pub struct Lab {
     frame_submitted_ms: Option<f64>,
     frame_timestamps: Option<FrameTimestamps>,
     frame_timestamp_slot: Option<u32>,
+    empty_space_comparison: Option<EmptySpaceComparison>,
 }
 
 struct Scene {
@@ -442,8 +446,7 @@ pub async fn create_lab(
         .create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Crystal ray marcher"),
             source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
-                "{VIEW_FIELD_SHADER}\n{}",
-                include_str!("shaders/view.wgsl")
+                "{VIEW_FIELD_SHADER}\n{VIEW_SHADER}"
             ))),
         });
     let pipeline = view_pipeline(
@@ -534,6 +537,7 @@ pub async fn create_lab(
         frame_submitted_ms: None,
         frame_timestamps: None,
         frame_timestamp_slot: None,
+        empty_space_comparison: None,
     };
     lab.reset(
         salt,
@@ -1022,6 +1026,76 @@ impl Lab {
 
     pub fn frame_timestamps_supported(&self) -> bool {
         FrameTimestamps::supported(&self.gpu)
+    }
+
+    pub async fn prepare_empty_space_comparison(
+        &mut self,
+        width: u32,
+        height: u32,
+    ) -> Result<(), JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber) || !self.frame_timestamps_supported() {
+            return Err(js(
+                "Empty-space comparisons require a three-mineral chamber and GPU timestamps.",
+            ));
+        }
+        let limit = self.gpu.device.limits().max_texture_dimension_2d;
+        if width == 0 || height == 0 || width > limit || height > limit {
+            return Err(js(
+                "The comparison requires supported framebuffer dimensions.",
+            ));
+        }
+        let scope = self
+            .gpu
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let comparison = EmptySpaceComparison::new(
+            &self.gpu,
+            &self.render_layout,
+            &self.chamber.field,
+            [width, height],
+        );
+        if let Some(error) = scope.pop().await {
+            return Err(js(error));
+        }
+        self.empty_space_comparison = Some(comparison?);
+        Ok(())
+    }
+
+    pub async fn compare_empty_space_frame(
+        &mut self,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        channel: u32,
+        slice: f32,
+        skip_first: bool,
+    ) -> Result<WasmEmptySpaceSample, JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber)
+            || ![yaw, pitch, distance, slice]
+                .into_iter()
+                .all(f32::is_finite)
+            || distance <= 0.0
+            || channel > 3
+            || !(-1.0..=1.0).contains(&slice)
+        {
+            return Err(js(
+                "The comparison requires a chamber and a valid camera and cutaway.",
+            ));
+        }
+        let comparison = self
+            .empty_space_comparison
+            .as_ref()
+            .ok_or_else(|| js("Prepare the empty-space comparison first."))?;
+        comparison
+            .measure(
+                &self.gpu,
+                &self.chamber.field,
+                [yaw, pitch, distance],
+                channel,
+                slice,
+                skip_first,
+            )
+            .await
     }
 
     pub fn begin_frame_timestamps(&mut self, capacity: u32) -> bool {

@@ -2364,3 +2364,20 @@ Chrome 158.0.8127.37 ran four balanced sessions per adapter. The first trials us
 Radeon render time increased on both kernels in all four sessions, and browser completion took longer by a median of 1.0–1.75 ms in each session. GeForce also spent more GPU time on the larger render, while the paired browser completion changes varied in sign. The controlled frame sequence identifies the render cost associated with the larger cutaway. The earlier live playback study measures throughput and request latency under browser scheduling. All 2,304 frames returned both timestamp spans, and all 32 final fields matched direct growth at step 240 byte for byte. Maximum relative inventory drift was 1.88 × 10⁻⁸.
 
 Chrome verified all four adapter and kernel combinations in the archived chart at 320 pixels with WebGPU disabled. The portfolio walkthrough passed with live growth and 57 checked archive files. The existing Halite whole-frame timestamp runner completed its archived eight-step replay with all 30 slice requests. All 18 Rust tests passed on the Windows LLVM target, and all 128 Deno tests passed.
+
+### Skipping empty blocks in the ray marcher
+
+A compute workgroup marks each 8 × 8 × 8 block if any voxel reaches 0.0799 total solid. The original ray marcher uses 0.08 for its nearest-voxel screen before trilinear surface sampling. The lower map threshold allows for rounding. Rays omit voxel reads while inside an empty block and resume sampling just before the next block boundary. They keep the original sequence of floating-point step increments and the same surface refinement and shading. [Empty-space experiment](../crystal-web/paired-profile-study.html#empty-space-comparison) · [Frame timings and pixel checks](../crystal-web/empty-space-benchmark-data.json)
+
+The `--empty-space` mode extends the matched-frame runner. Chrome 158 ran four sessions per adapter, alternating size order across sessions and render order within each session. For each size it recreated the 63³ step-96 field, then grew two steps before each of the 72 matched slices. Both pipelines drew the same resident field into separate RGBA8 targets. Timestamps measured the original draw, block build, skipping draw, and the full span from starting the block build to finishing that draw. The pixel comparison ran after both timed paths. Four extra views per size checked surface mode and all cutaway channels from other orbits.
+
+| Adapter | Cutaway pixels | Original draw | Block build | Skipping draw | Full path | Paired full-path change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 720 × 504 | 0.061 ms | 0.004 ms | 0.063 ms | 0.070 ms | +0.009 ms |
+| RTX 5070 Ti | 960 × 672 | 0.078 ms | 0.004 ms | 0.083 ms | 0.091 ms | +0.010 ms |
+| Integrated Radeon | 720 × 504 | 1.992 ms | 0.339 ms | 1.855 ms | 2.225 ms | +0.317 ms |
+| Integrated Radeon | 960 × 672 | 2.918 ms | 0.335 ms | 2.747 ms | 3.148 ms | +0.254 ms |
+
+The table takes the median of four session medians. The final column first pairs the full-path and original durations within each frame. The full path took longer in all 16 size and adapter repeats. Radeon’s draw alone improved in all eight conditions, by roughly 0.17 ms at 960 × 672 across session medians. Map construction and synchronization consumed those savings when every frame grew the field. All 612,864,000 paired pixel comparisons matched byte for byte across 1,152 timed frames and 64 extra views. All 16 final fields matched the earlier direct reference at step 240. These results motivate measuring the build cost once across multiple redraws of a paused field.
+
+Chrome verified all four chart selections at 320 pixels with WebGPU disabled. A GPU control with two deliberately changed pixels returned a count of two and the expected maximum byte difference of 77. The live walkthrough passed and checked all 58 linked archives. All 18 Rust tests and 128 Deno tests passed.

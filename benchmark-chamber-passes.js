@@ -1,5 +1,10 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
 import {
+  emptySpaceCases,
+  measureEmptySpace,
+  scoreEmptySpaceRun,
+} from './crystal-web/empty-space-benchmark.js';
+import {
   chamberPassSlices,
   chamberPassWorkload,
   chamberPlaybackSizeOrder,
@@ -8,14 +13,18 @@ import {
 } from './crystal-web/live-dispatch.js';
 import { serveAsset } from './serve.js';
 
-const [chrome, adapter, repeatArg, selection, ...extra] = Deno.args;
+const [chrome, adapter, repeatArg, ...options] = Deno.args;
+const selection = options.find((option) =>
+  /^--adapter-luid=-?\d+,\d+$/.test(option)
+);
+const emptySpace = options.includes('--empty-space');
 const repeat = Number(repeatArg);
 if (
   !chrome || !adapter?.trim() || !liveDispatchRepeats.includes(repeat) ||
-  (selection && !/^--adapter-luid=-?\d+,\d+$/.test(selection)) || extra.length
+  options.length !== Number(Boolean(selection)) + Number(emptySpace)
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space]',
   );
 }
 const flags = [
@@ -27,9 +36,11 @@ const flags = [
     ]
     : []),
 ];
-const order = chamberPlaybackSizeOrder(repeat);
+const order = emptySpace
+  ? emptySpaceCases(repeat)
+  : chamberPlaybackSizeOrder(repeat);
 
-async function measure(workload, order, slices) {
+async function measure(workload, order, slices, repeat, measureEmptySpace) {
   if (document.readyState === 'loading') {
     await new Promise((resolve) =>
       document.addEventListener('DOMContentLoaded', resolve, { once: true })
@@ -114,6 +125,26 @@ async function measure(workload, order, slices) {
       throw new Error(
         'The requested grid and a hardware WebGPU adapter are required.',
       );
+    }
+    if (measureEmptySpace) {
+      if (
+        !lab.frame_timestamps_supported() ||
+        typeof lab.prepare_empty_space_comparison !== 'function'
+      ) {
+        throw new Error(
+          'Build the current browser package and select a WebGPU adapter with timestamp queries.',
+        );
+      }
+      const measurements = await measureEmptySpace(
+        lab,
+        recipe,
+        workload,
+        slices,
+        order,
+        repeat,
+        advance,
+      );
+      return { adapterInfo, measurements };
     }
     if (
       typeof lab.begin_chamber_pass_timestamps !== 'function' ||
@@ -231,7 +262,13 @@ try {
     if (errorText) throw new Error(errorText);
     const { result, exceptionDetails } = await send('Runtime.evaluate', {
       expression: '(' + measure + ')(...' +
-        JSON.stringify([chamberPassWorkload, order, chamberPassSlices]) + ')',
+        JSON.stringify([
+          chamberPassWorkload,
+          order,
+          chamberPassSlices,
+          repeat,
+        ]) +
+        (emptySpace ? ', ' + measureEmptySpace : '') + ')',
       returnByValue: true,
       awaitPromise: true,
     });
@@ -255,7 +292,8 @@ try {
       ...data,
     };
   });
-  scoreChamberPassRun(report);
+  if (emptySpace) scoreEmptySpaceRun(report);
+  else scoreChamberPassRun(report);
   console.log(JSON.stringify(report));
 } finally {
   await server.shutdown();
