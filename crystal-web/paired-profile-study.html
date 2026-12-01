@@ -105,7 +105,7 @@
         <article class="study-chart study-beryl-chart" aria-labelledby="halite-beryl-padding-title">
           <h3 id="halite-beryl-padding-title">One field, extra workgroups</h3>
           <p>The 64³ field uses normal and 65³ workgroup counts.</p>
-          <table class="study-table study-beryl-times" id="halite-beryl-padding-table">
+          <table class="study-table study-beryl-times study-beryl-padding-times" id="halite-beryl-padding-table">
             <caption class="sr-only">Median GPU time in milliseconds on the fixed field with normal and padded workgroup counts</caption>
             <thead><tr><th scope="col">Kernel</th><th scope="col">Normal</th><th scope="col">Padded</th><th scope="col">Change</th></tr></thead>
             <tbody id="halite-beryl-padding-rows"></tbody>
@@ -152,7 +152,34 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
             <tbody id="halite-beryl-browser-rows"></tbody>
           </table>
           <p class="study-chart-note study-beryl-footnote">Times are in milliseconds for 24 steps from step 96. Chrome used five timed samples per path and native Vulkan used 11. Wall-clock time spans submission through completion.</p>
-          <a class="study-link study-readback-download" href="./halite-beryl-browser-data.json" download>Download six browser reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="#halite-beryl-browser-padding">Compare the fixed-field control <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./halite-beryl-browser-data.json" download>Download six browser reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+      </section>
+      <section class="study-growth-boundary" id="halite-beryl-browser-padding" aria-labelledby="halite-beryl-browser-padding-title">
+        <div class="study-section-heading">
+          <h3 id="halite-beryl-browser-padding-title">Extra workgroups in Chrome</h3>
+          <p>Every run uses the same 64³ field. Padded runs launch the workgroup counts for 65³, so the extra workgroups cover no new voxels.</p>
+        </div>
+        <div class="study-chart">
+          <div class="study-chart-controls" id="halite-beryl-browser-padding-controls" hidden>
+            <label for="halite-beryl-browser-padding-kernel">Kernel
+              <select id="halite-beryl-browser-padding-kernel" aria-controls="halite-beryl-browser-padding-table">
+                <option value="tiled">Tiled striped · 16 × 4 × 4</option>
+                <option value="direct">Direct · 32 × 2 × 2</option>
+              </select>
+            </label>
+          </div>
+          <p class="study-chart-note" id="halite-beryl-browser-padding-status" role="status">Loading validated fixed-field timings…</p>
+          <table class="study-table study-beryl-times study-beryl-padding-times" id="halite-beryl-browser-padding-table" hidden>
+            <caption class="sr-only">GPU time in milliseconds for normal and padded dispatch on the fixed 64³ field</caption>
+            <thead><tr><th scope="col">Runtime</th><th scope="col">Normal</th><th scope="col">Padded</th><th scope="col">Paired change</th></tr></thead>
+            <tbody id="halite-beryl-browser-padding-rows"></tbody>
+          </table>
+          <p class="study-chart-note study-beryl-footnote">GPU time in milliseconds per 24 steps. The timing columns show separate medians. The change is calculated within each repeat before taking its median. All 12 padded Chrome runs matched their normal fields byte for byte.</p>
+          <a class="study-link study-readback-download" href="./halite-beryl-browser-padding-data.json" download>Download six fixed-field reports <span aria-hidden="true">↓</span></a>
         </div>
       </section>
     </section>

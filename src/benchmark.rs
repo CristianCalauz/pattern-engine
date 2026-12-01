@@ -246,12 +246,9 @@ pub const TUNING_SAMPLES: usize = 11;
 #[cfg(target_arch = "wasm32")]
 pub(crate) const CALIBRATION_SAMPLES: usize = 3;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub const PADDING_GRID: u32 = 64;
-#[cfg(not(target_arch = "wasm32"))]
 pub const PADDING_COVERAGE: u32 = 65;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub struct PaddingMeasurement {
     pub workgroup: String,
     pub coverage_edge: u32,
@@ -284,7 +281,6 @@ pub async fn measure_chamber_dispatch_padding(
     .await
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub async fn measure_mixed_dispatch_padding(
     gpu: &Gpu,
     kernels: &[&ComputeKernel],
@@ -294,7 +290,10 @@ pub async fn measure_mixed_dispatch_padding(
     let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
     let totals = mixed::inventories(&initial);
     let mut scratch = vec![MixedCell::default(); initial.len()];
-    model.advance(&mut initial, &mut scratch, GROWN_STEPS);
+    grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
+        model.advance(field, scratch, steps);
+    })
+    .await;
     mixed::measure(totals, &initial)?;
     let mut reference = initial.clone();
     model.advance(&mut reference, &mut scratch, STEPS);
@@ -310,7 +309,6 @@ pub async fn measure_mixed_dispatch_padding(
     .await
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 async fn measure_dispatch_padding<C: bytemuck::Pod>(
     gpu: &Gpu,
     mut field: Field,
@@ -344,7 +342,11 @@ async fn measure_dispatch_padding<C: bytemuck::Pod>(
             } else if bytemuck::cast_slice::<_, u8>(output)
                 != bytemuck::cast_slice::<_, u8>(&normal_output)
             {
-                return Err(format!("Padding changed the {} field.", kernel.label()));
+                return Err(format!(
+                    "Padding changed the {} field for kernel {}.",
+                    kernel.workgroup_label(),
+                    i / 2 + 1,
+                ));
             }
             let (error, drift) = validate(output)?;
             if error > FIELD_TOLERANCE {

@@ -272,6 +272,8 @@ The portfolio case study compares the actual boundary sweep and fixed-field cont
 
 The browser halite–beryl sweep archives three validated repeats on each adapter. The case study displays its GPU pass and wall-clock results alongside the same kernel shapes on native Vulkan. The live link opens the three pre-grown grid sizes directly. [Browser boundary comparison](development-log.md#comparing-browser-and-native-halite-and-beryl-timings)
 
-Next, run the fixed 64³ dispatch-padding control in WebGPU. Compare the cost of extra workgroups with the native Radeon results and verify that each padded browser run preserves the field byte for byte.
+The same fixed-field padding control runs in Chrome. Radeon’s normal and padded GPU timing ranges overlapped while the native tiled runs showed clear overhead. GeForce Chrome measured a 14.50% tiled increase, about 0.031 ms. All 12 padded outputs matched their normal outputs byte for byte. [WebGPU padding control](development-log.md#testing-extra-workgroups-in-webgpu)
+
+Next, compare full tiling with a tiled interior and direct boundary pass on the actual 65³ halite–beryl field. Use the two-mineral solver to check whether the split reduces GPU time and preserves the field on both adapters.
 
 Deployment is deferred during local development.

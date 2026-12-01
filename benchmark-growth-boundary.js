@@ -76,9 +76,11 @@ import {
   splitGrowthDispatch,
   splitSweepOrder,
 } from './crystal-web/growth-workgroups.js';
+import { validateHaliteBerylPaddingRun } from './crystal-web/halite-beryl-study.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
 const haliteBeryl = options.includes('--halite-beryl');
+const haliteBerylPadding = options.includes('--halite-beryl-padding');
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
 const splitSweep = options.includes('--split-sweep');
@@ -107,7 +109,7 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(confirmationComparison) + Number(targetCalibration) +
   Number(snapshotCalibration) + Number(playbackCalibration) +
   Number(endToEndCalibration) + Number(reuseCalibration) + Number(recipeReuse) +
-  Number(haliteBeryl);
+  Number(haliteBeryl) + Number(haliteBerylPadding);
 const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
@@ -122,7 +124,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -264,6 +266,39 @@ async function setup(labSize = 64, experiment = 'chamber') {
       } finally {
         results.forEach((result) => result.free());
         timed?.free();
+      }
+    };
+    globalThis.measureHaliteBerylPadding = async () => {
+      const report = await lab.benchmark_halite_beryl_padding();
+      const rows = report.measurements();
+      try {
+        return {
+          field_edge: report.field_edge,
+          measured_samples: report.sample_count,
+          padded_field_byte_match: report.padded_field_byte_match,
+          measured_at: new Date().toISOString(),
+          rows: rows.map((row, index) => {
+            const sample = row.timing();
+            try {
+              return {
+                path: index < 2 ? 'direct' : 'tiled',
+                coverage_edge: row.coverage_edge,
+                workgroup: row.workgroup(),
+                workgroups: Array.from(row.workgroups()),
+                wall_time_ms: { min: sample.min_ms, median: sample.median_ms, max: sample.max_ms },
+                gpu_pass_time_ms: { min: sample.min_pass_ms, median: sample.pass_ms, max: sample.max_pass_ms },
+                max_error: sample.max_error,
+                inventory_drift: sample.salt_drift,
+                valid: sample.valid,
+              };
+            } finally {
+              sample.free();
+            }
+          }),
+        };
+      } finally {
+        rows.forEach(row => row.free());
+        report.free();
       }
     };
     const measureSplit = async (
@@ -797,8 +832,9 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const playbackOrder = playbackCalibration
     ? playbackGridOrder(Number(repeat))
     : [];
+  const experiment = haliteBeryl || haliteBerylPadding ? 'halite-beryl' : 'chamber';
   const { adapter: info, seedLevels, ...settings } = await evaluate(
-    `(${setup})(${playbackOrder[0] ?? 64}, ${haliteBeryl ? '"halite-beryl"' : '"chamber"'})`,
+    `(${setup})(${playbackOrder[0] ?? 64}, ${JSON.stringify(experiment)})`,
   );
   if (!info?.vendor || info.isFallbackAdapter) {
     throw new Error('A hardware WebGPU adapter is required.');
@@ -806,6 +842,28 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (haliteBerylPadding) {
+    console.error(`Repeat ${repeat} · fixed 64³ field with 64³ and 65³ coverage`);
+    const { field_edge, measured_samples, ...result } = await evaluate('measureHaliteBerylPadding()');
+    await evaluate('releaseBenchmarkLab()');
+    const { grown_steps, rotation_degrees, steps } = settings.protocol;
+    const report = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      workload: {
+        experiment,
+        field_edge,
+        starting_step: grown_steps,
+        rotation_degrees,
+        initial_dissolved_levels: { halite: settings.values[0], beryl: settings.values[1] },
+      },
+      timing: { steps_per_sample: steps, warmup_samples: 1, measured_samples },
+      ...result,
+    };
+    validateHaliteBerylPaddingRun(report);
+    return report;
+  }
   if (reuseCalibration || recipeReuse) {
     const batchSize = 64;
     const grids = [];

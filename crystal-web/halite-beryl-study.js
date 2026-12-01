@@ -1,5 +1,5 @@
 import { parseBenchmarkFile, validTiming } from './benchmark-file.js';
-import { growthBoundaryEdges } from './growth-workgroups.js';
+import { growthBoundaryEdges, growthDispatch } from './growth-workgroups.js';
 
 const platforms = [
   { id: 'radeon-vulkan', adapter: 'radeon', backend: 'vulkan', label: 'Radeon · Vulkan', padding: true },
@@ -166,4 +166,85 @@ export function summarizeHaliteBerylBrowser(archive, nativePlatforms) {
     }));
     return { id: adapter, label: native.label.split(' · ')[0], rows };
   });
+}
+
+export function validateHaliteBerylPaddingRun(report) {
+  const { workload, timing, rows, padded_field_byte_match, measured_at } = report ?? {};
+  if (
+    workload?.experiment !== 'halite-beryl' || workload.field_edge !== 64 ||
+    workload.starting_step !== 96 || workload.rotation_degrees !== 18 ||
+    !['halite', 'beryl'].every(mineral => Math.fround(workload.initial_dissolved_levels?.[mineral]) === Math.fround(0.64)) ||
+    timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 || timing.measured_samples !== 11 ||
+    padded_field_byte_match !== true || !Number.isFinite(Date.parse(measured_at)) ||
+    !Array.isArray(rows) || rows.length !== 4
+  ) throw new Error('Unexpected browser padding workload or field validation.');
+  const paths = ['direct', 'tiled'];
+  const coverage = [64, 65];
+  for (const [index, row] of rows.entries()) {
+    const path = paths[Math.floor(index / 2)];
+    const edge = coverage[index % 2];
+    const dispatch = growthDispatch(edge)[path];
+    if (
+      row?.path !== path || row.coverage_edge !== edge || row.workgroup !== dispatch.shape.join('×') ||
+      !Array.isArray(row.workgroups) || row.workgroups.length !== dispatch.groups.length ||
+      !dispatch.groups.every((count, axis) => row.workgroups[axis] === count) ||
+      row.valid !== true || !validTiming(row.wall_time_ms) || !validTiming(row.gpu_pass_time_ms) ||
+      row.gpu_pass_time_ms.min <= 0 || !Number.isFinite(row.max_error) ||
+      row.max_error < 0 || row.max_error > 2e-4 || !Number.isFinite(row.inventory_drift) ||
+      Math.abs(row.inventory_drift) > 2e-6
+    ) throw new Error('Invalid browser padding geometry, timing, or field results.');
+  }
+  for (const index of [0, 2]) {
+    const [normal, padded] = rows.slice(index, index + 2);
+    if (normal.max_error !== padded.max_error || normal.inventory_drift !== padded.inventory_drift) {
+      throw new Error('The byte-matched fields reported different validation results.');
+    }
+  }
+  return rows;
+}
+
+export function summarizeHaliteBerylBrowserPadding(archive, nativePlatforms) {
+  const { environment, runs } = archive ?? {};
+  if (
+    archive?.format !== 'pattern-engine-halite-beryl-browser-padding' || archive.schema_version !== 1 ||
+    !/^Chrome\//.test(environment?.chrome) || !/^[a-f0-9]{64}$/.test(environment?.wasm_sha256) ||
+    !Array.isArray(runs) || runs.length !== 6
+  ) throw new Error('Invalid browser padding archive.');
+
+  const browser = ['radeon', 'geforce'].map(adapter => {
+    const repeats = runs.filter(run => run.adapter === adapter);
+    if (repeats.length !== 3 || ![1, 2, 3].every(repeat => repeats.some(run => run.repeat === repeat))) {
+      throw new Error('Missing or repeated browser padding runs.');
+    }
+    const timings = repeats.map(({ report, repeat }) => {
+      const info = report.environment?.adapter;
+      const vendor = adapter === 'radeon' ? 'amd' : 'nvidia';
+      if (
+        report.repeat !== repeat || report.environment?.chrome !== environment.chrome ||
+        info?.vendor !== vendor || info.isFallbackAdapter !== false || info.description !== report.adapter
+      ) throw new Error('Unexpected adapter or runtime for the browser padding run.');
+      return validateHaliteBerylPaddingRun(report).map(row => row.gpu_pass_time_ms.median);
+    });
+    return {
+      label: adapter === 'radeon' ? 'Radeon · Chrome' : 'RTX 5070 Ti · Chrome',
+      paths: Object.fromEntries(['direct', 'tiled'].map((path, index) => {
+        const start = index * 2;
+        const pairs = timings.map(times => times.slice(start, start + 2));
+        return [
+          path,
+          {
+            ms: [0, 1].map(coverage => median(pairs.map(pair => pair[coverage]))),
+            change: median(pairs.map(([normal, padded]) => 100 * (padded / normal - 1))),
+          },
+        ];
+      })),
+    };
+  });
+  const native = nativePlatforms.filter(platform => platform.id.startsWith('radeon-')).map(platform => ({
+    label: platform.label,
+    paths: Object.fromEntries(browserKernels.map(({ nativeId, label }) =>
+      [label.toLowerCase(), platform.rows.find(row => row.id === nativeId).padding]
+    )),
+  }));
+  return [browser[0], ...native, browser[1]];
 }

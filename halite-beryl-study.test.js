@@ -1,10 +1,15 @@
-import { summarizeHaliteBerylBrowser, summarizeHaliteBerylPerformance } from './crystal-web/halite-beryl-study.js';
+import {
+  summarizeHaliteBerylBrowser, summarizeHaliteBerylBrowserPadding, summarizeHaliteBerylPerformance,
+} from './crystal-web/halite-beryl-study.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-performance-data.json', import.meta.url),
 ));
 const browserArchive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-browser-data.json', import.meta.url),
+));
+const paddingArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-browser-padding-data.json', import.meta.url),
 ));
 
 Deno.test('halite–beryl compares changed grids and paired dispatches separately by backend', () => {
@@ -67,5 +72,33 @@ Deno.test('halite–beryl rejects mismatched browser geometry and run order', ()
       continue;
     }
     throw new Error('An unmatched browser benchmark was accepted.');
+  }
+});
+
+Deno.test('halite–beryl padding keeps each Chrome repeat paired with its normal dispatch', () => {
+  const results = summarizeHaliteBerylBrowserPadding(paddingArchive, summarizeHaliteBerylPerformance(archive));
+  const changes = results.map(runtime => runtime.paths.tiled.change.toFixed(2)).join(',');
+  const { ms, change } = results[0].paths.tiled;
+  if (changes !== '0.28,27.63,31.24,14.50' || !(change > 0 && ms[1] < ms[0])) {
+    throw new Error('The fixed-field comparison used a ratio of independent timing medians.');
+  }
+});
+
+Deno.test('halite–beryl padding rejects altered coverage and missing byte comparisons', () => {
+  const native = summarizeHaliteBerylPerformance(archive);
+  for (const change of [
+    report => { report.workload.field_edge = 65; },
+    report => { report.rows[1].workgroups[0] = 2; },
+    report => { report.padded_field_byte_match = false; },
+    report => { report.rows[1].max_error = 0; },
+  ]) {
+    const altered = structuredClone(paddingArchive);
+    change(altered.runs[0].report);
+    try {
+      summarizeHaliteBerylBrowserPadding(altered, native);
+    } catch {
+      continue;
+    }
+    throw new Error('An unmatched browser padding report was accepted.');
   }
 });

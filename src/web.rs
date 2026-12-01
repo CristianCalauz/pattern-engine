@@ -1587,6 +1587,38 @@ impl Lab {
         })
     }
 
+    pub async fn benchmark_halite_beryl_padding(
+        &mut self,
+    ) -> Result<WasmPaddingBenchmark, JsValue> {
+        let (kernels, _) = self
+            .gpu
+            .prepare_growth_pair(&mut self.mixed_growth, false)
+            .await
+            .map_err(js)?;
+        let rows =
+            benchmark::measure_mixed_dispatch_padding(&self.gpu, &kernels, MixedPair::HaliteBeryl)
+                .await
+                .map_err(js)?;
+        let measurements = js_sys::Array::new();
+        for row in rows {
+            measurements.push(
+                &WasmPaddingMeasurement {
+                    coverage_edge: row.coverage_edge,
+                    workgroup: row.workgroup,
+                    workgroups: row.workgroups,
+                    sample: row.timing.into(),
+                }
+                .into(),
+            );
+        }
+        Ok(WasmPaddingBenchmark {
+            field_edge: benchmark::PADDING_GRID,
+            sample_count: benchmark::TUNING_SAMPLES,
+            padded_field_byte_match: true,
+            measurements,
+        })
+    }
+
     pub async fn benchmark_chamber_split(
         &mut self,
         size: u32,
@@ -2381,6 +2413,45 @@ impl WasmGrowthBenchmark {
 }
 
 #[wasm_bindgen]
+pub struct WasmPaddingBenchmark {
+    pub field_edge: u32,
+    pub sample_count: usize,
+    pub padded_field_byte_match: bool,
+    measurements: js_sys::Array,
+}
+
+#[wasm_bindgen]
+impl WasmPaddingBenchmark {
+    pub fn measurements(&self) -> js_sys::Array {
+        self.measurements.clone()
+    }
+}
+
+#[wasm_bindgen]
+pub struct WasmPaddingMeasurement {
+    pub coverage_edge: u32,
+    workgroup: String,
+    workgroups: [u32; 3],
+    sample: WasmMeasurement,
+}
+
+#[wasm_bindgen]
+impl WasmPaddingMeasurement {
+    pub fn workgroup(&self) -> String {
+        self.workgroup.clone()
+    }
+
+    pub fn workgroups(&self) -> Vec<u32> {
+        self.workgroups.to_vec()
+    }
+
+    pub fn timing(&self) -> WasmMeasurement {
+        self.sample
+    }
+}
+
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
 pub struct WasmMeasurement {
     pub median_ms: f64,
     pub min_ms: f64,

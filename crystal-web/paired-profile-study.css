@@ -141,7 +141,7 @@
   --series: var(--mint);
 }
 .study-beryl-times td:nth-child(4) meter,
-#halite-beryl-padding-table td:nth-child(3) meter { --series: var(--amber); }
+.study-beryl-padding-times td:nth-child(3) meter { --series: var(--amber); }
 .study-beryl-times meter::-webkit-meter-bar { border: 0; border-radius: 0; background: var(--line); }
 .study-beryl-times meter::-webkit-meter-optimum-value { background: var(--series); }
 .study-beryl-times meter::-moz-meter-bar { background: var(--series); }

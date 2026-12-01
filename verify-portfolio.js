@@ -17,6 +17,8 @@ const berylStudy = '#halite-beryl-performance';
 const berylArchive = 'halite-beryl-performance-data.json';
 const berylBrowserStudy = '#halite-beryl-browser';
 const berylBrowserArchive = 'halite-beryl-browser-data.json';
+const berylPaddingStudy = '#halite-beryl-browser-padding';
+const berylPaddingArchive = 'halite-beryl-browser-padding-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -106,6 +108,7 @@ async function auditArchives(origin, links) {
   const unique = new Set(links);
   check(unique.has('/' + berylArchive), 'The halite–beryl archive link is missing');
   check(unique.has('/' + berylBrowserArchive), 'The halite–beryl browser archive link is missing');
+  check(unique.has('/' + berylPaddingArchive), 'The halite–beryl browser padding archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -343,13 +346,31 @@ async function verifyPreview(origin, send, profile) {
   ), 'The browser comparison mixed timing scopes or overflowed');
   await click(berylBrowserStudy + ' a[download]');
   await sameBytes(await download(profile, berylBrowserArchive), await Deno.readFile(file(berylBrowserArchive)), berylBrowserArchive);
+  await click(berylBrowserStudy + ' a[href="' + berylPaddingStudy + '"]');
+  await ready('the linked halite–beryl padding comparison', () =>
+    location.hash === '#halite-beryl-browser-padding' &&
+    !document.querySelector('#halite-beryl-browser-padding-table').hidden &&
+    document.querySelector('#halite-beryl-browser-padding-status').textContent.includes('+0.3% in Chrome')
+  );
+  await page(() => {
+    const kernel = document.querySelector('#halite-beryl-browser-padding-kernel');
+    kernel.value = 'direct';
+    kernel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  check(await page(() =>
+    Array.from(document.querySelectorAll('#halite-beryl-browser-padding-rows td:last-child'), cell => cell.textContent)
+      .join() === '+1.3%,−1.6%,−2.7%,+2.1%' &&
+    document.documentElement.scrollWidth === innerWidth
+  ), 'The padding comparison mixed kernels or overflowed');
+  await click(berylPaddingStudy + ' a[download]');
+  await sameBytes(await download(profile, berylPaddingArchive), await Deno.readFile(file(berylPaddingArchive)), berylPaddingArchive);
   await click(berylStudy + ' a[href*="#lab"]');
   await ready('the halite–beryl preview from the study', () => {
     const poster = document.querySelector('#poster');
     return location.hash === '#lab' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
       !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
   });
-  console.log('The halite–beryl timing controls, both archives, and chamber link passed at 320 px.');
+  console.log('The halite–beryl timing controls, three archives, and chamber link passed at 320 px.');
   return links;
 }
 

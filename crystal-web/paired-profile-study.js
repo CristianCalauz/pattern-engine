@@ -22,7 +22,7 @@ import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
-import { summarizeHaliteBerylBrowser, summarizeHaliteBerylPerformance } from './halite-beryl-study.js';
+import { summarizeHaliteBerylBrowser, summarizeHaliteBerylBrowserPadding, summarizeHaliteBerylPerformance } from './halite-beryl-study.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { decodeRayMarchBreakdown, rayMarchMetrics, summarizeRayMarchCounts, trilinearEncoding, validateRayMarchRun } from './ray-march-study.js';
@@ -183,8 +183,18 @@ function haliteBerylKernelRow(kernel, times, max, digits) {
   return row;
 }
 
+function haliteBerylChange(change) {
+  const sign = change >= 0 ? '+' : '−';
+  return sign + Math.abs(change).toFixed(1) + '%';
+}
+
+let haliteBerylNativeReport;
+function haliteBerylNative() {
+  return haliteBerylNativeReport ??= loadReports('halite-beryl-performance-data.json').then(summarizeHaliteBerylPerformance);
+}
+
 async function showHaliteBerylPerformance() {
-  const platforms = summarizeHaliteBerylPerformance(await loadReports('halite-beryl-performance-data.json'));
+  const platforms = await haliteBerylNative();
   const select = el('halite-beryl-device');
   select.replaceChildren(...platforms.map(({ id, label }) => new Option(label, id)));
 
@@ -199,8 +209,7 @@ async function showHaliteBerylPerformance() {
     el('halite-beryl-padding-rows').replaceChildren(...rows.filter(row => row.padding).map(row => {
       const { ms, change } = row.padding;
       const result = haliteBerylKernelRow(row, ms, max, digits);
-      const sign = change >= 0 ? '+' : '−';
-      result.append(element('td', sign + Math.abs(change).toFixed(1) + '%'));
+      result.append(element('td', haliteBerylChange(change)));
       return result;
     }));
     el('halite-beryl-padding-table').hidden = !striped.padding;
@@ -221,9 +230,9 @@ async function showHaliteBerylPerformance() {
 async function showHaliteBerylBrowser() {
   const [browser, native] = await Promise.all([
     loadReports('halite-beryl-browser-data.json'),
-    loadReports('halite-beryl-performance-data.json'),
+    haliteBerylNative(),
   ]);
-  const devices = summarizeHaliteBerylBrowser(browser, summarizeHaliteBerylPerformance(native));
+  const devices = summarizeHaliteBerylBrowser(browser, native);
   const adapter = el('halite-beryl-browser-adapter');
   const metric = el('halite-beryl-browser-metric');
   adapter.replaceChildren(...devices.map(({ id, label }) => new Option(label, id)));
@@ -250,6 +259,32 @@ async function showHaliteBerylBrowser() {
   metric.addEventListener('change', update);
   update();
   el('halite-beryl-browser-controls').hidden = el('halite-beryl-browser-table').hidden = false;
+}
+
+async function showHaliteBerylBrowserPadding() {
+  const [browser, native] = await Promise.all([
+    loadReports('halite-beryl-browser-padding-data.json'),
+    haliteBerylNative(),
+  ]);
+  const runtimes = summarizeHaliteBerylBrowserPadding(browser, native);
+  const kernel = el('halite-beryl-browser-padding-kernel');
+  function update() {
+    const path = kernel.value;
+    const max = Math.max(...runtimes.flatMap(runtime => runtime.paths[path].ms));
+    el('halite-beryl-browser-padding-rows').replaceChildren(...runtimes.map(({ label, paths }) => {
+      const { ms, change } = paths[path];
+      const digits = label.startsWith('RTX') ? 3 : 2;
+      const row = haliteBerylKernelRow({ label }, ms, max, digits);
+      row.append(element('td', haliteBerylChange(change)));
+      return row;
+    }));
+    const [chrome, vulkan, dx12] = runtimes.map(runtime => haliteBerylChange(runtime.paths[path].change));
+    el('halite-beryl-browser-padding-status').textContent =
+      `On Radeon, the median paired change in GPU time was ${chrome} in Chrome, ${vulkan} in Vulkan, and ${dx12} in Direct3D 12.`;
+  }
+  kernel.addEventListener('change', update);
+  update();
+  el('halite-beryl-browser-padding-controls').hidden = el('halite-beryl-browser-padding-table').hidden = false;
 }
 
 async function showGrowthBoundary() {
@@ -2524,6 +2559,7 @@ function loadLinkedStudy(id, load, message) {
 loadLinkedStudy('live-dispatch-sweep', showLiveDispatchSweep, 'Could not load the cadence and framebuffer measurements.');
 loadLinkedStudy('halite-beryl-performance', showHaliteBerylPerformance, 'Could not load the halite–beryl benchmark reports.');
 loadLinkedStudy('halite-beryl-browser', showHaliteBerylBrowser, 'Could not load the browser and native comparison.');
+loadLinkedStudy('halite-beryl-browser-padding', showHaliteBerylBrowserPadding, 'Could not load the browser padding results.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

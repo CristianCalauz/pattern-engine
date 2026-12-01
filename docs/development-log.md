@@ -2875,3 +2875,20 @@ Radeon’s Chrome tiled medians ranged from 21.19 to 23.78 ms across the three g
 All 18 browser workloads passed field and inventory validation. Across the 54 measurement rows, the largest absolute CPU–GPU field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 2.395 × 10⁻⁹.
 
 The live link opens halite–beryl with the pre-grown boundary grid set. Chrome validated that sweep on both adapters. The walkthrough export included all three grids at step 96. The case study checked both timing selectors by keyboard at 320, 768, and 1365 pixels, handled a blocked archive, and verified all 81 archive links. The older chamber boundary and split links retained their presets, and the existing three-mineral runner validated all three grids. All 135 Deno tests passed.
+
+### Testing extra workgroups in WebGPU
+
+The native padding experiment now shares its field preparation, timing, and validation code with WebAssembly. Chrome reused the shipped 32 × 2 × 2 direct and 16 × 4 × 4 striped tiled kernels. It dispatched the workgroup counts for 64³ and 65³ on the same 64³ storage and restored the step-96 field before each 24-step sample. The direct dispatch grew from 2,048 to 3,267 groups and the tiled dispatch from 1,024 to 1,445. The four paths rotated across one warm-up and 11 timed samples per repeat. Native used the same sample counts and interleaved all five kernels with both dispatch sizes. Chrome 158.0.8127.37 used three fresh sessions per GPU. [Case-study control](../crystal-web/paired-profile-study.html#halite-beryl-browser-padding) · [Browser padding reports](../crystal-web/halite-beryl-browser-padding-data.json)
+
+| GPU and runtime | Direct normal → padded | Direct paired change | Tiled normal → padded | Tiled paired change |
+| --- | ---: | ---: | ---: | ---: |
+| Radeon Chrome | 22.242 → 22.466 ms | +1.32% | 23.448 → 23.200 ms | +0.28% |
+| Radeon Vulkan | 24.136 → 23.787 ms | −1.63% | 97.006 → 123.999 ms | +27.63% |
+| Radeon Direct3D 12 with DXC | 23.414 → 22.793 ms | −2.65% | 41.400 → 54.271 ms | +31.24% |
+| RTX 5070 Ti Chrome | 0.1765 → 0.1802 ms | +2.10% | 0.2113 → 0.2419 ms | +14.50% |
+
+Each GPU time is a median of repeat medians. The change is the median of the percentage changes computed within repeats. On Radeon Chrome, the three tiled changes ranged from −1.06% to +3.27%, and the normal and padded GPU timing ranges overlapped in all three repeats. GeForce Chrome’s tiled changes ranged from +14.13% to +14.83%, a median increase of about 0.031 ms. Its wall-clock ranges overlapped across all three repeats. The control isolates extra groups within each runtime and measures the full tested stack in the comparison across runtimes.
+
+All 12 padded Chrome fields matched their normal outputs byte for byte. Across the 24 validated outputs, the maximum absolute CPU–GPU difference was 2.980 × 10⁻⁷, and the largest relative inventory drift was 2.395 × 10⁻⁹.
+
+Chrome checked the keyboard kernel selector at 320, 768, and 1365 pixels, verified all 82 archive links, and downloaded the fixed-field reports byte for byte. The existing live walkthrough and both native padding commands passed. All 21 Rust tests and 137 Deno tests passed.
