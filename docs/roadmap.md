@@ -296,6 +296,8 @@ The step-120 width sweep compares 8-, 24-, and 40-layer X slabs on one 104³ fie
 
 The case study presents all five paths in the step-120 sweep, with three partition diagrams, repeat ranges, and a dedicated download. The slice explorer switches among the three widths at the same coordinate and opens X = 64 from the 40-layer diagram. [Width sweep presentation](development-log.md#showing-the-three-width-sweep-in-the-case-study)
 
-Next, add a live reproduction of the five-path benchmark to the lab. Let visitors time the same step-120 field on their own adapter and download the validated results.
+The lab runs all five paths on the visitor's WebGPU adapter and exports the timings and validation for the fixed step-120 field. The case study and live run link to each other. [Live width benchmark](development-log.md#reproducing-the-step-120-width-sweep-in-the-lab)
+
+Next, let visitors compare a downloaded width sweep with the recorded runs in the case study. Check that the workload and timing scopes match before calculating changes.
 
 Deployment is deferred during local development.

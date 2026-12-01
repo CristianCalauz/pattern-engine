@@ -618,6 +618,13 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .layout-control select { width: 100%; }
 .bench-status { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 15px; }
 .bench-study { margin-top: 10px; color: var(--mint); font-size: 0.88rem; }
+.x-slab-panel { margin-top: 16px; scroll-margin-top: 16px; }
+.x-slab-times { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.x-slab-times :is(th, td) { padding: 8px clamp(5px, 1.2vw, 13px); border-bottom: 1px solid var(--line); text-align: left; }
+.x-slab-times thead { color: var(--muted); background: var(--raised); }
+.x-slab-times tbody th { width: 40%; }
+.x-slab-times td { width: 30%; font-family: var(--mono); }
+.x-slab-times small { display: block; color: var(--muted); }
 .result-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; margin: 14px 0 12px; }
 .result-heading strong { color: var(--mint); }
 .bench-reports { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 405px), 1fr)); gap: 12px; }

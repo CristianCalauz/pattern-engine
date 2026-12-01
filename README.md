@@ -96,6 +96,8 @@ Add `--start-step=0` for the seed field or `--start-step=120` for the later fiel
 
 The width sweep times the 8-, 24-, and 40-layer splits on the same 104³ field at step 120. It includes whole-grid direct and full tiled controls and validates all three split outputs. Open **Split sample ranges** to compare each repeat in Vulkan and Chrome. The slice explorer can switch among the three widths at a fixed coordinate. [Interactive width sweep](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-x-slab-widths) · [Inspect X = 64](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104&workgroup-x-slab=40#workgroups) · [Recorded runs](crystal-web/halite-beryl-fixed-x-slab-widths-data.json)
 
+Choose **Run five paths** in the lab to repeat the step-120 width sweep on your WebGPU adapter. The lab shows wall time and GPU pass medians and ranges for 11 samples per path. GPU pass timings appear when the adapter exposes timestamps. **Download result JSON** saves the reported adapter label, workload, timing scopes, and validation for all five paths. [Live width benchmark](http://127.0.0.1:8080/?experiment=halite-beryl#x-slab-benchmark)
+
 ```sh
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-slab-widths --start-step=120
 ```

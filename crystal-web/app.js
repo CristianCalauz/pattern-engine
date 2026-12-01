@@ -20,6 +20,7 @@ import { downloadProfile, parseProfile, profileErrors } from './profile-file.js'
 import { createProfileChartComparison, createProfileChartView } from './resident-profile.js';
 import { fitRenderBox, savedRenderSizes, sceneWidthLimit } from './render-sizing.js';
 import { createTransportPlot } from './transport-profile.js';
+import { measureXSlabWidths, renderXSlabTimings, xSlabReportName } from './x-slab-benchmark.js';
 
 const el = id => document.getElementById(id);
 const pageOptions = new URLSearchParams(location.search);
@@ -31,6 +32,10 @@ const poster = el('poster');
 const controls = el('controls');
 const run = el('run');
 const runSweep = el('run-sweep');
+const runXSlab = el('run-x-slab');
+const downloadXSlab = el('download-x-slab');
+const xSlabStatus = el('x-slab-status');
+const xSlabResults = el('x-slab-results');
 const runProfileBenchmark = el('run-profile-benchmark');
 const runResidentChart = el('run-resident-chart');
 const residentChart = createProfileChartComparison(el('resident-chart'));
@@ -259,6 +264,7 @@ let trialSteps;
 let profileSampleCount;
 let benchmarkProtocol;
 let benchmarkSeedLevels;
+let latestXSlab;
 let savedBenchmark;
 let trialSettings;
 const startFromSeed = guidedChamber || mineral.value === 'beryl' || haliteBeryl();
@@ -319,6 +325,8 @@ function updateControls() {
   const busy = Boolean(activity) || Boolean(playbackCapture);
   const disabled = !lab || busy;
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = benchmarkGridSet.disabled = disabled;
+  runXSlab.disabled = disabled;
+  downloadXSlab.disabled = busy || !latestXSlab;
   const chamberSelected = mineral.value === 'chamber';
   viewerControls.disabled = disabled;
   viewerControls.hidden = !lab;
@@ -410,6 +418,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('view-error').hidden = false;
   el('batch-replay-unavailable').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
+  xSlabStatus.textContent = 'A WebGPU adapter is required to run the X slab benchmark.';
   benchStatus.hidden = true;
   el('bench-scaling').hidden = true;
   benchmarkComparison.hidden = true;
@@ -2277,6 +2286,29 @@ async function analyze(label, work) {
   }
 }
 
+runXSlab.addEventListener('click', async () => {
+  if (runXSlab.disabled) return;
+  latestXSlab = undefined;
+  xSlabResults.hidden = true;
+  xSlabStatus.textContent = 'Preparing the fixed field and timing five GPU paths…';
+  try {
+    await analyze('Measuring X slab widths', async active => {
+      const result = await measureXSlabWidths(active, benchmarkProtocol, benchmarkSeedLevels('halite-beryl'));
+      if (active !== lab) throw new Error('The graphics device disconnected.');
+      renderXSlabTimings(xSlabResults, result);
+      latestXSlab = result;
+      xSlabResults.hidden = false;
+      xSlabStatus.textContent = 'Five paths validated. All three splits covered the grid and matched full tiling byte for byte.';
+    });
+  } catch (error) {
+    xSlabStatus.textContent = `The X slab benchmark stopped. ${error}`;
+  }
+});
+
+downloadXSlab.addEventListener('click', () => {
+  if (latestXSlab) downloadJson(xSlabReportName, latestXSlab);
+});
+
 async function measureBenchmark(active, size, experiment, field, mode) {
   const split = mode === 'split';
   const report = split ? await active.benchmark_chamber_split(size)
@@ -3003,6 +3035,7 @@ async function start() {
     trialGridEdge = lab.grid_edge();
     syncLiveGrid(lab);
     el('adapter').textContent = `${lab.adapter()} · Rust/WebAssembly`;
+    xSlabStatus.textContent = 'Run the step-120 comparison on your WebGPU adapter.';
     updateControls();
     showBenchmarkScaling();
     requestAnimationFrame(updateFrame);

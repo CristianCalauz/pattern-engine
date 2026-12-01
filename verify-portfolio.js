@@ -4,6 +4,7 @@ import { batchReplayRuns } from './crystal-web/batch-replay.js';
 import { burstPlaybackSetupMatches } from './crystal-web/burst-paired-metrics.js';
 import { selectPairedProfileReplay } from './crystal-web/paired-profile-file.js';
 import { parsePlaybackCaptureFile } from './crystal-web/playback-capture.js';
+import { xSlabReportName } from './crystal-web/x-slab-benchmark.js';
 import { serveAsset } from './serve.js';
 
 const [chrome, ...options] = Deno.args;
@@ -41,8 +42,8 @@ function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-async function until(description, predicate) {
-  const deadline = Date.now() + 20000;
+async function until(description, predicate, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const value = await predicate();
     if (value) return value;
@@ -69,7 +70,7 @@ function waitForPage(send, description, probe, ...args) {
       return await evaluate(send, probe, ...args);
     } catch (error) {
       if (
-        !/execution context (was destroyed|with given id)|cannot find context/i.test(
+        !/execution context (was destroyed|with given id)|cannot find context|inspected target navigated or closed/i.test(
           error.message,
         )
       ) throw error;
@@ -659,6 +660,16 @@ async function verifyPreview(origin, send, profile) {
       !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
   });
   console.log('The halite–beryl timings, ten archives, all three starting stages, and the X = 64 width comparison passed at 320 px.');
+  await navigate(send, origin + study + berylWidthSweep);
+  await click(berylWidthSweep + ' a[href*="#x-slab-benchmark"]');
+  await ready('the X slab benchmark preview with WebGPU disabled', () =>
+    location.hash === '#x-slab-benchmark' &&
+    document.querySelector('#x-slab-status')?.textContent.includes('WebGPU adapter is required') &&
+    document.querySelector('#run-x-slab').disabled &&
+    document.querySelector('#download-x-slab').disabled &&
+    document.querySelector('#x-slab-results').hidden &&
+    document.documentElement.scrollWidth === innerWidth
+  );
   return links;
 }
 
@@ -814,6 +825,82 @@ async function verifyLive(origin, send, profile) {
     location.hash === '#halite-beryl-browser' && document.querySelector('#halite-beryl-browser-table')?.hidden === false
   );
   console.log('The case-study link ran and exported all three pre-grown browser grids.');
+  await verifyLiveXSlab(origin, send, profile);
+}
+
+async function verifyLiveXSlab(origin, send, profile) {
+  await navigate(send, origin + study + berylWidthSweep);
+  await clickControl(send, berylWidthSweep + ' a[href*="#x-slab-benchmark"]');
+  await waitForPage(send, 'the live X slab benchmark from the case study', () =>
+    location.hash === '#x-slab-benchmark' &&
+    document.querySelector('#run-x-slab')?.disabled === false &&
+    document.querySelector('#mineral').value === 'halite-beryl'
+  );
+  await evaluate(send, () => document.querySelector('#view').scrollIntoView());
+  const sceneStep = await waitForPage(send, 'the rendered halite–beryl seeds', () => {
+    const step = document.querySelector('#step').value;
+    return !document.querySelector('#scene').hidden && step === '0' && step;
+  });
+  await clickControl(send, '#run-x-slab');
+  const result = await until('five validated X slab paths', () => evaluate(send, () => {
+    const status = document.querySelector('#x-slab-status').textContent;
+    if (status.includes('stopped.')) throw new Error(status);
+    if (document.querySelector('#download-x-slab').disabled) return null;
+    return {
+      status,
+      step: document.querySelector('#step').value,
+      resultsVisible: !document.querySelector('#x-slab-results').hidden,
+      paths: [...document.querySelectorAll('#x-slab-results tbody tr')].map(row => row.dataset.path),
+    };
+  }), 90_000);
+  const paths = ['gpu-direct', 'gpu-tiled', 'gpu-split-8', 'gpu-split-24', 'gpu-split-40'];
+  check(
+    result.resultsVisible && result.paths.join() === paths.join() &&
+      result.status.includes('All three splits covered the grid and matched full tiling byte for byte'),
+    'The X slab benchmark did not display validation for all five paths',
+  );
+  check(result.step === sceneStep, 'The X slab benchmark changed the live scene step');
+  await clickControl(send, '#download-x-slab');
+  const report = JSON.parse(new TextDecoder().decode(await download(profile, xSlabReportName)));
+  const { workload, timing, measurements, validation_limits: limits } = report;
+  const { halite, beryl } = workload.initial_dissolved_levels;
+  check(
+    report.format === 'pattern-engine-halite-beryl-x-slab-live' && report.schema_version === 1 &&
+      report.runtime.adapter.length > 0 && report.runtime.gpu_api === 'WebGPU' &&
+      workload.experiment === 'halite-beryl' && workload.field_edge === 104 &&
+      workload.starting_step === 120 && workload.rotation_degrees === 18 &&
+      workload.preparation === 'scalar' && Math.abs(halite - 0.64) < 1e-6 && Math.abs(beryl - 0.64) < 1e-6 &&
+      timing.measured_samples === 11 && timing.warmup_samples === 1 && timing.steps_per_sample === 24 &&
+      timing.voxel_updates_per_sample === 104 ** 3 * 24,
+    'The download described a different X slab workload',
+  );
+  check(
+    measurements.map(row => row.implementation).join() === paths.join() &&
+      measurements.every(({ wall_time_ms: wall, gpu_pass_time_ms: gpu, validation }) =>
+        wall.min > 0 && wall.max >= wall.median && wall.median >= wall.min &&
+        (gpu === null || (gpu.min >= 0 && gpu.max >= gpu.median && gpu.median >= gpu.min)) &&
+        validation.passed && validation.max_absolute_field_error <= limits.max_absolute_field_error &&
+        validation.max_absolute_relative_inventory_drift <= limits.max_absolute_relative_inventory_drift
+      ) &&
+      measurements.slice(2).every(({ split_dispatch: split }, i) =>
+        split.x_layers === [8, 24, 40][i] && split.interior_groups.join() === [6 - i, 26, 26].join() &&
+        split.boundary_voxels === 104 ** 2 * split.x_layers && split.boundary_groups === split.boundary_voxels / 128 &&
+        split.coverage_validated && split.split_matches_tiled_bytes && split.max_split_to_tiled_error === 0
+      ),
+    'The download omitted timings or split validation',
+  );
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: true });
+  check(
+    await evaluate(send, () => document.documentElement.scrollWidth === innerWidth),
+    'The 320 px X slab timing table overflows horizontally',
+  );
+  await send('Emulation.clearDeviceMetricsOverride');
+  await clickControl(send, '#x-slab-benchmark .bench-study a');
+  await waitForPage(send, 'the return to the recorded width sweep', () =>
+    location.hash === '#halite-beryl-x-slab-widths' &&
+    document.querySelector('#halite-beryl-x-slab-widths-table')?.hidden === false
+  );
+  console.log('The five-path live benchmark validated and exported step 120 on ' + report.runtime.adapter + '.');
 }
 
 async function verifyLiveBatchReplay(origin, send, profile) {

@@ -3098,3 +3098,13 @@ The step-120 sweep has three same-scale partition diagrams, a five-path timing t
 The diagrams open the first direct layer for their width at X = 96, X = 80, or X = 64. When switching between the three widths at X = 64, the same 10,816 voxels belong to the direct slab at 40 layers and the tiled interior at eight and 24 layers. The explorer links back to the width sweep. [Inspect X = 64](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104&workgroup-x-slab=40#workgroups)
 
 Chrome checked all three diagrams, keyboard controls, and expanded range tables at 320, 768, and 1365 pixels. The diagrams and slice links remained usable with the sweep archive blocked. The live walkthrough verified the X = 64 round trip, the width sweep download, all 89 archive links, and the WebGPU replays and sweep. All 146 Deno tests passed.
+
+### Reproducing the step-120 width sweep in the lab
+
+The width study now links to a five-path run on the visitor's WebGPU adapter. Rust prepares the fixed 104³ halite–beryl field at step 120. The existing kernels time 24 steps per sample after one warm-up, with 11 samples for each of the whole-grid direct, full tiled, and three split paths. The benchmark uses its own field and pauses live growth and rendering while it runs. [Live width benchmark](http://127.0.0.1:8080/?experiment=halite-beryl#x-slab-benchmark)
+
+The lab displays wall time and GPU timestamp ranges in separate columns. A validated run exports the adapter, workload, timing scopes, per-path errors and drift, and each split's geometry, coverage check, and byte comparison with full tiling. The file represents one local run. The study retains its four repeats per adapter and runtime.
+
+Chrome followed the study link, validated all five paths, and downloaded the report while the rendered scene stayed at step zero. It checked the timing table at 320 pixels and disabled both actions in the preview without WebGPU. Chrome reported a generic WebGPU adapter label for the live run. The full walkthrough, all 89 archive links, and all 146 Deno tests passed.
+
+In the captured preview run, whole-grid direct had the lowest GPU pass median at 0.655 ms. Full tiled had the lowest wall-clock median at 4.600 ms. Each median covers 24 growth steps.

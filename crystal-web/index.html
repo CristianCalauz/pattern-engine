@@ -911,6 +911,31 @@
         </section>
         <details><summary>How timing works</summary><p>Both starting fields use one seed per mineral with fixed dissolved levels and orientation. Pre-grown uses the CPU field after 96 growth steps. Each path starts from the same snapshot for one warm-up and five samples. Split dispatch uses the pre-grown three-mineral chamber and eleven samples per path. GPU wall time covers submission through completion, with separate GPU pass times when available. Pipeline preparation time measures creation through validation or a cache lookup before solver samples. Field preparation, readback, and rendering are also outside the solver measurement. GPU results are checked against the CPU output and the original inventory for each mineral. Split dispatch also checks voxel coverage and compares the result with full tiling.</p></details>
       </div>
+      <section class="panel x-slab-panel" id="x-slab-benchmark" aria-labelledby="x-slab-title">
+        <div class="benchmark-bar">
+          <div>
+            <h3 id="x-slab-title">Halite–beryl X slab benchmark</h3>
+            <p>104³ voxels · Step 120 · 8, 24, and 40 direct X layers</p>
+          </div>
+          <div class="bench-controls">
+            <button type="button" id="run-x-slab" class="primary" disabled>Run five paths</button>
+            <button type="button" id="download-x-slab" disabled>Download result JSON</button>
+          </div>
+        </div>
+        <p id="x-slab-status" class="bench-status" role="status">Detecting WebGPU adapter…</p>
+        <div id="x-slab-results" hidden>
+          <div class="result-heading"><strong id="x-slab-device"></strong><span id="x-slab-timing-note"></span></div>
+          <table class="x-slab-times" aria-label="Five-path median and range in milliseconds">
+            <thead><tr><th scope="col">GPU path</th><th scope="col">Wall time</th><th scope="col">GPU pass</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <template>
+            <tr><th scope="row"></th><td><strong></strong><small></small></td><td><strong></strong><small></small></td></tr>
+          </template>
+        </div>
+        <p class="bench-study"><a href="./paired-profile-study.html#halite-beryl-x-slab-widths">See the recorded width sweep <span aria-hidden="true">↗</span></a></p>
+        <details><summary>How this benchmark runs</summary><p>Rust grows one halite seed and one beryl seed to step 120 from a fixed rotation and dissolved supply. Each GPU path starts from that field for one warm-up and 11 timed samples of 24 steps. All paths must match the scalar reference within tolerance and preserve mineral inventory. Each split must cover every voxel and match full tiling byte for byte.</p></details>
+      </section>
       <section id="workgroups" class="panel workgroup-panel" aria-labelledby="workgroup-title">
         <h3 id="workgroup-title">Inspect a GPU workgroup</h3>
         <p>Inspect a shared-memory tile or see how the split dispatch covers the chamber.</p>
