@@ -2520,3 +2520,18 @@ All four Radeon sessions favored the camera variant at step 240, with draw chang
 The original camera setup remains the live default. The camera variant stays in the benchmark, where the timing can be read alongside the image differences.
 
 Chrome verified all six chart selections, keyboard navigation, and the 320 px layout. The optional renderer drew live cutaway and surface views and resolved a Halite attachment probe. The rebuilt shader reproduced all 66 Radeon pixel counts and maximum errors in a repeat, and the shared-offset benchmark still produced exact images. The live walkthrough checked 67 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Computing the camera basis in the vertex shader
+
+The fullscreen triangle evaluates the original WGSL orbit math at its three vertices. Each vertex passes the same position and three basis vectors through flat varyings. Fragments still calculate their own normalized ray direction and use the original intersections, sampling, and shading. The variant uses the original 48-byte uniform payload and enables vertex access to the view buffer. [Camera setup comparison](../crystal-web/paired-profile-study.html#camera-basis) · [Vertex timing archive](../crystal-web/vertex-camera-data.json)
+
+Four fresh Chrome sessions per adapter tested eleven 960 × 672 views of the 63³ chamber in both draw orders. The seed, step-96, and step-240 field fingerprints matched the Rust camera study on each GPU. All 528 image pairs matched byte for byte across 340,623,360 pixel comparisons. The table shows medians of four session medians of paired vertex-minus-original GPU draw times.
+
+| Adapter | Seeds | Step 96 | Step 240 |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | −0.0004 ms | −0.0024 ms | −0.0011 ms |
+| Integrated Radeon | +0.1053 ms | −0.0217 ms | −0.0522 ms |
+
+All four step-240 Radeon sessions favored the vertex variant, with paired changes from −0.343 ms to −0.050 ms. At the seeds, two Radeon sessions favored each path. The GeForce effects stayed below 0.003 ms in magnitude at each stage. The vertex path is available for benchmarking. The mixed timing results leave the original renderer as the live default.
+
+Chrome checked all twelve camera chart selections, keyboard navigation, and the 320 px layout. The optional vertex renderer drew surface, cutaway, and concentration-difference views and resolved both slice probes. The Rust-camera rerun reproduced all 66 archived GeForce pixel counts and maximum errors. The live walkthrough checked 68 archive links. All 18 Rust tests and 128 Deno tests passed.

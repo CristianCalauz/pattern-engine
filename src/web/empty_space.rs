@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use wasm_bindgen::prelude::*;
 
+use crate::attachment_profile;
 use crate::gpu::{self, Field, Gpu, buffer_binding, entry};
 
 use super::{
@@ -198,6 +199,9 @@ impl EmptySpaceComparison {
     ) -> Result<Self, JsValue> {
         let device = &gpu.device;
         let view_shader = view_reads.unwrap_or(ViewShader::Original);
+        let vertex_layout = matches!(view_shader, ViewShader::VertexCamera)
+            .then(|| attachment_profile::field_layout(device, view_shader.view_stages()));
+        let layout = vertex_layout.as_ref().unwrap_or(layout);
         let view = gpu::buffer(
             device,
             "Comparison view",

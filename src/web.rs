@@ -433,7 +433,7 @@ pub async fn create_lab(
         mapped_at_creation: false,
     });
     let view_stages = wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE;
-    let layout = attachment_profile::field_layout(&gpu.device, view_stages);
+    let layout = attachment_profile::field_layout(&gpu.device, view_shader.view_stages());
     let scene = |field| Scene::new(&gpu, &layout, &view, field);
     let single = scene(field);
     let mixed = scene(mixed_field);

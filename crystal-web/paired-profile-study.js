@@ -1292,21 +1292,31 @@ async function showViewReadsLive() {
 }
 
 async function showCameraBasis() {
-  const adapters = summarizeViewReads(await loadReports('camera-basis-data.json'));
+  const variants = [
+    { mode: 'camera-basis', label: 'Rust camera basis' },
+    { mode: 'vertex-camera', label: 'Vertex camera basis' },
+  ];
+  const studies = await Promise.all(variants.map(async ({ mode }) =>
+    summarizeViewReads(await loadReports(`${mode}-data.json`))
+  ));
   const field = name => el(`camera-basis-${name}`);
   const adapter = field('adapter');
   const step = field('step');
+  const variant = field('variant');
   const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 4 });
   const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 3 });
-  for (const { id, label } of adapters) adapter.add(new Option(label, id));
+  for (const { id, label } of studies[0]) adapter.add(new Option(label, id));
+  for (const { mode, label } of variants) variant.add(new Option(label, mode));
   for (const value of viewReadSteps) step.add(new Option(value === 0 ? 'Seeds' : `Step ${value}`, value));
   step.value = '240';
+  variant.value = 'vertex-camera';
   const update = () => {
-    const { sessions } = adapters[adapter.selectedIndex];
-    const pairs = sessions.map(run => run['camera-basis/' + step.value]);
+    const { mode, label } = variants[variant.selectedIndex];
+    const { sessions } = studies[variant.selectedIndex].find(({ id }) => id === adapter.value);
+    const pairs = sessions.map(run => run[mode + '/' + step.value]);
     const rows = [
       { label: 'Original', series: 'study-control', timing: timingRange(pairs.map(row => row.original_ms)) },
-      { label: 'Rust camera basis', series: 'study-fused', timing: timingRange(pairs.map(row => row.candidate_ms)) },
+      { label, series: 'study-fused', timing: timingRange(pairs.map(row => row.candidate_ms)) },
     ];
     const max = Math.max(...rows.map(({ timing }) => timing.max));
     timingBars(field('chart'), rows, { axisMax: Math.ceil(max * 4) / 4, unit: 'ms', digits: 4 });
@@ -1315,9 +1325,11 @@ async function showCameraBasis() {
     const checked = pairs.reduce((sum, row) => sum + row.compared_pixels, 0);
     const changed = pairs.reduce((sum, row) => sum + row.changed_pixels, 0);
     const maxError = Math.max(...pairs.map(row => row.max_byte_error));
-    field('pixels').textContent = `${changed.toLocaleString('en')} of ${checked.toLocaleString('en')} pixel comparisons differed (${percent.format(changed / checked)}). The largest channel difference was ${maxError} of 255.`;
+    field('pixels').textContent = changed === 0
+      ? `All ${checked.toLocaleString('en')} pixel comparisons matched byte for byte.`
+      : `${changed.toLocaleString('en')} of ${checked.toLocaleString('en')} pixel comparisons differed (${percent.format(changed / checked)}). The largest channel difference was ${maxError} of 255.`;
   };
-  for (const select of [adapter, step]) select.addEventListener('change', update);
+  for (const select of [adapter, step, variant]) select.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;

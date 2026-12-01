@@ -228,6 +228,8 @@ The shared-offset variant matched all 340.6 million checked pixels. It added abo
 
 Precomputing the camera basis in Rust saved a median 0.098 ms per draw on Radeon at step 240. Across both adapters, 0.144% of pixel comparisons differed, with a maximum channel difference of 109 out of 255. The Rust camera path is available in the offscreen benchmark. [Camera setup study](development-log.md#precomputing-the-camera-basis-in-rust)
 
-Next, move the camera setup to the fullscreen triangle’s vertex shader and pass the basis to the fragment shader with flat interpolation. Test whether keeping the math on the GPU preserves pixels and reduces draw time.
+Moving camera setup to the vertex shader preserved all 340.6 million checked pixels. Radeon’s paired draw medians ranged from a 0.105 ms cost at the seeds to a 0.052 ms saving at step 240. The vertex variant is available in the camera setup study. [Vertex camera study](development-log.md#computing-the-camera-basis-in-the-vertex-shader)
+
+Next, add a diagnostic view that colors each pixel by its ray-march sample count. Compare the seed and grown fields across the archived camera and slice positions to see which views and screen regions warrant further optimization.
 
 Deployment is deferred during local development.

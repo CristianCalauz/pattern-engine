@@ -10,6 +10,7 @@ pub(super) enum ViewShader {
     Trilinear,
     Indexed,
     CameraBasis,
+    VertexCamera,
 }
 
 type ViewUniforms = [f32; 12];
@@ -23,8 +24,9 @@ impl ViewShader {
             "trilinear" => Ok(Self::Trilinear),
             "indexed" => Ok(Self::Indexed),
             "camera-basis" => Ok(Self::CameraBasis),
+            "vertex-camera" => Ok(Self::VertexCamera),
             _ => Err(js(
-                "Expected original, nearest, trilinear, indexed, or camera-basis view shader.",
+                "Expected original, nearest, trilinear, indexed, camera-basis, or vertex-camera view shader.",
             )),
         }
     }
@@ -65,6 +67,7 @@ impl ViewShader {
                 Cow::Owned(format!("{prelude}{variant}\nfn paired_amounts({remainder}"))
             }
             Self::CameraBasis => return camera_source(),
+            Self::VertexCamera => Cow::Owned(vertex_camera_source()?),
         };
         Ok(format!("{VIEW_FIELD_SHADER}\n{view}"))
     }
@@ -74,6 +77,15 @@ impl ViewShader {
             size_of::<CameraUniforms>() as u64
         } else {
             size_of::<ViewUniforms>() as u64
+        }
+    }
+
+    pub(super) fn view_stages(self) -> wgpu::ShaderStages {
+        let stages = wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE;
+        if matches!(self, Self::VertexCamera) {
+            stages | wgpu::ShaderStages::VERTEX
+        } else {
+            stages
         }
     }
 
@@ -92,6 +104,50 @@ impl ViewShader {
             queue.write_buffer(buffer, 0, bytemuck::cast_slice(uniforms));
         }
     }
+}
+
+fn vertex_camera_source() -> Result<String, JsValue> {
+    let (before_ray, ray) = VIEW_SHADER
+        .split_once("fn chamber_ray(pixel: vec2f) -> ChamberRay {")
+        .ok_or_else(|| js("Could not locate the original ray function."))?;
+    let (screen, orbit) = ray
+        .split_once("    let yaw =")
+        .ok_or_else(|| js("Could not locate the orbit camera setup."))?;
+    let (orbit, direction) = orbit
+        .split_once("    let direction =")
+        .ok_or_else(|| js("Could not locate the per-pixel ray direction."))?;
+    let vertex = include_str!("../shaders/view_vertex_camera.wgsl");
+    let (prelude, before_ray) = before_ray
+        .split_once("@vertex fn triangle(")
+        .ok_or_else(|| js("Could not locate the fullscreen triangle."))?;
+    let (_, before_ray) = before_ray
+        .split_once("fn field_cell(")
+        .ok_or_else(|| js("Could not locate the field sampling functions."))?;
+    const FRAGMENT_INPUT: &str = "(@builtin(position) pixel: vec4f) -> @location(0) vec4f {";
+    const FRAGMENT_RAY: &str = "let ray = chamber_ray(pixel.xy);";
+    if direction.matches(FRAGMENT_INPUT).count() != 2
+        || direction.matches(FRAGMENT_RAY).count() != 2
+    {
+        return Err(js(
+            "Could not locate the crystal and difference fragment inputs.",
+        ));
+    }
+    let fragments = direction
+        .replace(
+            FRAGMENT_INPUT,
+            "(input: CameraVertex) -> @location(0) vec4f {\n    let pixel = input.pixel;",
+        )
+        .replace(
+            FRAGMENT_RAY,
+            "let ray = chamber_ray_with_basis(pixel.xy, input.camera, input.forward, input.right, input.up);",
+        );
+    Ok(format!(
+        "{prelude}{vertex}\nfn field_cell({before_ray}\n\
+         fn orbit_camera() -> OrbitCamera {{\n    let yaw ={orbit}\
+         return OrbitCamera(camera, forward, right, up);\n}}\n\n\
+         fn chamber_ray_with_basis(pixel: vec2f, camera: vec3f, forward: vec3f, right: vec3f, up: vec3f) -> ChamberRay {{{screen}\
+         let direction ={fragments}"
+    ))
 }
 
 fn camera_source() -> Result<String, JsValue> {

@@ -37,6 +37,7 @@ import {
   indexedViewReadModes,
   measureViewReads,
   scoreViewReads,
+  vertexCameraModes,
   viewReadCases,
   viewReadWorkload,
 } from './crystal-web/view-reads-study.js';
@@ -88,6 +89,12 @@ const comparisonModes = {
     measure: measureViewReads,
     score: (run) => scoreViewReads(run, cameraBasisModes),
   },
+  '--vertex-camera': {
+    order: (repeat) => viewReadCases(repeat, vertexCameraModes),
+    workload: viewReadWorkload,
+    measure: measureViewReads,
+    score: (run) => scoreViewReads(run, vertexCameraModes),
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -101,7 +108,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera]',
   );
 }
 const flags = [
