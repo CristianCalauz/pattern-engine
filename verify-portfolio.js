@@ -12,6 +12,8 @@ if (!chrome || options.length !== Number(live)) {
 }
 
 const study = '/paired-profile-study.html';
+const berylStudy = '#halite-beryl-performance';
+const berylArchive = 'halite-beryl-performance-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -99,6 +101,7 @@ const file = (name) => new URL('./crystal-web/' + name, import.meta.url);
 
 async function auditArchives(origin, links) {
   const unique = new Set(links);
+  check(unique.has('/' + berylArchive), 'The halite–beryl archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -288,6 +291,43 @@ async function verifyPreview(origin, send, profile) {
   console.log(
     'The 320 px preview, gallery and replay downloads, both charts, fragment scrolling, and the archived profile replay passed.',
   );
+  await navigate(send, origin + study + '#performance');
+  await click('#performance a[href="' + berylStudy + '"]');
+  await ready('the default halite–beryl comparison', () =>
+    location.hash === '#halite-beryl-performance' &&
+    document.querySelector('#halite-beryl-sweep-rows tr[data-kernel="striped"] td:nth-child(3)')?.textContent === '98.33' &&
+    document.querySelector('#halite-beryl-padding-rows tr[data-kernel="striped"] td:last-child')?.textContent === '+27.6%'
+  );
+  const selectBackend = (id) => page((id) => {
+    const select = document.querySelector('#halite-beryl-device');
+    select.value = id;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }, id);
+  await selectBackend('radeon-dx12');
+  check(await page(() =>
+    document.querySelector('#halite-beryl-padding-rows tr[data-kernel="striped"] td:last-child').textContent === '+31.2%' &&
+    document.documentElement.scrollWidth === innerWidth
+  ), 'The Direct3D 12 panel showed different timings or overflowed');
+  await selectBackend('geforce-vulkan');
+  check(await page(() =>
+    document.querySelector('#halite-beryl-padding-table').hidden &&
+    document.querySelector('#halite-beryl-sweep-rows tr[data-kernel="striped"] td:last-child').textContent === '0.227'
+  ), 'The GeForce panel mixed results from different adapters');
+  await click('#halite-beryl-commands summary');
+  check(await page(() => {
+    const details = document.querySelector('#halite-beryl-commands');
+    return details.open && details.textContent.includes('--halite-beryl --boundary 65 64 63') &&
+      details.textContent.includes('--halite-beryl --dispatch-padding');
+  }), 'The native reproduction commands did not open');
+  await click(berylStudy + ' a[download]');
+  await sameBytes(await download(profile, berylArchive), await Deno.readFile(file(berylArchive)), berylArchive);
+  await click(berylStudy + ' a[href*="#lab"]');
+  await ready('the halite–beryl preview from the study', () => {
+    const poster = document.querySelector('#poster');
+    return location.hash === '#lab' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
+      !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
+  });
+  console.log('The halite–beryl comparison, three backend selections, native archive, and chamber link passed at 320 px.');
   return links;
 }
 
@@ -414,6 +454,24 @@ async function verifyLive(origin, send, profile) {
       compared.match + '.',
   );
   await verifyLiveBatchReplay(origin, send, profile);
+  await navigate(send, origin + study + berylStudy);
+  await clickControl(send, berylStudy + ' a[href*="#benchmark"]');
+  await waitForPage(send, 'the live halite–beryl benchmark from the study', () =>
+    location.hash === '#benchmark' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
+    document.querySelector('#run')?.disabled === false
+  );
+  await evaluate(send, () => {
+    const start = document.querySelector('#bench-start');
+    start.value = 'grown';
+    start.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('#run').click();
+  });
+  await waitForPage(send, 'the pre-grown halite–beryl results', () =>
+    document.querySelector('#bench-size').value === '64' &&
+    document.querySelector('#bench-reports [data-field="grown"] .bench-step')?.textContent === 'Step 96' &&
+    document.querySelector('#bench-reports [data-field="grown"] .validation')?.textContent.startsWith('Validation passed')
+  );
+  console.log('The case-study benchmark link completed a validated pre-grown 64³ halite–beryl run.');
 }
 
 async function verifyLiveBatchReplay(origin, send, profile) {

@@ -70,6 +70,8 @@ Run the dispatch-padding control to isolate the cost of extra workgroups. It run
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-padding
 ```
 
+The portfolio case study places the actual grid sizes and fixed-field dispatch side by side. Select Radeon Vulkan, Radeon Direct3D 12 with DXC, or GeForce Vulkan to inspect the recorded runs. [Interactive comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-performance) · [Native benchmark reports](crystal-web/halite-beryl-performance-data.json)
+
 ### Try the portfolio walkthrough
 
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)

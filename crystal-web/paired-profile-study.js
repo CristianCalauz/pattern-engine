@@ -22,6 +22,7 @@ import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
+import { summarizeHaliteBerylPerformance } from './halite-beryl-study.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { decodeRayMarchBreakdown, rayMarchMetrics, summarizeRayMarchCounts, trilinearEncoding, validateRayMarchRun } from './ray-march-study.js';
@@ -159,6 +160,62 @@ async function loadReports(file) {
   const response = await fetch('./' + file);
   if (!response.ok) throw new Error('Recorded reports could not be loaded.');
   return await response.json();
+}
+
+function haliteBerylTimeCell(ms, max, digits) {
+  const cell = element('td', ms.toFixed(digits));
+  const bar = element('meter');
+  bar.min = 0;
+  bar.max = max;
+  bar.value = ms;
+  bar.setAttribute('aria-hidden', 'true');
+  cell.append(bar);
+  return cell;
+}
+
+function haliteBerylKernelRow(kernel, times, max, digits) {
+  const row = element('tr');
+  row.dataset.kernel = kernel.id;
+  const title = element('th', kernel.label);
+  title.scope = 'row';
+  if (kernel.shape) title.append(element('small', ' ' + kernel.shape));
+  row.append(title, ...times.map(ms => haliteBerylTimeCell(ms, max, digits)));
+  return row;
+}
+
+async function showHaliteBerylPerformance() {
+  const platforms = summarizeHaliteBerylPerformance(await loadReports('halite-beryl-performance-data.json'));
+  const select = el('halite-beryl-device');
+  select.replaceChildren(...platforms.map(({ id, label }) => new Option(label, id)));
+
+  function update() {
+    const { id, rows } = platforms.find(platform => platform.id === select.value) ?? platforms[0];
+    const max = Math.max(...rows.flatMap(row => [...row.boundaryMs, ...(row.padding?.ms ?? [])]));
+    const digits = id === 'geforce-vulkan' ? 3 : 2;
+    const striped = rows.find(row => row.id === 'striped');
+    el('halite-beryl-sweep-rows').replaceChildren(...rows.map(row =>
+      haliteBerylKernelRow(row, row.boundaryMs, max, digits)
+    ));
+    el('halite-beryl-padding-rows').replaceChildren(...rows.filter(row => row.padding).map(row => {
+      const { ms, change } = row.padding;
+      const result = haliteBerylKernelRow(row, ms, max, digits);
+      const sign = change >= 0 ? '+' : '−';
+      result.append(element('td', sign + Math.abs(change).toFixed(1) + '%'));
+      return result;
+    }));
+    el('halite-beryl-padding-table').hidden = !striped.padding;
+    el('halite-beryl-padding-detail').textContent = striped.padding
+      ? 'All padded outputs matched their normal dispatch byte for byte. Change uses paired runs.'
+      : 'Select a Radeon backend to see its fixed-field measurements.';
+    el('halite-beryl-performance-status').textContent = striped.padding
+      ? `From 64³ to 65³, the striped pass took ${striped.boundaryChange.toFixed(1)}% longer. Extra groups on the fixed 64³ field added ${striped.padding.change.toFixed(1)}%.`
+      : `From 64³ to 65³, the striped pass took ${striped.boundaryChange.toFixed(1)}% longer on GeForce Vulkan.`;
+  }
+
+  select.addEventListener('change', update);
+  update();
+  el('halite-beryl-controls').hidden = el('halite-beryl-results').hidden = false;
+  el('halite-beryl-measurement-note').hidden = false;
 }
 
 async function showGrowthBoundary() {
@@ -2431,6 +2488,7 @@ function loadLinkedStudy(id, load, message) {
 }
 
 loadLinkedStudy('live-dispatch-sweep', showLiveDispatchSweep, 'Could not load the cadence and framebuffer measurements.');
+loadLinkedStudy('halite-beryl-performance', showHaliteBerylPerformance, 'Could not load the halite–beryl benchmark reports.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

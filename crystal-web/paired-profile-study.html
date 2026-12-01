@@ -71,6 +71,63 @@
           </div>
         </article>
       </div>
+      <a class="study-link study-readback-download" href="#halite-beryl-performance">Compare halite–beryl kernel timings <span aria-hidden="true">↓</span></a>
+    </section>
+
+    <section class="study-section" id="halite-beryl-performance" aria-labelledby="halite-beryl-performance-title">
+      <div class="study-section-heading study-beryl-intro">
+        <div>
+          <h2 id="halite-beryl-performance-title">Halite and beryl at the tile boundary</h2>
+          <p>A halite cube and beryl prism grow in one grid. At 64³ on Radeon Vulkan, the striped tiled pass took about 98 ms and the direct pass took about 22 ms with the same workgroup shape.</p>
+          <a class="study-link" href="./?experiment=halite-beryl#lab">Open the halite–beryl chamber <span aria-hidden="true">↗</span></a>
+        </div>
+        <figure class="study-specimen">
+          <img src="./halite-beryl.jpg" alt="Gold halite and a green hexagonal beryl prism growing together in the rendered chamber" width="833" height="468" loading="lazy">
+          <figcaption>Shared growth <span>64³ grid</span></figcaption>
+        </figure>
+      </div>
+      <div class="study-chart-controls" id="halite-beryl-controls" hidden>
+        <label for="halite-beryl-device">Native graphics backend
+          <select id="halite-beryl-device" aria-controls="halite-beryl-results"></select>
+        </label>
+      </div>
+      <p class="study-chart-note study-beryl-status" id="halite-beryl-performance-status" role="status">Loading recorded GPU timings…</p>
+      <div class="study-charts study-beryl-results" id="halite-beryl-results" hidden>
+        <article class="study-chart study-beryl-chart" aria-labelledby="halite-beryl-sweep-title">
+          <h3 id="halite-beryl-sweep-title">Three grid sizes</h3>
+          <p>Each grid has its own grown field and storage layout.</p>
+          <table class="study-table study-beryl-times">
+            <caption class="sr-only">Median GPU time in milliseconds on the three field sizes</caption>
+            <thead><tr><th scope="col">Kernel</th><th scope="col">63³</th><th scope="col">64³</th><th scope="col">65³</th></tr></thead>
+            <tbody id="halite-beryl-sweep-rows"></tbody>
+          </table>
+        </article>
+        <article class="study-chart study-beryl-chart" aria-labelledby="halite-beryl-padding-title">
+          <h3 id="halite-beryl-padding-title">One field, extra workgroups</h3>
+          <p>The 64³ field uses normal and 65³ workgroup counts.</p>
+          <table class="study-table study-beryl-times" id="halite-beryl-padding-table">
+            <caption class="sr-only">Median GPU time in milliseconds on the fixed field with normal and padded workgroup counts</caption>
+            <thead><tr><th scope="col">Kernel</th><th scope="col">Normal</th><th scope="col">Padded</th><th scope="col">Change</th></tr></thead>
+            <tbody id="halite-beryl-padding-rows"></tbody>
+          </table>
+          <p class="study-chart-note" id="halite-beryl-padding-detail"></p>
+        </article>
+      </div>
+      <p class="study-chart-note study-beryl-footnote" id="halite-beryl-measurement-note" hidden>GPU time in milliseconds per 24 steps from step 96. Bars share a scale for the selected backend. All tiled kernels use 16 × 4 × 4 workgroups.</p>
+      <details class="study-chamber-method" id="halite-beryl-commands">
+        <summary>Reproduce the native benchmarks</summary>
+        <p>Run from the repository in PowerShell. For the GeForce sweep, use <code>RTX 5070 Ti</code> as the adapter name.</p>
+        <pre><code>$env:WGPU_ADAPTER_NAME = 'Radeon'
+$env:WGPU_BACKEND = 'vulkan'
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --boundary
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --boundary 65 64 63
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-padding</code></pre>
+        <p>For Direct3D 12, put the Windows SDK x64 tools on <code>PATH</code> and set <code>WGPU_BACKEND</code> to <code>dx12</code> and <code>WGPU_DX12_COMPILER</code> to <code>Dxc</code>. The archive retains two grid orders per setup and three padding runs per Radeon backend.</p>
+      </details>
+      <div class="study-actions study-beryl-footnote">
+        <a class="study-link" href="./?experiment=halite-beryl#benchmark">Compare the two live kernels <span aria-hidden="true">↗</span></a>
+        <a class="study-link" href="./halite-beryl-performance-data.json" download>Download 12 native reports <span aria-hidden="true">↓</span></a>
+      </div>
     </section>
 
     <section class="study-section" id="shared-chamber" aria-labelledby="shared-chamber-title">

@@ -268,6 +268,8 @@ The halite–beryl boundary sweep compares two direct shapes and three tiled loa
 
 On the fixed 64³ halite–beryl field, extra workgroups raised the tiled GPU time by 23–37% across the two Radeon backends. The direct timing ranges overlapped. All 30 padded outputs matched their normal dispatch byte for byte. [Fixed-field padding control](development-log.md#isolating-dispatch-padding-for-halite-and-beryl)
 
-Next, add the halite–beryl performance comparison to the portfolio case study. Show the actual boundary sweep alongside the fixed-field control and link the evidence to the live two-mineral chamber and its reproducible benchmark commands.
+The portfolio case study compares the actual boundary sweep and fixed-field control with one backend selector. It links to the live two-mineral lab, a solver benchmark, the native reproduction commands, and 12 archived reports. [Case-study presentation](development-log.md#presenting-halite-and-beryl-performance)
+
+Next, measure the same pre-grown 63³–65³ halite–beryl workloads through the browser’s two-kernel benchmark on both adapters. Archive validated runs and compare GPU pass and wall-clock timing with the native Vulkan results.
 
 Deployment is deferred during local development.
