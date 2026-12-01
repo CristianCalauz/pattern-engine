@@ -2,6 +2,7 @@ import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from '
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
 import { summarizeCalibrationFixtures } from './calibration-fixture.js';
 import { summarizeProbeOrder } from './calibration-order.js';
+import { summarizeSampleBudgets } from './calibration-samples.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -508,6 +509,37 @@ async function showProbeOrder() {
           element('small', `${percent.format(min)} to ${percent.format(max)}`));
         return cell;
       }));
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showSampleBudgets() {
+  const datasets = summarizeSampleBudgets(await loadReports('calibration-samples-data.json'));
+  const field = name => el(`calibration-samples-${name}`);
+  const adapter = field('adapter');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
+  const change = ms => `${ms < 0 ? '−' : '+'}${startupTime(Math.abs(ms))}`;
+  const update = () => {
+    const { summary, sessions, total, addedWall, addedSampling } = datasets[adapter.selectedIndex];
+    field('wall').textContent = change(addedWall);
+    field('sampling').textContent = change(addedSampling);
+    const rows = [
+      ['Sessions with matching choices', ({ agreed }) => `${agreed} / ${sessions}`],
+      ['Fastest-path picks', ({ hits }) => `${hits} / ${total}`],
+      ['Worst extra GPU time', ({ worst }) => percent.format(worst)],
+      ['Median probe wall time', ({ wall }) => `${Math.round(wall)}\u00a0ms`],
+    ];
+    field('rows').replaceChildren(...rows.map(([label, value]) => {
+      const row = element('tr');
+      const title = element('th', label);
+      title.scope = 'row';
+      row.append(title, ...summary.map(budget => element('td', value(budget))));
       return row;
     }));
   };
@@ -1163,6 +1195,9 @@ showCalibrationFixtures().catch(() => {
 });
 showProbeOrder().catch(() => {
   el('calibration-order-status').textContent = 'Could not load the probe-order measurements.';
+});
+showSampleBudgets().catch(() => {
+  el('calibration-samples-status').textContent = 'Could not load the sample-count measurements.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

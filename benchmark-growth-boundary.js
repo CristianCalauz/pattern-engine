@@ -28,6 +28,12 @@ import {
   scoreProbeOrderRun,
 } from './crystal-web/calibration-order.js';
 import {
+  sampleBudgetHeldOutOrder,
+  sampleBudgetPicks,
+  sampleBudgetSequence,
+  scoreSampleBudgetRun,
+} from './crystal-web/calibration-samples.js';
+import {
   growthBoundaryEdges,
   splitGrowthDispatch,
   splitSweepOrder,
@@ -43,6 +49,7 @@ const marginCalibration = options.includes('--margin-calibration');
 const calibrationSetup = options.includes('--calibration-setup');
 const calibrationFixture = options.includes('--calibration-fixture');
 const calibrationOrder = options.includes('--calibration-order');
+const sampleComparison = options.includes('--calibration-samples');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -50,17 +57,20 @@ const [selection] = adapterSelections;
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
   Number(calibrationSetup) + Number(calibrationFixture) +
-  Number(calibrationOrder);
+  Number(calibrationOrder) + Number(sampleComparison);
+const validRepeat = sampleComparison
+  ? /^[1-6]$/
+  : calibrationFixture || calibrationOrder
+  ? /^[1-4]$/
+  : /^[1-3]$/;
 if (
   !chrome || !adapter?.trim() ||
-  !(calibrationFixture || calibrationOrder ? /^[1-4]$/ : /^[1-3]$/).test(
-    repeat,
-  ) ||
+  !validRepeat.test(repeat) ||
   adapterSelections.length > 1 || modeCount > 1 ||
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples]',
   );
 }
 
@@ -276,13 +286,8 @@ async function setup() {
         second?.report.free();
       }
     };
-    globalThis.measureOrderProbe = async (size, warmup, previousGrowth) => {
-      const { report, data } = await measureSplit(
-        size,
-        true,
-        true,
-        () => lab.calibrate_chamber_order(warmup, previousGrowth),
-      );
+    const measureFingerprintedProbe = async (size, benchmark) => {
+      const { report, data } = await measureSplit(size, true, true, benchmark);
       try {
         return {
           ...data,
@@ -292,6 +297,16 @@ async function setup() {
         report.free();
       }
     };
+    globalThis.measureOrderProbe = (size, warmup, previousGrowth) =>
+      measureFingerprintedProbe(
+        size,
+        () => lab.calibrate_chamber_order(warmup, previousGrowth),
+      );
+    globalThis.measureSampleBudget = (size, count) =>
+      measureFingerprintedProbe(
+        size,
+        () => lab.calibrate_chamber_samples(count),
+      );
     return {
       experiment,
       field: 'grown',
@@ -413,6 +428,52 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (sampleComparison) {
+    const [baselineEdge, probeEdge] = sizeCalibrationEdges;
+    console.error(`Repeat ${repeat} · baseline at ${baselineEdge}³`);
+    const baseline = validatedSplitGrid(
+      await evaluate(`measureSplit(${baselineEdge}, true, true)`),
+      settings.protocol,
+    );
+    const blocks = [];
+    for (const order of sampleBudgetSequence(Number(repeat))) {
+      const block = [];
+      for (const count of order) {
+        console.error(`Repeat ${repeat} · ${probeEdge}³ · ${count} samples`);
+        const grid = await evaluate(
+          `measureSampleBudget(${probeEdge}, ${count})`,
+        );
+        block.push(validatedSplitGrid(grid, settings.protocol));
+      }
+      blocks.push(block);
+    }
+    const heldOut = [];
+    for (const edge of sampleBudgetHeldOutOrder(Number(repeat))) {
+      const predictions = sampleBudgetPicks(baseline, blocks, edge);
+      console.error(`Repeat ${repeat} · held-out grid · ${edge}³`);
+      const grid = validatedSplitGrid(
+        await evaluate(`measureSplit(${edge})`),
+        settings.protocol,
+      );
+      heldOut.push({ ...grid, predictions });
+    }
+    const run = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      ...splitRecipe(settings),
+      timing: {
+        steps_per_sample: settings.protocol.steps,
+        warmup_samples: 1,
+        held_out_samples: 11,
+      },
+      baseline,
+      blocks,
+      held_out: heldOut,
+    };
+    scoreSampleBudgetRun(run);
+    return run;
+  }
   if (calibrationOrder) {
     const [baselineEdge, probeEdge] = sizeCalibrationEdges;
     console.error(`Repeat ${repeat} · baseline at ${baselineEdge}³`);

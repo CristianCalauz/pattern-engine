@@ -180,6 +180,8 @@ The 65³ GPU-prepared probe showed a median paired speedup of 3.68× on GeForce 
 
 With byte-identical 33³ fields, first and second requests chose different paths in 6 of 16 pairs on each adapter. GeForce switched three times in each position. One and four warm-up rounds produced the same overall switch count on GeForce. [Probe-order study](development-log.md#controlling-probe-order-with-identical-fields)
 
-**Measure the cost of steadier probe decisions.** Compare three and eleven timed samples on byte-identical fields. Record how often the decisions agree within a session, their accuracy on held-out sizes, and the extra wall time.
+Increasing the 33³ probe from three to eleven samples added a median of 240 ms on GeForce and 315 ms on Radeon. Fastest picks changed from 70 to 58 of 72 on GeForce and from 40 to 42 on Radeon. [Sample-count study](development-log.md#comparing-three-and-eleven-timed-samples)
+
+**Test conditional confirmation.** When the first three-sample 33³ probe clears the 5% threshold, repeat the timing on the same prepared field and switch only if the second probe confirms the choice. Compare held-out accuracy and wall time with the fixed sample counts.
 
 Deployment is deferred during local development.

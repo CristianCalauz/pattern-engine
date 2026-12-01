@@ -400,6 +400,28 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Each percentage is the median lead of the fastest 33³ path over the 65³ choice. A lead of at least 5% switches dispatch. All probes time three 24-step samples per path.</p>
           </div>
           <a class="study-link" href="./calibration-order-data.json" download>Download the probe timings and field fingerprint <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-samples">Compare three and eleven samples <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-samples" aria-labelledby="calibration-samples-title">
+          <h4 id="calibration-samples-title">Does a longer probe make better choices?</h4>
+          <p>Both sample counts use the same 33³ field bytes and share a three-sample baseline at 65³. Each session runs the comparison twice in opposite orders.</p>
+          <p id="calibration-samples-status" class="study-chart-note" role="status">Loading sample-count measurements…</p>
+          <div id="calibration-samples-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-samples-adapter">WebGPU adapter <select id="calibration-samples-adapter"></select></label>
+            </div>
+            <dl class="study-startup-totals" aria-label="Median paired cost of increasing from three to eleven samples" aria-live="polite">
+              <div class="study-separate"><dt>Added probe wall time</dt><dd id="calibration-samples-wall"></dd></div>
+              <div class="study-fused"><dt>Added sampling time</dt><dd id="calibration-samples-sampling"></dd></div>
+            </dl>
+            <table class="study-table">
+              <caption class="sr-only">Repeatability, held-out accuracy, and probe time by sample count</caption>
+              <thead><tr><th scope="col">Measure</th><th scope="col">3 samples</th><th scope="col">11 samples</th></tr></thead>
+              <tbody id="calibration-samples-rows"></tbody>
+            </table>
+            <p class="study-chart-note">A session agrees when both requests at a given sample count choose the same dispatch. The fixed 5% rule makes two predictions per held-out run, one from each block, yielding 72 predictions against 36 runs per sample count.</p>
+          </div>
+          <a class="study-link" href="./calibration-samples-data.json" download>Download the sample-count timings and predictions <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

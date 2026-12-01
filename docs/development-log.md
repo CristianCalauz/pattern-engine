@@ -2109,3 +2109,20 @@ The table gives switches at the 5% threshold from four requests at each position
 The first and second requests chose different paths in 6 of 16 pairs on each adapter. GeForce switched three times in each position and three times at each warm-up length. Its median lead stayed below 5% in every condition and position. Radeon switched 14 times on the first request and 12 times on the second. It switched 13 times each with and without the additional GPU work. The identical fields show that timing variation alone can move the decision across the threshold. The next experiment will compare three and eleven samples on the same probes and measure what steadier choices cost.
 
 Chrome matched both adapter tables to the raw switch counts and timing ranges and verified keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The paired fixture runner retained its report format. The native 33³ Vulkan split benchmark, all 18 Rust tests, and all 103 Deno tests passed.
+
+### Comparing three and eleven timed samples
+
+The sample count changes at 33³, where the probe-order study found that timing variation could change the decision. Each fresh Chrome session keeps one shared three-sample 65³ baseline. Two blocks run both sample counts on the same 33³ scalar field, with the order reversed in the second block. Across the six sessions per adapter, each count starts three sessions. All requests use one warm-up and 24 steps per timed sample. The fixed 5% rule chooses a path independently from each block. [Sample-count study](../crystal-web/paired-profile-study.html#calibration-samples) · [Raw timings and predictions](../crystal-web/calibration-samples-data.json)
+
+Each block makes its predictions before the shared eleven-sample reference runs at 23³, 24³, 26³, 43³, 46³, and 48³. The order of the six sizes rotates between sessions. All are below the policy’s 49³ cutoff. At aligned 48³, a split prediction maps to tiled because both use the same dispatch. The accuracy count includes two predictions against each of the 36 held-out runs per adapter. Repeatability compares the two 33³ choices for each sample count within each session. Added wall and sampling times are medians of the twelve paired differences per adapter.
+
+| Adapter | Samples | Matching sessions | Fastest picks | Worst extra GPU time | Median wall time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 3 | 6/6 | 70/72 | 0.39% | 575 ms |
+| RTX 5070 Ti | 11 | 4/6 | 58/72 | 38.69% | 815 ms |
+| Integrated Radeon | 3 | 4/6 | 40/72 | 23.28% | 621 ms |
+| Integrated Radeon | 11 | 5/6 | 42/72 | 23.28% | 937 ms |
+
+Eleven samples added a median of 240 ms on GeForce and 315 ms on Radeon. The sampling phase accounted for median increases of 238 ms and 310 ms, respectively. On GeForce, every three-sample request kept direct, and two eleven-sample requests switched to tiled. Direct won on all six held-out sizes in both of those sessions. Radeon gained two fastest picks and one matching session with the longer probe. All 48 measured 33³ probes matched the fingerprint from the probe-order study. All 132 requests passed coverage, field, and inventory checks, with split and full tiling agreeing byte for byte.
+
+Chrome checked both adapter views against the raw report, including keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The preceding probe-order runner kept its report format. All 18 Rust tests and 105 Deno tests passed.

@@ -1344,6 +1344,24 @@ impl Lab {
         .await
     }
 
+    pub async fn calibrate_chamber_samples(
+        &mut self,
+        sample_count: usize,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        if !matches!(
+            sample_count,
+            benchmark::CALIBRATION_SAMPLES | benchmark::TUNING_SAMPLES
+        ) {
+            return Err(js("Use three or eleven timed samples for this comparison."));
+        }
+        self.measure_chamber_split(
+            33,
+            sample_count,
+            benchmark::BoundaryPreparation::CompareScalar,
+        )
+        .await
+    }
+
     async fn measure_chamber_split(
         &mut self,
         size: u32,
