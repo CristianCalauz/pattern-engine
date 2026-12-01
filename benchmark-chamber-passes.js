@@ -33,6 +33,7 @@ import {
 } from './crystal-web/live-dispatch.js';
 import { serveAsset } from './serve.js';
 import {
+  indexedViewReadModes,
   measureViewReads,
   scoreViewReads,
   viewReadCases,
@@ -74,6 +75,12 @@ const comparisonModes = {
     measure: measureViewReads,
     score: scoreViewReads,
   },
+  '--view-reads=indexed': {
+    order: (repeat) => viewReadCases(repeat, indexedViewReadModes),
+    workload: viewReadWorkload,
+    measure: measureViewReads,
+    score: (run) => scoreViewReads(run, indexedViewReadModes),
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -87,7 +94,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed]',
   );
 }
 const flags = [

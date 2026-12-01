@@ -7,6 +7,7 @@ pub(super) enum ViewReads {
     Original,
     Nearest,
     Trilinear,
+    Indexed,
 }
 
 impl ViewReads {
@@ -15,7 +16,10 @@ impl ViewReads {
             "original" => Ok(Self::Original),
             "nearest" => Ok(Self::Nearest),
             "trilinear" => Ok(Self::Trilinear),
-            _ => Err(js("Expected original, nearest, or trilinear field reads.")),
+            "indexed" => Ok(Self::Indexed),
+            _ => Err(js(
+                "Expected original, nearest, trilinear, or indexed field reads.",
+            )),
         }
     }
 
@@ -40,17 +44,19 @@ impl ViewReads {
                         }\n\
                         if (nearest_solid >= 0.08"))
             }
-            Self::Trilinear => {
+            Self::Trilinear | Self::Indexed => {
                 let (prelude, sampling) = VIEW_SHADER
                     .split_once("fn sample_field(")
                     .ok_or_else(|| js("Could not locate trilinear sampling."))?;
                 let (_, remainder) = sampling
                     .split_once("fn paired_amounts(")
                     .ok_or_else(|| js("Could not locate the end of trilinear sampling."))?;
-                Ok(format!(
-                    "{prelude}{}\nfn paired_amounts({remainder}",
+                let variant = if matches!(self, Self::Indexed) {
+                    include_str!("../shaders/view_corner_offsets.wgsl")
+                } else {
                     include_str!("../shaders/view_clamped_corners.wgsl")
-                ))
+                };
+                Ok(format!("{prelude}{variant}\nfn paired_amounts({remainder}"))
             }
         }
     }

@@ -835,12 +835,12 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="empty-space-fixed-context" class="study-chart-note"></p>
             <p class="study-chart-note">Bars show medians from six paired repeats. Whiskers show their range. Startup ends at GPU completion of the first cutaway.</p>
           </div>
-          <a class="study-link" href="#view-reads">Compare two field-read changes <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#view-reads">Compare field-read changes <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./empty-space-fixed-data.json" download>Download the startup timings and replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary" id="view-reads" aria-labelledby="view-reads-title">
           <h4 id="view-reads-title">Nearest-voxel and trilinear reads</h4>
-          <p>The nearest cache reuses the solid amount while a ray stays in one voxel. The corner variant reads each distinct clamped voxel once and keeps the same interpolation.</p>
+          <p>The nearest cache reuses the solid amount while a ray stays in one voxel. Clamped corners read each distinct voxel once at a boundary. Shared offsets use the same eight loads and calculate their addresses from one base index.</p>
           <p id="view-reads-status" class="study-chart-note" role="status">Loading the field-read comparison…</p>
           <div id="view-reads-results" hidden>
             <div class="study-chart-controls study-boundary-controls">
@@ -848,13 +848,14 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
               <label for="view-reads-step">Growth stage <select id="view-reads-step"></select></label>
               <div class="study-legend" aria-hidden="true"><span class="study-separate">Original</span><span class="study-fused">Changed reads</span></div>
             </div>
-            <div id="view-reads-chart" role="group" aria-label="GPU draw time for nearest caching and clamped corner reuse"></div>
+            <div id="view-reads-chart" role="group" aria-label="GPU draw time for three field-read variants"></div>
             <p id="view-reads-change" class="study-chart-note" aria-live="polite"></p>
             <p id="view-reads-pixels" class="study-chart-note"></p>
-            <p class="study-chart-note">Bars show the median across four session medians. Each change uses matched views and draw order on the same field.</p>
+            <p class="study-chart-note">Bars show the median across four session medians. Each variant has its own matched original draws at the same views and growth stages.</p>
           </div>
           <a class="study-link" href="#view-reads-live">See startup and slice replay for the nearest cache <span aria-hidden="true">↓</span></a>
-          <a class="study-link" href="./view-reads-data.json" download>Download the offscreen draw timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./view-reads-data.json" download>Download the nearest and clamped-corner timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./view-reads-indexed-data.json" download>Download the shared-offset timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary" id="view-reads-live" aria-labelledby="view-reads-live-title">
           <h4 id="view-reads-live-title">Nearest cache in startup and slice replay</h4>

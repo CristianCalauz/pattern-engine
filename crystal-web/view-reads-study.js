@@ -6,6 +6,7 @@ import {
 import { earlyEmptySpaceWorkload } from './empty-space-early.js';
 
 export const viewReadModes = ['nearest', 'trilinear'];
+export const indexedViewReadModes = ['indexed'];
 export const viewReadSteps = [0, 96, 240];
 export const viewReadWorkload = {
   ...chamberPassWorkload,
@@ -20,8 +21,8 @@ export const viewReadWorkload = {
   ],
 };
 
-export function viewReadCases(repeat) {
-  const modes = repeat % 2 ? viewReadModes : viewReadModes.toReversed();
+export function viewReadCases(repeat, variants = viewReadModes) {
+  const modes = repeat % 2 ? variants : variants.toReversed();
   const { views, viewport_px } = viewReadWorkload;
   return modes.map((mode, position) => ({
     mode,
@@ -110,7 +111,7 @@ const median = (values) => {
     sorted[Math.floor(sorted.length / 2)]) / 2;
 };
 
-export function scoreViewReads(run) {
+export function scoreViewReads(run, modes = viewReadModes) {
   if (
     !liveDispatchRepeats.includes(run.repeat) ||
     JSON.stringify(run.workload) !== JSON.stringify(viewReadWorkload) ||
@@ -119,7 +120,7 @@ export function scoreViewReads(run) {
   ) {
     throw new Error('Invalid field-read benchmark protocol.');
   }
-  const cases = viewReadCases(run.repeat).flatMap(({ mode, stages }) =>
+  const cases = viewReadCases(run.repeat, modes).flatMap(({ mode, stages }) =>
     stages.map((stage) => ({ mode, ...stage }))
   );
   if (run.measurements?.length !== cases.length) {
@@ -172,10 +173,15 @@ export function scoreViewReads(run) {
 }
 
 export function summarizeViewReads(archive) {
+  const modes = archive?.modes ?? viewReadModes;
   if (
     archive?.format !== 'pattern-engine-view-reads' ||
     archive.schema_version !== 1 ||
-    !archive.adapters?.length
+    !archive.adapters?.length ||
+    ![viewReadModes, indexedViewReadModes].some((expected) =>
+      Array.isArray(modes) && modes.length === expected.length &&
+      expected.every((mode, index) => modes[index] === mode)
+    )
   ) throw new Error('Invalid field-read archive.');
   return archive.adapters.map(({ id, label, fields, repeats }) => {
     if (
@@ -187,6 +193,10 @@ export function summarizeViewReads(archive) {
         )
       )
     ) throw new Error('Incomplete field-read archive or unmatched fields.');
-    return { id, label, sessions: repeats.map(scoreViewReads) };
+    return {
+      id,
+      label,
+      sessions: repeats.map((run) => scoreViewReads(run, modes)),
+    };
   });
 }

@@ -2488,3 +2488,18 @@ The table shows paired medians for nearest cache minus original. The startup cha
 The startup and slice measurements varied across repeats, and the matched-slice medians favored the original on both adapters. The field-read variants are available as benchmark selections. All eight startup image pairs matched across 5,160,960 pixels, and all 16 ending fields matched direct replay.
 
 Chrome verified all six offscreen chart states and ten startup and replay chart states at 320 pixels with WebGPU disabled. The startup validator rejected a changed image. The live walkthrough checked 65 archive links, and the earlier fixed-field and first-cutaway comparisons passed. All 18 Rust tests and 128 Deno tests passed.
+
+### Sharing row and plane offsets in trilinear sampling
+
+The indexed variant clamps both endpoints on each axis, then calculates one linear voxel address and three strides. A stride becomes zero when its two endpoints clamp to the same edge. The shader keeps the original eight ordered loads and the same interpolation. [Field-read comparison](../crystal-web/paired-profile-study.html#view-reads) · [Shared-offset timing archive](../crystal-web/view-reads-indexed-data.json)
+
+Four fresh Chrome sessions per adapter rendered the same eleven 960 × 672 views at steps 0, 96, and 240 of the 63³ chamber. Each view ran in both draw orders, after six warm-up pairs at each stage. The field fingerprints matched the previous field-read study on each adapter. All 528 paired images matched across 340,623,360 RGBA pixel comparisons.
+
+| Adapter | Seeds | Step 96 | Step 240 |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | +0.001 ms | +0.001 ms | +0.001 ms |
+| Integrated Radeon | +0.141 ms | +0.006 ms | −0.050 ms |
+
+The table shows the median of the four session medians of paired candidate-minus-original draw times. Radeon’s step-240 medians ranged from −0.085 ms to +0.045 ms, and three of four favored shared offsets. The seed stage favored the original in three of four Radeon sessions. The gains did not hold across stages, so the shared-offset shader remains a benchmark selection and the experiment ended after the offscreen comparison.
+
+Chrome checked all six adapter and stage selections at 320 pixels, including the values, pixel totals, and archive links for all three variants. The live portfolio walkthrough passed and checked 66 archive links. The earlier Radeon field-read benchmark still matched every image. All 18 Rust tests and 128 Deno tests passed.

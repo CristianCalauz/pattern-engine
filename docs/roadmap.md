@@ -224,6 +224,8 @@ The fixed 120 Hz replay reached step 72 a paired median 9.4 ms sooner with skipp
 
 The field-read comparison tested nearest caching and clamped-corner reuse with pixel parity at all three stages. The nearest cache added a paired median 0.85 ms to Radeon matched-slice p95 and 0.10 ms on GeForce. Startup medians favored the cache and varied across repeats. [Field-read profile](development-log.md#profiling-nearest-voxel-and-trilinear-field-reads)
 
-Next, test branch-free trilinear address arithmetic that shares row and plane offsets across the eight corner loads. Compare paired draw time and pixels before running another startup and slice replay.
+The shared-offset variant matched all 340.6 million checked pixels. It added about 0.001 ms to median paired GeForce draws at each stage. Radeon medians ranged from a 0.141 ms cost at the seeds to a 0.050 ms saving at step 240. The original renderer remains the default. [Shared-offset comparison](development-log.md#sharing-row-and-plane-offsets-in-trilinear-sampling)
+
+Next, test computing the camera position and view basis once per draw and passing them to the ray marcher. Compare paired draw time and check pixel differences across the same cutaway and surface views on both GPUs.
 
 Deployment is deferred during local development.

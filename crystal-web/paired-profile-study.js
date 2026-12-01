@@ -15,7 +15,7 @@ import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
-import { summarizeViewReads, viewReadModes, viewReadSteps } from './view-reads-study.js';
+import { indexedViewReadModes, summarizeViewReads, viewReadModes, viewReadSteps } from './view-reads-study.js';
 import { summarizeViewReadReplay } from './view-reads-live.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
@@ -1218,19 +1218,23 @@ async function showEmptySpaceFixed() {
 }
 
 async function showViewReads() {
-  const adapters = summarizeViewReads(await loadReports('view-reads-data.json'));
+  const [adapters, indexedAdapters] = (await Promise.all(
+    ['view-reads-data.json', 'view-reads-indexed-data.json'].map(loadReports),
+  )).map(summarizeViewReads);
   const field = name => el(`view-reads-${name}`);
   const adapter = field('adapter');
   const step = field('step');
-  const labels = { nearest: 'Nearest cache', trilinear: 'Clamped corners' };
+  const modes = [...viewReadModes, ...indexedViewReadModes];
+  const labels = { nearest: 'Nearest cache', trilinear: 'Clamped corners', indexed: 'Shared offsets' };
   const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
   for (const { id, label } of adapters) adapter.add(new Option(label, id));
   for (const value of viewReadSteps) step.add(new Option(value === 0 ? 'Seeds' : `Step ${value}`, value));
   step.value = '96';
   const update = () => {
     const { sessions } = adapters[adapter.selectedIndex];
-    const paired = mode => sessions.map(run => run[mode + '/' + step.value]);
-    const rows = viewReadModes.map(mode => ({
+    const indexed = indexedAdapters.find(({ id }) => id === adapter.value).sessions;
+    const paired = mode => (mode === 'indexed' ? indexed : sessions).map(run => run[mode + '/' + step.value]);
+    const rows = modes.map(mode => ({
       label: labels[mode],
       measurements: ['original_ms', 'candidate_ms'].map((key, index) => ({
         label: `${index === 0 ? 'Original' : 'Changed reads'} in the ${labels[mode]} comparison`,
@@ -1240,8 +1244,8 @@ async function showViewReads() {
     const max = Math.max(...rows.flatMap(row => row.measurements.map(timing => timing.max)));
     chartRows(field('chart'), rows, { axisMax: max <= 0.25 ? 0.25 : Math.ceil(max), unit: 'ms', digits: 3 });
     const delta = mode => signed.format(timingRange(paired(mode).map(row => row.paired_ms)).median);
-    field('change').textContent = `The paired draw changes were ${delta('nearest')} ms for the nearest cache and ${delta('trilinear')} ms for clamped corners.`;
-    const checks = viewReadModes.flatMap(paired);
+    field('change').textContent = `The paired draw changes were ${delta('nearest')} ms for the nearest cache, ${delta('trilinear')} ms for clamped corners, and ${delta('indexed')} ms for shared offsets.`;
+    const checks = modes.flatMap(paired);
     const checked = checks.reduce((sum, row) => sum + row.compared_pixels, 0).toLocaleString('en');
     const changed = checks.reduce((sum, row) => sum + row.changed_pixels, 0);
     field('pixels').textContent = changed === 0
