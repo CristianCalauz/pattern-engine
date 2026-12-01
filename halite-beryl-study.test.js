@@ -15,6 +15,9 @@ const paddingArchive = JSON.parse(await Deno.readTextFile(
 const splitArchive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-split-data.json', import.meta.url),
 ));
+const largerSplitArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-split-96-97-data.json', import.meta.url),
+));
 
 Deno.test('halite–beryl compares changed grids and paired dispatches separately by backend', () => {
   const [vulkan, dx12, geforce] = summarizeHaliteBerylPerformance(archive);
@@ -116,6 +119,37 @@ Deno.test('halite–beryl split charts preserve paired changes and separate timi
     atBoundary[0].gpu.ms.map(ms => ms.toFixed(3)).join() !== '25.271,130.561,101.868' ||
     atBoundary[3].wall.ms.map(ms => ms.toFixed(1)).join() !== '3.9,3.9,4.0'
   ) throw new Error('The split comparison mixed adapters, dispatches, or timing scopes.');
+});
+
+Deno.test('halite–beryl larger grids preserve the four-repeat medians and runtime-specific winners', () => {
+  const devices = summarizeHaliteBerylSplit(largerSplitArchive);
+  const runtimes = devices.flatMap(device => device.runtimes);
+  const atBoundary = runtimes.map(grids => grids.find(grid => grid.edge === 97).gpu);
+  if (
+    runtimes.some(grids => grids.map(grid => grid.edge).join() !== '96,97') ||
+    atBoundary.map(({ change }) => change.toFixed(2)).join() !== '-15.52,3.29,8.41,-6.45' ||
+    atBoundary.map(({ ms }) => ms.indexOf(Math.min(...ms))).join() !== '0,1,0,0' ||
+    atBoundary[0].ms.map(ms => ms.toFixed(3)).join() !== '88.656,397.500,335.820'
+  ) throw new Error('The larger split campaign used different grids, timings, or repeat pairs.');
+});
+
+Deno.test('halite–beryl larger grids require every declared repeat in rotated order', () => {
+  for (const change of [
+    archive => { archive.campaign.repeats_per_condition = 3; },
+    archive => { archive.runs[0].report.grids.reverse(); },
+    archive => {
+      archive.runs.find(run => run.adapter === 'radeon' && run.runtime === 'vulkan' && run.repeat === 2).repeat = 1;
+    },
+  ]) {
+    const altered = structuredClone(largerSplitArchive);
+    change(altered);
+    try {
+      summarizeHaliteBerylSplit(altered);
+    } catch {
+      continue;
+    }
+    throw new Error('An incomplete or reordered split campaign was accepted.');
+  }
 });
 
 Deno.test('halite–beryl split archive requires coverage and matching final fields', () => {

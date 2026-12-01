@@ -82,7 +82,7 @@ The split benchmark grows the actual 63³, 64³, and 65³ fields from step 96. I
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --direct-boundary
 ```
 
-The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³ in Vulkan and Chrome on both adapters. Use `96 97` for odd native repeats and `97 96` for even repeats. [Larger-boundary results](docs/development-log.md#comparing-the-split-at-96-and-97-voxels-per-axis) · [Recorded runs](crystal-web/halite-beryl-split-96-97-data.json)
+The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³ in Vulkan and Chrome on both adapters. The case-study grid selector switches between both sweeps, with separate archive downloads. Use `96 97` for odd native repeats and `97 96` for even repeats. [Open the 97³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=97#halite-beryl-split) · [Larger-boundary results](docs/development-log.md#comparing-the-split-at-96-and-97-voxels-per-axis) · [Recorded runs](crystal-web/halite-beryl-split-96-97-data.json)
 
 ### Try the portfolio walkthrough
 
@@ -95,7 +95,7 @@ In preview mode, the guide shows the step-120 captured cutaway and links to the 
 
 Below the solver benchmark, **Inspect a GPU workgroup** shows the interior and six faces staged by the tiled kernel. Select **65³** and **Far corner** to see one lane write an update after the group stages 544 samples. The explorer compares modeled voxel requests before caching and works without WebGPU. [Workgroup explorer](http://127.0.0.1:8080/#workgroups)
 
-Select **Split dispatch** to slice the aligned tiled interior and the three direct boundary slabs along X, Y, or Z. At 65³, **Show outer layer** moves from the last tiled slice to the edge of the grid. The table compares full tiling and the split by workgroups, lanes, and modeled loads per step. [Explore the split at 65³](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=65#workgroups) · [Measured GPU timings](http://127.0.0.1:8080/paired-profile-study.html#direct-boundary)
+Select **Split dispatch** to slice the aligned tiled interior and the three direct boundary slabs along X, Y, or Z. At 97³, **Show outer layer** moves from the last tiled slice to the first direct layer. The table compares full tiling and the split by workgroups, lanes, and modeled loads per step. **Compare halite–beryl timings** opens the case study at the same grid when that grid has archived results. [Explore the split at 97³](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=97#workgroups) · [Three-mineral GPU timings](http://127.0.0.1:8080/paired-profile-study.html#direct-boundary)
 
 ### Verify the local walkthrough
 

@@ -1,4 +1,5 @@
 import {
+  growthBoundaryEdges,
   growthDispatch,
   splitGrowthDispatch,
   splitGrowthSlice,
@@ -19,6 +20,8 @@ const splitLayer = el('workgroup-split-layer');
 const splitEdge = el('workgroup-split-edge');
 const splitPlane = el('workgroup-split-plane');
 const splitKey = el('workgroup-split-key');
+const splitStudy = el('workgroup-split-study');
+const splitStudyEdges = new Set([...growthBoundaryEdges, 96, 97]);
 const whole = new Intl.NumberFormat('en');
 const ratio = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 const percent = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
@@ -193,6 +196,8 @@ function renderSplitDispatch() {
       difference < 0 ? 'fewer' : 'more'
     } modeled loads with the split.`
     : 'Both paths have the same modeled loads.';
+  splitStudy.hidden = !splitStudyEdges.has(splitGrid);
+  splitStudy.href = `./paired-profile-study.html?split-grid=${splitGrid}#halite-beryl-split`;
   splitKey.replaceChildren(...regions.map(({ id, voxels }) => {
     const item = document.createElement('li');
     item.dataset.region = id;

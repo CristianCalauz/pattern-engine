@@ -193,7 +193,12 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
         <div class="study-chart-controls" id="halite-beryl-split-grid-control" hidden>
           <label for="halite-beryl-split-grid">Grid
             <select id="halite-beryl-split-grid" aria-controls="halite-beryl-split-diagram halite-beryl-split-table">
-              <option value="63">63³</option><option value="64">64³</option><option value="65" selected>65³</option>
+              <optgroup label="64³ boundary" data-archive="halite-beryl-split-data.json">
+                <option value="63">63³</option><option value="64">64³</option><option value="65" selected>65³</option>
+              </optgroup>
+              <optgroup label="96³ boundary" data-archive="halite-beryl-split-96-97-data.json">
+                <option value="96">96³</option><option value="97">97³</option>
+              </optgroup>
             </select>
           </label>
         </div>
@@ -229,8 +234,11 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
               <thead><tr><th scope="col">Dispatch</th><th scope="col">Vulkan</th><th scope="col">Chrome</th></tr></thead>
               <tbody id="halite-beryl-split-rows"></tbody>
             </table>
-            <p class="study-chart-note study-beryl-footnote">Times are medians of three repeats in milliseconds per 24 steps from step 96. Bold marks the fastest path in each runtime. All 36 split fields matched full tiling byte for byte.</p>
-            <a class="study-link study-readback-download" href="./halite-beryl-split-data.json" download>Download 12 split reports <span aria-hidden="true">↓</span></a>
+            <p class="study-chart-note study-beryl-footnote" id="halite-beryl-split-method" hidden></p>
+            <div class="study-actions study-beryl-footnote">
+              <a class="study-link" href="./halite-beryl-split-data.json" download>Download 63³–65³ reports <span aria-hidden="true">↓</span></a>
+              <a class="study-link" href="./halite-beryl-split-96-97-data.json" download>Download 96³–97³ reports <span aria-hidden="true">↓</span></a>
+            </div>
           </article>
         </div>
       </section>

@@ -2950,3 +2950,11 @@ Radeon Vulkan's split wall time fell by a paired median of 15.18% at 97³. On Ge
 All 32 split outputs were byte-identical to full tiling. Across the 96 timing rows, the maximum absolute difference from Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 6.908 × 10⁻⁹.
 
 The Chrome runner accepts explicit split grid edges and rejects duplicate or out-of-range edges. The default 63³–65³ sweep still validated. The server returned the 16-run archive byte for byte. All 139 Deno tests passed.
+
+### Exploring the larger split boundary
+
+The split case study groups the 63³–65³ and 96³–97³ sweeps in one grid selector. At 96³ the diagram shows a single tiled interior. At 97³ the X, Y, and Z slabs expose their bounds and voxel counts. The timing table marks the lowest median for each runtime and shows how many repeats and matching fields support the selected sweep. At 97³, direct led on Radeon Vulkan and both GeForce runtimes by GPU pass time. Tiling led on Radeon Chrome. [Open the 97³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=97#halite-beryl-split)
+
+The 97³ slice explorer can step between the last tiled Z layer and the outer layer of 9,409 direct voxels. Both links carry the selected grid between the explorer and timing table. Each archive is validated independently against its grid order, repeat count, geometry, and byte comparisons. [Explore the 97³ slices](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=97#workgroups)
+
+Chrome verified the diagram and keyboard controls at 320, 768, and 1365 pixels. Blocking the larger archive left the geometry and earlier timings available. The portfolio walkthrough checked the 97³ round trip, the two split archive downloads, all 84 archive links, and the live WebGPU replays and sweep. All 141 Deno tests passed.

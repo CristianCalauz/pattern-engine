@@ -320,7 +320,7 @@ function mountHaliteBerylSplitDiagram(grid) {
       ? `${label(region.id)} covers ${bounds.join(' · ')}.`
       : boundaryGroups
         ? 'Select a region to inspect its voxel bounds.'
-        : 'The entire 64³ field is the tiled interior.';
+        : `The entire ${edge}³ field is the tiled interior.`;
     el('halite-beryl-split-explorer').href = `./?workgroups=split&workgroup-grid=${edge}#workgroups`;
   }
   for (const button of buttons) {
@@ -336,13 +336,42 @@ function mountHaliteBerylSplitDiagram(grid) {
 
 async function showHaliteBerylSplit() {
   const grid = el('halite-beryl-split-grid');
+  const requested = new URLSearchParams(location.search).get('split-grid');
+  if (Array.from(grid.options).some(option => option.value === requested)) grid.value = requested;
   mountHaliteBerylSplitDiagram(grid);
-  const devices = summarizeHaliteBerylSplit(await loadReports('halite-beryl-split-data.json'));
+  const groups = Array.from(grid.querySelectorAll('optgroup'));
+  const reports = await Promise.allSettled(groups.map(async group => {
+    const archive = await loadReports(group.dataset.archive);
+    const devices = summarizeHaliteBerylSplit(archive);
+    const gridEdges = devices[0].runtimes[0].map(data => data.edge);
+    if (gridEdges.join() !== Array.from(group.querySelectorAll('option'), option => option.value).join()) {
+      throw new Error('The split archive describes different grid edges.');
+    }
+    return {
+      devices,
+      repeats: archive.campaign?.repeats_per_condition ?? 3,
+      fields: archive.runs.length * gridEdges.length,
+    };
+  }));
+  const campaigns = new Map(groups.map((group, index) => [group, reports[index].value]));
+  const available = reports.find(report => report.status === 'fulfilled');
+  if (!available) throw new Error('The split archives could not be loaded.');
   const adapter = el('halite-beryl-split-adapter');
   const metric = el('halite-beryl-split-metric');
-  adapter.replaceChildren(...devices.map(({ id, label }) => new Option(label, id)));
+  const status = el('halite-beryl-split-status');
+  const table = el('halite-beryl-split-table');
+  const controls = el('halite-beryl-split-timing-controls');
+  const method = el('halite-beryl-split-method');
+  adapter.replaceChildren(...available.value.devices.map(({ id, label }) => new Option(label, id)));
   function update() {
     const edge = Number(grid.value);
+    const campaign = campaigns.get(grid.selectedOptions[0].parentElement);
+    table.hidden = controls.hidden = method.hidden = !campaign;
+    if (!campaign) {
+      status.textContent = `Could not load the ${edge}³ split timings.`;
+      return;
+    }
+    const { devices, repeats, fields } = campaign;
     const { id, runtimes } = devices.find(device => device.id === adapter.value) ?? devices[0];
     const measure = metric.value === 'wall' ? 'wall' : 'gpu';
     const timings = runtimes.map(grids => grids.find(grid => grid.edge === edge)[measure]);
@@ -360,13 +389,13 @@ async function showHaliteBerylSplit() {
       return row;
     }));
     const [vulkan, chrome] = timings.map(timing => haliteBerylChange(timing.change));
-    el('halite-beryl-split-status').textContent = edge === 64
-      ? 'At 64³, the tiled and split paths use the same tiled dispatch.'
+    status.textContent = splitGrowthDispatch(edge).boundaryVoxels === 0
+      ? `At ${edge}³, the tiled and split paths use the same tiled dispatch.`
       : `The split’s median paired change in ${measure === 'gpu' ? 'GPU time' : 'wall-clock time'} was ${vulkan} on Vulkan and ${chrome} in Chrome relative to full tiling.`;
+    method.textContent = `Times are medians of ${repeats} repeats in milliseconds per 24 steps from step 96. Bold marks the fastest path in each runtime. All ${fields} split fields in this sweep matched full tiling byte for byte.`;
   }
   for (const select of [grid, adapter, metric]) select.addEventListener('change', update);
   update();
-  el('halite-beryl-split-timing-controls').hidden = el('halite-beryl-split-table').hidden = false;
 }
 
 async function showGrowthBoundary() {

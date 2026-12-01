@@ -251,10 +251,10 @@ export function summarizeHaliteBerylBrowserPadding(archive, nativePlatforms) {
 
 const splitPaths = ['direct', 'tiled', 'split'];
 
-function readSplitGrids({ report, adapter, runtime, repeat }) {
+function readSplitGrids({ report, adapter, runtime, repeat }, gridEdges) {
   const { environment, grids, workload, timing } = report ?? {};
-  const rotatedEdges = growthBoundaryEdges.map((_, index) =>
-    growthBoundaryEdges[(index + repeat - 1) % growthBoundaryEdges.length]
+  const rotatedEdges = gridEdges.map((_, index) =>
+    gridEdges[(index + repeat - 1) % gridEdges.length]
   );
   const vendor = adapter === 'radeon' ? 'amd' : 'nvidia';
   const deviceName = adapter === 'radeon' ? 'Radeon' : 'RTX 5070 Ti';
@@ -306,13 +306,20 @@ function splitTiming(grids, metric) {
 
 export function summarizeHaliteBerylSplit(archive) {
   const { workload, timing, runs } = archive ?? {};
+  const { grid_edges: gridEdges, repeats_per_condition: repeatCount } = archive?.campaign ?? {
+    grid_edges: growthBoundaryEdges,
+    repeats_per_condition: 3,
+  };
   if (
     archive?.format !== 'pattern-engine-halite-beryl-split' || archive.schema_version !== 1 ||
     workload?.experiment !== 'halite-beryl' || workload.starting_step !== 96 ||
     workload.rotation_degrees !== 18 ||
     workload.initial_dissolved_levels?.halite !== 0.64 || workload.initial_dissolved_levels?.beryl !== 0.64 ||
     timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 || timing.measured_samples !== 11 ||
-    !Array.isArray(runs) || runs.length !== 12
+    !Array.isArray(gridEdges) || gridEdges.length === 0 || new Set(gridEdges).size !== gridEdges.length ||
+    !gridEdges.every(edge => Number.isInteger(edge) && edge >= 12 && edge <= 160) ||
+    !Number.isSafeInteger(repeatCount) || repeatCount < 1 ||
+    !Array.isArray(runs) || runs.length !== 4 * repeatCount
   ) throw new Error('Unexpected halite–beryl split archive.');
 
   return ['radeon', 'geforce'].map(adapter => ({
@@ -320,11 +327,14 @@ export function summarizeHaliteBerylSplit(archive) {
     label: adapter === 'radeon' ? 'Radeon' : 'RTX 5070 Ti',
     runtimes: ['vulkan', 'chrome'].map(runtime => {
       const repeats = runs.filter(run => run.adapter === adapter && run.runtime === runtime);
-      if (repeats.length !== 3 || ![1, 2, 3].every(repeat => repeats.some(run => run.repeat === repeat))) {
+      if (
+        repeats.length !== repeatCount || new Set(repeats.map(run => run.repeat)).size !== repeatCount ||
+        !repeats.every(({ repeat }) => Number.isInteger(repeat) && repeat >= 1 && repeat <= repeatCount)
+      ) {
         throw new Error('Missing or repeated halite–beryl split runs.');
       }
-      const grids = repeats.map(readSplitGrids);
-      return growthBoundaryEdges.map(edge => {
+      const grids = repeats.map(run => readSplitGrids(run, gridEdges));
+      return gridEdges.map(edge => {
         const measurements = grids.map(run => run.find(grid => grid.grid_edge === edge));
         return {
           edge,

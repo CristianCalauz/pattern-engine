@@ -928,6 +928,7 @@
                   <option value="64" selected>64³</option>
                   <option value="65">65³</option>
                   <option value="96">96³</option>
+                  <option value="97">97³</option>
                 </select>
               </label>
               <label for="workgroup-position" id="workgroup-position-control">Tiled workgroup
@@ -1013,8 +1014,9 @@
                 </tbody>
               </table>
               <p id="workgroup-split-summary" role="status"></p>
-              <p>The model counts voxel requests before caching. The benchmark measures GPU pass time at 63³, 64³, and 65³.</p>
-              <a href="./paired-profile-study.html#direct-boundary">Compare measured GPU timings <span aria-hidden="true">↗</span></a>
+              <p>The model counts voxel requests before caching.</p>
+              <div><a id="workgroup-split-study" hidden>Compare halite–beryl timings <span aria-hidden="true">↗</span></a></div>
+              <a href="./paired-profile-study.html#direct-boundary">Compare three-mineral timings at 63³–65³ <span aria-hidden="true">↗</span></a>
             </div>
           </div>
         </div>

@@ -280,6 +280,8 @@ The case study links the padding control to an exploded view of the split interi
 
 The 96³ and 97³ halite–beryl sweep adds four repeats on each GPU in Vulkan and Chrome. At 97³ the split gained over tiling on Radeon Vulkan and GeForce Chrome, matching the direction of the 65³ results. All 32 split fields matched their tiled controls byte for byte. [Larger-boundary benchmark](development-log.md#comparing-the-split-at-96-and-97-voxels-per-axis)
 
-Next, add the 96³ and 97³ runs to the split case study and voxel-slice explorer. Let visitors compare both aligned boundaries and see where whole-grid direct reads still win.
+The split case study and voxel-slice explorer now cover 96³ and 97³. Visitors can switch between both sweeps, compare direct, tiled, and split timings, and follow the selected grid into the slices and back. [Larger-grid exploration](development-log.md#exploring-the-larger-split-boundary)
+
+Next, compare the three dispatch paths at 100³ and 104³. Both grid edges divide evenly by four and leave only an X slab outside the 16 × 4 × 4 tiled interior. Measure how a wider X slab shifts the timings on each adapter and runtime.
 
 Deployment is deferred during local development.
