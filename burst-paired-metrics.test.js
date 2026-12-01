@@ -596,7 +596,10 @@ Deno.test('the matched work comparison requires the same steps and chart samplin
   if (
     pair.shared !== 5 || pair.completion.median !== 3 || pair.sameWork !== 3 ||
     pair.matchedCompletion.median !== 2 || pair.matchedCompletion.max !== 3 ||
-    pair.work.redraw !== 1 || pair.work.growth !== 1 || pair.work.chart !== 1
+    pair.work.redraw !== 1 || pair.work.growth !== 1 || pair.work.chart !== 1 ||
+    pair.workCompletion.redraw.median !== 1 ||
+    pair.workCompletion.growth.median !== 2 ||
+    pair.workCompletion.chart.median !== 3
   ) {
     throw new Error(
       'Matching only one of the two frame work fields changed the timing sample.',

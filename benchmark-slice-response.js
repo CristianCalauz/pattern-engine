@@ -32,7 +32,6 @@ const compareTimestampOverhead = options.includes(
 const replayBatch = options.includes('--replay-batch');
 const traceRequested = options.includes('--trace-frames');
 const gpuTimestamps = options.includes('--gpu-timestamps');
-const traceFrames = traceRequested || gpuTimestamps || compareTimestampOverhead;
 const comparisons = Number(compareBurst) + Number(sweepBurstCap) +
   Number(compareBurstGate) + Number(compareGateEvidence) + Number(replayBatch) +
   Number(compareTimestampOverhead);
@@ -60,8 +59,18 @@ const reference = parsePlaybackCaptureFile(await Deno.readTextFile(path));
 if (!isScriptedPlaybackCapture(reference)) {
   throw new Error('Choose a capture from Measure slice response.');
 }
-const expectedInputs =
-  playbackSlicePlan(playbackSliceProtocol(reference)).length;
+const protocol = playbackSliceProtocol(reference);
+const growthFrames = protocol === 'growth';
+if (
+  growthFrames &&
+  (compareBurst || sweepBurstCap || compareBurstGate || compareGateEvidence)
+) {
+  throw new Error('Growth-frame captures require a fixed growth batch.');
+}
+const traceFrames = traceRequested || gpuTimestamps ||
+  compareTimestampOverhead ||
+  growthFrames;
+const expectedInputs = playbackSlicePlan(protocol).length;
 const flags = adapter
   ? [
     '--use-angle=d3d11',
@@ -74,7 +83,7 @@ const viewport = {
   deviceScaleFactor: 1.25,
   mobile: false,
 };
-const batches = replayBatch
+const batches = replayBatch || growthFrames
   ? [reference.growth_batch]
   : compareGateEvidence
   ? [frameGatedBurstBatch, ordinaryFrameBurstBatch]

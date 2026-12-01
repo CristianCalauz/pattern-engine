@@ -1705,3 +1705,22 @@ The first timing comparison uses all requests completed in both runs. The matchi
 The matching-work sample contains 624 redraws, 15 growth frames without chart sampling, and two chart frames. All 225 GeForce matches at 500 ms were redraws, and 230 of 231 were redraws at 125 ms. The medians mainly describe the redraw path. The case study includes the frame counts so each result can be read alongside its sample.
 
 Chrome independently checked all 48 plotted values and the frame-type counts against the raw traces, including keyboard selection at 320 px and the archive download without WebGPU. The earlier adaptive overhead study also passed. All 82 Deno tests passed.
+
+### Targeting growth and chart frames
+
+The Growth frames sequence uses ten half-second scheduling windows. Each window opens a request for the next eligible growth frame without a chart sample, followed by a request for the next eligible growth frame with a chart sample. The lab applies the slice when that frame submits and advances the sequence on a successful draw. It keeps the normal growth and chart cadence, requires a fixed batch and the GPU-resident chart, and records frame traces automatically. Capture validation checks that each submitted request reached the intended kind of work.
+
+Chrome ran four fresh pairs per adapter and interval with 128³ Halite restored to step 96 and four simulation steps per batch. It ran Radeon at 125 ms, GeForce at 500 ms, Radeon at 500 ms, then GeForce at 125 ms. Each block alternated whether timestamped or trace-only went first. The runner accepts an individual Growth frames capture with `--compare-timestamp-overhead --repeats=4`. [Growth-frame study](../crystal-web/paired-profile-study.html#burst-paired-growth-experiment) · [Raw archive](../crystal-web/burst-timestamp-growth-data.json)
+
+Each measurement is the change in browser submission-to-completion time with timestamps enabled. The study matches the same planned request in the two runs and calculates one median for each frame type within each pair. The requests enter at frame preparation. These timings cover GPU queue work and browser completion notification, and do not include waiting for the frame to become eligible.
+
+| Adapter | Chart interval | Growth without chart, median (range) | Growth with chart, median (range) |
+| --- | ---: | ---: | ---: |
+| Radeon | 125 ms | −0.13 ms (−0.50 to +1.30) | 0.00 ms (−0.90 to +0.80) |
+| Radeon | 500 ms | +0.12 ms (−0.75 to +1.45) | +0.85 ms (−0.40 to +2.40) |
+| GeForce RTX 5070 Ti | 125 ms | +0.07 ms (−0.35 to +0.60) | −0.02 ms (−0.05 to +0.30) |
+| GeForce RTX 5070 Ti | 500 ms | +0.50 ms (−0.20 to +1.45) | +0.23 ms (−0.35 to +1.30) |
+
+All 320 targets matched across the paired runs, including 160 with a chart sample. The corresponding timestamped frames all recorded a positive GPU span. Radeon chart frames at 500 ms had the largest median increase and the widest range. Three of those four pairs took longer with timestamps enabled. Every adapter, interval, and frame type had at least one positive and one negative repeat median.
+
+Chrome independently checked all 32 plotted values and the coverage counts against the raw traces, with keyboard selection at 320 px and the archive download available without WebGPU. The runner reopened and replayed both a measured Growth frames capture and an earlier burst capture. All 83 Deno tests passed.

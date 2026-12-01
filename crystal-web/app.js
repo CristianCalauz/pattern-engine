@@ -706,7 +706,7 @@ function updatePlaybackCapture() {
     task.window = createPlaybackCapture(settings, performance.now(), task.sliceProtocol, {
       traceFrames: task.traceFrames, gpuTimestamps: task.gpuTimestamps,
     });
-    if (task.scripted) scheduleSliceInput(task);
+    if (task.scripted && task.sliceProtocol !== 'growth') scheduleSliceInput(task);
     return;
   }
   const at = performance.now();
@@ -725,13 +725,19 @@ function startPlaybackCapture(scripted, comparison) {
     captureStatus.textContent = 'Rebuild the WebAssembly package to record frame submission times.';
     return;
   }
+  const sliceProtocol = comparison ? 'burst' : scripted ? slicePlaybackSequence.value : 'fixed';
+  if (sliceProtocol === 'growth' &&
+      (attachmentProfile?.mode !== 'resident' || isAdaptiveBatch(growthBatch.value))) {
+    captureStatus.textContent = 'Growth-frame inputs require a GPU-resident chart and a fixed growth batch.';
+    return;
+  }
   const task = playbackCapture = {
     ready: false, scripted, comparison,
-    sliceProtocol: comparison ? 'burst' : scripted ? slicePlaybackSequence.value : 'fixed',
+    sliceProtocol,
     gpuTimestamps: scripted && measurePlaybackGpu.checked && !measurePlaybackGpu.disabled,
     startSlice: scripted && !comparison ? slice.value : undefined,
   };
-  task.traceFrames = task.gpuTimestamps ||
+  task.traceFrames = task.gpuTimestamps || sliceProtocol === 'growth' ||
     (comparison ? hasPlaybackFrameTrace(comparison.reference) : scripted && tracePlaybackFrames.checked);
   captureFileReadId++;
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
@@ -1105,14 +1111,23 @@ function updateFrame(now) {
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const frameStarted = adaptive || trace ? performance.now() : 0;
     const rates = growing && !warmStart && trial === undefined ? playbackRates : undefined;
-    const frameSlice = capture ? task.pendingSlice : undefined;
-    const timestampFrame = Boolean(task?.timestampLab && frameSlice && frameStarted < capture.endsAt);
+    const nextSlice = capture && task.sliceProtocol === 'growth' ? capture.nextSlice : undefined;
+    const growthSlice = nextSlice && steps && measure === nextSlice.sampled_chart &&
+      frameStarted < capture.endsAt && frameStarted - capture.startedAt >= nextSlice.scheduled_ms
+      ? nextSlice : undefined;
+    let frameSlice = capture ? task.pendingSlice : undefined;
+    const timestampFrame = Boolean(task?.timestampLab && (frameSlice || growthSlice) && frameStarted < capture.endsAt);
     const trackSubmission = Boolean(frameSlice || trace);
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
-      cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
+      cutMode, (growthSlice?.slice_percent ?? Number(slice.value)) / 100, trial, scale, attachmentView, measure, transport,
       transport && !resident, width, height, trackSubmission, timestampFrame);
     if (!drawn) return;
     const submittedAt = trackSubmission ? active.frame_submitted_ms() : undefined;
+    if (growthSlice) {
+      frameSlice = capture.sliceInput(frameStarted);
+      slice.value = String(growthSlice.slice_percent);
+      changeSlice();
+    }
     if (frameSlice) {
       task.pendingSlice = undefined;
       frameSlice.submitted(submittedAt);

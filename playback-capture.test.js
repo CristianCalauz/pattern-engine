@@ -605,6 +605,66 @@ Deno.test('traced imports reject mismatched slice frames, growth samples, and ov
   }
 });
 
+Deno.test('growth-frame inputs require the requested work in their traced frame', () => {
+  const capture = createPlaybackCapture(
+    { ...settings, growth_batch: 4 },
+    0,
+    'growth',
+  );
+  if (capture.slicePlan.length !== 20 || capture.sliceInput(129)) {
+    throw new Error('Growth-frame capture changed its planned sequence.');
+  }
+  for (const at of [150, 400]) {
+    const { sampled_chart } = capture.nextSlice;
+    const input = capture.sliceInput(at);
+    const complete = capture.trace.submit(at, at + 1, 4, sampled_chart);
+    input.submitted(at + 1);
+    input.complete(at + 2);
+    complete(at + 2);
+    capture.growth(at + 2, 4);
+  }
+  const report = parsePlaybackCaptureFile(JSON.stringify(capture.report()));
+  if (
+    playbackSliceProtocol(report) !== 'growth' ||
+    report.slice_response.completed !== 2 ||
+    report.slice_inputs[0].sampled_chart ||
+    !report.slice_inputs[1].sampled_chart
+  ) {
+    throw new Error('Saved targets lost their ordinary and chart frame work.');
+  }
+  for (
+    const change of [
+      (file) => {
+        file.slice_inputs[1].sampled_chart = false;
+      },
+      (file) => {
+        file.frame_trace.frames[1].sampled_chart = false;
+      },
+      (file) => {
+        file.chart.renderer = 'readback';
+      },
+      (file) => {
+        file.growth_batch = 'adaptive';
+      },
+    ]
+  ) {
+    const invalid = structuredClone(report);
+    change(invalid);
+    try {
+      parsePlaybackCaptureFile(JSON.stringify(invalid));
+    } catch (error) {
+      if (
+        error.message.includes('slice samples') ||
+        error.message.includes('frame trace')
+      ) continue;
+      throw error;
+    }
+    throw new Error(
+      'The capture accepted different work from its planned target.',
+    );
+  }
+});
+
 function gateTraceCapture(growthBatch = frameGatedBurstBatch) {
   const capture = createPlaybackCapture(
     { ...settings, growth_batch: growthBatch },

@@ -107,6 +107,8 @@ Use `--compare-timestamp-overhead` to alternate trace-only and timestamped captu
 
 The four-step study repeats that experiment with a fixed growth batch. It compares all shared completions with the subset whose matching frames have the same step count and chart sampling. [Four-step study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-fixed-experiment) · [Development log](docs/development-log.md#matching-submitted-work-in-the-timestamp-overhead-study)
 
+The **Growth frames** sequence targets ten growth batches without a chart sample and ten that update the GPU-resident chart. It uses a fixed batch and automatically traces the frames. The case study compares timestamp overhead for each frame type across both adapters. [Growth-frame study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-growth-experiment) · [Development log](docs/development-log.md#targeting-growth-and-chart-frames)
+
 Choose **Bursts · ordinary frames** to arm the gate on slow growth frames between chart updates. The cap applies to either kind of growth during a burst. Use `--compare-gate-evidence --trace-frames` to compare it with **Bursts · slow frames**. [Ordinary-frame evidence comparison](http://127.0.0.1:8080/paired-profile-study.html#burst-ordinary-evidence-experiment)
 
 The Radeon repeat study plots the paired changes in p95, completed requests, and throughput at 125 and 500 ms. Select a pair to inspect both measurements and download either trace for replay. [Paired Radeon repeat study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-experiment)
@@ -144,6 +146,8 @@ With the local server running, pass an individual scripted capture to the runner
 ```sh
 deno run --allow-net=127.0.0.1 --allow-read="target,/path/to/capture.json" --allow-write=target --allow-run="/path/to/chrome" benchmark-slice-response.js "/path/to/chrome" "/path/to/capture.json"
 ```
+
+Pass a Growth frames capture with `--compare-timestamp-overhead` to repeat the trace-only and timestamped runs in alternating order. The runner keeps the capture’s fixed batch and chart interval.
 
 ## Verify and benchmark the 3D solver
 

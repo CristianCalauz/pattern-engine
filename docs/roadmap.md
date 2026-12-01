@@ -122,6 +122,8 @@ The instrumentation study compares timestamped and trace-only runs with the comb
 
 The four-step study repeats the timestamp overhead comparison at both cadences. It shows browser timings for all jointly completed requests and for matching frames with the same step count and chart sampling. [Four-step study](development-log.md#matching-submitted-work-in-the-timestamp-overhead-study)
 
-**Collect matched growth and chart frames.** Schedule requests on frames with known growth and chart work so the overhead study has enough observations for those frame types.
+The Growth frames sequence aligns requests with fixed growth batches, half with a GPU-resident chart update. The overhead study matches all 320 targets and shows a separate timing comparison for each frame type. [Growth-frame experiment](development-log.md#targeting-growth-and-chart-frames)
+
+**Summarize the scheduling tradeoffs.** Bring the growth batching, chart cadence, and instrumentation results into one performance overview with links to the supporting comparisons and raw traces.
 
 Deployment is deferred during local development.

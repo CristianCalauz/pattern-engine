@@ -844,6 +844,32 @@
         </div>
         <a class="study-link study-readback-download" href="./burst-timestamp-fixed-work-data.json" download>Download all 32 four-step traces <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-paired-growth-experiment">
+        <summary>Timestamp overhead on growth and chart frames</summary>
+        <p>Each run targets ten four-step growth frames without a chart sample and ten that update the GPU-resident chart. Each dot is one pair’s median submission-to-completion change with timestamps on. Diamonds show the median across pairs on the same millisecond scale.</p>
+        <p id="burst-paired-growth-status" role="status" hidden></p>
+        <div id="burst-paired-growth-results" hidden>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-paired-growth-adapter">Graphics adapter <select id="burst-paired-growth-adapter"></select></label>
+          </div>
+          <div class="study-paired-charts study-timestamp-plots">
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Growth without chart (ms)</h3></figcaption>
+              <div id="burst-paired-growth-growth"></div>
+            </figure>
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Growth with chart (ms)</h3></figcaption>
+              <div id="burst-paired-growth-chart"></div>
+            </figure>
+          </div>
+          <table class="study-table study-breakdown-table study-tail-overlap" id="burst-paired-growth-coverage">
+            <caption class="sr-only">Matching growth frames out of planned requests by chart interval</caption>
+            <thead><tr></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-timestamp-growth-data.json" download>Download all 32 growth-frame traces <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

@@ -2,11 +2,13 @@ import { adaptiveBurstPolicy, isAdaptiveBatch } from './adaptive-growth.js';
 import { downloadJson } from './download-json.js';
 import {
   createPlaybackFrameTrace,
+  playbackSliceFrame,
   validPlaybackFrameTrace,
 } from './playback-frame-trace.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
 import {
   burstSlicePlan,
+  growthSlicePlan,
   nearestRank,
   rankedSliceResponses,
   scriptedSlicePlan,
@@ -24,6 +26,7 @@ const burstSchemaVersion = 4;
 const frameTraceSchemaVersion = 5;
 const gateTraceSchemaVersion = 6;
 const captureBurstPlan = burstSlicePlan(captureWindowMs);
+const captureGrowthPlan = growthSlicePlan();
 
 export function isScriptedPlaybackCapture(report) {
   return report.schema_version === sliceSchemaVersion ||
@@ -58,6 +61,7 @@ export function playbackSliceProtocol(report) {
 
 export function playbackSlicePlan(protocol) {
   if (protocol === 'burst') return captureBurstPlan;
+  if (protocol === 'growth') return captureGrowthPlan;
   if (protocol === 'steady') return captureSlicePlan;
 }
 
@@ -138,7 +142,7 @@ export function createPlaybackCapture(
   const traceGate = Boolean(
     adaptiveBurstPolicy(settings.growth_batch)?.gateOnFrameTime,
   );
-  const trace = traceFrames && slicePlan
+  const trace = (traceFrames || protocol === 'growth') && slicePlan
     ? createPlaybackFrameTrace(
       startedAt,
       captureWindowMs,
@@ -152,6 +156,9 @@ export function createPlaybackCapture(
     endsAt,
     slicePlan,
     trace,
+    get nextSlice() {
+      return slicePlan?.[slices.length];
+    },
     growth(at, steps) {
       if (steps > 0 && inside(at)) {
         growth.push({ ready_ms: at - startedAt, steps });
@@ -250,6 +257,8 @@ function validSliceInputs(inputs, protocol, withSubmissionTimes) {
       if (
         input?.slice_percent !== planned.slice_percent ||
         input.scheduled_ms !== planned.scheduled_ms ||
+        (protocol === 'growth' &&
+          input.sampled_chart !== planned.sampled_chart) ||
         !Number.isFinite(input.input_ms) ||
         input.input_ms < planned.scheduled_ms ||
         input.input_ms >= captureWindowMs ||
@@ -276,6 +285,15 @@ function validSliceInputs(inputs, protocol, withSubmissionTimes) {
       last = ready;
       return true;
     });
+}
+
+function validGrowthSliceFrames(report) {
+  return report.slice_inputs.every((input, index, inputs) => {
+    if (input.frame_submitted_ms === null) return index === inputs.length - 1;
+    const frame = playbackSliceFrame(report, input)?.frame;
+    return frame?.steps === report.growth_batch &&
+      frame.sampled_chart === input.sampled_chart;
+  });
 }
 
 export function parsePlaybackCaptureFile(text) {
@@ -362,6 +380,9 @@ export function validatePlaybackCapture(file) {
     if (
       view.mode === 'surface' ||
       !playbackSlicePlan(protocol) ||
+      (protocol === 'growth' &&
+        (chart.renderer !== 'resident' ||
+          !growthBatches.includes(file.growth_batch))) ||
       (protocol === 'burst' && file.slice_protocol !== 'burst') ||
       !validSliceInputs(
         file.slice_inputs,
@@ -379,7 +400,9 @@ export function validatePlaybackCapture(file) {
   if (
     hasPlaybackFrameTrace(file) &&
     ((hasPlaybackGateTrace(file) && !gatePolicy?.gateOnFrameTime) ||
-      !validPlaybackFrameTrace(file, validSteps, gatePolicy))
+      !validPlaybackFrameTrace(file, validSteps, gatePolicy) ||
+      (playbackSliceProtocol(file) === 'growth' &&
+        !validGrowthSliceFrames(file)))
   ) {
     throw new Error(
       'The frame trace does not match the recorded playback samples.',
@@ -550,8 +573,16 @@ export function renderPlaybackCaptures(target, reports, saved, inspectP95) {
       (report) => rate(report.rates.chart_updates_per_second),
     ],
   ];
-  if (includesBurst) {
-    const labels = { fixed: 'Fixed view', steady: 'Steady', burst: 'Bursts' };
+  if (
+    includesBurst ||
+    columns.some(({ report }) => playbackSliceProtocol(report) === 'growth')
+  ) {
+    const labels = {
+      fixed: 'Fixed view',
+      steady: 'Steady',
+      burst: 'Bursts',
+      growth: 'Growth frames',
+    };
     metrics.push([
       'Slice sequence',
       (report) => labels[playbackSliceProtocol(report)],

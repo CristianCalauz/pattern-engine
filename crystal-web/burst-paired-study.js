@@ -16,6 +16,7 @@ import {
 } from './burst-paired-view.js';
 import { createBurstTailInspector } from './burst-tail-view.js';
 import { downloadJson } from './download-json.js';
+import { playbackSlicePlan } from './playback-capture.js';
 
 const el = (id) => document.getElementById('burst-paired-' + id);
 const phaseNumber = new Intl.NumberFormat('en', {
@@ -99,9 +100,9 @@ function drawPlot(
   return points;
 }
 
-function renderTailTable(table, groups, rows) {
+function renderTailTable(table, groups, rows, headingLabel = 'Measure') {
   const heading = [
-    'Measure',
+    headingLabel,
     ...groups.map(({ interval }) => `${interval} ms`),
   ];
   table.tHead.rows[0].replaceChildren(...heading.map((text) => {
@@ -381,25 +382,37 @@ function renderFixedWorkCoverage(groups) {
   ]);
 }
 
-function showTimestampOverhead(blocks, fixed = false) {
-  const prefix = fixed ? 'fixed-' : 'overhead-';
+function showTimestampOverhead(blocks, mode = 'overhead') {
+  const fixed = mode === 'fixed';
+  const growth = mode === 'growth';
+  const prefix = mode + '-';
   const groups = blocks.map(({ adapter, interval, captures }) => ({
     adapter,
     interval,
     pairs: pairedTimestampRuns(captures),
   }));
-  const plots = [
-    {
-      id: prefix + 'completion',
-      unit: 'ms',
-      readDelta: (pair) => pair.completion?.median,
-    },
-    {
-      id: prefix + 'throughput',
-      unit: 'steps/s',
-      readDelta: (pair) => pair.throughput,
-    },
+  const growthKinds = [
+    ['growth', 'Growth without chart'],
+    ['chart', 'Growth with chart'],
   ];
+  const plots = growth
+    ? growthKinds.map(([kind]) => ({
+      id: prefix + kind,
+      unit: 'ms',
+      readDelta: (pair) => pair.workCompletion[kind]?.median,
+    }))
+    : [
+      {
+        id: prefix + 'completion',
+        unit: 'ms',
+        readDelta: (pair) => pair.completion?.median,
+      },
+      {
+        id: prefix + 'throughput',
+        unit: 'steps/s',
+        readDelta: (pair) => pair.throughput,
+      },
+    ];
   if (fixed) {
     plots.splice(1, 0, {
       id: 'fixed-matched',
@@ -428,6 +441,32 @@ function showTimestampOverhead(blocks, fixed = false) {
         selected,
         limits.get(plot.unit),
       );
+    }
+    if (growth) {
+      const plan = playbackSlicePlan('growth');
+      renderTailTable(
+        el('growth-coverage'),
+        selected,
+        growthKinds.map(
+          ([kind, label]) => {
+            const planned = plan.filter(({ sampled_chart }) =>
+              sampled_chart === (kind === 'chart')
+            ).length;
+            return [
+              label,
+              selected.map(({ pairs }) =>
+                countOf(
+                  pairs.reduce((sum, pair) =>
+                    sum + pair.work[kind], 0),
+                  pairs.length * planned,
+                )
+              ),
+            ];
+          },
+        ),
+        'Matched / planned',
+      );
+      return;
     }
     if (fixed) {
       renderFixedWorkCoverage(selected);
@@ -509,5 +548,11 @@ mountArchive(
   'fixed-',
   './burst-timestamp-fixed-work-data.json',
   'fixed growth batch captures',
-  (blocks) => showTimestampOverhead(blocks, true),
+  (blocks) => showTimestampOverhead(blocks, 'fixed'),
+);
+mountArchive(
+  'growth-',
+  './burst-timestamp-growth-data.json',
+  'growth frame overhead captures',
+  (blocks) => showTimestampOverhead(blocks, 'growth'),
 );

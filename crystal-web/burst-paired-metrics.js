@@ -217,7 +217,7 @@ function summarizeTimestampOverhead(untimed, timed) {
   }
   const changes = [];
   const matched = [];
-  const work = { redraw: 0, growth: 0, chart: 0 };
+  const byWork = { redraw: [], growth: [], chart: [] };
   for (const [index, before] of untimed.slice_inputs.entries()) {
     const after = timed.slice_inputs[index];
     if (before.frame_ready_ms === null || after.frame_ready_ms === null) {
@@ -233,14 +233,24 @@ function summarizeTimestampOverhead(untimed, timed) {
     ) continue;
     matched.push(change);
     const kind = a.sampled_chart ? 'chart' : a.steps ? 'growth' : 'redraw';
-    work[kind]++;
+    byWork[kind].push(change);
   }
+  const work = Object.fromEntries(
+    Object.entries(byWork).map(([kind, values]) => [kind, values.length]),
+  );
+  const workCompletion = Object.fromEntries(
+    Object.entries(byWork).map(([kind, values]) => [
+      kind,
+      values.length ? summarizeBurstDeltas(values) : null,
+    ]),
+  );
   return {
     shared: changes.length,
     completion: changes.length ? summarizeBurstDeltas(changes) : null,
     sameWork: matched.length,
     matchedCompletion: matched.length ? summarizeBurstDeltas(matched) : null,
     work,
+    workCompletion,
     throughput: timed.rates.growth_steps_per_second -
       untimed.rates.growth_steps_per_second,
     completed: timed.slice_response.completed -
