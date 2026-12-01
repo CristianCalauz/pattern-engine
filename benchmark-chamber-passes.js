@@ -12,6 +12,13 @@ import {
   scoreEmptySpaceReuseRun,
 } from './crystal-web/empty-space-reuse.js';
 import {
+  emptySpaceStageCases,
+  emptySpaceStageRepeats,
+  emptySpaceStageWorkload,
+  measureEmptySpaceStages,
+  scoreEmptySpaceStages,
+} from './crystal-web/empty-space-stages.js';
+import {
   chamberPassSlices,
   chamberPassWorkload,
   chamberPlaybackSizeOrder,
@@ -24,17 +31,39 @@ const [chrome, adapter, repeatArg, ...options] = Deno.args;
 const selection = options.find((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
-const emptySpace = options.includes('--empty-space');
-const reuse = options.includes('--empty-space-reuse');
+const comparisonModes = {
+  '--empty-space': {
+    order: emptySpaceCases,
+    measure: measureEmptySpace,
+    score: scoreEmptySpaceRun,
+  },
+  '--empty-space-reuse': {
+    order: emptySpaceReuseCases,
+    workload: emptySpaceReuseWorkload,
+    measure: measureEmptySpaceReuse,
+    score: scoreEmptySpaceReuseRun,
+  },
+  '--empty-space-stages': {
+    order: emptySpaceStageCases,
+    workload: emptySpaceStageWorkload,
+    repeats: emptySpaceStageRepeats,
+    measure: measureEmptySpaceStages,
+    score: scoreEmptySpaceStages,
+  },
+};
+const modes = options.filter((option) =>
+  Object.hasOwn(comparisonModes, option)
+);
+const mode = comparisonModes[modes[0]];
 const repeat = Number(repeatArg);
 if (
-  !chrome || !adapter?.trim() || !liveDispatchRepeats.includes(repeat) ||
-  (emptySpace && reuse) ||
-  options.length !==
-    Number(Boolean(selection)) + Number(emptySpace) + Number(reuse)
+  !chrome || !adapter?.trim() ||
+  !(mode?.repeats ?? liveDispatchRepeats).includes(repeat) ||
+  modes.length > 1 ||
+  options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages]',
   );
 }
 const flags = [
@@ -46,17 +75,9 @@ const flags = [
     ]
     : []),
 ];
-const order = reuse
-  ? emptySpaceReuseCases(repeat)
-  : emptySpace
-  ? emptySpaceCases(repeat)
-  : chamberPlaybackSizeOrder(repeat);
-const workload = reuse ? emptySpaceReuseWorkload : chamberPassWorkload;
-const measureComparison = reuse
-  ? measureEmptySpaceReuse
-  : emptySpace
-  ? measureEmptySpace
-  : undefined;
+const order = (mode?.order ?? chamberPlaybackSizeOrder)(repeat);
+const workload = mode?.workload ?? chamberPassWorkload;
+const measureComparison = mode?.measure;
 
 async function measure(
   workload,
@@ -322,9 +343,8 @@ try {
       ...data,
     };
   });
-  if (reuse) scoreEmptySpaceReuseRun(report);
-  else if (emptySpace) scoreEmptySpaceRun(report);
-  else scoreChamberPassRun(report);
+  const score = mode?.score ?? scoreChamberPassRun;
+  score(report);
   console.log(JSON.stringify(report));
 } finally {
   await server.shutdown();

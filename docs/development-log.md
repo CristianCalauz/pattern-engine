@@ -2400,3 +2400,21 @@ Each change is the median of paired cumulative differences from four sessions. F
 All 1,152 timed pairs and 20 control pairs matched across 590,688,000 pixel comparisons. The direct advance and the rendered advance each grew two steps and triggered one rebuild. A reset with a changed crystal rotation triggered another. The zero-step redraws before growth and after reset reused the existing map. Each timed sequence retained the step-240 fingerprint from the earlier direct reference.
 
 Chrome verified the keyboard slider and all four chart sequences at 320 pixels with WebGPU disabled. The archive validator rejected a control marked as reusing a stale map after growth. The live walkthrough checked 59 archive links, and both earlier chamber benchmark modes reproduced the direct reference. All 18 Rust tests and 128 Deno tests passed.
+
+### Comparing fresh and reused maps on fixed fields
+
+The `--empty-space-stages` protocol uses six Radeon sessions and all six orders of the 63³ fields at steps 0, 96, and 240. Each stage warms the existing pipelines and pauses the field. Four views at 960 × 672 combine two slice heights and two additional camera angles. For each view the renderer pairs the original draw with a freshly built map and with a reused map. The benchmark covers all eight combinations of which pair goes first and which renderer draws first within each pair. [Fixed-field comparison](../crystal-web/paired-profile-study.html#empty-space-stages) · [Raw timing pairs](../crystal-web/empty-space-stages-data.json)
+
+| Growth step | Field solid fraction | Fresh draw change | Reused draw change | Build and draw change | Fresh minus reused draw |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.97% | −2.32 ms | −2.23 ms | −1.84 ms | −0.065 ms |
+| 96 | 9.08% | −0.51 ms | −0.40 ms | −0.07 ms | −0.079 ms |
+| 240 | 55.72% | +0.45 ms | +0.44 ms | +0.67 ms | −0.007 ms |
+
+The values are medians of six session medians of paired differences. Each draw change uses the original draw in its own pair. Building the map and drawing saved 1.77–2.00 ms at the seeds and added 0.48–0.73 ms at step 240 across all six sessions. At step 96, four sessions favored the fresh path with the build included, and two favored the original. At that stage the two fixed-camera slices saved 0.23 and 0.04 ms across session medians. The two additional camera angles added 0.21 and 0.05 ms.
+
+At the seed stage, the paired fresh-minus-reused draw difference was +0.008 ms with the original first in both pairs and −0.190 ms with the skipping draw first in both. At step 96 those differences were −0.040 and −0.156 ms. At step 240 they were −0.015 and +0.035 ms. The chart lets readers inspect those positions and the corresponding original-draw differences. The experiment measures the draw immediately after a map build and the draw with a reused map on an identical field, including the GPU work scheduled around each pair.
+
+All 576 matched timing sets retained their field fingerprints. The step-96 and step-240 fields reproduced the earlier direct references on Radeon. All 1,152 offscreen image pairs matched, comprising 743,178,240 RGBA pixel comparisons.
+
+Chrome verified the keyboard stage selector and all nine chart states at 320 pixels with WebGPU disabled. The archive validator rejected a changed draw order and a pixel mismatch. The live walkthrough checked 60 archive links, and all three earlier benchmark modes reproduced the direct field. All 18 Rust tests and 128 Deno tests passed.

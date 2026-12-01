@@ -746,7 +746,28 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="empty-space-reuse-payback" class="study-chart-note"></p>
             <p class="study-chart-note">Bars show the median cumulative GPU time across four sessions. Whiskers show their range. A map has paid for itself once the cached path stays at or below the original path through redraw 72.</p>
           </div>
+          <a class="study-link" href="#empty-space-stages">Compare fresh and reused maps on fixed fields <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./empty-space-reuse-data.json" download>Download the redraw timings and cache checks <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="empty-space-stages" aria-labelledby="empty-space-stages-title">
+          <h4 id="empty-space-stages-title">How do growth stage and draw order affect skipping?</h4>
+          <p>On integrated Radeon, the same four 960 × 672 views draw the seeds, step 96, and step 240. Each view pairs the original shader with a fresh map and again with a reused map.</p>
+          <p id="empty-space-stages-status" class="study-chart-note" role="status">Loading the fixed-field timings…</p>
+          <div id="empty-space-stages-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="empty-space-stages-step">Growth stage <select id="empty-space-stages-step"></select></label>
+              <label for="empty-space-stages-order">Draw order <select id="empty-space-stages-order">
+                <option value="all">All orders</option>
+                <option value="original-first">Original first in both pairs</option>
+                <option value="skip-first">Skipping first in both pairs</option>
+              </select></label>
+            </div>
+            <div id="empty-space-stages-chart" role="group" aria-label="GPU draw and map build timing"></div>
+            <p id="empty-space-stages-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="empty-space-stages-control" class="study-chart-note"></p>
+            <p class="study-chart-note">Bars show the median across six session medians. Whiskers show their range. The fresh draw begins after the block-building compute pass.</p>
+          </div>
+          <a class="study-link" href="./empty-space-stages-data.json" download>Download the fixed-field timing pairs <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

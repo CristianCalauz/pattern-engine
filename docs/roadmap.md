@@ -216,6 +216,8 @@ The empty-block prototype compared 612.9 million pixels byte for byte. At 960 ×
 
 The paused Radeon comparison reused one block map across each sequence of 72 redraws. The original renderer finished ahead in all 16 sequences, and all 590.7 million pixel comparisons matched. Growth and resets triggered fresh builds. [Paused redraw comparison](development-log.md#reusing-the-block-map-across-paused-redraws)
 
-Next, time the original draw, a fresh map, and a reused map on the same fixed fields at multiple growth stages. Balance draw order on each field to test how much the observed difference follows the field or the preceding compute pass.
+The fixed-field Radeon study balanced draw order at steps 0, 96, and 240. Building the map and drawing saved a paired median 1.84 ms at the seeds and added 0.67 ms at step 240. All 743.2 million pixel comparisons matched. [Fixed-field comparison](development-log.md#comparing-fresh-and-reused-maps-on-fixed-fields)
+
+Next, sample more early growth checkpoints with a wider set of slice and orbit views. Use the full build-and-draw cost to find where skipping pays, then verify that window during live playback.
 
 Deployment is deferred during local development.

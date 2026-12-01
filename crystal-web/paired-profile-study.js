@@ -14,6 +14,7 @@ import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } 
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
+import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
@@ -1080,6 +1081,36 @@ async function showEmptySpaceReuse() {
   field('results').hidden = false;
 }
 
+async function showEmptySpaceStages() {
+  const sessions = summarizeEmptySpaceStages(await loadReports('empty-space-stages-data.json'));
+  const field = name => el(`empty-space-stages-${name}`);
+  const step = field('step');
+  const order = field('order');
+  const passes = [
+    ['original_ms', 'Original draw', 'study-control'],
+    ['fresh_ms', 'Fresh map draw', 'study-separate'],
+    ['reused_ms', 'Reused map draw', 'study-fused'],
+    ['build_draw_ms', 'Build map and draw', 'study-control'],
+  ];
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
+  for (const value of emptySpaceStages) step.add(new Option(value === 0 ? 'Seeds' : `Step ${value}`, value));
+  step.value = '240';
+  const update = () => {
+    const rows = sessions.map(run => stageDrawTimings(run[step.value], order.value));
+    const axisMax = Math.max(1, Math.ceil(Math.max(...rows.flatMap(row => passes.map(([key]) => row[key])))));
+    timingBars(field('chart'), passes.map(([key, label, series]) => ({
+      label, series, timing: timingRange(rows.map(row => row[key])),
+    })), { axisMax, unit: 'ms', digits: 3 });
+    const change = key => signed.format(timingRange(rows.map(row => row[key])).median);
+    field('change').textContent = `The median paired change from the original was ${change('fresh_change_ms')} ms for the fresh draw and ${change('reuse_change_ms')} ms for the reused draw. Building the map and drawing changed the time by ${change('build_draw_change_ms')} ms.`;
+    field('control').textContent = `Fresh minus reused draw time was ${change('fresh_minus_reuse_ms')} ms. The corresponding difference between their original draws was ${change('original_pair_change_ms')} ms.`;
+  };
+  for (const select of [step, order]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1798,6 +1829,7 @@ loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not l
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');
 loadLinkedStudy('empty-space-comparison', showEmptySpaceComparison, 'Could not load the empty-space comparison.');
 loadLinkedStudy('empty-space-reuse', showEmptySpaceReuse, 'Could not load the paused redraw comparison.');
+loadLinkedStudy('empty-space-stages', showEmptySpaceStages, 'Could not load the fixed-field timings.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });
