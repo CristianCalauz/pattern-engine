@@ -1611,3 +1611,16 @@ The case study uses the existing 24 pairs of 128³ Radeon runs. It matches reque
 The table reports the median of each phase’s pair medians. The typical matched change was under 0.4 ms in magnitude at both intervals. The earlier p95 comparisons used the completed requests from each run and showed median increases of 3.9 ms and 2.0 ms. The two views describe the center of the matched changes and the tail of each run’s observed responses. [Raw archive](../crystal-web/burst-paired-study-data.json)
 
 Chrome checked all 72 new points, the six phase and cadence medians, and the selected measurements for all 24 pairs against the archive. It verified keyboard selection at 320 px, both individual trace downloads, and the full archive without WebGPU. A selected trace restored and recorded again on Radeon. All 74 Deno tests passed.
+
+### Inspecting the requests behind archived p95
+
+Each gate’s p95 ranks its own completed responses. The inspector takes that ranked request’s scheduled index, then reads both runs at that same position. It shows the actual delivery delay, submission and completion phases, and whether the other run completed, superseded, or still had work pending for the request. An outcome opens that run’s recorded timeline at the same input. [Radeon p95 inspection](../crystal-web/paired-profile-study.html#burst-paired-experiment)
+
+| Chart interval | Same request at p95 | Combined p95 completed by both | Ordinary p95 completed by both |
+| --- | ---: | ---: | ---: |
+| 125 ms | 0 of 12 | 11 of 12 | 10 of 12 |
+| 500 ms | 0 of 12 | 11 of 12 | 10 of 12 |
+
+For the ten jointly completed ordinary p95 requests at each interval, the median ordinary-minus-combined change was +0.40 ms before submission and +7.10 ms after submission at 125 ms. At 500 ms it was −0.70 ms before submission and +3.65 ms after submission. The ordinary gate took longer after submission on each of these 20 requests. This comparison selects the requests that ranked at p95 in the ordinary run and then uses the same requests in the combined run. [Raw Radeon captures](../crystal-web/burst-paired-study-data.json)
+
+Chrome independently ranked all 48 p95 inputs and checked the inspector timings and overlap counts without WebGPU. It verified keyboard jumps, the trace for a superseded input, expanded gate evidence at 320 px, and the archive downloads. The selected trace replayed on Radeon. All 75 Deno tests passed.

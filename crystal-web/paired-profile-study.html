@@ -712,6 +712,37 @@
               <tbody id="burst-paired-phase-rows"></tbody>
             </table>
           </section>
+          <section class="study-paired-tail" aria-labelledby="burst-paired-tail-title">
+            <h3 id="burst-paired-tail-title">Requests behind p95</h3>
+            <p>Each gate ranks its own completed requests. Compare the same position in the schedule to see how both gates handled either p95 input.</p>
+            <table class="study-table study-breakdown-table study-tail-overlap" id="burst-paired-tail-overlap">
+              <caption class="sr-only">P95 request overlap by chart interval</caption>
+              <thead><tr></tr></thead>
+              <tbody></tbody>
+            </table>
+            <details class="study-tail-inspector" id="burst-paired-tail-inspector">
+              <summary>Inspect p95 request in selected pair</summary>
+              <div class="study-chart-controls study-burst-picker">
+                <label for="burst-paired-tail-origin">P95 from
+                  <select id="burst-paired-tail-origin">
+                    <option value="combined">Combined gate</option>
+                    <option value="ordinary">Ordinary gate</option>
+                  </select>
+                </label>
+              </div>
+              <p id="burst-paired-tail-context"></p>
+              <table class="study-table study-breakdown-table study-tail-request">
+                <caption class="sr-only">Timing and outcome for the same p95 request under both gates</caption>
+                <thead><tr><th scope="col">Measurement</th><th scope="col">Combined</th><th scope="col">Ordinary</th></tr></thead>
+                <tbody id="burst-paired-tail-rows"></tbody>
+              </table>
+              <output hidden></output>
+              <details class="capture-timeline-panel" id="burst-paired-tail-timeline">
+                <summary>Capture timeline</summary>
+                <div id="burst-paired-tail-timeline-view"></div>
+              </details>
+            </details>
+          </section>
         </div>
         <a class="study-link study-readback-download" href="./burst-paired-study-data.json" download>Download all 48 Radeon traces <span aria-hidden="true">↓</span></a>
       </details>

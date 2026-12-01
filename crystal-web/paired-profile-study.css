@@ -283,9 +283,12 @@
 
 .study-pair-plot { --chart-label: 6ch; --chart-value: 6ch; }
 .study-pair-plot :is(h3, h4) { margin: 0; font-size: 1.05rem; }
-.study-paired-phases { margin-top: 18px; }
-.study-paired-phases > h3 { margin: 0; }
+.study-paired-phases, .study-paired-tail { margin-top: 18px; }
+.study-paired-phases > h3, .study-paired-tail > h3 { margin: 0; }
 .study-table.study-pair-phase-table td { white-space: normal; }
+.study-tail-inspector { margin-top: 14px; }
+.study-tail-inspector > output { display: block; margin-top: 7px; color: var(--muted); }
+.study-tail-request .playback-timeline-link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: inherit; }
 .study-pair-ticks { grid-column: 2; display: flex; justify-content: space-between; }
 .study-pair-lane {
   position: relative;
@@ -684,4 +687,7 @@
 
 @media (max-width: 420px) {
   .study-burst-chart .study-ticks span:nth-child(even) { visibility: hidden; }
+  .study-tail-overlap, .study-tail-request { table-layout: fixed; }
+  .study-tail-overlap thead th:first-child { width: 58%; }
+  .study-tail-request thead th:first-child { width: 38%; }
 }

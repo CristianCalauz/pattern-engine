@@ -110,6 +110,8 @@ The paired latency table separates input to submission from submission to comple
 
 The Radeon case study compares paired phase changes across 12 repeats at each chart cadence. Its three plots share a scale and give each repeat equal weight. [Archived latency analysis](development-log.md#comparing-response-phases-across-archived-radeon-repeats)
 
-**Inspect the tail of the archived response measurements.** Check whether the requests behind each gate’s p95 appear in the shared set and which response phase accounts for their delay.
+The Radeon study identifies the requests behind each gate’s p95, tracks their overlap, and compares the same scheduled input under both gates. Outcome links open either capture at that request. [Archived p95 inspection](development-log.md#inspecting-the-requests-behind-archived-p95)
+
+**Compare frame work at the tail.** Inspect the matching frames’ growth batches and chart work for the paired requests with larger changes after submission.
 
 Deployment is deferred during local development.

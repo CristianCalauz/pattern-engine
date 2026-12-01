@@ -6,6 +6,7 @@ import {
   playbackCapturesMatch,
   playbackSliceProtocol,
 } from './playback-capture.js';
+import { p95SlicePhases } from './slice-frame-metrics.js';
 import { burstSliceOutcome } from './slice-playback.js';
 
 export const burstPairMetrics = [
@@ -114,6 +115,21 @@ export function compareBurstRequest(pair, index) {
       ? null
       : ordinary.response - combined.response,
   };
+}
+
+export function burstP95Requests(pair) {
+  function find(gate) {
+    const p95 = p95SlicePhases(pair[gate]);
+    if (!p95) return null;
+    const { scheduled_ms, slice_percent } = pair[gate].slice_inputs[p95.index];
+    return {
+      index: p95.index,
+      scheduledMs: scheduled_ms,
+      slicePercent: slice_percent,
+      timing: compareBurstRequest(pair, p95.index),
+    };
+  }
+  return { combined: find('combined'), ordinary: find('ordinary') };
 }
 
 export function summarizeMatchedBurstResponses(pair) {

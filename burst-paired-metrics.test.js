@@ -3,6 +3,7 @@ import {
   ordinaryFrameBurstBatch,
 } from './crystal-web/adaptive-growth.js';
 import {
+  burstP95Requests,
   burstPlaybackSetupMatches,
   compareBurstOrders,
   compareBurstPair,
@@ -361,6 +362,41 @@ Deno.test('no shared completion yields an empty summary and a single tie yields 
   ) {
     throw new Error(
       'Missing and equal response measurements must stay distinct',
+    );
+  }
+});
+
+Deno.test('p95 requests match schedule positions across gates even when the other run superseded them', () => {
+  const combined = [];
+  const ordinary = [];
+  for (let index = 0; index < 20; index++) {
+    const at = 130 + index * 90;
+    const delay = index === 9 ? 70 : index === 10 ? 80 : 5;
+    combined.push(request(at, at, at + 2, at + delay));
+    ordinary.push(
+      index === 9
+        ? request(at, at + 1, null, null)
+        : index === 4
+        ? request(at, at + 1, at + 11, at + 27)
+        : request(at, at + 1, at + 3, at + 6),
+    );
+  }
+  const found = burstP95Requests({
+    combined: { slice_inputs: combined },
+    ordinary: { slice_inputs: ordinary },
+  });
+  if (
+    found.combined.index !== 9 || found.combined.scheduledMs !== 940 ||
+    found.combined.slicePercent !== 18 ||
+    found.combined.timing.combined.response !== 70 ||
+    found.combined.timing.ordinary.outcome !== 'superseded' ||
+    found.combined.timing.responseDelta !== null ||
+    found.ordinary.index !== 4 || found.ordinary.timing.responseDelta !== 21 ||
+    found.ordinary.timing.ordinary.beforeSubmission !== 10 ||
+    found.ordinary.timing.ordinary.afterSubmission !== 16
+  ) {
+    throw new Error(
+      'P95 inspection must use the ranked index in both captures',
     );
   }
 });

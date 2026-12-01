@@ -65,6 +65,31 @@ export function renderBurstPhaseRows(target, stats, format = formatBurstDelta) {
   );
 }
 
+export function renderBurstRequestRows(target, result, index, inspectGate) {
+  const outcomes = gates.map((gate) => {
+    const outcome = outcomeLabels[result[gate].outcome];
+    return timelineButton(
+      outcome,
+      `${outcome}. Inspect request ${
+        index + 1
+      } for the ${gate} gate in the timeline`,
+      () => inspectGate(gate),
+    );
+  });
+  target.replaceChildren(
+    metricRow('Outcome', outcomes),
+    ...requestTimings.map(([label, key]) =>
+      metricRow(
+        label,
+        gates.map((gate) => {
+          const value = result[gate][key];
+          return value === null ? '—' : `${value.toFixed(1)} ms`;
+        }),
+      )
+    ),
+  );
+}
+
 function renderBurstMetricRows(target, valuesFor) {
   target.replaceChildren(
     ...burstPairMetrics.map((metric) =>
@@ -93,7 +118,7 @@ export function renderBurstPairRows(target, pair, inspectP95) {
       if (!input) return text;
       return timelineButton(
         text,
-        `Inspect ${policy} gate p95 response of ${text} ms in the timeline`,
+        `Inspect ${policy} gate p95 response of ${text} ms`,
         () => inspectP95(report, input.index),
       );
     });
@@ -258,27 +283,11 @@ export function createBurstRequestComparison(panel, inspectInput) {
     completionMap.select(index);
     responsePlot.select(index);
     const result = compareBurstRequest(pair, index);
-    const outcomes = gates.map((gate) => {
-      const outcome = outcomeLabels[result[gate].outcome];
-      return timelineButton(
-        outcome,
-        `${outcome}. Inspect request ${
-          index + 1
-        } for the ${gate} gate in the timeline`,
-        () => inspectInput(pair[gate], index),
-      );
-    });
-    rows.replaceChildren(
-      metricRow('Outcome', outcomes),
-      ...requestTimings.map(([label, key]) =>
-        metricRow(
-          label,
-          gates.map((gate) => {
-            const value = result[gate][key];
-            return value === null ? '—' : `${value.toFixed(1)} ms`;
-          }),
-        )
-      ),
+    renderBurstRequestRows(
+      rows,
+      result,
+      index,
+      (gate) => inspectInput(pair[gate], index),
     );
     change.hidden = result.responseDelta === null;
     change.textContent = change.hidden

@@ -1,4 +1,5 @@
 import {
+  burstP95Requests,
   burstPairMetrics,
   burstResponsePhases,
   pairedBurstRuns,
@@ -10,6 +11,7 @@ import {
   renderBurstPairRows,
   renderBurstPhaseRows,
 } from './burst-paired-view.js';
+import { createBurstTailInspector } from './burst-tail-view.js';
 import { downloadJson } from './download-json.js';
 
 const el = (id) => document.getElementById('burst-paired-' + id);
@@ -94,6 +96,51 @@ function drawPlot(
   return points;
 }
 
+function renderTailOverlap(groups) {
+  const table = el('tail-overlap');
+  const heading = [
+    'Measure',
+    ...groups.map(({ interval }) => `${interval} ms`),
+  ];
+  table.tHead.rows[0].replaceChildren(...heading.map((text) => {
+    const cell = element('th', text);
+    cell.scope = 'col';
+    return cell;
+  }));
+  const metrics = [
+    [
+      'Same scheduled request at p95',
+      ({ combined, ordinary }) => combined && ordinary,
+      ({ combined, ordinary }) => combined.index === ordinary.index,
+    ],
+    [
+      'Combined p95 completed by both',
+      ({ combined }) => combined,
+      ({ combined }) => combined.timing.responseDelta !== null,
+    ],
+    [
+      'Ordinary p95 completed by both',
+      ({ ordinary }) => ordinary,
+      ({ ordinary }) => ordinary.timing.responseDelta !== null,
+    ],
+  ];
+  table.tBodies[0].replaceChildren(
+    ...metrics.map(([label, hasRank, matches]) => {
+      const row = element('tr');
+      const name = element('th', label);
+      name.scope = 'row';
+      row.append(name);
+      for (const { pairs } of groups) {
+        const eligible = pairs.map(({ p95 }) => p95).filter(hasRank);
+        row.insertCell().textContent = eligible.length
+          ? `${eligible.filter(matches).length}/${eligible.length}`
+          : '—';
+      }
+      return row;
+    }),
+  );
+}
+
 function showComparison(blocks) {
   const groups = pairedBurstRuns(blocks).map(({ interval, pairs }) => ({
     interval,
@@ -101,11 +148,19 @@ function showComparison(blocks) {
       const { requested, samples, stats } = summarizeMatchedBurstResponses(
         pair,
       );
-      return { ...pair, requested, matched: samples.length, phases: stats };
+      return {
+        ...pair,
+        requested,
+        matched: samples.length,
+        phases: stats,
+        p95: burstP95Requests(pair),
+      };
     }),
   }));
   const intervalPicker = el('interval');
   const pairPicker = el('pair');
+  const tailInspector = createBurstTailInspector(el('tail-inspector'));
+  renderTailOverlap(groups);
   const points = burstPairMetrics.flatMap((metric) => drawPlot(metric, groups));
   const phaseValues = groups.flatMap(({ pairs }) =>
     pairs.flatMap(({ phases }) =>
@@ -137,9 +192,13 @@ function showComparison(blocks) {
     );
   function showPair() {
     const pair = currentPair();
-    renderBurstPairRows(el('rows'), pair);
+    const interval = currentGroup().interval;
+    tailInspector.show(pair, interval);
+    renderBurstPairRows(el('rows'), pair, (report) => {
+      tailInspector.inspect(report === pair.combined ? 'combined' : 'ordinary');
+    });
     el('phase-sample').textContent =
-      `${currentGroup().interval} ms · Pair ${pair.number} · ${pair.matched} of ${pair.requested} requests completed under both gates.`;
+      `${interval} ms · Pair ${pair.number} · ${pair.matched} of ${pair.requested} requests completed under both gates.`;
     renderBurstPhaseRows(el('phase-rows'), pair.phases, formatPhaseDelta);
     for (const { point, pair: plotted } of points) {
       point.toggleAttribute('data-selected', plotted === pair);
