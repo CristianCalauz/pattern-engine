@@ -86,11 +86,13 @@ The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³
 
 The 100³ and 104³ study compares X slabs that are four and eight voxels wide. Both grids align with the tile along Y and Z. Pass `100 104` for odd native repeats and `104 100` for even repeats. [Open the 104³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=104#halite-beryl-split) · [Explore the 104³ slices](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104#workgroups) · [Recorded runs](crystal-web/halite-beryl-split-100-104-data.json)
 
-The fixed-field control compares eight and 24 direct X layers on the same 104³ chamber. All four timed paths restore the same step-96 field before each sample. The split paths use the same pipelines and must each match full tiling byte for byte. Each diagram links to the first direct X layer in the slice explorer. [Interactive comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-fixed-x-slab) · [Fixed-field results](docs/development-log.md#moving-the-x-partition-on-a-fixed-field) · [Recorded runs](crystal-web/halite-beryl-fixed-x-slab-data.json)
+The fixed-field control compares eight and 24 direct X layers on the same 104³ chamber. Each timed path restores the same starting field before every sample. The split paths use the same pipelines and must each match full tiling byte for byte. Each diagram links to the first direct X layer in the slice explorer. [Interactive step-96 comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-fixed-x-slab) · [Recorded step-96 runs](crystal-web/halite-beryl-fixed-x-slab-data.json)
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-slab
 ```
+
+Add `--start-step=0` for the seed field or `--start-step=120` for the later field. The default is step 96. [Growth-stage results](docs/development-log.md#measuring-the-x-slab-at-two-growth-stages) · [Seed runs](crystal-web/halite-beryl-fixed-x-slab-step-0-data.json) · [Step-120 runs](crystal-web/halite-beryl-fixed-x-slab-step-120-data.json)
 
 ### Try the portfolio walkthrough
 
@@ -153,7 +155,7 @@ Add `--split-grid=96 --split-grid=97` to the halite–beryl split command for th
 
 Use `--split-grid=100 --split-grid=104` for the X-slab study, also with four repeats per adapter. Odd repeats start at 100³ and even repeats start at 104³.
 
-Use `--halite-beryl-x-slab` as the mode flag for the fixed 104³ comparison. Repeats `1` through `4` each report both slab widths and the whole-grid direct and tiled controls.
+Use `--halite-beryl-x-slab` as the mode flag for the fixed 104³ comparison. Add `--start-step=0` or `--start-step=120` for the growth-stage study. Run repeats `1` through `4` separately for each stage and adapter. Each repeat reports both slab widths and the whole-grid direct and tiled controls.
 
 Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
 

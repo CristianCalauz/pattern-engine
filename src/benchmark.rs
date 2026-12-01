@@ -13,6 +13,7 @@ pub const STEPS: u32 = 24;
 pub const SAMPLES: usize = 5;
 pub const GROWN_STEPS: u32 = 96;
 pub const X_SLAB_EDGE: u32 = 104;
+pub const X_SLAB_START_STEPS: [u32; 3] = [0, GROWN_STEPS, 120];
 pub const FIELD_TOLERANCE: f32 = 2e-4;
 pub const MASS_TOLERANCE: f64 = 2e-6;
 
@@ -78,13 +79,14 @@ async fn yield_to_browser() {
 pub(crate) async fn grow_benchmark_field<C>(
     field: &mut Vec<C>,
     scratch: &mut Vec<C>,
+    starting_step: u32,
     advance: impl Fn(&mut Vec<C>, &mut Vec<C>, u32),
 ) {
     const BATCH_STEPS: u32 = 4;
-    for step in (0..GROWN_STEPS).step_by(BATCH_STEPS as usize) {
+    for step in (0..starting_step).step_by(BATCH_STEPS as usize) {
         #[cfg(target_arch = "wasm32")]
         yield_to_browser().await;
-        advance(field, scratch, (GROWN_STEPS - step).min(BATCH_STEPS));
+        advance(field, scratch, (starting_step - step).min(BATCH_STEPS));
     }
 }
 
@@ -203,7 +205,7 @@ async fn run_case<C: bytemuck::Pod + Default>(
     let size = field.size;
     let mut scratch = vec![C::default(); initial.len()];
     if matches!(start, StartingField::Grown) {
-        grow_benchmark_field(&mut initial, &mut scratch, &advance).await;
+        grow_benchmark_field(&mut initial, &mut scratch, GROWN_STEPS, &advance).await;
         let (error, drift) = validate(&initial, &initial)?;
         if error > FIELD_TOLERANCE || !drift.is_finite() || drift.abs() > MASS_TOLERANCE {
             return Err("The pre-grown field failed inventory validation.".into());
@@ -291,9 +293,14 @@ pub async fn measure_mixed_dispatch_padding(
     let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
     let totals = mixed::inventories(&initial);
     let mut scratch = vec![MixedCell::default(); initial.len()];
-    grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
-        model.advance(field, scratch, steps);
-    })
+    grow_benchmark_field(
+        &mut initial,
+        &mut scratch,
+        GROWN_STEPS,
+        |field, scratch, steps| {
+            model.advance(field, scratch, steps);
+        },
+    )
     .await;
     mixed::measure(totals, &initial)?;
     let mut reference = initial.clone();
@@ -389,6 +396,7 @@ pub struct BoundaryBenchmark {
 }
 
 pub struct WiderXBoundary {
+    pub starting_step: u32,
     pub interior_groups: [u32; 3],
     pub boundary_groups: u32,
     pub boundary_voxels: u32,
@@ -455,27 +463,38 @@ pub async fn measure_mixed_boundary(
     let kernels = [&direct, &tiled, &boundary];
     let mut reports = Vec::with_capacity(grids.len());
     for &size in grids {
-        reports.push(measure_mixed_boundary_field(gpu, kernels, size, false).await?);
+        reports.push(measure_mixed_boundary_field(gpu, kernels, size, None).await?);
     }
     Ok(reports)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub async fn measure_mixed_x_slab(gpu: &Gpu) -> Result<BoundaryBenchmark, String> {
+pub async fn measure_mixed_x_slab(
+    gpu: &Gpu,
+    starting_step: u32,
+) -> Result<BoundaryBenchmark, String> {
     let [direct, tiled] = gpu.mixed_kernels().await?;
     let boundary = gpu.mixed_boundary_kernel().await?;
-    measure_mixed_boundary_field(gpu, [&direct, &tiled, &boundary], X_SLAB_EDGE, true).await
+    measure_mixed_boundary_field(
+        gpu,
+        [&direct, &tiled, &boundary],
+        X_SLAB_EDGE,
+        Some(starting_step),
+    )
+    .await
 }
 
 pub(crate) async fn measure_mixed_boundary_field(
     gpu: &Gpu,
     kernels: [&ComputeKernel; 3],
     size: u32,
-    compare_x_slab: bool,
+    x_slab_starting_step: Option<u32>,
 ) -> Result<BoundaryBenchmark, String> {
-    if compare_x_slab && size != X_SLAB_EDGE {
+    let compare_x_slab = x_slab_starting_step.is_some();
+    let starting_step = x_slab_starting_step.unwrap_or(GROWN_STEPS);
+    if compare_x_slab && (size != X_SLAB_EDGE || !X_SLAB_START_STEPS.contains(&starting_step)) {
         return Err(format!(
-            "The fixed X-slab benchmark uses the {X_SLAB_EDGE}³ field."
+            "The fixed X-slab benchmark uses the {X_SLAB_EDGE}³ field at step 0, 96, or 120."
         ));
     }
     let started = Instant::now();
@@ -483,9 +502,14 @@ pub(crate) async fn measure_mixed_boundary_field(
     let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
     let totals = mixed::inventories(&initial);
     let mut scratch = vec![MixedCell::default(); initial.len()];
-    grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
-        model.advance(field, scratch, steps);
-    })
+    grow_benchmark_field(
+        &mut initial,
+        &mut scratch,
+        starting_step,
+        |field, scratch, steps| {
+            model.advance(field, scratch, steps);
+        },
+    )
     .await;
     mixed::measure(totals, &initial)?;
     let field_prepared = Instant::now();
@@ -577,6 +601,7 @@ pub(crate) async fn measure_mixed_boundary_field(
         (wide_error, wide_matches),
     ] = split_checks;
     let wider_x = wider_partition.map(|wider| WiderXBoundary {
+        starting_step,
         interior_groups: wider.interior_groups,
         boundary_groups: wider.boundary_groups(),
         boundary_voxels: wider.boundary_voxels,
@@ -674,9 +699,14 @@ pub(crate) async fn measure_boundary_field(
             Some(field)
         }
         _ => {
-            grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
-                model.advance(field, scratch, steps);
-            })
+            grow_benchmark_field(
+                &mut initial,
+                &mut scratch,
+                GROWN_STEPS,
+                |field, scratch, steps| {
+                    model.advance(field, scratch, steps);
+                },
+            )
             .await;
             None
         }

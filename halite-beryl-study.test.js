@@ -174,15 +174,39 @@ Deno.test('halite–beryl split archive requires coverage and matching final fie
 });
 
 Deno.test('fixed X-slab timings compare the two partitions within each repeat and keep both scopes', () => {
-  const { devices, repeats, fields } = summarizeHaliteBerylFixedXSlab(fixedXSlabArchive);
+  const { devices, repeats, startingStep, fields } = summarizeHaliteBerylFixedXSlab(fixedXSlabArchive);
   const runtimes = devices.flatMap(device => device.runtimes);
   if (
-    repeats !== 4 || fields !== 32 ||
+    repeats !== 4 || startingStep !== 96 || fields !== 32 ||
     runtimes.map(({ gpu }) => gpu.change.toFixed(2)).join() !== '-12.41,-3.77,-2.16,-2.87' ||
     runtimes.map(({ gpu }) => gpu.overlap).join() !== '0,4,4,4' ||
     runtimes[1].gpu.ms[3].toFixed(3) !== '87.167' ||
     runtimes[3].wall.ms[3] !== 4.9 || runtimes[3].wall.change !== -3.125
   ) throw new Error('The fixed-field comparison mixed paths, timing scopes, or repeat pairs.');
+});
+
+Deno.test('fixed X-slab reports keep the recorded seed and step-120 workloads separate', async () => {
+  for (const startingStep of [0, 120]) {
+    const archive = JSON.parse(await Deno.readTextFile(new URL(
+      `./crystal-web/halite-beryl-fixed-x-slab-step-${startingStep}-data.json`, import.meta.url,
+    )));
+    const summary = summarizeHaliteBerylFixedXSlab(archive);
+    if (summary.startingStep !== startingStep || summary.fields !== 32) {
+      throw new Error('The growth-stage archive was summarized at a different starting step.');
+    }
+    for (const runtime of ['vulkan', 'chrome']) {
+      const altered = structuredClone(archive);
+      const { report } = altered.runs.find(run => run.runtime === runtime);
+      const recipe = runtime === 'vulkan' ? report : report.workload;
+      recipe.starting_step = 96;
+      try {
+        summarizeHaliteBerylFixedXSlab(altered);
+      } catch {
+        continue;
+      }
+      throw new Error(`A step-96 ${runtime} run was accepted in the step-${startingStep} archive.`);
+    }
+  }
 });
 
 Deno.test('fixed X-slab timings require both partitions of the validated 104³ field', () => {

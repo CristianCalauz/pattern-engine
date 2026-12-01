@@ -21,7 +21,9 @@ async fn run() -> Result<(), String> {
             model::MIN_SIZE,
             model::MAX_SIZE
         );
-        println!("       crystal-bench --halite-beryl --fixed-x-slab (104³)");
+        println!(
+            "       crystal-bench --halite-beryl --fixed-x-slab [--start-step=0|96|120] (104³, default step 96)"
+        );
         return Ok(());
     }
     let mixed_pair = match arguments.first().map(String::as_str) {
@@ -48,7 +50,21 @@ async fn run() -> Result<(), String> {
         return Err("Beryl uses a single seed.".into());
     }
     let halite_beryl = mixed_pair == Some(mixed::MixedPair::HaliteBeryl);
-    let fixed_x_slab = halite_beryl && args == ["--fixed-x-slab"];
+    let fixed_x_slab_step =
+        if halite_beryl && args.first().is_some_and(|arg| arg == "--fixed-x-slab") {
+            let starting_step = match &args[1..] {
+                [] => Some(benchmark::GROWN_STEPS),
+                [arg] => arg
+                    .strip_prefix("--start-step=")
+                    .and_then(|step| step.parse::<u32>().ok()),
+                _ => None,
+            }
+            .filter(|step| benchmark::X_SLAB_START_STEPS.contains(step))
+            .ok_or("Use --fixed-x-slab with an optional --start-step=0, 96, or 120.")?;
+            Some(starting_step)
+        } else {
+            None
+        };
     let dispatch_padding = (three || halite_beryl) && args == ["--dispatch-padding"];
     let direct_boundary =
         (three || halite_beryl) && args.first().is_some_and(|arg| arg == "--direct-boundary");
@@ -76,12 +92,15 @@ async fn run() -> Result<(), String> {
             || fused
             || profile
             || dispatch_padding
-            || fixed_x_slab
             || direct_boundary
             || mixed_boundary
             || direct_startup,
     );
-    let grid_args = &args[prefix + usize::from(grown || nearby_pair)..];
+    let grid_args = if fixed_x_slab_step.is_some() {
+        &[]
+    } else {
+        &args[prefix + usize::from(grown || nearby_pair)..]
+    };
     let grids = if check || fused_check || trace || competition || grid_args.is_empty() {
         if tuning {
             vec![33, 64, 96, 128, 160]
@@ -157,8 +176,8 @@ async fn run() -> Result<(), String> {
     if mixed_boundary {
         return run_mixed_boundary(&gpu, &grids).await;
     }
-    if fixed_x_slab {
-        let report = benchmark::measure_mixed_x_slab(&gpu).await?;
+    if let Some(starting_step) = fixed_x_slab_step {
+        let report = benchmark::measure_mixed_x_slab(&gpu, starting_step).await?;
         return print_boundary_reports(
             &[benchmark::X_SLAB_EDGE],
             &[report],
@@ -877,9 +896,13 @@ fn print_boundary_reports(
 ) -> Result<(), String> {
     use pattern_engine::benchmark;
 
+    let starting_step = reports
+        .first()
+        .and_then(|report| report.wider_x.as_ref())
+        .map_or(benchmark::GROWN_STEPS, |wider| wider.starting_step);
     println!(
         "Step {} start · {}° rotation · dissolved levels {levels:?}\n{} steps · {} samples and one warm-up per path",
-        benchmark::GROWN_STEPS,
+        starting_step,
         pattern_engine::model::DEFAULT_TURN,
         benchmark::STEPS,
         benchmark::TUNING_SAMPLES,

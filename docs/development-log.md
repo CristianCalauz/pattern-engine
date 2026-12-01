@@ -3026,3 +3026,30 @@ The case study links the 100³ and 104³ sweep to two exploded views at the same
 The eight-layer diagram opens the first direct layer at X = 96, and the 24-layer diagram opens X = 80. The 104³ split explorer keeps the chosen slice when switching slab widths. At X = 80 this shows the same 10,816 voxels moving from the tiled interior to the direct slab. [Inspect X = 80](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104&workgroup-x-slab=24#workgroups)
 
 Chrome verified both drawings and the timing controls at 320, 768, and 1365 pixels. The drawings and slice links remained available with the timing archive blocked. The live walkthrough checked both slice links and the fixed-field download, verified all 86 archive links, and passed the WebGPU replays and sweep. All 144 Deno tests passed.
+
+## 2026-12-01
+
+### Measuring the X slab at two growth stages
+
+The benchmark keeps the 104³ grid and the eight- and 24-layer partitions fixed. The seed runs restore the initial field and measure steps 0 through 24. The later runs restore the field after 120 scalar steps and measure through step 144. Each run restores the same starting voxels before each whole-grid direct, full tiled, or split sample. All four paths use one warm-up and eleven 24-step samples.
+
+Each stage has four repeats on each adapter and runtime. Within a condition, the seed stage ran first twice and step 120 ran first twice. The Vulkan and Chrome runs at both stages use the same respective build, with the starting step recorded by the Rust benchmark. The step-96 results come from the earlier sweep. [Seed runs](../crystal-web/halite-beryl-fixed-x-slab-step-0-data.json) · [Step-120 runs](../crystal-web/halite-beryl-fixed-x-slab-step-120-data.json)
+
+The GPU columns show medians of the four repeat medians in milliseconds per 24 steps. The percentage columns take the median of the change from the eight-layer to the 24-layer split within each repeat.
+
+| Starting step | Adapter and runtime | Direct GPU | Full tiled GPU | 8-layer split GPU | 24-layer split GPU | Paired GPU change | Paired wall change |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | Radeon Vulkan | 103.146 | 435.038 | 401.789 | 351.448 | −12.23% | −12.64% |
+| 0 | Radeon Chrome | 94.453 | 89.519 | 91.532 | 87.233 | −4.70% | −3.84% |
+| 0 | RTX 5070 Ti Vulkan | 0.7112 | 0.7847 | 0.8341 | 0.8150 | −2.36% | +0.87% |
+| 0 | RTX 5070 Ti Chrome | 0.6533 | 0.8282 | 0.8072 | 0.7843 | −2.84% | −14.04% |
+| 120 | Radeon Vulkan | 102.769 | 435.124 | 399.789 | 349.969 | −12.50% | −12.54% |
+| 120 | Radeon Chrome | 94.697 | 89.954 | 91.695 | 88.029 | −4.76% | −4.61% |
+| 120 | RTX 5070 Ti Vulkan | 0.7227 | 0.7976 | 0.8584 | 0.8395 | −2.19% | −3.29% |
+| 120 | RTX 5070 Ti Chrome | 0.6604 | 0.8349 | 0.8149 | 0.7954 | −2.54% | +8.70% |
+
+The wider split had a lower GPU median in every repeat. The paired GPU change differed by at most 0.31 percentage points between the two stages for a given adapter and runtime. Radeon Vulkan had disjoint GPU and wall-clock sample ranges in all eight repeats. In GeForce Chrome, all wall-clock ranges overlapped and the paired change went from −14.04% at the seed stage to +8.70% at step 120. The 24-layer split had the lowest GPU median on Radeon Chrome at both stages. Whole-grid direct led in the other three conditions.
+
+Both partitions passed coverage checks on every run, and all 64 split outputs matched full tiling byte for byte. Across the 128 timing rows, the largest absolute error against Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹. The archive reader requires each run to match the starting step declared for its archive.
+
+The original split commands and the fixed-field default still validated at step 96 in Vulkan and Chrome. Both new archives were served byte for byte. All 21 Rust tests, 145 Deno tests, and the live portfolio walkthrough passed.

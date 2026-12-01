@@ -1643,7 +1643,12 @@ impl Lab {
         &mut self,
         size: u32,
         compare_x_slab: Option<bool>,
+        starting_step: Option<u32>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        let compare_x_slab = compare_x_slab.unwrap_or(false);
+        if starting_step.is_some() && !compare_x_slab {
+            return Err(js("Choose a starting step for the fixed X-slab benchmark."));
+        }
         let started = web_time::Instant::now();
         self.gpu.finish().await.map_err(js)?;
         let queue_drain_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -1666,7 +1671,7 @@ impl Lab {
             &self.gpu,
             [direct, tiled, boundary],
             size,
-            compare_x_slab.unwrap_or(false),
+            compare_x_slab.then(|| starting_step.unwrap_or(benchmark::GROWN_STEPS)),
         )
         .await
         .map_err(js)?;
@@ -1783,9 +1788,14 @@ impl Lab {
         let mut initial = model.seed(chamber::DEFAULT_LEVELS).map_err(js)?;
         let totals = chamber::inventories(&initial);
         let mut scratch = vec![ChamberCell::default(); initial.len()];
-        benchmark::grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
-            model.advance(field, scratch, steps);
-        })
+        benchmark::grow_benchmark_field(
+            &mut initial,
+            &mut scratch,
+            benchmark::GROWN_STEPS,
+            |field, scratch, steps| {
+                model.advance(field, scratch, steps);
+            },
+        )
         .await;
         chamber::measure(totals, &initial).map_err(js)?;
         let mut field = Field::from_model::<ChamberCell>(&self.gpu, size, &model);
@@ -2465,6 +2475,7 @@ impl WasmChamberSplitBenchmark {
             boundary_workgroup: report.boundary_workgroup,
             measurements: benchmark_measurements(report.comparisons),
             wider_x: report.wider_x.map(|report| WasmWiderXBoundary {
+                starting_step: report.starting_step,
                 interior_groups: report.interior_groups,
                 boundary_groups: report.boundary_groups,
                 boundary_voxels: report.boundary_voxels,
@@ -2481,6 +2492,7 @@ impl WasmChamberSplitBenchmark {
 #[wasm_bindgen]
 pub struct WasmWiderXBoundary {
     interior_groups: [u32; 3],
+    pub starting_step: u32,
     pub boundary_groups: u32,
     pub boundary_voxels: u32,
     pub split_to_tiled_error: f32,

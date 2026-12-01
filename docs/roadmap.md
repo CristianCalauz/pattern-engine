@@ -288,6 +288,8 @@ The fixed-field control moves one 16-voxel band into the direct X slab on the sa
 
 The case study shows both partitions of the 104³ field at the same scale, with timing controls and links to X = 80 and X = 96. The slice explorer switches widths at the current coordinate. [Fixed-field presentation](development-log.md#showing-both-fixed-field-x-partitions)
 
-Next, repeat the fixed 104³ comparison at the seed stage and step 120. Keep the same direct and tiled controls, and check whether the advantage of the wider slab persists as the crystals grow.
+The fixed 104³ benchmark now measures both slab widths at the seed stage and step 120. Both stages keep the whole-grid direct and tiled controls and check each split against the full tiled output. [Growth-stage benchmark](development-log.md#measuring-the-x-slab-at-two-growth-stages)
+
+Next, add a starting-stage selector to the fixed-field case study. Show seed, step-96, and step-120 results with their own repeat ranges and downloads, so visitors can compare the timing changes on the same 104³ geometry.
 
 Deployment is deferred during local development.

@@ -1,6 +1,6 @@
 import { parseBenchmarkFile, validTiming } from './benchmark-file.js';
 import {
-  fixedXSlabEdge, fixedXSlabWidths, growthBoundaryEdges, growthDispatch, splitGrowthDispatch,
+  fixedXSlabEdge, fixedXSlabStartSteps, fixedXSlabWidths, growthBoundaryEdges, growthDispatch, splitGrowthDispatch,
 } from './growth-workgroups.js';
 
 const platforms = [
@@ -253,7 +253,7 @@ export function summarizeHaliteBerylBrowserPadding(archive, nativePlatforms) {
 
 const splitPaths = ['direct', 'tiled', 'split'];
 
-function validateSplitRun({ report, adapter, runtime, repeat }) {
+function validateSplitRun({ report, adapter, runtime, repeat }, startingStep) {
   const { environment, workload, timing } = report ?? {};
   const vendor = adapter === 'radeon' ? 'amd' : 'nvidia';
   const deviceName = adapter === 'radeon' ? 'Radeon' : 'RTX 5070 Ti';
@@ -262,10 +262,11 @@ function validateSplitRun({ report, adapter, runtime, repeat }) {
       ? report?.repeat !== repeat || environment?.adapter?.vendor !== vendor ||
         environment.adapter.isFallbackAdapter !== false ||
         !environment.adapter.description?.includes(deviceName) || !/^Chrome\//.test(environment.chrome)
-      : environment?.backend !== 'Vulkan' || !environment.adapter?.includes(deviceName)
+      : environment?.backend !== 'Vulkan' || !environment.adapter?.includes(deviceName) ||
+        (report.starting_step ?? 96) !== startingStep
   ) throw new Error('Unexpected split benchmark adapter or runtime.');
   if (runtime === 'chrome' && (
-    workload?.experiment !== 'halite-beryl' || workload.starting_step !== 96 || workload.rotation_degrees !== 18 ||
+    workload?.experiment !== 'halite-beryl' || workload.starting_step !== startingStep || workload.rotation_degrees !== 18 ||
     !Array.isArray(workload.initial_dissolved_levels) || workload.initial_dissolved_levels.length !== 2 ||
     !workload.initial_dissolved_levels.every(level => Number.isFinite(level) && Math.fround(level) === Math.fround(0.64)) ||
     timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 || timing.measured_samples !== 11
@@ -300,7 +301,7 @@ function splitTiming(rows, metric, reference = 1, comparison = 2) {
   };
 }
 
-function splitDevices(runs, repeatCount, summarize) {
+function splitDevices(runs, repeatCount, summarize, startingStep = 96) {
   return ['radeon', 'geforce'].map(adapter => ({
     id: adapter,
     label: adapter === 'radeon' ? 'Radeon' : 'RTX 5070 Ti',
@@ -310,14 +311,14 @@ function splitDevices(runs, repeatCount, summarize) {
         repeats.length !== repeatCount || new Set(repeats.map(run => run.repeat)).size !== repeatCount ||
         !repeats.every(({ repeat }) => Number.isInteger(repeat) && repeat >= 1 && repeat <= repeatCount)
       ) throw new Error('Missing or repeated halite–beryl split runs.');
-      repeats.forEach(validateSplitRun);
+      repeats.forEach(run => validateSplitRun(run, startingStep));
       return summarize(repeats);
     }),
   }));
 }
 
-function isSplitRecipe(workload, timing) {
-  return workload?.experiment === 'halite-beryl' && workload.starting_step === 96 &&
+function isSplitRecipe(workload, timing, startingStep = 96) {
+  return workload?.experiment === 'halite-beryl' && workload.starting_step === startingStep &&
     workload.rotation_degrees === 18 &&
     workload.initial_dissolved_levels?.halite === 0.64 && workload.initial_dissolved_levels?.beryl === 0.64 &&
     timing?.steps_per_sample === 24 && timing.warmup_samples === 1 && timing.measured_samples === 11;
@@ -358,9 +359,11 @@ export function summarizeHaliteBerylSplit(archive) {
 export function summarizeHaliteBerylFixedXSlab(archive) {
   const { campaign, environment, workload, timing, runs } = archive ?? {};
   const repeats = campaign?.repeats_per_condition;
+  const startingStep = workload?.starting_step;
   if (
     archive?.format !== 'pattern-engine-halite-beryl-fixed-x-slab' || archive.schema_version !== 1 ||
-    !isSplitRecipe(workload, timing) || workload.field_edge !== fixedXSlabEdge ||
+    !fixedXSlabStartSteps.includes(startingStep) ||
+    !isSplitRecipe(workload, timing, startingStep) || workload.field_edge !== fixedXSlabEdge ||
     !Array.isArray(campaign?.compared_x_slab_widths) ||
     campaign.compared_x_slab_widths.length !== fixedXSlabWidths.length ||
     !fixedXSlabWidths.every((width, index) => width === campaign.compared_x_slab_widths[index]) ||
@@ -380,6 +383,6 @@ export function summarizeHaliteBerylFixedXSlab(archive) {
       ).length,
     });
     return { gpu: summarize('gpu_pass_ms'), wall: summarize('wall_ms') };
-  });
-  return { devices, repeats, fields: runs.length * fixedXSlabWidths.length };
+  }, startingStep);
+  return { devices, repeats, startingStep, fields: runs.length * fixedXSlabWidths.length };
 }
