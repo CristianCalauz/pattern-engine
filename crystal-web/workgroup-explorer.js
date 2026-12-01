@@ -1,5 +1,6 @@
 import {
   fixedXSlabEdge,
+  fixedXSlabStartSteps,
   fixedXSlabWidths,
   growthBoundaryEdges,
   growthDispatch,
@@ -270,6 +271,12 @@ splitEdge.addEventListener('click', () => {
   renderSplitSlice();
 });
 const options = new URLSearchParams(location.search);
+const requestedStage = options.get('x-slab-step');
+if (fixedXSlabStartSteps.some(step => String(step) === requestedStage)) {
+  const target = new URL(fixedXStudy.href);
+  target.searchParams.set('x-slab-step', requestedStage);
+  fixedXStudy.href = target.href;
+}
 const requestedGrid = options.get('workgroup-grid');
 if ([...grid.options].some((option) => option.value === requestedGrid)) {
   grid.value = requestedGrid;

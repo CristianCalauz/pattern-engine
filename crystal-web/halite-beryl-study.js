@@ -372,16 +372,23 @@ export function summarizeHaliteBerylFixedXSlab(archive) {
   ) throw new Error('Unexpected halite–beryl fixed X-slab archive.');
 
   const devices = splitDevices(runs, repeats, trials => {
-    const rows = trials.map(({ report }) => [
+    const ordered = [...trials].sort((a, b) => a.repeat - b.repeat);
+    const rows = ordered.map(({ report }) => [
       ...checkedSplitRows(report.standard, fixedXSlabEdge),
       ...checkedSplitRows(report.wider_x, fixedXSlabEdge, 1, ['split_wider_x']),
     ]);
-    const summarize = metric => ({
-      ...splitTiming(rows, metric, 2, 3),
-      overlap: rows.filter(([, , standard, wider]) =>
-        standard[metric].min <= wider[metric].max && wider[metric].min <= standard[metric].max
-      ).length,
-    });
+    const summarize = metric => {
+      const ranges = rows.map(([, , standard, wider], index) => ({
+        repeat: ordered[index].repeat,
+        standard: standard[metric],
+        wider: wider[metric],
+      }));
+      return {
+        ...splitTiming(rows, metric, 2, 3),
+        ranges,
+        overlap: ranges.filter(({ standard, wider }) => standard.min <= wider.max && wider.min <= standard.max).length,
+      };
+    };
     return { gpu: summarize('gpu_pass_ms'), wall: summarize('wall_ms') };
   }, startingStep);
   return { devices, repeats, startingStep, fields: runs.length * fixedXSlabWidths.length };

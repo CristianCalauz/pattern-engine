@@ -24,7 +24,11 @@ const berylSplitArchive = 'halite-beryl-split-data.json';
 const berylLargerSplitArchive = 'halite-beryl-split-96-97-data.json';
 const berylXSplitArchive = 'halite-beryl-split-100-104-data.json';
 const berylFixedXStudy = '#halite-beryl-fixed-x-slab';
-const berylFixedXArchive = 'halite-beryl-fixed-x-slab-data.json';
+const berylFixedXArchives = {
+  0: 'halite-beryl-fixed-x-slab-step-0-data.json',
+  96: 'halite-beryl-fixed-x-slab-data.json',
+  120: 'halite-beryl-fixed-x-slab-step-120-data.json',
+};
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -118,7 +122,9 @@ async function auditArchives(origin, links) {
   check(unique.has('/' + berylSplitArchive), 'The halite–beryl split archive link is missing');
   check(unique.has('/' + berylLargerSplitArchive), 'The larger halite–beryl split archive link is missing');
   check(unique.has('/' + berylXSplitArchive), 'The halite–beryl X-slab archive link is missing');
-  check(unique.has('/' + berylFixedXArchive), 'The halite–beryl fixed X-slab archive link is missing');
+  for (const archive of Object.values(berylFixedXArchives)) {
+    check(unique.has('/' + archive), 'The fixed X-slab archive link is missing for ' + archive);
+  }
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -510,6 +516,7 @@ async function verifyPreview(origin, send, profile) {
   await click(berylSplitStudy + ' a[href="' + berylFixedXStudy + '"]');
   await ready('the fixed 104³ X-slab comparison', () =>
     location.hash === '#halite-beryl-fixed-x-slab' &&
+    document.querySelector('#halite-beryl-fixed-x-slab-stage').value === '96' &&
     document.querySelector('#halite-beryl-fixed-x-slab-table')?.hidden === false &&
     document.querySelector('#halite-beryl-fixed-x-slab figure[data-x-slab="8"] figcaption p').textContent.includes('X 96–103') &&
     document.querySelector('#halite-beryl-fixed-x-slab figure[data-x-slab="24"] figcaption p').textContent.includes('X 80–103') &&
@@ -528,12 +535,38 @@ async function verifyPreview(origin, send, profile) {
     document.querySelector('#halite-beryl-fixed-x-slab-status').textContent.includes('wall-clock time by −11.7% on Vulkan and −3.1% in Chrome') &&
     document.documentElement.scrollWidth === innerWidth
   ), 'The fixed-field wall-clock comparison mixed scopes or overflowed at 320 px');
-  await click(berylFixedXStudy + ' a[download]');
-  await sameBytes(await download(profile, berylFixedXArchive), await Deno.readFile(file(berylFixedXArchive)), berylFixedXArchive);
+  await click('#halite-beryl-fixed-x-slab-ranges summary');
+  for (const [step, median, pairedChange, range] of [
+    ['96', 4.9, '−3.1%', null],
+    ['0', 4.9, '−14.0%', '2.70–7.00'],
+    ['120', 6.25, '+8.7%', '4.40–11.90'],
+  ]) {
+    await page((step) => {
+      const stage = document.querySelector('#halite-beryl-fixed-x-slab-stage');
+      stage.value = step;
+      stage.dispatchEvent(new Event('change', { bubbles: true }));
+    }, step);
+    await ready('the step-' + step + ' fixed-field timings and ranges', (step, median, pairedChange, range) =>
+      new URLSearchParams(location.search).get('x-slab-step') === step &&
+      !document.querySelector('#halite-beryl-fixed-x-slab-table').hidden &&
+      document.querySelector('#halite-beryl-fixed-x-slab-method').textContent.includes('from step ' + step + '.') &&
+      document.querySelector('#halite-beryl-fixed-x-slab-rows tr:last-child td:last-child meter')?.value === median &&
+      document.querySelector('#halite-beryl-fixed-x-slab-status').textContent.includes(pairedChange + ' in Chrome') &&
+      document.querySelector('#halite-beryl-fixed-x-slab-ranges').open &&
+      document.querySelector('#halite-beryl-fixed-x-slab-chrome-ranges').rows.length === 4 &&
+      (!range || document.querySelector('#halite-beryl-fixed-x-slab-chrome-ranges tr:first-child td:last-child').textContent === range) &&
+      document.documentElement.scrollWidth === innerWidth,
+      step, median, pairedChange, range,
+    );
+    const archive = berylFixedXArchives[step];
+    await click(berylFixedXStudy + ' a[data-x-slab-step="' + step + '"]');
+    await sameBytes(await download(profile, archive), await Deno.readFile(file(archive)), archive);
+  }
   for (const [width, layer, directGroups] of [['8', '96', '676'], ['24', '80', '2,028']]) {
     await click(berylFixedXStudy + ' figure[data-x-slab="' + width + '"] a');
     await ready('the ' + width + '-layer X slab on the 104³ field', (width, layer, directGroups) =>
       location.hash === '#workgroups' && document.querySelector('#workgroup-grid')?.value === '104' &&
+      new URLSearchParams(location.search).get('x-slab-step') === '120' &&
       document.querySelector('#workgroup-split-width').value === width &&
       document.querySelector('#workgroup-split-axis').value === '0' &&
       document.querySelector('#workgroup-split-layer').value === layer &&
@@ -556,6 +589,7 @@ async function verifyPreview(origin, send, profile) {
     await click('#workgroup-fixed-x-study');
     await ready('the fixed-field timings from the slice explorer', () =>
       location.hash === '#halite-beryl-fixed-x-slab' &&
+      document.querySelector('#halite-beryl-fixed-x-slab-stage')?.value === '120' &&
       document.querySelector('#halite-beryl-fixed-x-slab-table')?.hidden === false
     );
   }
@@ -565,7 +599,7 @@ async function verifyPreview(origin, send, profile) {
     return location.hash === '#lab' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
       !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
   });
-  console.log('The halite–beryl timings, seven archives, split diagrams, and both fixed X-slab slice links passed at 320 px.');
+  console.log('The halite–beryl timings, nine archives, all three starting stages, and both fixed X-slab slice links passed at 320 px.');
   return links;
 }
 

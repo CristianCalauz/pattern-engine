@@ -269,6 +269,13 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
         <article class="study-chart study-split-results study-x-slab-results" aria-labelledby="halite-beryl-fixed-x-slab-results-title">
           <h4 id="halite-beryl-fixed-x-slab-results-title">Timings on the fixed field</h4>
           <div class="study-chart-controls" id="halite-beryl-fixed-x-slab-controls" hidden>
+            <label for="halite-beryl-fixed-x-slab-stage">Starting stage
+              <select id="halite-beryl-fixed-x-slab-stage" aria-controls="halite-beryl-fixed-x-slab-table halite-beryl-fixed-x-slab-ranges">
+                <option value="0">Seed</option>
+                <option value="96" selected>Step 96</option>
+                <option value="120">Step 120</option>
+              </select>
+            </label>
             <label for="halite-beryl-fixed-x-slab-adapter">Adapter
               <select id="halite-beryl-fixed-x-slab-adapter" aria-controls="halite-beryl-fixed-x-slab-table"></select>
             </label>
@@ -283,8 +290,26 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
             <tbody id="halite-beryl-fixed-x-slab-rows"></tbody>
           </table>
           <p class="study-chart-note study-beryl-footnote" id="halite-beryl-fixed-x-slab-method" hidden></p>
+          <details class="study-x-slab-ranges" id="halite-beryl-fixed-x-slab-ranges" hidden>
+            <summary>Split sample ranges</summary>
+            <p class="study-chart-note">Minimum and maximum of 11 samples per repeat, in milliseconds.</p>
+            <div class="study-charts">
+              <table class="study-table study-x-slab-range" aria-label="Vulkan split sample ranges">
+                <caption>Vulkan</caption>
+                <thead><tr><th scope="col">Repeat</th><th scope="col">8 layers</th><th scope="col">24 layers</th></tr></thead>
+                <tbody id="halite-beryl-fixed-x-slab-vulkan-ranges"></tbody>
+              </table>
+              <table class="study-table study-x-slab-range" aria-label="Chrome split sample ranges">
+                <caption>Chrome</caption>
+                <thead><tr><th scope="col">Repeat</th><th scope="col">8 layers</th><th scope="col">24 layers</th></tr></thead>
+                <tbody id="halite-beryl-fixed-x-slab-chrome-ranges"></tbody>
+              </table>
+            </div>
+          </details>
           <div class="study-actions study-beryl-footnote">
-            <a class="study-link" href="./halite-beryl-fixed-x-slab-data.json" download>Download fixed-field reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./halite-beryl-fixed-x-slab-step-0-data.json" data-x-slab-step="0" download>Download seed reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./halite-beryl-fixed-x-slab-data.json" data-x-slab-step="96" download>Download step-96 reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./halite-beryl-fixed-x-slab-step-120-data.json" data-x-slab-step="120" download>Download step-120 reports <span aria-hidden="true">↓</span></a>
           </div>
         </article>
       </section>

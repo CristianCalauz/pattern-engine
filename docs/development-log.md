@@ -3053,3 +3053,11 @@ The wider split had a lower GPU median in every repeat. The paired GPU change di
 Both partitions passed coverage checks on every run, and all 64 split outputs matched full tiling byte for byte. Across the 128 timing rows, the largest absolute error against Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹. The archive reader requires each run to match the starting step declared for its archive.
 
 The original split commands and the fixed-field default still validated at step 96 in Vulkan and Chrome. Both new archives were served byte for byte. All 21 Rust tests, 145 Deno tests, and the live portfolio walkthrough passed.
+
+### Comparing growth stages in the case study
+
+The fixed-field section offers seed, step-96, and step-120 timings with the same two geometry views. Changing stages keeps the chosen adapter and timing scope. The expanded range tables show the minimum and maximum of eleven samples for each split width and repeat in Vulkan and Chrome. The method note identifies the earlier step-96 campaign, and each stage has its own archive download. [Open the step-120 comparison](http://127.0.0.1:8080/paired-profile-study.html?x-slab-step=120#halite-beryl-fixed-x-slab)
+
+The selected stage is shareable in the URL and persists when following either X-slice link and returning from the explorer. Each archive is checked against the stage it serves before its timings enter the table.
+
+Chrome verified keyboard selection and expanded ranges at 320, 768, and 1365 pixels. With the seed archive blocked, both diagrams and the step-96 timings remained accessible. The live walkthrough checked all three downloads byte for byte, both slice links, all 88 archive links, and the WebGPU replays and sweep. All 145 Deno tests passed.

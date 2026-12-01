@@ -290,6 +290,8 @@ The case study shows both partitions of the 104³ field at the same scale, with 
 
 The fixed 104³ benchmark now measures both slab widths at the seed stage and step 120. Both stages keep the whole-grid direct and tiled controls and check each split against the full tiled output. [Growth-stage benchmark](development-log.md#measuring-the-x-slab-at-two-growth-stages)
 
-Next, add a starting-stage selector to the fixed-field case study. Show seed, step-96, and step-120 results with their own repeat ranges and downloads, so visitors can compare the timing changes on the same 104³ geometry.
+The fixed-field case study presents all three starting stages with their own timings, repeat ranges, and archive downloads. The selected stage follows both links between the timing table and the 104³ slice explorer. [Growth-stage comparison](development-log.md#comparing-growth-stages-in-the-case-study)
+
+Next, measure a 40-layer X slab on the same step-120 field by reserving a second tile band. Check whether the GPU benefit continues across the 8-, 24-, and 40-layer partitions and compare them with the whole-grid controls.
 
 Deployment is deferred during local development.

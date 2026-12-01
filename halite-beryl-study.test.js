@@ -186,13 +186,18 @@ Deno.test('fixed X-slab timings compare the two partitions within each repeat an
 });
 
 Deno.test('fixed X-slab reports keep the recorded seed and step-120 workloads separate', async () => {
-  for (const startingStep of [0, 120]) {
+  for (const [startingStep, min, max] of [[0, 2.7, 7], [120, 4.4, 11.9]]) {
     const archive = JSON.parse(await Deno.readTextFile(new URL(
       `./crystal-web/halite-beryl-fixed-x-slab-step-${startingStep}-data.json`, import.meta.url,
     )));
-    const summary = summarizeHaliteBerylFixedXSlab(archive);
-    if (summary.startingStep !== startingStep || summary.fields !== 32) {
-      throw new Error('The growth-stage archive was summarized at a different starting step.');
+    const summary = summarizeHaliteBerylFixedXSlab({ ...archive, runs: [...archive.runs].reverse() });
+    const { ranges } = summary.devices[1].runtimes[1].wall;
+    if (
+      summary.startingStep !== startingStep || summary.fields !== 32 ||
+      ranges.map(range => range.repeat).join() !== '1,2,3,4' ||
+      ranges[0].wider.min !== min || ranges[0].wider.max !== max
+    ) {
+      throw new Error('The growth-stage summary mixed starting steps or repeat ranges.');
     }
     for (const runtime of ['vulkan', 'chrome']) {
       const altered = structuredClone(archive);

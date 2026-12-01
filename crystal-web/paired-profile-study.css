@@ -195,6 +195,11 @@
 .study-split-times td[data-fastest] { font-weight: 700; color: var(--mint); }
 .study-x-slab-partition .study-x-slab-loads { margin-block: 8px 4px; }
 .study-x-slab-results { margin-top: 13px; }
+.study-x-slab-ranges { margin-top: 14px; padding-block: 11px; border-block: 1px solid var(--line); }
+.study-x-slab-ranges summary { width: fit-content; color: var(--mint); cursor: pointer; }
+.study-x-slab-range caption { margin-bottom: 6px; text-align: left; color: var(--ink); }
+.study-table.study-x-slab-range :is(td, th) { padding-inline: clamp(3px, 0.8vw, 8px); }
+.study-x-slab-range td { white-space: nowrap; }
 
 .study-chamber-views,
 .study-chamber-measurements {

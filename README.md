@@ -86,13 +86,13 @@ The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³
 
 The 100³ and 104³ study compares X slabs that are four and eight voxels wide. Both grids align with the tile along Y and Z. Pass `100 104` for odd native repeats and `104 100` for even repeats. [Open the 104³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=104#halite-beryl-split) · [Explore the 104³ slices](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104#workgroups) · [Recorded runs](crystal-web/halite-beryl-split-100-104-data.json)
 
-The fixed-field control compares eight and 24 direct X layers on the same 104³ chamber. Each timed path restores the same starting field before every sample. The split paths use the same pipelines and must each match full tiling byte for byte. Each diagram links to the first direct X layer in the slice explorer. [Interactive step-96 comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-fixed-x-slab) · [Recorded step-96 runs](crystal-web/halite-beryl-fixed-x-slab-data.json)
+The fixed-field control compares eight and 24 direct X layers on the same 104³ chamber. Select **Seed**, **Step 96**, or **Step 120** to see the corresponding timings, per-repeat ranges, and archive. Each diagram links to the first direct X layer and carries the selected stage through the slice explorer. [Interactive stage comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-fixed-x-slab) · [Open step 120](http://127.0.0.1:8080/paired-profile-study.html?x-slab-step=120#halite-beryl-fixed-x-slab)
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-slab
 ```
 
-Add `--start-step=0` for the seed field or `--start-step=120` for the later field. The default is step 96. [Growth-stage results](docs/development-log.md#measuring-the-x-slab-at-two-growth-stages) · [Seed runs](crystal-web/halite-beryl-fixed-x-slab-step-0-data.json) · [Step-120 runs](crystal-web/halite-beryl-fixed-x-slab-step-120-data.json)
+Add `--start-step=0` for the seed field or `--start-step=120` for the later field. The default is step 96. Each run restores the same starting voxels before every sample and checks both split outputs byte for byte against full tiling. [Growth-stage results](docs/development-log.md#measuring-the-x-slab-at-two-growth-stages) · [Seed runs](crystal-web/halite-beryl-fixed-x-slab-step-0-data.json) · [Step-96 runs](crystal-web/halite-beryl-fixed-x-slab-data.json) · [Step-120 runs](crystal-web/halite-beryl-fixed-x-slab-step-120-data.json)
 
 ### Try the portfolio walkthrough
 
