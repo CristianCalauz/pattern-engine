@@ -2052,3 +2052,22 @@ The 33³ GeForce winner led the 65³ choice by 0 to 1.37% in the probes. The mar
 The 33³ Radeon winner led by 7.04% to 13.78% in the probes. The margin rule switched to direct at small sizes in all three sessions. Its worst extra GPU time was 4.82%, compared with 18.52% for the 65³-only rule. The two-probe median wall time was 4.13 s on GeForce and 4.88 s on Radeon. All 66 probe and held-out grid runs passed validation, and their split outputs matched full tiling byte for byte.
 
 Chrome matched all three calibration studies to their raw reports. The keyboard links, downloads, and 320-pixel layouts passed with WebGPU disabled. The original size calibration runner and all 97 Deno tests passed.
+
+### Profiling calibration setup
+
+The phase runner starts after lab creation, with the direct chamber pipeline ready. Each fresh Chrome session requests 65³ with first-use tiled and boundary pipelines, then 33³ and 65³ with both pipelines cached. All requests retain one warm-up and three timed 24-step samples for each GPU path. Three sessions per adapter ran in alternating adapter order on Chrome 158.0.8127.37. [Phase timing study](../crystal-web/paired-profile-study.html#calibration-setup) · [Raw reports](../crystal-web/calibration-setup-data.json)
+
+The starting-field phase includes seeding, 96 scalar steps in batches of four, yields to the browser between batches, and an inventory check. A further 24 scalar steps produce the reference. Distinct intervals time the initial queue drain, each optional pipeline, the write-coverage pass, warm-up and sampled runs with timestamp readback, and separate output-validation passes with field readback. The chart shows medians and ranges on a shared axis. Other request time is the difference between the full request and the sum of its phases.
+
+| Adapter | Probe | Request median | Pipeline median | Starting-field median | Scalar reference median | Median share of both field phases |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | First 65³ | 3.53 s | 190 ms | 2.43 s | 593 ms | 86.1% |
+| RTX 5070 Ti | Cached 33³ | 627 ms | 0 ms | 404 ms | 92 ms | 79.0% |
+| RTX 5070 Ti | Cached 65³ | 3.32 s | 0 ms | 2.46 s | 583 ms | 91.8% |
+| Integrated Radeon | First 65³ | 4.17 s | 271 ms | 2.42 s | 581 ms | 71.8% |
+| Integrated Radeon | Cached 33³ | 702 ms | 0 ms | 416 ms | 87 ms | 72.4% |
+| Integrated Radeon | Cached 65³ | 3.87 s | 0 ms | 2.41 s | 575 ms | 77.1% |
+
+Starting-field preparation was the largest phase in every request. The first 65³ probe spent a median of 166 ms sampling on GeForce and 661 ms on Radeon, including queue waits, uploads, and timestamp mapping. All 18 probes passed write coverage, scalar field, and inventory validation. Every split field matched full tiling byte for byte. The measurements put field preparation first among optimization candidates for calibration.
+
+Chrome checked all six chart views against the raw reports and verified the keyboard link, download, and 320-pixel layout with WebGPU disabled. The margin runner retained its report format. The Vulkan split benchmark passed validation at 33³, 64³, and 65³ on GeForce, and all 18 Rust tests and 99 Deno tests passed.

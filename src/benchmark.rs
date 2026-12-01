@@ -1,4 +1,4 @@
-use web_time::Instant;
+use web_time::{Duration, Instant};
 
 use crate::chamber::{self, ChamberCell, ChamberModel};
 #[cfg(not(target_arch = "wasm32"))]
@@ -307,7 +307,7 @@ pub async fn measure_chamber_dispatch_padding(
     .await?;
     Ok(paths
         .iter()
-        .zip(timings)
+        .zip(timings.measurements)
         .map(|(&(kernel, coverage_edge), timing)| PaddingMeasurement {
             workgroup: kernel.workgroup_label(),
             coverage_edge,
@@ -325,6 +325,15 @@ pub struct BoundaryBenchmark {
     pub comparisons: [Measurement; 3],
     pub split_to_tiled_error: f32,
     pub split_matches_tiled: bool,
+    pub timings: BoundaryTimings,
+}
+
+pub struct BoundaryTimings {
+    pub field_preparation: Duration,
+    pub scalar_reference: Duration,
+    pub coverage: Duration,
+    pub sampling: Duration,
+    pub validation: Duration,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -374,6 +383,7 @@ pub(crate) async fn measure_boundary_field(
     model: ChamberModel,
     sample_count: usize,
 ) -> Result<BoundaryBenchmark, String> {
+    let started = Instant::now();
     let size = model.size();
     let mut initial = model.seed(chamber::DEFAULT_LEVELS)?;
     let totals = chamber::inventories(&initial);
@@ -383,9 +393,11 @@ pub(crate) async fn measure_boundary_field(
     })
     .await;
     chamber::measure(totals, &initial)?;
+    let field_prepared = Instant::now();
     let mut reference = initial.clone();
     model.advance(&mut reference, &mut scratch, STEPS);
     chamber::measure(totals, &reference)?;
+    let reference_ready = Instant::now();
 
     let partition = ChamberPartition::new(size);
     let mut field = Field::from_model::<ChamberCell>(gpu, size, &model);
@@ -407,6 +419,7 @@ pub(crate) async fn measure_boundary_field(
         .map_err(|error| format!("{size}³ boundary coverage failed: {error}"))?;
     drop(covered);
     drop(scratch);
+    let coverage_checked = Instant::now();
 
     let dispatches = [
         GrowthDispatch::Kernel {
@@ -451,7 +464,7 @@ pub(crate) async fn measure_boundary_field(
         }
         Ok((error, drift))
     };
-    let comparisons = measure_dispatches(
+    let dispatch_timings = measure_dispatches(
         gpu,
         field,
         |_| &initial,
@@ -459,17 +472,25 @@ pub(crate) async fn measure_boundary_field(
         sample_count,
         validate,
     )
-    .await?
-    .try_into()
-    .expect("one measurement per path");
+    .await?;
     Ok(BoundaryBenchmark {
         interior_groups: partition.interior_groups,
         boundary_groups: partition.boundary_groups(),
         boundary_voxels: partition.boundary_voxels,
         boundary_workgroup: boundary.workgroup_label(),
-        comparisons,
+        comparisons: dispatch_timings
+            .measurements
+            .try_into()
+            .expect("one measurement per path"),
         split_to_tiled_error,
         split_matches_tiled,
+        timings: BoundaryTimings {
+            field_preparation: field_prepared - started,
+            scalar_reference: reference_ready - field_prepared,
+            coverage: coverage_checked - reference_ready,
+            sampling: dispatch_timings.sampling,
+            validation: dispatch_timings.validation,
+        },
     })
 }
 
@@ -700,10 +721,11 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
             coverage_edge: field.size,
         })
         .collect();
-    measure_dispatches(gpu, field, input, &dispatches, sample_count, |i, output| {
+    let timings = measure_dispatches(gpu, field, input, &dispatches, sample_count, |i, output| {
         validate(kernels[i], output)
     })
-    .await
+    .await?;
+    Ok(timings.measurements)
 }
 
 enum GrowthDispatch<'a> {
@@ -747,6 +769,12 @@ impl<'a> GrowthDispatch<'a> {
     }
 }
 
+struct DispatchMeasurements {
+    measurements: Vec<Measurement>,
+    sampling: Duration,
+    validation: Duration,
+}
+
 async fn measure_dispatches<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
     mut field: Field,
@@ -754,7 +782,8 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     dispatches: &[GrowthDispatch<'_>],
     sample_count: usize,
     mut validate: impl FnMut(usize, &[C]) -> Result<(f32, f64), String>,
-) -> Result<Vec<Measurement>, String> {
+) -> Result<DispatchMeasurements, String> {
+    let started = Instant::now();
     let timer = Timer::new(gpu);
     let count = dispatches.len();
     let mut timings = vec![Vec::with_capacity(sample_count); count];
@@ -789,6 +818,7 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
             }
         }
     }
+    let samples_completed = Instant::now();
     // Compare every kernel on a separate run after the timed samples.
     let mut results = Vec::with_capacity(count);
     for (i, dispatch) in dispatches.iter().enumerate() {
@@ -805,7 +835,11 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
             drift,
         ));
     }
-    Ok(results)
+    Ok(DispatchMeasurements {
+        measurements: results,
+        sampling: samples_completed - started,
+        validation: samples_completed.elapsed(),
+    })
 }
 
 pub async fn verify(

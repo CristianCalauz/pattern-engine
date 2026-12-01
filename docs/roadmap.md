@@ -174,6 +174,8 @@ Adding a 33³ probe improved Radeon from 12 to 24 fastest picks out of 27 and re
 
 On nine fresh sizes, the fixed 5% rule kept GeForce’s 24 of 27 fastest picks and raised Radeon from 12 to 24. It used the same two probes as the size rule, adding a median of 618 ms on GeForce and 691 ms on Radeon. [Margin calibration](development-log.md#testing-a-minimum-timing-lead-for-dispatch-selection)
 
-**Profile calibration setup.** Measure field preparation, pipeline creation, and validation separately to find what dominates probe wall time.
+Across both GPUs, building the starting field and scalar reference accounted for a median 72% to 92% of probe wall time. The first 65³ request spent a median of 190 ms on pipeline preparation on GeForce and 271 ms on Radeon. [Calibration setup profile](development-log.md#profiling-calibration-setup)
+
+**Test GPU preparation for calibration.** Compare a GPU-grown starting field with the scalar fixture and measure changes in request time, field agreement, and dispatch choices.
 
 Deployment is deferred during local development.

@@ -14,6 +14,10 @@ import {
   validTiming,
 } from './crystal-web/benchmark-file.js';
 import {
+  calibrationSetupCases,
+  calibrationSetupTimes,
+} from './crystal-web/calibration-setup.js';
+import {
   growthBoundaryEdges,
   splitGrowthDispatch,
   splitSweepOrder,
@@ -26,19 +30,21 @@ const splitSweep = options.includes('--split-sweep');
 const calibration = options.includes('--dispatch-calibration');
 const sizeCalibration = options.includes('--size-calibration');
 const marginCalibration = options.includes('--margin-calibration');
+const calibrationSetup = options.includes('--calibration-setup');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
-  Number(calibration) + Number(sizeCalibration) + Number(marginCalibration);
+  Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
+  Number(calibrationSetup);
 if (
   !chrome || !adapter?.trim() || !/^[1-3]$/.test(repeat) ||
   adapterSelections.length > 1 || modeCount > 1 ||
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup]',
   );
 }
 
@@ -166,7 +172,7 @@ async function setup() {
         timed?.free();
       }
     };
-    globalThis.measureSplit = async (size, probe = false) => {
+    globalThis.measureSplit = async (size, probe = false, profile = false) => {
       const started = probe ? performance.now() : undefined;
       const report = probe
         ? await lab.calibrate_chamber_dispatch(size)
@@ -190,6 +196,20 @@ async function setup() {
             preparation_ms: {
               tiled: report.tiled_preparation_ms,
               boundary: report.boundary_preparation_ms,
+            },
+          }),
+          ...(profile && {
+            pipeline_reused: {
+              tiled: report.tiled_pipeline_reused,
+              boundary: report.boundary_pipeline_reused,
+            },
+            phases_ms: {
+              queue_drain: report.queue_drain_ms,
+              field_preparation: report.field_preparation_ms,
+              scalar_reference: report.scalar_reference_ms,
+              coverage: report.coverage_ms,
+              sampling: report.sampling_ms,
+              validation: report.validation_ms,
             },
           }),
           results: measurementRows(results),
@@ -320,6 +340,34 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (calibrationSetup) {
+    const calibrationSamples = 3;
+    const probes = [];
+    for (const condition of calibrationSetupCases) {
+      console.error(`Repeat ${repeat} · ${condition.label}`);
+      const measured = await evaluate(
+        `measureSplit(${condition.edge}, true, true)`,
+      );
+      if (measured.sample_count !== calibrationSamples) {
+        throw new Error('Unexpected calibration sample count.');
+      }
+      const probe = validatedSplitGrid(measured, settings.protocol);
+      calibrationSetupTimes(probe, condition);
+      probes.push(probe);
+    }
+    return {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      ...splitRecipe(settings),
+      timing: {
+        steps_per_sample: settings.protocol.steps,
+        warmup_samples: 1,
+        calibration_samples: calibrationSamples,
+      },
+      probes,
+    };
+  }
   if (calibration || sizeCalibration || marginCalibration) {
     const probeSamples = 3;
     const heldOutSamples = 11;

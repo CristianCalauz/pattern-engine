@@ -1,5 +1,6 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
+import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
@@ -399,6 +400,47 @@ async function showDispatchCalibration(study) {
   };
   adapter.addEventListener('change', update);
   method.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showCalibrationSetup() {
+  const archive = await loadReports('calibration-setup-data.json');
+  if (archive.format !== 'pattern-engine-calibration-setup' || archive.schema_version !== 1 || !archive.adapters.length) {
+    throw new Error('Invalid calibration phase archive.');
+  }
+  const field = name => el(`calibration-setup-${name}`);
+  const adapter = field('adapter');
+  const probe = field('probe');
+  const datasets = archive.adapters.map(({ id, label, repeats }) => {
+    if (repeats.length !== 3 || repeats.some(run => run.probes.length !== calibrationSetupCases.length)) {
+      throw new Error('Expected three complete calibration sessions.');
+    }
+    adapter.add(new Option(label, id));
+    return calibrationSetupCases.map((condition, i) => {
+      const times = repeats.map(run => calibrationSetupTimes(run.probes[i], condition));
+      const wall = timingRange(times.map(row => row.wall));
+      const phases = calibrationSetupPhases.map(([id, label]) => ({
+        id, label, ...timingRange(times.map(row => row[id])),
+      }));
+      const fieldShare = timingRange(times.map(row => row.field_preparation / row.wall));
+      return { wall, phases, fieldShare };
+    });
+  });
+  calibrationSetupCases.forEach(({ label }, i) => probe.add(new Option(label, i)));
+  const max = Math.max(...datasets.flat().flatMap(run => run.phases.map(phase => phase.max)));
+  const axisMax = Math.ceil(max / 400) * 400;
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
+  const update = () => {
+    const { wall, phases, fieldShare } = datasets[adapter.selectedIndex][probe.selectedIndex];
+    field('summary').textContent = `Median request time ${startupTime(wall.median)} · Starting field took ${percent.format(fieldShare.median)} of request time (median).`;
+    timingBars(field('chart'), phases.map(({ id, label, ...timing }) => ({
+      label, timing, series: id === 'field_preparation' ? 'study-fused' : 'study-separate',
+    })), { axisMax, unit: 'ms', digits: 1 });
+  };
+  adapter.addEventListener('change', update);
+  probe.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;
@@ -1042,6 +1084,9 @@ for (const study of ['dispatch-calibration', 'size-calibration', 'margin-calibra
     el(`${study}-status`).textContent = 'Could not load the calibration results.';
   });
 }
+showCalibrationSetup().catch(() => {
+  el('calibration-setup-status').textContent = 'Could not load the calibration phase timings.';
+});
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

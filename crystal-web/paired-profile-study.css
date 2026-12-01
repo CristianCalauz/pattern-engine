@@ -206,6 +206,11 @@
 .study-split-sweep td[data-direction='slower'] > strong { color: var(--amber); }
 #dispatch-calibration-results, #size-calibration-results, #margin-calibration-results { max-width: 760px; }
 :is(#dispatch-calibration-rows, #size-calibration-rows, #margin-calibration-rows) td { overflow-wrap: anywhere; }
+#calibration-setup-results { max-width: 760px; }
+#calibration-setup-chart { --chart-label: clamp(11ch, 29%, 22ch); }
+@media (max-width: 480px) {
+  #calibration-setup-chart .study-ticks span:nth-child(even) { visibility: hidden; }
+}
 .study-boundary-comparison th[scope='rowgroup'] { color: var(--mint); }
 .study-compiler-chart #radeon-compiler-results { max-width: 760px; }
 .study-compiler-chart .study-value { white-space: nowrap; }

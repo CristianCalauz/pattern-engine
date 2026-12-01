@@ -340,6 +340,23 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">The two-probe rules share the same calibration cost. Each probe uses three timed GPU samples per path. The measured winner uses eleven.</p>
           </div>
           <a class="study-link" href="./margin-calibration-data.json" download>Download the margin calibration reports <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-setup">See where calibration spends its time <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary study-growth-chart" id="calibration-setup" aria-labelledby="calibration-setup-title">
+          <h4 id="calibration-setup-title">Where calibration spends its time</h4>
+          <p>In each fresh Chrome session, the 65³ probe prepares the tiled and boundary pipelines. A 33³ probe follows, then a second 65³ probe with both pipelines cached.</p>
+          <p id="calibration-setup-status" class="study-chart-note" role="status">Loading probe timings…</p>
+          <div id="calibration-setup-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-setup-adapter">WebGPU adapter <select id="calibration-setup-adapter"></select></label>
+              <label for="calibration-setup-probe">Probe <select id="calibration-setup-probe"></select></label>
+            </div>
+            <p id="calibration-setup-summary" class="study-chart-note" aria-live="polite"></p>
+            <div id="calibration-setup-chart" role="group" aria-label="Wall time by phase across three Chrome sessions"></div>
+            <p class="study-chart-note">Bars show medians. Whiskers span the fastest and slowest of three sessions.</p>
+            <p class="study-chart-note">Starting field includes 96 scalar steps and yields to the browser. Scalar reference adds 24 steps for comparison. Sampling includes uploads, GPU queue waits, and timestamp readbacks. Coverage and output validation each include a GPU readback.</p>
+          </div>
+          <a class="study-link" href="./calibration-setup-data.json" download>Download the calibration phase timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

@@ -1307,7 +1307,9 @@ impl Lab {
         sample_count: usize,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
+        let started = web_time::Instant::now();
         self.gpu.finish().await.map_err(js)?;
+        let queue_drain_ms = started.elapsed().as_secs_f64() * 1000.0;
         let ([direct, tiled], tiled_preparation) = self
             .gpu
             .prepare_growth_pair(&mut self.chamber_growth, true)
@@ -1341,6 +1343,12 @@ impl Lab {
             tiled_pipeline_reused: tiled_preparation.reused,
             boundary_preparation_ms: boundary_ms,
             boundary_pipeline_reused: boundary_reused,
+            queue_drain_ms,
+            field_preparation_ms: report.timings.field_preparation.as_secs_f64() * 1000.0,
+            scalar_reference_ms: report.timings.scalar_reference.as_secs_f64() * 1000.0,
+            coverage_ms: report.timings.coverage.as_secs_f64() * 1000.0,
+            sampling_ms: report.timings.sampling.as_secs_f64() * 1000.0,
+            validation_ms: report.timings.validation.as_secs_f64() * 1000.0,
             sample_count,
             interior_groups: report.interior_groups,
             boundary_workgroup: report.boundary_workgroup,
@@ -1652,6 +1660,12 @@ pub struct WasmChamberSplitBenchmark {
     pub tiled_pipeline_reused: bool,
     pub boundary_preparation_ms: f64,
     pub boundary_pipeline_reused: bool,
+    pub queue_drain_ms: f64,
+    pub field_preparation_ms: f64,
+    pub scalar_reference_ms: f64,
+    pub coverage_ms: f64,
+    pub sampling_ms: f64,
+    pub validation_ms: f64,
     sample_count: usize,
     interior_groups: [u32; 3],
     boundary_workgroup: String,
