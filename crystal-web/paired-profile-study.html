@@ -85,7 +85,8 @@
           </dl>
         </div>
         <div class="study-actions study-progression-actions">
-          <a class="study-link" href="./?experiment=chamber#lab">Open the three-mineral chamber <span aria-hidden="true">↗</span></a>
+          <a class="study-link" href="./?experiment=chamber&amp;walkthrough=1#lab">Open the three-mineral chamber <span aria-hidden="true">↗</span></a>
+          <a class="study-link" href="#chamber-playback-study">Compare playback modes <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./chamber-progression-data.json" download>Download the capture recipe and inventories <span aria-hidden="true">↓</span></a>
         </div>
       </section>
@@ -658,7 +659,7 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <div id="chamber-playback-study-chart" role="group" aria-label="Median and range over six sessions" aria-live="polite"></div>
             <p class="study-chart-note">The fixed-clock sweep offered 120 render opportunities per second. Here Chrome supplies the animation callbacks. Growth completions per callback show the share of observed callbacks that produced a completed two-step batch within the window.</p>
           </div>
-          <a class="study-link" href="./?experiment=chamber#lab">Try chamber playback <span aria-hidden="true">↗</span></a>
+          <a class="study-link" href="./?experiment=chamber&amp;walkthrough=1#view">Try chamber playback <span aria-hidden="true">↗</span></a>
           <a class="study-link" href="./chamber-playback-data.json" download>Download live playback traces <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="#chamber-playback-sizes">Compare cutaway sizes <span aria-hidden="true">↓</span></a>
         </article>

@@ -26,8 +26,8 @@
         <h1 id="title">Crystal <em>growth</em></h1>
         <p class="intro-description">Grow halite, calcite, and fluorite together in 3D. The live lab and native benchmark run the same WGSL growth kernels.</p>
         <div class="intro-actions">
-          <a class="intro-chamber" id="intro-chamber" href="./?experiment=chamber#lab">Open the shared chamber <span aria-hidden="true">↓</span></a>
-          <a class="intro-study" href="./paired-profile-study.html#shared-chamber">See the GPU measurements <span aria-hidden="true">↗</span></a>
+          <a class="intro-chamber" id="intro-chamber" href="./?experiment=chamber&amp;walkthrough=1#lab">Open the shared chamber <span aria-hidden="true">↓</span></a>
+          <a class="intro-study" href="#walkthrough">Follow the walkthrough <span aria-hidden="true">↓</span></a>
         </div>
       </div>
       <a class="intro-preview" href="./paired-profile-study.html#chamber-progression">
@@ -42,9 +42,27 @@
       </a>
     </section>
 
-    <section id="lab" class="studio" aria-label="Crystal growth lab">
+    <nav class="walkthrough" id="walkthrough" aria-labelledby="walkthrough-title">
+      <h2 id="walkthrough-title">Portfolio walkthrough</h2>
+      <ol>
+        <li>
+          <a id="walkthrough-chamber" href="./?experiment=chamber&amp;walkthrough=1#lab">Explore the shared chamber</a>
+          <p>See halite, calcite, and fluorite grow in the same volume.</p>
+        </li>
+        <li>
+          <a id="walkthrough-playback" href="./paired-profile-study.html#chamber-progression">Browse captured growth</a>
+          <p id="walkthrough-playback-hint">Follow the surface and cutaway from seeds to step 120.</p>
+        </li>
+        <li>
+          <a href="./paired-profile-study.html#chamber-playback-study">Compare the measurements</a>
+          <p>See how playback changes growth throughput and slice response.</p>
+        </li>
+      </ol>
+    </nav>
+
+    <section id="lab" class="studio" aria-label="Crystal growth lab" tabindex="-1">
       <figure class="viewer">
-        <div id="view" class="view">
+        <div id="view" class="view" tabindex="-1">
           <img id="poster" class="still" src="./specimen.jpg" alt="Two halite crystals growing in one chamber">
           <canvas id="scene" tabindex="0" aria-label="Orbitable halite simulation" aria-describedby="view-help" hidden></canvas>
           <span id="probe-marker" class="probe-marker" aria-hidden="true" hidden></span>
@@ -63,8 +81,49 @@
           </div>
         </div>
         <figcaption>
+          <fieldset class="viewer-controls" id="viewer-controls" hidden disabled>
+            <legend class="sr-only">Playback and specimen view</legend>
+            <div>
+              <div class="playbar">
+                <button type="button" id="play" class="primary" aria-pressed="false">Play</button>
+                <button type="button" id="reset">Restart</button>
+              </div>
+              <div class="control layout-control" id="chamber-playback-control" hidden>
+                <label for="chamber-playback">Chamber playback</label>
+                <select id="chamber-playback" aria-describedby="chamber-playback-hint"></select>
+                <p id="chamber-playback-hint">Fast modes can grow at every available frame. <a href="./paired-profile-study.html#chamber-playback-study">Compare playback modes</a></p>
+                <p id="chamber-playback-status" role="status" hidden></p>
+              </div>
+            </div>
+            <div>
+              <div class="modes specimen-modes" aria-label="Specimen view" role="group">
+                <button type="button" id="surface" aria-pressed="true">Surface</button>
+                <button type="button" id="cut" aria-pressed="false">Cutaway</button>
+                <button type="button" id="attachment" aria-pressed="false" hidden disabled>Attachment</button>
+              </div>
+              <div class="control slice" id="slice-control" hidden>
+                <div class="label-row"><label for="slice">Slice height</label><output id="slice-value" for="slice">0%</output></div>
+                <input id="slice" type="range" min="-80" max="80" value="0" step="1">
+                <p id="attachment-note" hidden>Eligibility uses dissolved supply after diffusion, solid support, and room to grow.</p>
+              </div>
+              <div class="control slice layout-control" id="channel-control" hidden>
+                <label for="channel">Dissolved field</label>
+                <select id="channel"><option value="1">Halite</option><option value="2">Calcite</option><option id="fluorite-channel" value="3" hidden disabled>Fluorite</option></select>
+              </div>
+              <div class="control slice layout-control" id="difference-scale-control" hidden>
+                <label for="difference-scale">Color range</label>
+                <select id="difference-scale"><option value="0.03">±0.03</option><option value="0.10" selected>±0.10</option><option value="0.30">±0.30</option></select>
+                <p>Values beyond the range use the end colors.</p>
+              </div>
+            </div>
+          </fieldset>
+          <span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span>
+          <span id="view-progress" class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span>
+          <p id="view-error" class="message" role="status" hidden></p>
+          <p id="chamber-preview-caption" hidden>Captured fluorite cutaway at step 120.</p>
           <div class="chamber-study-link" id="shared-chamber-study" hidden>
-            <a href="./paired-profile-study.html#shared-chamber">See the shared chamber measurements <span aria-hidden="true">↗</span></a>
+            <a href="./paired-profile-study.html#chamber-progression">Browse captured growth <span aria-hidden="true">↗</span></a>
+            <a id="preview-playback-link" href="./paired-profile-study.html#chamber-playback-study" hidden>Compare recorded playback <span aria-hidden="true">↗</span></a>
           </div>
           <section class="batch-replay" id="batch-replay" aria-labelledby="batch-replay-title" hidden>
             <header>
@@ -355,8 +414,6 @@
               </div>
             </div>
           </div>
-          <span id="view-help">Drag or use the arrow keys to orbit. Scroll or use + and − to zoom.</span>
-          <span class="times"><span id="seed-count">2 seeds</span><span aria-hidden="true">·</span><span>Step</span> <output id="step">—</output></span>
           <label id="trial-view-control" hidden>View field
             <select id="trial-view" disabled>
               <option value="live">Live chamber</option><option value="0">Shared trial</option><option value="1">Halite alone</option><option value="2">Calcite alone</option><option id="fluorite-trial" value="3" hidden disabled>Fluorite alone</option><option value="difference">Shared − alone</option>
@@ -673,16 +730,6 @@
             <div class="label-row"><label for="rotation">Lattice rotation</label><output id="rotation-value" for="rotation">18°</output></div>
             <input id="rotation" type="range" min="0" max="45" step="1" value="18">
           </div>
-          <div class="playbar">
-            <button type="button" id="play" class="primary" aria-pressed="false">Play</button>
-            <button type="button" id="reset">Restart</button>
-          </div>
-          <div class="control" id="chamber-playback-control" hidden>
-            <label for="chamber-playback">Chamber playback</label>
-            <select id="chamber-playback" aria-describedby="chamber-playback-hint"></select>
-            <p id="chamber-playback-hint">Fast modes can grow at every available frame. <a href="./paired-profile-study.html#chamber-playback-study">Compare playback modes</a></p>
-            <p id="chamber-playback-status" role="status" hidden></p>
-          </div>
           <div class="control" id="growth-batch-control">
             <label for="growth-batch">Steps per submission</label>
             <select id="growth-batch">
@@ -699,29 +746,7 @@
             <input type="file" id="profile-file" accept=".json,application/json" hidden>
             <p id="replay-status" class="message" role="status" hidden></p>
           </div>
-          <div class="view-control">
-            <div class="modes specimen-modes" aria-label="Specimen view" role="group">
-              <button type="button" id="surface" aria-pressed="true">Surface</button>
-              <button type="button" id="cut" aria-pressed="false">Cutaway</button>
-              <button type="button" id="attachment" aria-pressed="false" hidden disabled>Attachment</button>
-            </div>
-            <div class="control slice" id="slice-control" hidden>
-              <div class="label-row"><label for="slice">Slice height</label><output id="slice-value" for="slice">0%</output></div>
-              <input id="slice" type="range" min="-80" max="80" value="0" step="1">
-              <p id="attachment-note" hidden>Eligibility uses dissolved supply after diffusion, solid support, and room to grow.</p>
-            </div>
-            <div class="control slice layout-control" id="channel-control" hidden>
-              <label for="channel">Dissolved field</label>
-              <select id="channel"><option value="1">Halite</option><option value="2">Calcite</option><option id="fluorite-channel" value="3" hidden disabled>Fluorite</option></select>
-            </div>
-            <div class="control slice layout-control" id="difference-scale-control" hidden>
-              <label for="difference-scale">Color range</label>
-              <select id="difference-scale"><option value="0.03">±0.03</option><option value="0.10" selected>±0.10</option><option value="0.30">±0.30</option></select>
-              <p>Values beyond the range use the end colors.</p>
-            </div>
-          </div>
         </fieldset>
-        <p id="view-error" class="message" role="status" hidden></p>
         <noscript><p class="message">Enable JavaScript to run the WebGPU simulation.</p></noscript>
       </aside>
     </section>

@@ -204,6 +204,8 @@ The live chamber offers Standard, Fast direct, and Fast tiled playback, with a c
 
 At 960 × 672, Radeon completed a median paired 19.0 fewer steps/s with Fast direct and 12.7 fewer with Fast tiled. The p95 for the same completed slice requests rose by 2.75 ms with Fast direct, with a median paired change of −0.05 ms with Fast tiled. The GeForce comparison recorded variable animation callback rates and roughly 95–96% growth completions per callback at both sizes. [Live cutaway size study](development-log.md#comparing-live-playback-at-two-cutaway-sizes)
 
-**Polish the portfolio walkthrough.** Connect the shared chamber, live playback controls, and evidence in the case study. Verify the guide at desktop and mobile widths and in the captured-frame preview.
+The portfolio walkthrough opens the shared chamber at the seeds with a fluorite cutaway, then leads to the playback controls and archived timing evidence. Play, playback mode, and slice controls sit below the viewport. The captured-frame preview connects the step-120 cutaway, the growth gallery, and both live playback studies. [Walkthrough work](development-log.md#connecting-the-portfolio-walkthrough)
+
+**Rehearse the portfolio setup from a clean checkout.** Build WebAssembly, run the walkthrough, and verify that the recorded comparisons and downloads work from the reproducible local setup.
 
 Deployment is deferred during local development.

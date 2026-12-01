@@ -23,6 +23,8 @@ import { createTransportPlot } from './transport-profile.js';
 
 const el = id => document.getElementById(id);
 const pageOptions = new URLSearchParams(location.search);
+const walkthroughChamber = './?experiment=chamber&walkthrough=1';
+const guidedChamber = pageOptions.get('experiment') === 'chamber' && pageOptions.get('walkthrough') === '1';
 const view = el('view');
 const canvas = el('scene');
 const poster = el('poster');
@@ -56,6 +58,7 @@ const profileFile = el('profile-file');
 const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
+const viewerControls = el('viewer-controls');
 const chamberPlayback = el('chamber-playback');
 const chamberPlaybackStatus = el('chamber-playback-status');
 for (const [id, { label }] of Object.entries(chamberPlaybackModes)) {
@@ -230,14 +233,14 @@ let benchmarkProtocol;
 let benchmarkSeedLevels;
 let savedBenchmark;
 let trialSettings;
-let growing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let growing = !guidedChamber && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
 let attachmentView = false;
 let attachmentProfile;
 let attachmentChartMode = liveProfileRenderer.value;
 let attachmentReference;
 let stepCount = 0;
-let warmStart = true;
+let warmStart = !guidedChamber;
 let lastAdvance = -Infinity;
 let chamberPlaybackMode = 'standard';
 let tiledChamberReady = false;
@@ -288,6 +291,12 @@ function updateControls() {
   const disabled = !lab || busy;
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = benchmarkGridSet.disabled = disabled;
   const chamberSelected = mineral.value === 'chamber';
+  viewerControls.disabled = disabled;
+  viewerControls.hidden = !lab;
+  const guidePlayback = el('walkthrough-playback');
+  guidePlayback.href = lab ? (chamberSelected ? '#view' : `${walkthroughChamber}#view`) : './paired-profile-study.html#chamber-progression';
+  guidePlayback.textContent = lab ? 'Try faster playback' : 'Browse captured growth';
+  el('walkthrough-playback-hint').textContent = lab ? 'Use Chamber playback to switch modes and watch the steps/s meter.' : 'Follow the surface and cutaway from seeds to step 120.';
   el('chamber-playback-control').hidden = !lab || !chamberSelected;
   chamberPlayback.disabled = disabled || !chamberSelected || viewedTrial() !== undefined;
   chamberTiledOption.disabled = typeof lab?.prepare_chamber_frame_tiling !== 'function';
@@ -352,6 +361,9 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   attachmentReference = undefined;
   resetAttachmentProfile();
   el('state').textContent = 'Simulation preview';
+  el('view-help').hidden = el('view-progress').hidden = true;
+  el('preview-playback-link').hidden = !threeMinerals();
+  el('chamber-preview-caption').hidden = !guidedChamber || !threeMinerals();
   el('dot').classList.remove('live');
   canvas.hidden = true;
   if (!calciteNormals && mineral.value === 'calcite') {
@@ -1938,12 +1950,16 @@ function updateMaterial() {
   const shared = sharedChamber();
   const three = threeMinerals();
   document.documentElement.dataset.mineral = mineral.value;
-  el('intro-chamber').href = three ? '#lab' : './?experiment=chamber#lab';
+  el('intro-chamber').href = el('walkthrough-chamber').href = three ? '#lab' : `${walkthroughChamber}#lab`;
   el('shared-chamber-study').hidden = !three;
   el('mineral-tag').textContent = specimen.name;
   el('formula').textContent = specimen.formula;
-  if (poster.getAttribute('src') !== specimen.poster) poster.src = specimen.poster;
-  poster.alt = specimen.alt;
+  const capturedCutaway = guidedChamber && three;
+  const posterSource = capturedCutaway ? './chamber-step-120-cutaway.jpg' : specimen.poster;
+  if (poster.getAttribute('src') !== posterSource) poster.src = posterSource;
+  poster.alt = capturedCutaway
+    ? 'Gold halite, blue calcite, and violet fluorite in a captured cutaway at step 120.'
+    : specimen.alt;
   el('habit-title').textContent = specimen.title;
   el('habit-text').textContent = specimen.habit;
   el('mineral-study').href = specimen.study;
@@ -2830,6 +2846,10 @@ compare.addEventListener('click', async () => {
 });
 
 updateMaterial();
+if (guidedChamber) {
+  channel.value = '3';
+  setCut(true);
+}
 updateLabels();
 selectBenchmarkGridSet();
 

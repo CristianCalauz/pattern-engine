@@ -32,11 +32,11 @@ In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 1
 
 ### Try the portfolio walkthrough
 
-1. From the lab opening, select **Open the shared chamber**, then **Play** to advance halite, calcite, and fluorite together. Pause growth, select **Cutaway**, and choose **Fluorite** under **Dissolved field**. **Compare minerals** under **Growth trials** runs the shared field and its three isolated controls. [Live chamber](http://127.0.0.1:8080/?experiment=chamber#lab)
-2. Follow **See the shared chamber measurements** below the viewport. In **From seeds to shared growth**, step through **Seeds**, **Step 24**, **Step 64**, and **Step 120** to compare the surface and cutaway from the same camera. [Growth gallery](http://127.0.0.1:8080/paired-profile-study.html#chamber-progression)
-3. Select **Scheduling** in the case study, then **Replay this comparison in the lab**. Select **Run both settings** and keep the chamber in view for the two six-second runs. Select a p95 result to open that slice request in the timeline, or download either capture as JSON. [Guided Halite replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay)
+1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)
+2. Under the viewport, try **Standard** and either fast mode in **Chamber playback**. Compare the completed **Steps/s** while the chamber grows. You can jump back to the viewport with **Try faster playback** and keep the current field. [Guided playback](http://127.0.0.1:8080/?experiment=chamber&walkthrough=1#view)
+3. Follow **Compare playback modes** for archived growth and slice timings on both GPUs. **Compare cutaway sizes** leads to the matched-input study and its downloads. [Live playback study](http://127.0.0.1:8080/paired-profile-study.html#chamber-playback-study) · [Cutaway size study](http://127.0.0.1:8080/paired-profile-study.html#chamber-playback-sizes)
 
-The opening also links directly to the **GPU measurements** and the recorded growth stages. The gallery and archived Halite replay work in preview mode without WebGPU.
+In preview mode, the guide shows the step-120 captured cutaway and links to the recorded stages and playback charts. The separate Halite scheduling comparison still offers a paired replay and request timeline from the case study. [Growth gallery](http://127.0.0.1:8080/paired-profile-study.html#chamber-progression) · [Guided Halite replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay)
 
 Below the solver benchmark, **Inspect a GPU workgroup** shows the interior and six faces staged by the tiled kernel. Select **65³** and **Far corner** to see one lane write an update after the group stages 544 samples. The explorer compares modeled voxel requests before caching and works without WebGPU. [Workgroup explorer](http://127.0.0.1:8080/#workgroups)
 

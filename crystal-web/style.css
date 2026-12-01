@@ -113,10 +113,24 @@ h1 em { color: var(--amber); }
 .intro-preview:hover { border-color: var(--mint); }
 .intro-preview:hover strong { text-decoration: underline; text-underline-offset: 0.2em; }
 
+.walkthrough {
+  display: block;
+  margin: 0 0 18px;
+  padding: 12px 0 14px;
+  border-block: 1px solid var(--line);
+  scroll-margin-top: 15px;
+}
+.walkthrough h2 { margin-bottom: 8px; font-size: 0.95rem; }
+.walkthrough ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px clamp(22px, 4vw, 55px); margin: 0; padding: 0; }
+.walkthrough li { min-width: 0; margin-left: 22px; padding-left: 2px; }
+.walkthrough li::marker { color: var(--amber); font: 0.8rem var(--mono); }
+.walkthrough a { color: var(--mint); font-weight: 640; text-decoration: underline; text-underline-offset: 0.2em; }
+.walkthrough p { margin-top: 2px; color: var(--muted); font-size: 0.84rem; }
+
 .studio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 315px); gap: 15px; align-items: start; scroll-margin-top: 15px; }
 .viewer, .controls, .panel { border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
 .viewer { padding: 7px 7px 0; min-width: 0; }
-.view { position: relative; isolation: isolate; aspect-ratio: 1.78; overflow: hidden; border-radius: 6px; background: #0b1814; }
+.view { position: relative; isolation: isolate; aspect-ratio: 1.78; overflow: hidden; border-radius: 6px; background: #0b1814; scroll-margin-top: 15px; }
 .view canvas, .still { position: absolute; inset: 0; width: 100%; height: 100%; }
 .view canvas { touch-action: pan-y; cursor: grab; }
 .view.difference-view canvas, .view.attachment-view canvas { cursor: crosshair; }
@@ -149,8 +163,24 @@ h1 em { color: var(--amber); }
 .cool { --amber: #acd9fb; }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
-.chamber-study-link { flex-basis: 100%; padding: 3px 0 7px; }
+.chamber-study-link { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 3px 0 7px; }
 .chamber-study-link a { color: var(--mint); text-underline-offset: 0.2em; }
+.viewer-controls {
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  min-width: 0;
+  margin-bottom: 5px;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.viewer-controls .control { margin-bottom: 0; }
+.viewer-controls :is(select, input) { max-width: 100%; }
+#chamber-playback-control { margin-top: 8px; }
+#chamber-playback-hint, #chamber-playback-status { margin-top: 3px; }
+#view-error, #chamber-preview-caption { flex-basis: 100%; }
 .batch-replay {
   flex: 1 1 100%;
   min-width: 0;
@@ -568,7 +598,6 @@ button:hover:not(:disabled), select:hover { border-color: var(--mint); }
 .playbar button, .modes button { flex: 1; }
 .specimen-modes { flex-wrap: wrap; }
 .specimen-modes button { flex: 1 0 auto; }
-.view-control { margin-top: 19px; padding-top: 16px; border-top: 1px solid var(--line); }
 .modes button[aria-pressed='true'] { color: var(--amber); background: #382f24; border-color: #786243; }
 .slice { margin-top: 15px; margin-bottom: 0; }
 .message { margin-top: 10px; }
@@ -790,11 +819,11 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   .intro-preview { display: grid; grid-template-columns: minmax(92px, 26%) minmax(0, 1fr); }
   .intro-preview img { height: 100%; min-height: 62px; }
   .intro-preview-caption { border-top: 0; border-left: 1px solid var(--line); }
+  .walkthrough ol { grid-template-columns: 1fr; }
   .view { aspect-ratio: 1.28; }
   .controls fieldset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; }
   .layout-control { grid-column: 1 / -1; }
   .control { margin: 0; }
-  .view-control { margin: 0; padding: 0; border: 0; }
   .slice { margin-top: 10px; }
   .playbar { align-items: start; }
   .playbar button, .modes button { padding-inline: 5px; font-size: 0.84rem; }
@@ -806,6 +835,7 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   nav { width: 100%; gap: 9px 14px; }
   h1 { font-size: clamp(3.25rem, 12.1vw, 4.35rem); }
   #growth-batch-control { grid-column: 1 / -1; }
+  .viewer-controls { grid-template-columns: 1fr; }
   .benchmark-bar { display: grid; }
   .workgroup-split-key { grid-template-columns: 1fr; }
   .workgroup-dispatch table { table-layout: fixed; font-size: 0.78rem; }

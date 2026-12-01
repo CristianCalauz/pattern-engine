@@ -1634,30 +1634,36 @@ showRecipeReuse().catch(() => {
 showLiveDispatch().catch(() => {
   el('live-dispatch-status').textContent = 'Could not load the rendered dispatch measurements.';
 });
-const liveDispatchSweepObserver = new IntersectionObserver(([entry], observer) => {
-  if (!entry.isIntersecting) return;
-  observer.disconnect();
-  showLiveDispatchSweep().catch(() => {
-    el('live-dispatch-sweep-status').textContent = 'Could not load the cadence and framebuffer measurements.';
-  });
-}, { rootMargin: '200px' });
-liveDispatchSweepObserver.observe(el('live-dispatch-sweep'));
-const chamberPlaybackObserver = new IntersectionObserver(([entry], observer) => {
-  if (!entry.isIntersecting) return;
-  observer.disconnect();
-  showChamberPlayback().catch(() => {
-    el('chamber-playback-study-status').textContent = 'Could not load live chamber playback measurements.';
-  });
-}, { rootMargin: '200px' });
-chamberPlaybackObserver.observe(el('chamber-playback-study'));
-const chamberPlaybackSizesObserver = new IntersectionObserver(([entry], observer) => {
-  if (!entry.isIntersecting) return;
-  observer.disconnect();
-  showChamberPlaybackSizes().catch(() => {
-    el('chamber-playback-sizes-status').textContent = 'Could not load the cutaway size comparisons.';
-  });
-}, { rootMargin: '200px' });
-chamberPlaybackSizesObserver.observe(el('chamber-playback-sizes'));
+
+function loadLinkedStudy(id, load, message) {
+  const article = el(id);
+  const hash = `#${id}`;
+  let opened = false;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) open();
+  }, { rootMargin: '200px' });
+  function followFragment() {
+    if (location.hash === hash) open();
+  }
+  function open() {
+    if (opened) return;
+    opened = true;
+    observer.disconnect();
+    globalThis.removeEventListener('hashchange', followFragment);
+    load().then(() => {
+      if (location.hash !== hash) return;
+      const { top, bottom } = article.getBoundingClientRect();
+      if (top >= innerHeight || bottom <= 0) article.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }).catch(() => { el(`${id}-status`).textContent = message; });
+  }
+  observer.observe(article);
+  globalThis.addEventListener('hashchange', followFragment);
+  followFragment();
+}
+
+loadLinkedStudy('live-dispatch-sweep', showLiveDispatchSweep, 'Could not load the cadence and framebuffer measurements.');
+loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
+loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

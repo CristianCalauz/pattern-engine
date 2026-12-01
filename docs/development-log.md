@@ -2325,3 +2325,11 @@ The paired columns take the median of large-minus-small differences from the sam
 All 32 final fields matched direct replay byte for byte at their ending steps. The largest relative inventory drift was 3.58 × 10⁻⁸.
 
 Chrome checked all 24 adapter, dispatch, and metric combinations and their joint completion counts against the raw traces. Both live playback views passed keyboard navigation, archive links, and the 320-pixel layout with WebGPU disabled. A fresh GeForce run also verified the original single-size command and report. All 128 Deno tests passed.
+
+### Connecting the portfolio walkthrough
+
+The lab opening now guides visitors through observing the shared chamber, trying faster playback, and reading the measured results. The guided URL opens the three seeds at step zero with the central fluorite cutaway selected and playback paused. The playback link on an open chamber returns to the viewport with its current field. Play, Restart, slice, and playback controls sit directly below the scene. The existing fieldset lock applies to both the viewer controls and the experiment settings during GPU work. [Portfolio walkthrough](../crystal-web/index.html#walkthrough) · [Playback evidence](../crystal-web/paired-profile-study.html#chamber-playback-study)
+
+The WebGPU preview shows the archived step-120 cutaway and offers links to the captured growth stages and recorded playback. Browser testing caught a deep link that could stop short of a chart while earlier sections loaded. Linked playback charts now fetch their archive on fragment navigation and bring the article into view if its position shifted during loading.
+
+Chrome verified keyboard navigation from the opening through live growth, playback mode, and both timing studies. The viewer and slice controls fit together at 320 and 390 pixels wide. With WebGPU disabled, the same route showed the captured cutaway and let visitors change the archived growth stage and reach both charts. The existing chamber benchmark reproduced exact final fields, and all 128 Deno tests passed.
