@@ -114,11 +114,25 @@ export function summarizeMatchedBurstResponses(pair) {
   const requested = pair.combined.slice_inputs.length;
   const samples = [];
   for (let index = 0; index < requested; index++) {
-    const { responseDelta } = compareBurstRequest(pair, index);
-    if (responseDelta !== null) samples.push({ index, delta: responseDelta });
+    const { combined, ordinary, responseDelta } = compareBurstRequest(
+      pair,
+      index,
+    );
+    if (responseDelta === null) continue;
+    samples.push({
+      index,
+      response: responseDelta,
+      beforeSubmission: ordinary.beforeSubmission - combined.beforeSubmission,
+      afterSubmission: ordinary.afterSubmission - combined.afterSubmission,
+    });
   }
   const stats = samples.length
-    ? summarizeBurstDeltas(samples.map(({ delta }) => delta))
+    ? Object.fromEntries(
+      ['response', 'beforeSubmission', 'afterSubmission'].map((phase) => [
+        phase,
+        summarizeBurstDeltas(samples.map((sample) => sample[phase])),
+      ]),
+    )
     : null;
   return { requested, samples, stats };
 }

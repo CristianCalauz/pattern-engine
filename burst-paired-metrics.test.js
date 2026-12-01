@@ -318,15 +318,25 @@ Deno.test('paired response summary measures signed changes only for jointly comp
     },
   };
   const { requested, samples, stats } = summarizeMatchedBurstResponses(pair);
+  const { response, beforeSubmission, afterSubmission } = stats;
   if (
     requested !== 6 ||
     samples.map(({ index }) => index).join(',') !== '0,1,2,5' ||
-    samples.map(({ delta }) => delta).join(',') !== '1,1,-19,0' ||
-    stats.median !== 0.5 || stats.min !== -19 || stats.max !== 1 ||
-    stats.negative !== 1 || stats.positive !== 2 || stats.equal !== 1
+    samples.map((sample) => sample.response).join(',') !== '1,1,-19,0' ||
+    samples.map((sample) => sample.beforeSubmission).join(',') !==
+      '2,-4,-18,3' ||
+    samples.map((sample) => sample.afterSubmission).join(',') !==
+      '-1,5,-1,-3' ||
+    response.median !== 0.5 || response.min !== -19 || response.max !== 1 ||
+    response.negative !== 1 || response.positive !== 2 ||
+    response.equal !== 1 ||
+    beforeSubmission.median !== -1 || beforeSubmission.min !== -18 ||
+    beforeSubmission.max !== 3 || beforeSubmission.negative !== 2 ||
+    afterSubmission.median !== -1 || afterSubmission.min !== -3 ||
+    afterSubmission.max !== 5 || afterSubmission.negative !== 3
   ) {
     throw new Error(
-      'The summary must aggregate signed changes within matched requests',
+      'Each phase must aggregate its own changes over the same matched requests',
     );
   }
 });
@@ -344,8 +354,10 @@ Deno.test('no shared completion yields an empty summary and a single tie yields 
   });
   if (
     empty.requested !== 1 || empty.samples.length || empty.stats !== null ||
-    tied.samples.length !== 1 || tied.stats.median !== 0 ||
-    tied.stats.min !== 0 || tied.stats.max !== 0 || tied.stats.equal !== 1
+    tied.samples.length !== 1 ||
+    Object.values(tied.stats).some(({ median, min, max, equal }) =>
+      median !== 0 || min !== 0 || max !== 0 || equal !== 1
+    )
   ) {
     throw new Error(
       'Missing and equal response measurements must stay distinct',

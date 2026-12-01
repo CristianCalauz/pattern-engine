@@ -130,10 +130,21 @@
                   <h4 id="playback-paired-latency-title">Paired response change</h4>
                   <p class="playback-latency-sample"></p>
                   <div class="playback-latency-results" hidden>
-                    <p class="playback-latency-stats"></p>
+                    <table class="playback-latency-stats">
+                      <caption>Ordinary minus combined</caption>
+                      <thead><tr><th scope="col">Phase</th><th scope="col">Median</th><th scope="col">Range</th></tr></thead>
+                      <tbody></tbody>
+                    </table>
+                    <label class="playback-slice-sequence" for="playback-latency-phase">Plot phase
+                      <select id="playback-latency-phase">
+                        <option value="response">Input to completion</option>
+                        <option value="beforeSubmission">Input to submission</option>
+                        <option value="afterSubmission">Submission to completion</option>
+                      </select>
+                    </label>
                     <p class="playback-latency-directions"></p>
                     <figure class="playback-latency-chart">
-                      <figcaption>Ordinary minus combined · One row per burst</figcaption>
+                      <figcaption>One row per burst</figcaption>
                       <div class="playback-latency-plot" aria-hidden="true"></div>
                       <div class="playback-latency-ticks" aria-hidden="true"><span></span><span>0 ms</span><span></span></div>
                     </figure>
@@ -145,7 +156,7 @@
                 <table>
                   <caption class="sr-only">Timing and outcome for the selected request</caption>
                   <thead><tr><th scope="col">Measurement</th><th scope="col">Combined</th><th scope="col">Ordinary</th></tr></thead>
-                  <tbody></tbody>
+                  <tbody id="playback-request-rows"></tbody>
                 </table>
                 <output hidden></output>
               </details>

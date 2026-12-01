@@ -144,67 +144,98 @@ function createBurstCompletionMap(panel, length, selectRequest) {
 function createPairedResponsePlot(panel) {
   const sample = panel.querySelector('.playback-latency-sample');
   const results = panel.querySelector('.playback-latency-results');
-  const statsText = panel.querySelector('.playback-latency-stats');
+  const statsRows = panel.querySelector('.playback-latency-stats tbody');
+  const phasePicker = panel.querySelector('#playback-latency-phase');
   const directions = panel.querySelector('.playback-latency-directions');
   const plot = panel.querySelector('.playback-latency-plot');
   const [leftTick, , rightTick] = panel.querySelectorAll(
     '.playback-latency-ticks span',
   );
   const points = new Map();
+  let summary;
+  let selectedIndex;
   let selectedPoint;
   const deltaText = (value) => `${formatBurstDelta(value)} ms`;
 
+  function showSelection() {
+    selectedPoint?.removeAttribute('data-selected');
+    selectedPoint = points.get(selectedIndex);
+    selectedPoint?.setAttribute('data-selected', '');
+  }
+
+  function drawPlot() {
+    const { requested, samples, stats } = summary;
+    const phase = phasePicker.value;
+    const { negative, equal, positive } = stats[phase];
+    directions.textContent =
+      `Ordinary faster ${negative} · Tied ${equal} · Combined faster ${positive}`;
+    const limit = Math.ceil(Math.max(
+      1,
+      ...Object.values(stats).map(({ min, max }) => Math.max(-min, max)),
+    ));
+    leftTick.textContent = deltaText(-limit);
+    rightTick.textContent = deltaText(limit);
+
+    const lanes = Array.from(
+      { length: Math.ceil(requested / burstInputsPerGroup) },
+      () => {
+        const lane = document.createElement('div');
+        lane.className = 'playback-latency-lane';
+        return lane;
+      },
+    );
+    points.clear();
+    for (const entry of samples) {
+      const { index } = entry;
+      const delta = entry[phase];
+      const point = document.createElement('span');
+      point.className = 'playback-latency-point';
+      point.style.left = `${(delta / limit + 1) * 50}%`;
+      point.dataset.direction = Math.sign(delta);
+      point.title = `Request ${index + 1} · ${deltaText(delta)}`;
+      lanes[Math.floor(index / burstInputsPerGroup)].append(point);
+      points.set(index, point);
+    }
+    plot.replaceChildren(...lanes);
+    showSelection();
+  }
+
+  phasePicker.addEventListener('change', drawPlot);
   return {
     show(pair) {
-      const { requested, samples, stats } = summarizeMatchedBurstResponses(
-        pair,
-      );
+      summary = summarizeMatchedBurstResponses(pair);
+      const { requested, samples, stats } = summary;
       sample.textContent =
         `${samples.length} of ${requested} requests completed under both gates.`;
-      points.clear();
       results.hidden = !stats;
       if (!stats) {
+        points.clear();
+        statsRows.replaceChildren();
         plot.replaceChildren();
+        showSelection();
         return;
       }
-      statsText.textContent = `Median ${deltaText(stats.median)} · Range ${
-        deltaText(stats.min)
-      } to ${deltaText(stats.max)}`;
-      directions.textContent =
-        `Ordinary faster ${stats.negative} · Tied ${stats.equal} · Combined faster ${stats.positive}`;
-      const limit = Math.max(1, Math.ceil(Math.max(-stats.min, stats.max)));
-      leftTick.textContent = deltaText(-limit);
-      rightTick.textContent = deltaText(limit);
-      const lanes = Array.from(
-        { length: Math.ceil(requested / burstInputsPerGroup) },
-        () => {
-          const lane = document.createElement('div');
-          lane.className = 'playback-latency-lane';
-          return lane;
-        },
+      statsRows.replaceChildren(
+        ...Array.from(phasePicker.options, ({ value, text }) => {
+          const { min, median, max } = stats[value];
+          return metricRow(text, [
+            deltaText(median),
+            `${formatBurstDelta(min)} to ${deltaText(max)}`,
+          ]);
+        }),
       );
-      for (const { index, delta } of samples) {
-        const point = document.createElement('span');
-        point.className = 'playback-latency-point';
-        point.style.left = `${(delta / limit + 1) * 50}%`;
-        point.dataset.direction = Math.sign(delta);
-        point.title = `Request ${index + 1} · ${deltaText(delta)}`;
-        lanes[Math.floor(index / burstInputsPerGroup)].append(point);
-        points.set(index, point);
-      }
-      plot.replaceChildren(...lanes);
+      drawPlot();
     },
     select(index) {
-      selectedPoint?.removeAttribute('data-selected');
-      selectedPoint = points.get(index);
-      selectedPoint?.setAttribute('data-selected', '');
+      selectedIndex = index;
+      showSelection();
     },
   };
 }
 
 export function createBurstRequestComparison(panel, inspectInput) {
-  const request = panel.querySelector('select');
-  const rows = panel.querySelector('tbody');
+  const request = panel.querySelector('#playback-request-choice');
+  const rows = panel.querySelector('#playback-request-rows');
   const change = panel.querySelector('output');
   const responsePlot = createPairedResponsePlot(
     panel.querySelector('.playback-paired-latency'),

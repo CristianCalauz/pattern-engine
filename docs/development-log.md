@@ -1590,3 +1590,11 @@ The paired response view matches requests by scheduled position and includes an 
 Each plot row corresponds to one burst. Negative values place the ordinary gate’s faster responses to the left of zero. Choosing an input in the completion map or picker highlights its point when both runs completed it. If the pair has no shared completions, the sample count remains visible and there are no statistics or points. The view derives everything from the recorded captures in either run order. [Lab playback panel](../crystal-web/index.html#playback-capture)
 
 Chrome checked the numerical summary and every plotted position against a fresh Radeon pair and a saved four-run comparison opened without WebGPU. It checked a single exact tie, a pair with no shared completions, selection from the map and picker, and the layout at 320 px. All 74 Deno tests passed.
+
+### Breaking down paired response by phase
+
+The phase table reports the median and range of ordinary-minus-combined changes for input to completion, input to submission, and submission to completion. Each row uses the same jointly completed requests. The two phase changes sum to the total change for an individual request within timestamp precision. Each row takes the median of its own per-request changes.
+
+**Plot phase** switches the points and direction counts while keeping the selected request highlighted. The horizontal scale includes the largest absolute change in all three views for that pair. Changing run order keeps the selected phase and request. A pair with no shared completions shows its sample count. [Lab playback panel](../crystal-web/index.html#playback-capture)
+
+Chrome matched all three phase summaries, direction counts, and plotted positions to the captures from a fresh Radeon pair and both orders of a saved comparison without WebGPU. It checked keyboard selection, a tied total with offsetting phase changes, an empty overlap, and the layout at 320 px. All 74 Deno tests passed.

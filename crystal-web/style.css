@@ -133,6 +133,7 @@ h1 em { color: var(--amber); }
 .playback-paired-latency h4 { margin: 0; color: var(--ink); font-size: 0.9rem; }
 .playback-paired-latency p { margin-top: 4px; font-size: 0.8rem; }
 .playback-latency-stats { font-variant-numeric: tabular-nums; color: var(--ink); }
+.playback-pair-result .playback-paired-latency table td { white-space: normal; }
 .playback-latency-chart { margin-top: 8px; }
 .playback-latency-chart figcaption { display: block; padding: 0 0 5px; font-size: 0.75rem; }
 .playback-latency-plot { padding-inline: 5px; background: var(--background); border: 1px solid var(--line); border-radius: 3px; }
@@ -615,6 +616,8 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   .playback-pair-result table { font-size: 0.73rem; }
   .playback-pair-result th, .playback-pair-result td { padding-inline: 3px; }
   .playback-pair-result .playback-request-comparison table { table-layout: fixed; }
+  .playback-pair-result .playback-latency-stats thead th:first-child { width: 41%; }
+  .playback-latency-stats thead th:nth-child(2) { width: 21%; }
   .row { grid-template-columns: 83px minmax(10px, 1fr) 76px; gap: 3px 7px; font-size: 0.85rem; }
   .row > output { font-size: 0.79rem; }
   .bench-report .row small { grid-column: 1 / -1; }

@@ -106,6 +106,8 @@ The completion map shows where both gates, either gate alone, or neither complet
 
 The paired latency view compares only requests completed by both gates. It plots signed response changes by burst and reports the sample count, median, range, and how often each gate was faster. [Paired response changes](development-log.md#comparing-response-times-for-jointly-completed-requests)
 
-**Break down paired latency by phase.** Compare how much response time changed before submission and how much changed after submission for jointly completed requests.
+The paired latency table separates input to submission from submission to completion. All three plots share the same requests and scale within a pair. [Paired latency phases](development-log.md#breaking-down-paired-response-by-phase)
+
+**Compare phase changes across archived repeats.** Summarize paired phase changes by chart cadence using the saved Radeon run blocks.
 
 Deployment is deferred during local development.
