@@ -28,6 +28,12 @@ deno run --allow-net=127.0.0.1:8080 --allow-read=crystal-web,dist serve.js
 
 `crystal-web/` contains the static site. The `pkg/` directory contains generated JavaScript and WebAssembly. Serve it over HTTPS or localhost with `application/wasm` for the Wasm file.
 
+Once the Rust target, Cargo dependencies, and matching `wasm-bindgen` CLI are installed, you can add `--offline` to the locked Cargo build. Run the Deno checks from the checkout root.
+
+```sh
+deno test --allow-read=crystal-web
+```
+
 In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 128³, or 160³ field with the current seed layout, dissolved level, and rotation. The viewport shows the active grid.
 
 ### Try the portfolio walkthrough

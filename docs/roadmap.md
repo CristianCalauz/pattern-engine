@@ -206,6 +206,6 @@ At 960 × 672, Radeon completed a median paired 19.0 fewer steps/s with Fast dir
 
 The portfolio walkthrough opens the shared chamber at the seeds with a fluorite cutaway, then leads to the playback controls and archived timing evidence. Play, playback mode, and slice controls sit below the viewport. The captured-frame preview connects the step-120 cutaway, the growth gallery, and both live playback studies. [Walkthrough work](development-log.md#connecting-the-portfolio-walkthrough)
 
-**Rehearse the portfolio setup from a clean checkout.** Build WebAssembly, run the walkthrough, and verify that the recorded comparisons and downloads work from the reproducible local setup.
+The clean-checkout rehearsal rebuilt WebAssembly, completed the live and captured-frame walkthroughs, and verified all 56 static archive links. It also fixed a late layout shift on direct links to the playback charts. [Clean setup verification](development-log.md#rehearsing-the-clean-checkout)
 
 Deployment is deferred during local development.

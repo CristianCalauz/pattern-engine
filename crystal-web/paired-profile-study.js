@@ -1638,23 +1638,34 @@ showLiveDispatch().catch(() => {
 function loadLinkedStudy(id, load, message) {
   const article = el(id);
   const hash = `#${id}`;
+  const userEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
   let opened = false;
   const observer = new IntersectionObserver(([entry]) => {
     if (entry.isIntersecting) open();
   }, { rootMargin: '200px' });
+  const layoutObserver = new ResizeObserver(() => {
+    const { top, bottom } = article.getBoundingClientRect();
+    if (location.hash === hash && (top < -16 || top >= innerHeight || bottom <= 0)) {
+      article.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  });
+  function releaseFragment() {
+    layoutObserver.disconnect();
+    for (const event of userEvents) globalThis.removeEventListener(event, releaseFragment);
+  }
   function followFragment() {
-    if (location.hash === hash) open();
+    releaseFragment();
+    if (location.hash !== hash) return;
+    open();
+    // Earlier archives can expand after the browser has followed the fragment.
+    layoutObserver.observe(document.body);
+    for (const event of userEvents) globalThis.addEventListener(event, releaseFragment, { passive: true });
   }
   function open() {
     if (opened) return;
     opened = true;
     observer.disconnect();
-    globalThis.removeEventListener('hashchange', followFragment);
-    load().then(() => {
-      if (location.hash !== hash) return;
-      const { top, bottom } = article.getBoundingClientRect();
-      if (top >= innerHeight || bottom <= 0) article.scrollIntoView({ block: 'start', behavior: 'instant' });
-    }).catch(() => { el(`${id}-status`).textContent = message; });
+    load().catch(() => { el(`${id}-status`).textContent = message; });
   }
   observer.observe(article);
   globalThis.addEventListener('hashchange', followFragment);
