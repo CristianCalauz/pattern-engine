@@ -258,6 +258,51 @@ async function showDirectBoundary() {
   el('direct-boundary-controls').hidden = false;
 }
 
+async function showRadeonCompilerStudy() {
+  const archive = await loadReports('radeon-compiler-data.json');
+  if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
+      archive.runtime.adapter !== 'AMD Radeon(TM) Graphics' || archive.runtime.backend !== 'dx12') {
+    throw new Error('Invalid Radeon compiler archive.');
+  }
+  const compilers = ['fxc', 'dxc'].map(id => {
+    const runs = archive.runs.filter(run => run.compiler === id);
+    if (runs.length !== 3) throw new Error('Expected three repeats per compiler.');
+    return { label: id.toUpperCase(), runs };
+  });
+  const paths = [['direct', 'Direct'], ['tiled', 'Tiled'], ['split', 'Split']];
+  const grids = new Map(growthBoundaryEdges.map(edge => [edge, paths.map(([path, label]) => ({
+    label,
+    measurements: compilers.map(({ label: compiler, runs }) => {
+      const values = runs.map(run => {
+        const grid = run.grids.find(grid => grid.grid_edge === edge);
+        const row = grid?.rows.find(row => row.path === path);
+        if (!grid?.coverage_validated || !validTiming(row?.gpu_pass_ms) || row.gpu_pass_ms.median <= 0) {
+          throw new Error('Expected validated GPU pass timings.');
+        }
+        return row.gpu_pass_ms.median;
+      });
+      return { label: `${label} with ${compiler}`, ...timingRange(values) };
+    }),
+  }))]));
+  const max = Math.max(...[...grids.values()].flatMap(rows =>
+    rows.flatMap(row => row.measurements.map(path => path.max))));
+  const step = max < 10 ? 1 : max < 100 ? 10 : 50;
+  const axisMax = Math.ceil(max / step) * step;
+  const delta = new Intl.NumberFormat('en', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1 });
+  const select = el('radeon-compiler-grid');
+  const update = () => {
+    const rows = grids.get(Number(select.value));
+    chartRows(el('radeon-compiler-chart'), rows, { axisMax, unit: 'ms', digits: 2 });
+    const changes = rows.map(({ label, measurements: [fxc, dxc] }) =>
+      `${label} ${delta.format(dxc.median / fxc.median - 1)}`);
+    el('radeon-compiler-change').textContent = `GPU time change from FXC to DXC at ${select.value}³ · ${changes.join(' · ')}`;
+  };
+  select.addEventListener('change', update);
+  update();
+  el('radeon-compiler-results').hidden = false;
+  el('radeon-compiler-status').hidden = true;
+}
+
 function showAdapter(adapter, { grids }) {
   chart(el('study-compute'), grids, {
     mode: 'detailed', metric: 'gpu_compute_span_us', axisMax: adapter.computeMax,
@@ -667,6 +712,9 @@ showDirectBoundary().catch(() => {
   const status = el('direct-boundary-status');
   status.textContent = 'Could not load the adapter comparison. GeForce results are shown below.';
   status.hidden = false;
+});
+showRadeonCompilerStudy().catch(() => {
+  el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });
 showReadbackBreakdown().catch(() => {
   el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';

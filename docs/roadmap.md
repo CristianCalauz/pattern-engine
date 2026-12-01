@@ -150,6 +150,8 @@ The workgroup explorer shows the split dispatch on X, Y, and Z slices. It compar
 
 The integrated Radeon ran the same native workloads on Vulkan and Direct3D 12. The case study switches between both GPUs and downloads the selected archive. [Native Radeon comparison](development-log.md#measuring-the-split-on-integrated-radeon)
 
-**Measure the Radeon Direct3D 12 compiler effect.** Compare FXC and DXC on the same native workload and report how compiler choice changes each growth path.
+The Radeon Direct3D 12 compiler study compares FXC and DXC on the same pre-grown fields. Its chart shows repeat ranges and timing changes for the direct, tiled, and split paths. [Radeon compiler study](development-log.md#comparing-fxc-and-dxc-on-radeon)
+
+**Measure pipeline startup cost.** Time adapter setup and the creation of each growth pipeline with FXC and DXC on the same Radeon.
 
 Deployment is deferred during local development.

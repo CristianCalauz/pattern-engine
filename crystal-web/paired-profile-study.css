@@ -201,6 +201,8 @@
 .study-native-boundary > p { color: var(--muted); }
 .study-boundary-controls { margin-block: 14px 8px; }
 .study-boundary-comparison th[scope='rowgroup'] { color: var(--mint); }
+.study-compiler-chart #radeon-compiler-results { max-width: 760px; }
+.study-compiler-chart .study-value { white-space: nowrap; }
 .study-chamber-method summary { width: fit-content; cursor: pointer; }
 .study-chamber-method pre {
   margin: 8px 0 0;
@@ -340,6 +342,8 @@
   --chart-value: 8ch;
   --chart-gap: clamp(5px, 1.2vw, 12px);
 }
+
+.study-compiler-chart { --chart-label: 6ch; --chart-value: 10ch; }
 
 .study-chart h3 {
   font-weight: 575;

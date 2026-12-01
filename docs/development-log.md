@@ -1865,3 +1865,19 @@ At 65³ the split took 22.9% less GPU time than full tiling on Vulkan and 13.9% 
 All 18 Radeon grid runs passed coverage, CPU, and inventory checks. Each split output matched the fully tiled output byte for byte. The largest absolute CPU error was `1.52e-6`, and the largest relative inventory drift was `4.71e-9`.
 
 Chrome matched both adapters’ tables to their downloadable reports and checked keyboard switching, the Radeon link, and the 320 px layout without WebGPU. The native selector rejected empty, unknown, and ambiguous names. The default Vulkan benchmark still opened the GeForce and passed validation. The WebAssembly target compiled, and all 18 Rust and 87 Deno tests passed.
+
+### Comparing FXC and DXC on Radeon
+
+The Direct3D 12 comparison used the same benchmark binary, `AMD Radeon(TM) Graphics` adapter, and driver `32.0.21042.62`. The three pairs rotated the order of the 63³, 64³, and 65³ grids. Each case restored the 96-step CPU field for one warm-up and 11 timed samples per path. FXC reused its compiled pipelines for the last two repeats. Every sample timed 24 growth steps after pipeline creation. Wgpu’s FXC mode targets Shader Model 5.1, and its DXC mode selects a supported Shader Model 6 target. [Compiler study](../crystal-web/paired-profile-study.html#radeon-compiler) · [Compiler reports](../crystal-web/radeon-compiler-data.json)
+
+| Grid | Direct, FXC → DXC | Tiled, FXC → DXC | Split, FXC → DXC |
+| --- | ---: | ---: | ---: |
+| 63³ | 31.594 → 31.859 ms | 33.718 → 43.443 ms | 33.051 → 40.439 ms |
+| 64³ | 33.591 → 33.125 ms | 34.748 → 45.727 ms | 34.469 → 46.034 ms |
+| 65³ | 36.531 → 36.827 ms | 45.238 → 57.319 ms | 40.501 → 49.119 ms |
+
+The median of three repeat medians changed by less than 1.4% for direct reads at every grid size. Switching from FXC to DXC increased full tiled GPU time by 26.7% to 31.6% and split GPU time by 21.3% to 33.5%. Direct led the medians at every grid size under both native modes. The archive includes the benchmark hash, compiler library versions, acquisition order, and per-run GPU and wall-time ranges.
+
+All 18 grid runs passed coverage, CPU, and inventory checks. Each split field matched its fully tiled field byte for byte within the same compiler mode. The largest absolute CPU error was `1.37e-6`, and the largest relative inventory drift was `4.63e-9`.
+
+Chrome matched the chart values, whiskers, and signed changes to the archive at all three grid sizes. Keyboard selection preserved the shared timing axis, and the chart and download worked at 320 px without WebGPU. All 87 Deno tests passed.

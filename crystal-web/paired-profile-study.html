@@ -205,7 +205,7 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
               <tr data-grid="65"><th scope="row">65³</th><td>0.230</td><td>0.304</td><td>0.324</td></tr>
             </tbody>
             <tbody data-backend="dx12">
-              <tr><th scope="rowgroup" colspan="4">Direct3D 12</th></tr>
+              <tr><th scope="rowgroup" colspan="4">Direct3D 12 with DXC</th></tr>
               <tr data-grid="63"><th scope="row">63³</th><td>0.263</td><td>0.566</td><td>0.531</td></tr>
               <tr data-grid="64"><th scope="row">64³</th><td>0.261</td><td>0.573</td><td>0.573</td></tr>
               <tr data-grid="65"><th scope="row">65³</th><td>0.331</td><td>0.741</td><td>0.634</td></tr>
@@ -217,6 +217,27 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=65#workgroups">Explore the split at 65³ <span aria-hidden="true">↗</span></a>
             <a class="study-link" id="direct-boundary-download" href="./direct-boundary-data.json" download><span id="direct-boundary-download-label">Download GeForce reports</span> <span aria-hidden="true">↓</span></a>
           </div>
+        </article>
+        <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
+          <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>
+          <p>The native Direct3D 12 experiment varies wgpu’s shader compiler mode on the same integrated Radeon and pre-grown field.</p>
+          <p class="study-chart-note" id="radeon-compiler-status" role="status">Loading compiler measurements…</p>
+          <div id="radeon-compiler-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="radeon-compiler-grid">Grid edge
+                <select id="radeon-compiler-grid">
+                  <option value="63">63³</option><option value="64">64³</option><option value="65" selected>65³</option>
+                </select>
+              </label>
+              <div class="study-legend" aria-hidden="true">
+                <span class="study-separate">FXC</span><span class="study-fused">DXC</span>
+              </div>
+            </div>
+            <div id="radeon-compiler-chart"></div>
+            <p class="study-chart-note" id="radeon-compiler-change" role="status"></p>
+            <p class="study-chart-note">Each sample runs 24 growth steps. Bars show the median of three repeat medians, and whiskers show their range. All grids share a zero-based scale.</p>
+          </div>
+          <a class="study-link study-readback-download" href="./radeon-compiler-data.json" download>Download the six compiler reports <span aria-hidden="true">↓</span></a>
         </article>
       </section>
     </section>

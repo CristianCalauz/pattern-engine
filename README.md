@@ -80,6 +80,8 @@ cargo run --locked --release --bin crystal-bench -- --chamber --direct-boundary
 
 For native benchmarks on a specific GPU, set `WGPU_ADAPTER_NAME` to a unique part of its name, such as `AMD Radeon(TM) Graphics`, and set `WGPU_BACKEND` to `vulkan` or `dx12`. The name match is case-insensitive. The Radeon Direct3D 12 runs used `WGPU_DX12_COMPILER=Dxc`.
 
+The Radeon compiler study runs the same direct-boundary benchmark on Direct3D 12 with `WGPU_DX12_COMPILER` set to `Fxc` and `Dxc`. Keep the adapter and grid order fixed within each pair. Pass several grid sequences in one invocation to reuse its compiled pipelines. Pipeline creation happens before the timed samples. [Radeon compiler study](http://127.0.0.1:8080/paired-profile-study.html#radeon-compiler) · [Compiler reports](crystal-web/radeon-compiler-data.json)
+
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
 
 Open **Replay this comparison in the lab** in the batch overview to inspect the first recorded Radeon pair or choose **Run both settings**. The lab restores 160³ Halite at step 96, matches the recorded canvas and GPU-resident chart sizes, and records 30 slice inputs for each setting. Select a p95 timing to open its input in the timeline. [Guided batch replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay) · [Development log](docs/development-log.md#replaying-the-batch-comparison-from-the-case-study)
