@@ -128,6 +128,8 @@ The case study opens with a scheduling overview covering fixed and adaptive grow
 
 The scheduling overview links to a guided Halite replay. The lab pairs eight-step and Adaptive growth on the saved 160³ workload and shows both local runs beside the first archived Radeon repeat. Each p95 value opens its input in the timeline. [Guided batch replay](development-log.md#replaying-the-batch-comparison-from-the-case-study)
 
-**Showcase shared mineral growth.** Give portfolio readers a short path from the three-mineral chamber to the measurements that explain how the solver shares the grid.
+The shared chamber study connects the three-mineral render to the voxel stencil, matched growth trials, and Vulkan and Direct3D 12 results. It links back to the live chamber, its trial controls, and the browser benchmark. [Shared chamber study](development-log.md#showing-three-minerals-on-one-grid)
+
+**Show how the three-mineral field evolves.** Capture a repeatable progression from separate seeds to shared growth with a fixed camera and matched cutaways.
 
 Deployment is deferred during local development.

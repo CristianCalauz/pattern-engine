@@ -20,6 +20,7 @@ import { fitRenderBox, savedRenderSizes, sceneWidthLimit } from './render-sizing
 import { createTransportPlot } from './transport-profile.js';
 
 const el = id => document.getElementById(id);
+const pageOptions = new URLSearchParams(location.search);
 const view = el('view');
 const canvas = el('scene');
 const poster = el('poster');
@@ -139,6 +140,10 @@ const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 const warmSteps = 64;
 const restoreBatchSteps = 24;
 const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', mixed: 'mixed', chamber: 'mixed' };
+if (pageOptions.get('experiment') === 'chamber') {
+  mineral.value = 'chamber';
+  layout.value = layouts.chamber;
+}
 const minerals = {
   halite: {
     name: 'Halite', formula: 'NaCl', habit: 'Three perpendicular pairs of faces make up the cubic seed. The lattice view shows alternating sodium and chloride ions.',
@@ -849,7 +854,7 @@ function inspectBatchReplay(report, index) {
 }
 
 async function mountBatchReplay() {
-  if (new URLSearchParams(location.search).get('replay') !== 'halite-batches') return;
+  if (pageOptions.get('replay') !== 'halite-batches') return;
   batchReplayPanel.hidden = false;
   if (location.hash === '#batch-replay') batchReplayPanel.scrollIntoView({ block: 'start', behavior: 'instant' });
   batchReplayUi.status.textContent = 'Loading the archived comparison…';
@@ -1855,6 +1860,7 @@ function updateMaterial() {
   const shared = sharedChamber();
   const three = threeMinerals();
   document.documentElement.dataset.mineral = mineral.value;
+  el('shared-chamber-study').hidden = !three;
   el('mineral-tag').textContent = specimen.name;
   el('formula').textContent = specimen.formula;
   if (poster.getAttribute('src') !== specimen.poster) poster.src = specimen.poster;

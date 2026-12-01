@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a18">
-  <meta name="description" content="A WebGPU case study of halite growth, profiling kernels, and browser scheduling on GeForce and integrated Radeon graphics.">
+  <meta name="description" content="A GPU case study of shared mineral growth, halite profiling kernels, and browser scheduling on GeForce and integrated Radeon graphics.">
   <title>Profiling halite growth · Pattern Engine</title>
   <link rel="icon" href="./specimen.jpg" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
@@ -19,6 +19,7 @@
   <header class="site-bar wrap">
     <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Pattern Engine</a>
     <nav aria-label="Page sections">
+      <a href="#shared-chamber">Three minerals</a>
       <a href="#scheduling">Scheduling</a>
       <a href="#results">Results</a>
       <a href="#readback">Readback</a>
@@ -41,6 +42,69 @@
         <img src="./paired-profile-halite.jpg" alt="A rendered cluster of halite crystals with gold facets and deep grooves" width="468" height="468" fetchpriority="high">
         <figcaption>Halite on GeForce RTX <span>65³ grid · step 96</span></figcaption>
       </figure>
+    </section>
+
+    <section class="study-section" id="shared-chamber" aria-labelledby="shared-chamber-title">
+      <div class="study-section-heading">
+        <h2 id="shared-chamber-title">Three minerals,<br>one grid</h2>
+        <p>Cubic halite, rhombohedral calcite, and octahedral fluorite start from separate seeds. Each draws from its own dissolved supply. Growth changes how much space remains for liquid transport and solid growth in the same voxel.</p>
+      </div>
+      <div class="study-chamber-overview">
+        <figure class="study-specimen study-chamber-specimen">
+          <img src="./chamber.jpg" alt="The simulated chamber contains gold halite at the left, pale blue calcite at the right, and a violet fluorite crystal in front." width="974" height="547" loading="lazy">
+          <figcaption>
+            <span class="study-mineral-key study-halite">Halite</span>
+            <span class="study-mineral-key study-calcite">Calcite</span>
+            <span class="study-mineral-key study-fluorite">Fluorite</span>
+          </figcaption>
+        </figure>
+        <div class="study-chamber-model">
+          <h3>One update per voxel</h3>
+          <p>Three dissolved and solid pairs take 24 bytes per voxel. Each update uses the center and six face neighbors from the previous field and writes the three updated pairs to the next field. If attachment requests exceed the remaining capacity, each mineral gets a share proportional to its request.</p>
+          <p>A full 16 × 4 × 4 tile loads 256 interior voxels and 288 face neighbors. That comes to about 2.1 voxel loads per update compared with seven for the direct kernel, before GPU caching.</p>
+          <div class="study-actions">
+            <a class="study-link" href="./?experiment=chamber#lab">Open the three-mineral chamber <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </div>
+      <div class="study-chamber-measurements">
+        <article class="study-chart study-chamber-result" aria-labelledby="chamber-trials-title">
+          <h3 id="chamber-trials-title">Solid gained in 120 steps</h3>
+          <p>Each isolated control keeps the mineral’s seed and starting dissolved supply. The shared trial grows all three together.</p>
+          <table class="study-table">
+            <caption class="sr-only">Solid gains in model units for the 64³ chamber at 18° and dissolved levels of 0.64</caption>
+            <thead><tr><th scope="col">Mineral</th><th scope="col">Alone</th><th scope="col">Shared</th><th scope="col">Change</th></tr></thead>
+            <tbody>
+              <tr><th scope="row" class="study-halite">Halite</th><td>15,098.589</td><td>16,606.759</td><td>+9.99%</td></tr>
+              <tr><th scope="row" class="study-calcite">Calcite</th><td>4,482.279</td><td>4,424.013</td><td>−1.30%</td></tr>
+              <tr><th scope="row" class="study-fluorite">Fluorite</th><td>8,103.912</td><td>8,789.975</td><td>+8.47%</td></tr>
+            </tbody>
+          </table>
+          <p class="study-chart-note">64³ · 18° · 0.64 initial dissolved levels. The gains are in model units.</p>
+          <a class="study-link" href="./?experiment=chamber#competition">Run matched trials in the lab <span aria-hidden="true">↗</span></a>
+        </article>
+        <article class="study-chart study-chamber-result" aria-labelledby="chamber-kernel-title">
+          <h3 id="chamber-kernel-title">A faster face exchange on Vulkan</h3>
+          <p>Moving the same transport arithmetic into a WGSL helper cut the Vulkan GPU pass from 6.297 to 0.205 ms. Direct3D 12 changed from 0.272 to 0.266 ms on the same RTX 5070 Ti.</p>
+          <table class="study-table study-chamber-times">
+            <caption class="sr-only">Median GPU pass time in milliseconds with inline transport and a separate exchange helper</caption>
+            <thead><tr><th scope="col">Backend</th><th scope="col">Inline (ms)</th><th scope="col">Helper (ms)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Vulkan</th><td><span><meter value="6.297" max="7" aria-hidden="true"></meter>6.297</span></td><td><span><meter value="0.205" max="7" aria-hidden="true"></meter>0.205</span></td></tr>
+              <tr><th scope="row">Direct3D 12</th><td><span><meter value="0.272" max="7" aria-hidden="true"></meter>0.272</span></td><td><span><meter value="0.266" max="7" aria-hidden="true"></meter>0.266</span></td></tr>
+            </tbody>
+          </table>
+          <p class="study-chart-note">Pre-grown 64³ · direct 32 × 2 × 2 · 24 steps per sample. Medians from 11 native samples. Bars use a 0–7 ms scale.</p>
+          <a class="study-link" href="./?experiment=chamber#benchmark">Benchmark the direct and tiled kernels <span aria-hidden="true">↗</span></a>
+        </article>
+      </div>
+      <details class="study-chamber-method">
+        <summary>Reproduce the native measurements</summary>
+        <p>Run these commands from the repository. Set <code>WGPU_BACKEND</code> to <code>vulkan</code> or <code>dx12</code>. The Direct3D 12 measurements used <code>WGPU_DX12_COMPILER=Dxc</code>.</p>
+        <pre><code>cargo run --locked --release --bin crystal-bench -- --chamber --competition
+cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64</code></pre>
+      </details>
+      <a class="study-link study-readback-download" href="./shared-chamber-study-data.json" download>Download the native reports <span aria-hidden="true">↓</span></a>
     </section>
 
     <section class="study-section" id="scheduling" aria-labelledby="scheduling-title">

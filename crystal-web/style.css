@@ -83,6 +83,8 @@ h1 em { color: var(--amber); }
 .cool { --amber: #acd9fb; }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
+.chamber-study-link { flex-basis: 100%; padding: 3px 0 7px; }
+.chamber-study-link a { color: var(--mint); text-underline-offset: 0.2em; }
 .batch-replay {
   flex: 1 1 100%;
   min-width: 0;
