@@ -1838,3 +1838,11 @@ The RTX 5070 Ti ran three repeats per backend with a rotating grid order. Each p
 The coverage check fills the destination with NaNs before a one-step run and checks that every voxel contains finite mineral inventories afterward. All 18 measured grids passed coverage, CPU and inventory checks. Every split field matched its fully tiled field byte for byte. The largest absolute CPU error was `1.22e-6`, and the largest relative inventory drift was `4.64e-9`. A 12³ Vulkan run also passed with all work assigned to the boundary dispatch.
 
 Chrome checked the case-study table against the downloadable archive and verified the 320 px layout without WebGPU. The rebuilt browser package validated all three live boundary grids on the GeForce. The existing native padding control and all 18 Rust and 85 Deno tests passed.
+
+### Exploring the split dispatch
+
+The explorer switches between a single tiled workgroup and a cross-section of the split dispatch. The split view projects the aligned interior and the Z, Y, and X slabs in shader packing order. The map uses the regions’ actual voxel dimensions, and its grid lines mark tile boundaries. At 65³ it opens on Z = 63, where the X and Y slabs appear as thin strips. **Show outer layer** moves to Z = 64, which belongs entirely to the Z slab. [Split explorer](../crystal-web/index.html?workgroups=split&workgroup-grid=65#workgroups)
+
+The table compares full tiling with the split for the current grid. At 65³ the split divides its work between 1,024 tiled groups and 98 direct groups for the 12,481 boundary voxels. It models 644,423 loads per step compared with 786,080 for full tiling. At 63³ the split assigns 77,247 voxels to direct reads and models 63% more loads than full tiling. At 64³ both paths use the same tiled dispatch. The case study links directly to the 65³ split, and the explorer links back to the measured GPU pass times. [Native results](../crystal-web/paired-profile-study.html#direct-boundary)
+
+Two Deno tests check the counts against the native benchmark archive and verify that the projected regions cover each tested slice exactly once. Chrome checked all five grid presets, keyboard navigation between the case study and explorer, the original tiled diagram, and the 320 px layout without WebGPU. The live GeForce chamber benchmark and all 87 Deno tests passed.

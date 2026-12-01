@@ -5,6 +5,9 @@ const volume = ([x, y, z]) => x * y * z;
 const tileLanes = volume(tiledShape);
 const [width, height, depth] = tiledShape;
 const faceLoads = 2 * (width * height + width * depth + height * depth);
+const tiledLoads = tileLanes + faceLoads;
+const directLoads = 7;
+const boundaryLanes = 128;
 
 function dispatch(grid, shape) {
   const groups = shape.map((span) => Math.ceil(grid / span));
@@ -18,8 +21,53 @@ export function growthDispatch(grid) {
   const tiled = dispatch(grid, tiledShape);
   return {
     updates,
-    direct: { ...direct, loads: updates * 7 },
-    tiled: { ...tiled, loads: tiled.total * (tileLanes + faceLoads) },
+    direct: { ...direct, loads: updates * directLoads },
+    tiled: { ...tiled, loads: tiled.total * tiledLoads },
+  };
+}
+
+export function splitGrowthDispatch(grid) {
+  const interiorGroups = tiledShape.map((span) => Math.floor(grid / span));
+  const [x, y, z] = interiorGroups.map((count, axis) =>
+    count * tiledShape[axis]
+  );
+  // Match the disjoint slabs in chamber_boundary.wgsl, in packing order.
+  const regions = [
+    { id: 'interior', origin: [0, 0, 0], size: [x, y, z] },
+    { id: 'z', origin: [0, 0, z], size: [grid, grid, grid - z] },
+    { id: 'y', origin: [0, y, 0], size: [grid, grid - y, z] },
+    { id: 'x', origin: [x, 0, 0], size: [grid - x, y, z] },
+  ].map((region) => ({ ...region, voxels: volume(region.size) }));
+  const tiles = volume(interiorGroups);
+  const interiorVoxels = regions[0].voxels;
+  const boundaryVoxels = grid ** 3 - interiorVoxels;
+  const boundaryGroups = Math.ceil(boundaryVoxels / boundaryLanes);
+  return {
+    interiorGroups,
+    boundaryGroups,
+    boundaryVoxels,
+    regions,
+    dispatches: Number(tiles > 0) + Number(boundaryGroups > 0),
+    total: tiles + boundaryGroups,
+    lanes: interiorVoxels + boundaryGroups * boundaryLanes,
+    loads: tiles * tiledLoads + boundaryVoxels * directLoads,
+  };
+}
+
+export function splitGrowthSlice(regions, axis, layer) {
+  const [horizontal, vertical] = [0, 1, 2].filter((index) => index !== axis);
+  return {
+    horizontal,
+    vertical,
+    regions: regions.filter(({ origin, size, voxels }) =>
+      voxels > 0 && layer >= origin[axis] && layer < origin[axis] + size[axis]
+    ).map(({ id, origin, size }) => ({
+      id,
+      x: origin[horizontal],
+      y: origin[vertical],
+      width: size[horizontal],
+      height: size[vertical],
+    })),
   };
 }
 

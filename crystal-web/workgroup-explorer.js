@@ -1,5 +1,7 @@
 import {
   growthDispatch,
+  splitGrowthDispatch,
+  splitGrowthSlice,
   tiledShape,
   tiledWorkgroupSlice,
 } from './growth-workgroups.js';
@@ -10,10 +12,28 @@ const group = el('workgroup-position');
 const layer = el('workgroup-layer');
 const plate = el('workgroup-plate');
 const counts = el('workgroup-counts');
+const tileView = el('workgroup-view-tile');
+const splitView = el('workgroup-view-split');
+const splitAxis = el('workgroup-split-axis');
+const splitLayer = el('workgroup-split-layer');
+const splitEdge = el('workgroup-split-edge');
+const splitPlane = el('workgroup-split-plane');
+const splitKey = el('workgroup-split-key');
 const whole = new Intl.NumberFormat('en');
 const ratio = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
+const percent = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 const shapeLabel = (axes) => axes.join('×');
 const coordinate = (axes) => '(' + axes.join(', ') + ')';
+const axes = ['X', 'Y', 'Z'];
+const splitNames = {
+  interior: 'Tiled interior',
+  z: 'Z slab',
+  y: 'Y slab',
+  x: 'X slab',
+};
+let isSplit;
+let splitGrid;
+let splitPlan;
 const names = {
   update: ['update', 'updates'],
   overhang: ['staged-only lane', 'staged-only lanes'],
@@ -23,16 +43,19 @@ const names = {
 
 function renderDispatch() {
   const { direct, tiled, updates } = growthDispatch(Number(grid.value));
-  const rows = [
+  fillCounts(counts, [
     [direct, tiled].map(({ shape }) => shapeLabel(shape)),
     [direct, tiled].map(({ total }) => whole.format(total)),
     [whole.format(updates), whole.format(updates)],
     [direct, tiled].map(({ lanes }) => whole.format(lanes - updates)),
     [direct, tiled].map(({ loads }) => whole.format(loads)),
     [direct, tiled].map(({ loads }) => ratio.format(loads / updates)),
-  ];
+  ]);
+}
+
+function fillCounts(table, rows) {
   for (const [index, values] of rows.entries()) {
-    const cells = counts.rows[index].cells;
+    const cells = table.rows[index].cells;
     for (const [column, value] of values.entries()) {
       cells[column + 1].textContent = value;
     }
@@ -80,17 +103,158 @@ function renderTile() {
     `The group stages ${lanes} interior and ${faceLoads} face samples before its barrier.`;
 }
 
+function lastTiledLayer() {
+  return Math.max(0, splitPlan.regions[0].size[Number(splitAxis.value)] - 1);
+}
+
+function resetSplitLayer() {
+  splitLayer.max = String(splitGrid - 1);
+  splitLayer.value = String(lastTiledLayer());
+}
+
+function renderSplitSlice() {
+  const axis = Number(splitAxis.value);
+  const index = Number(splitLayer.value);
+  const { horizontal, vertical, regions } = splitGrowthSlice(
+    splitPlan.regions,
+    axis,
+    index,
+  );
+  const label = `${axes[axis]} = ${index}`;
+  el('workgroup-split-layer-value').textContent = label;
+  splitLayer.setAttribute('aria-valuetext', `${axes[axis]} layer ${index}`);
+  el('workgroup-split-horizontal').textContent = `${axes[horizontal]} →`;
+  el('workgroup-split-vertical').textContent = `↑ ${axes[vertical]}`;
+
+  const scale = (value) => `${100 * value / splitGrid}%`;
+  const areas = regions.map(({ id, x, y, width, height }) => {
+    const area = document.createElement('span');
+    area.dataset.region = id;
+    area.style.left = scale(x);
+    area.style.bottom = scale(y);
+    area.style.width = scale(width);
+    area.style.height = scale(height);
+    area.title = `${splitNames[id]} · ${
+      whole.format(width * height)
+    } voxels in this layer`;
+    if (id === 'interior') {
+      area.style.setProperty(
+        '--tile-width',
+        `${100 * tiledShape[horizontal] / width}%`,
+      );
+      area.style.setProperty(
+        '--tile-height',
+        `${100 * tiledShape[vertical] / height}%`,
+      );
+    }
+    return area;
+  });
+  splitPlane.replaceChildren(...areas);
+  const sliceCounts = regions.map(({ id, width, height }) =>
+    `${splitNames[id]} ${whole.format(width * height)} voxels`
+  );
+  splitPlane.setAttribute(
+    'aria-label',
+    `${label} cross-section. ${sliceCounts.join(', ')}.`,
+  );
+  splitEdge.hidden = lastTiledLayer() === splitGrid - 1;
+  splitEdge.textContent = index === splitGrid - 1
+    ? 'Show last tiled layer'
+    : 'Show outer layer';
+}
+
+function renderSplitDispatch() {
+  const { tiled, updates } = growthDispatch(splitGrid);
+  const {
+    boundaryGroups,
+    boundaryVoxels,
+    dispatches,
+    lanes,
+    loads,
+    regions,
+    total,
+  } = splitPlan;
+  fillCounts(el('workgroup-split-counts'), [
+    [1, dispatches].map(whole.format),
+    [tiled.total, total].map(whole.format),
+    [tiled.lanes - updates, lanes - updates].map(whole.format),
+    [tiled.loads, loads].map(whole.format),
+    [tiled.loads / updates, loads / updates].map(ratio.format),
+  ]);
+  const tiles = total - boundaryGroups;
+  el('workgroup-split-groups').textContent = boundaryGroups
+    ? `${whole.format(tiles)} tiled groups · ${
+      whole.format(boundaryGroups)
+    } direct groups for ${whole.format(boundaryVoxels)} boundary voxels`
+    : `${whole.format(tiles)} tiled groups cover the grid.`;
+  const difference = loads - tiled.loads;
+  el('workgroup-split-summary').textContent = difference
+    ? `${percent.format(100 * Math.abs(difference) / tiled.loads)}% ${
+      difference < 0 ? 'fewer' : 'more'
+    } modeled loads with the split.`
+    : 'Both paths have the same modeled loads.';
+  splitKey.replaceChildren(...regions.map(({ id, voxels }) => {
+    const item = document.createElement('li');
+    item.dataset.region = id;
+    const count = document.createElement('strong');
+    count.textContent = whole.format(voxels);
+    item.append(splitNames[id] + ' ', count);
+    return item;
+  }));
+}
+
+function renderGrid() {
+  if (isSplit) {
+    const size = Number(grid.value);
+    if (splitGrid !== size) {
+      splitGrid = size;
+      splitPlan = splitGrowthDispatch(size);
+      resetSplitLayer();
+      renderSplitDispatch();
+    }
+    renderSplitSlice();
+  } else {
+    renderDispatch();
+    renderTile();
+  }
+}
+
+function showView(split) {
+  isSplit = split;
+  tileView.setAttribute('aria-pressed', String(!split));
+  splitView.setAttribute('aria-pressed', String(split));
+  el('workgroup-tile-view').hidden = split;
+  el('workgroup-split-view').hidden = !split;
+  el('workgroup-position-control').hidden = split;
+  el('workgroup-layer-control').hidden = split;
+  renderGrid();
+}
+
 const depth = tiledShape[2];
 layer.add(new Option('−Z face', -1));
 for (let z = 0; z < depth; z++) layer.add(new Option('Z = ' + z, z));
 layer.add(new Option('+Z face', depth));
 layer.value = '0';
-grid.addEventListener('change', () => {
-  renderDispatch();
-  renderTile();
-});
+grid.addEventListener('change', renderGrid);
+tileView.addEventListener('click', () => showView(false));
+splitView.addEventListener('click', () => showView(true));
 group.addEventListener('change', renderTile);
 layer.addEventListener('change', renderTile);
-renderDispatch();
-renderTile();
+splitAxis.addEventListener('change', () => {
+  resetSplitLayer();
+  renderSplitSlice();
+});
+splitLayer.addEventListener('input', renderSplitSlice);
+splitEdge.addEventListener('click', () => {
+  splitLayer.value = Number(splitLayer.value) === splitGrid - 1
+    ? lastTiledLayer()
+    : splitGrid - 1;
+  renderSplitSlice();
+});
+const options = new URLSearchParams(location.search);
+const requestedGrid = options.get('workgroup-grid');
+if ([...grid.options].some((option) => option.value === requestedGrid)) {
+  grid.value = requestedGrid;
+}
+showView(options.get('workgroups') === 'split');
 el('workgroup-explorer').hidden = false;

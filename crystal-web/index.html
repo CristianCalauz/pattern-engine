@@ -853,29 +853,35 @@
       </div>
       <section id="workgroups" class="panel workgroup-panel" aria-labelledby="workgroup-title">
         <h3 id="workgroup-title">Inspect a GPU workgroup</h3>
-        <p>Choose a slice of the shared-memory tile and compare loads for one growth step across the full grid.</p>
+        <p>Inspect a shared-memory tile or see how the split dispatch covers the chamber.</p>
         <div id="workgroup-explorer" hidden>
-          <div class="workgroup-options">
-            <label for="workgroup-grid">Grid edge
-              <select id="workgroup-grid">
-                <option value="33">33³</option>
-                <option value="63">63³</option>
-                <option value="64" selected>64³</option>
-                <option value="65">65³</option>
-                <option value="96">96³</option>
-              </select>
-            </label>
-            <label for="workgroup-position">Tiled workgroup
-              <select id="workgroup-position">
-                <option value="first">Near corner</option>
-                <option value="last" selected>Far corner</option>
-              </select>
-            </label>
-            <label for="workgroup-layer">Local slice
-              <select id="workgroup-layer"></select>
-            </label>
+          <div class="workgroup-toolbar">
+            <div class="modes" role="group" aria-label="Workgroup view">
+              <button type="button" id="workgroup-view-tile" aria-pressed="true" aria-controls="workgroup-tile-view">Tiled workgroup</button>
+              <button type="button" id="workgroup-view-split" aria-pressed="false" aria-controls="workgroup-split-view">Split dispatch</button>
+            </div>
+            <div class="workgroup-options">
+              <label for="workgroup-grid">Grid edge
+                <select id="workgroup-grid">
+                  <option value="33">33³</option>
+                  <option value="63">63³</option>
+                  <option value="64" selected>64³</option>
+                  <option value="65">65³</option>
+                  <option value="96">96³</option>
+                </select>
+              </label>
+              <label for="workgroup-position" id="workgroup-position-control">Tiled workgroup
+                <select id="workgroup-position">
+                  <option value="first">Near corner</option>
+                  <option value="last" selected>Far corner</option>
+                </select>
+              </label>
+              <label for="workgroup-layer" id="workgroup-layer-control">Local slice
+                <select id="workgroup-layer"></select>
+              </label>
+            </div>
           </div>
-          <div class="workgroup-layout">
+          <div class="workgroup-layout" id="workgroup-tile-view">
             <figure class="workgroup-diagram">
               <figcaption>
                 <h4>Tiled shared memory</h4>
@@ -906,6 +912,49 @@
               </table>
               <p>The counts model each voxel request before caching, including repeated reads at clamped edges. Use the benchmark above to measure elapsed time on your GPU.</p>
               <a href="./paired-profile-study.html#growth-boundary">Compare recorded GPU timings at 63³, 64³, and 65³ <span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
+          <div class="workgroup-layout" id="workgroup-split-view" hidden>
+            <figure class="workgroup-diagram">
+              <figcaption><h4>Chamber cross-section</h4></figcaption>
+              <div class="workgroup-slice-controls">
+                <label for="workgroup-split-axis">Slice axis
+                  <select id="workgroup-split-axis">
+                    <option value="0">X</option>
+                    <option value="1">Y</option>
+                    <option value="2" selected>Z</option>
+                  </select>
+                </label>
+                <label for="workgroup-split-layer">
+                  <span>Layer <output id="workgroup-split-layer-value" for="workgroup-split-layer" aria-hidden="true"></output></span>
+                  <input id="workgroup-split-layer" type="range" min="0" max="63" step="1" value="63">
+                </label>
+                <button type="button" id="workgroup-split-edge" hidden>Show outer layer</button>
+              </div>
+              <div class="workgroup-projection">
+                <span id="workgroup-split-vertical" aria-hidden="true"></span>
+                <div id="workgroup-split-plane" class="workgroup-split-plane" role="img"></div>
+                <span id="workgroup-split-horizontal" aria-hidden="true"></span>
+              </div>
+              <p class="workgroup-key-label" id="workgroup-split-key-label">Voxels in the full grid</p>
+              <ul class="workgroup-key workgroup-split-key" id="workgroup-split-key" aria-labelledby="workgroup-split-key-label"></ul>
+            </figure>
+            <div class="workgroup-dispatch">
+              <h4 id="workgroup-split-title">Whole-grid dispatch</h4>
+              <p id="workgroup-split-groups"></p>
+              <table aria-labelledby="workgroup-split-title">
+                <thead><tr><th scope="col">Per growth step</th><th scope="col">Full tiled</th><th scope="col">Split</th></tr></thead>
+                <tbody id="workgroup-split-counts">
+                  <tr><th scope="row">Dispatches</th><td></td><td></td></tr>
+                  <tr><th scope="row">Workgroups</th><td></td><td></td></tr>
+                  <tr><th scope="row">Lanes without updates</th><td></td><td></td></tr>
+                  <tr><th scope="row">Voxel loads</th><td></td><td></td></tr>
+                  <tr><th scope="row">Loads per update</th><td></td><td></td></tr>
+                </tbody>
+              </table>
+              <p id="workgroup-split-summary" role="status"></p>
+              <p>The model counts voxel requests before caching. The benchmark measures GPU pass time at 63³, 64³, and 65³.</p>
+              <a href="./paired-profile-study.html#direct-boundary">Compare measured GPU timings <span aria-hidden="true">↗</span></a>
             </div>
           </div>
         </div>

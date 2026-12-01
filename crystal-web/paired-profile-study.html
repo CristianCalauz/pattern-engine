@@ -207,7 +207,10 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             </tbody>
           </table>
           <p class="study-chart-note">RTX 5070 Ti · 24-step GPU pass in milliseconds · median of three repeat medians. At 64³, the split path uses the same dispatch as full tiling. Every split output matched the fully tiled output byte for byte.</p>
-          <a class="study-link study-readback-download" href="./direct-boundary-data.json" download>Download the split benchmark reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions">
+            <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=65#workgroups">Explore the split at 65³ <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="./direct-boundary-data.json" download>Download the split benchmark reports <span aria-hidden="true">↓</span></a>
+          </div>
         </article>
       </section>
     </section>

@@ -146,6 +146,8 @@ The native padding control keeps the 64³ field and shaders fixed while dispatch
 
 The native split path tiles the aligned interior and packs the remaining voxels into one direct dispatch. The case study compares it with both original paths on pre-grown 63³, 64³, and 65³ fields. [Direct boundary pass](development-log.md#comparing-a-direct-boundary-pass)
 
-**Show the split in the workgroup explorer.** Visualize the aligned interior and three boundary slabs for the selected grid. Compare their modeled work with full tiling and link to the measured GPU timings.
+The workgroup explorer shows the split dispatch on X, Y, and Z slices. It compares the launch counts and modeled voxel loads with full tiling and links to the native benchmark. [Split dispatch explorer](development-log.md#exploring-the-split-dispatch)
+
+**Measure the split on integrated Radeon.** Run the same pre-grown native workloads on the integrated GPU and compare the split with full direct and full tiled growth.
 
 Deployment is deferred during local development.
