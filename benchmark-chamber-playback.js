@@ -1,0 +1,424 @@
+import { withBenchmarkChrome } from './benchmark-chrome.js';
+import { playbackSlicePlan } from './crystal-web/playback-capture.js';
+import {
+  chamberPlaybackOrder,
+  chamberPlaybackRepeats,
+  chamberPlaybackWorkload,
+  scoreChamberPlaybackRun,
+} from './crystal-web/live-dispatch.js';
+
+const [chrome, adapter, repeatArg, selection, ...extra] = Deno.args;
+const repeat = Number(repeatArg);
+if (
+  !chrome || !adapter?.trim() || !chamberPlaybackRepeats.includes(repeat) ||
+  (selection && !/^--adapter-luid=-?\d+,\d+$/.test(selection)) || extra.length
+) {
+  throw new Error(
+    'Usage: benchmark-chamber-playback.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW]',
+  );
+}
+
+const flags = selection
+  ? [
+    '--use-angle=d3d11',
+    selection.replace('--adapter-luid=', '--use-adapter-luid='),
+  ]
+  : [];
+
+function captureAdapter(edge) {
+  globalThis.profileBenchmarkGridEdge = edge;
+  if (!navigator.gpu) return;
+  const requestAdapter = GPU.prototype.requestAdapter;
+  GPU.prototype.requestAdapter = async function (...args) {
+    const selected = await requestAdapter.apply(this, args);
+    if (selected) {
+      const { vendor, architecture, description, isFallbackAdapter } =
+        selected.info;
+      const info = { vendor, architecture, description, isFallbackAdapter };
+      if (
+        globalThis.chamberPlaybackAdapter &&
+        JSON.stringify(globalThis.chamberPlaybackAdapter) !==
+          JSON.stringify(info)
+      ) throw new Error('The browser changed WebGPU adapters during playback.');
+      globalThis.chamberPlaybackAdapter = info;
+    }
+    return selected;
+  };
+}
+
+async function measure(workload, plan, order) {
+  if (document.readyState === 'loading') {
+    await new Promise((resolve) =>
+      document.addEventListener('DOMContentLoaded', resolve, { once: true })
+    );
+  }
+  const el = (id) => document.getElementById(id);
+  const view = el('view');
+  const play = el('play');
+  const select = el('chamber-playback');
+  const slider = el('slice');
+  const step = () => Number(el('step').value.replaceAll(',', ''));
+  const isPlaying = () => play.getAttribute('aria-pressed') === 'true';
+  const pause = () => {
+    if (isPlaying()) play.click();
+  };
+  const ready = async (predicate, description) => {
+    const deadline = performance.now() + 15000;
+    while (performance.now() < deadline) {
+      if (predicate()) return;
+      if (!el('view-error').hidden) {
+        throw new Error(el('view-error').textContent);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error('Timed out waiting for ' + description);
+  };
+  await ready(
+    () => !el('scene').hidden && !select.disabled,
+    'the live chamber',
+  );
+
+  const { Lab, create_lab } = await import('/pkg/pattern_engine.js');
+  const {
+    start_step: startStep,
+    window_ms: windowMs,
+    viewport_px: [width, height],
+    grid_edge: edge,
+    dissolved_levels: [halite, calcite, fluorite],
+    rotation_degrees: rotation,
+    start_slice_percent: startSlice,
+    steps_per_growth_frame: batch,
+    cut_mode: cut,
+    camera: { yaw, pitch, distance },
+  } = workload;
+  const canvas = el('scene');
+  const setSlice = (percent) => {
+    slider.value = String(percent);
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  pause();
+  Object.assign(view.style, {
+    width: width + 'px',
+    height: height + 'px',
+    aspectRatio: 'auto',
+  });
+  view.scrollIntoView({ block: 'start', behavior: 'instant' });
+  el('cut').click();
+  setSlice(startSlice);
+
+  const frame = Lab.prototype.frame;
+  const wait = Lab.prototype.wait_for_frame;
+  const prepare = Lab.prototype.prepare_chamber_frame_tiling;
+  let active;
+  let inFlight;
+  let submitted;
+  let recording;
+  let warming;
+  let tiled_preparation_ms;
+  let preparationCount = 0;
+  const captures = [];
+
+  Lab.prototype.prepare_chamber_frame_tiling = async function () {
+    const started = performance.now();
+    await prepare.call(this);
+    tiled_preparation_ms = performance.now() - started;
+    preparationCount++;
+  };
+  Lab.prototype.frame = function (...args) {
+    const started = performance.now();
+    const run = recording;
+    if (run && started - run.started >= windowMs) {
+      run.stop();
+      return false;
+    }
+    if (run) {
+      const [
+        steps,
+        frameYaw,
+        framePitch,
+        frameDistance,
+        cutMode,
+        slice,
+        trial,
+        difference,
+      ] = args;
+      if (
+        (steps > 0 &&
+          (steps !== batch ||
+            Boolean(args[16]) !== (run.path === 'fast-tiled'))) ||
+        cutMode !== cut || trial !== undefined || difference !== undefined ||
+        frameYaw !== yaw || framePitch !== pitch ||
+        frameDistance !== distance ||
+        Math.round(slice * 100) !== Number(slider.value) ||
+        canvas.width !== width || canvas.height !== height
+      ) {
+        run.fail(
+          new Error(
+            'The live frame did not use the requested workload or dispatch.',
+          ),
+        );
+        return false;
+      }
+      args[14] = true;
+    }
+    if (!frame.apply(this, args)) return false;
+    active = this;
+    const sample = { steps: args[0] };
+    if (run) {
+      sample.run = run;
+      sample.started_ms = started - run.started;
+      sample.submitted_ms = this.frame_submitted_ms() - run.started;
+      sample.input = run.pending;
+      run.pending = null;
+    }
+    submitted = sample;
+    return true;
+  };
+  Lab.prototype.wait_for_frame = function () {
+    const result = wait.call(this);
+    const sample = submitted;
+    submitted = undefined;
+    const completed = result.then(() => {
+      const at = performance.now();
+      if (sample?.run) {
+        const { run, ...trace } = sample;
+        run.frames.push({ ...trace, ready_ms: at - run.started });
+      }
+      if (warming && sample?.steps) {
+        warming.step += sample.steps;
+        if (warming.step >= startStep) {
+          pause();
+          warming = undefined;
+        }
+      }
+    }, (error) => recording?.fail(error));
+    inFlight = completed;
+    completed.then(() => {
+      if (inFlight === completed) inFlight = undefined;
+    });
+    return result;
+  };
+
+  function record(path) {
+    const started = performance.now();
+    let inputTimer;
+    let endTimer;
+    let animation;
+    return new Promise((resolve, reject) => {
+      const run = recording = {
+        path,
+        started,
+        frames: [],
+        inputs: [],
+        pending: null,
+        animation_callbacks: 0,
+        stop() {
+          cleanup();
+          Promise.resolve(inFlight).then(() => resolve(run), reject);
+        },
+        fail(error) {
+          cleanup();
+          reject(error);
+        },
+      };
+      function cleanup() {
+        if (recording === run) recording = undefined;
+        clearTimeout(inputTimer);
+        clearTimeout(endTimer);
+        cancelAnimationFrame(animation);
+        pause();
+      }
+      function nextInput(index) {
+        const expected = plan[index];
+        if (!expected) return;
+        const delay = expected.scheduled_ms - (performance.now() - started);
+        inputTimer = setTimeout(() => {
+          const input_ms = performance.now() - started;
+          if (input_ms < expected.scheduled_ms) return nextInput(index);
+          if (input_ms >= windowMs) return;
+          run.inputs.push({ ...expected, input_ms });
+          run.pending = index;
+          setSlice(expected.slice_percent);
+          nextInput(index + 1);
+        }, Math.ceil(Math.max(0, delay)));
+      }
+      function observe(now) {
+        if (now - started >= windowMs) return;
+        run.animation_callbacks++;
+        animation = requestAnimationFrame(observe);
+      }
+      function end() {
+        const remaining = windowMs - (performance.now() - started);
+        if (remaining > 0) endTimer = setTimeout(end, Math.ceil(remaining));
+        else run.stop();
+      }
+      animation = requestAnimationFrame(observe);
+      nextInput(0);
+      endTimer = setTimeout(end, windowMs);
+      play.click();
+    });
+  }
+
+  let control;
+  try {
+    await ready(
+      () =>
+        active?.grid_edge() === edge && canvas.width === width &&
+        canvas.height === height,
+      'the fixed canvas and chamber grid',
+    );
+    for (const path of order) {
+      select.value = path;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await ready(() => !select.disabled, 'the selected playback mode');
+      if (select.value !== path) {
+        throw new Error(el('chamber-playback-status').textContent);
+      }
+      el('reset').click();
+      setSlice(startSlice);
+      await ready(() => step() === 0 && !inFlight, 'the seeded chamber');
+
+      warming = { step: 0 };
+      play.click();
+      await ready(
+        () => !warming && !inFlight && step() === startStep,
+        'live growth to the start step',
+      );
+      const start = await active.chamber_calibration_state();
+      let start_sha256;
+      try {
+        start_sha256 = start.field_sha256();
+      } finally {
+        start.free();
+      }
+
+      const { frames, inputs, animation_callbacks } = await record(path);
+      const endStep = startStep +
+        frames.reduce((sum, { steps }) => sum + steps, 0);
+      await ready(
+        () => !inFlight && step() === endStep && !isPlaying(),
+        'the final rendered field',
+      );
+      const final = await active.chamber_calibration_state();
+      captures.push({
+        path,
+        start_sha256,
+        frames,
+        inputs,
+        animation_callbacks,
+        endStep,
+        final,
+      });
+    }
+    if (preparationCount !== 1) {
+      throw new Error('Expected the live tiled pipeline to prepare once.');
+    }
+    const reference = document.createElement('canvas');
+    reference.width = reference.height = 16;
+    control = await create_lab(
+      reference,
+      halite,
+      rotation,
+      'mixed',
+      'chamber',
+      calcite,
+      fluorite,
+      edge,
+    );
+    const measurements = [];
+    for (const { final, endStep, ...trace } of captures) {
+      control.reset(halite, rotation, 'mixed', 'chamber', calcite, fluorite);
+      for (let remaining = endStep; remaining > 0;) {
+        const steps = Math.min(remaining, 64);
+        await control.advance_chamber(steps);
+        remaining -= steps;
+      }
+      const expected = await control.chamber_calibration_state();
+      try {
+        measurements.push({
+          ...trace,
+          final_field: {
+            step: endStep,
+            field_sha256: final.field_sha256(),
+            direct_reference_sha256: expected.field_sha256(),
+            max_error_vs_direct: final.max_difference(expected),
+            max_relative_inventory_drift: final.max_inventory_drift,
+          },
+        });
+      } finally {
+        expected.free();
+      }
+    }
+    return {
+      measurements,
+      tiled_preparation_ms,
+      adapterInfo: globalThis.chamberPlaybackAdapter,
+    };
+  } finally {
+    pause();
+    Lab.prototype.frame = frame;
+    Lab.prototype.wait_for_frame = wait;
+    Lab.prototype.prepare_chamber_frame_tiling = prepare;
+    control?.free();
+    for (const { final } of captures) final.free();
+  }
+}
+
+const report = await withBenchmarkChrome(chrome, flags, async (send) => {
+  await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 960,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(${captureAdapter})(${chamberPlaybackWorkload.grid_edge});`,
+  });
+  const { errorText } = await send('Page.navigate', {
+    url: 'http://127.0.0.1:8080/?experiment=chamber#lab',
+  });
+  if (errorText) {
+    throw new Error('Start the local lab server first. ' + errorText);
+  }
+  const order = chamberPlaybackOrder(repeat);
+  console.error(`Repeat ${repeat} · ${adapter} · ${order.join(' then ')}`);
+  const { result, exceptionDetails } = await send('Runtime.evaluate', {
+    expression: `(${measure})(${JSON.stringify(chamberPlaybackWorkload)}, ${
+      JSON.stringify(playbackSlicePlan('burst'))
+    }, ${JSON.stringify(order)})`,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (exceptionDetails) {
+    throw new Error(
+      exceptionDetails.exception?.description ?? exceptionDetails.text,
+    );
+  }
+  const { adapterInfo, ...data } = result.value;
+  if (!adapterInfo?.vendor || adapterInfo.isFallbackAdapter) {
+    throw new Error('A hardware WebGPU adapter is required.');
+  }
+  const { product } = await send('Browser.getVersion');
+  const run = {
+    environment: { chrome: product, adapter: adapterInfo, chrome_flags: flags },
+    adapter,
+    repeat,
+    workload: chamberPlaybackWorkload,
+    ...data,
+  };
+  const scores = scoreChamberPlaybackRun(run);
+  for (const path of order) {
+    const { throughput, sliceP95, animationHz } = scores[path];
+    console.error(
+      `${path} · ${throughput.toFixed(1)} steps/s · ${
+        sliceP95.toFixed(1)
+      } ms p95 slice · ${animationHz.toFixed(1)} animation callbacks/s`,
+    );
+  }
+  return run;
+});
+console.log(JSON.stringify(report, null, 2));

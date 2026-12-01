@@ -108,6 +108,14 @@ deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-
 
 Append `--sweep` for a fixed 120 Hz replay with 40, 24, and 0 ms minimum growth gaps at 720 × 504. A fourth condition repeats the 0 ms gap at 1080 × 756. Repeats `1` through `4` balance both condition and dispatch order. The report includes completed growth, submitted frame timings, and the render ticks that were busy or missed. [Cadence and framebuffer study](http://127.0.0.1:8080/paired-profile-study.html#live-dispatch-sweep) · [Raw sweep traces](crystal-web/live-dispatch-sweep-data.json)
 
+In the three-mineral lab, choose **Fast · direct** or **Fast · tiled** under **Chamber playback** to grow at every available animation frame. Both modes advance two steps at a time and wait for the previous frame to complete. The tiled pipeline is prepared on its first selection. The playback meter counts completed steps and batches. [Open the chamber](http://127.0.0.1:8080/?experiment=chamber#lab) · [Live playback comparison](http://127.0.0.1:8080/paired-profile-study.html#chamber-playback-study)
+
+Use the live runner with repeats `1` through `6` to replay the same slice sequence in all three modes through the lab controls. The runner uses a 63³ field, a 720 × 504 cutaway, and Chrome’s animation callbacks. It records the callback rate and checks each final field against direct replay.
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-chamber-playback.js "/path/to/chrome" "Adapter name" 1
+```
+
 Select the three-mineral chamber and choose **Split dispatch** under **Benchmark paths** to run the three GPU paths in the lab. This mode starts at step 96 and times eleven samples per path. The bench shows the tiled and boundary pipeline preparation, the number of boundary voxels, and whether the split field matched full tiling byte for byte. [Open the live split benchmark](http://127.0.0.1:8080/?benchmark=split#benchmark)
 
 The native dispatch-padding control keeps the 64³ field fixed and launches the workgroup counts for 65³. Each extra group covers only out-of-bounds coordinates. Direct lanes return before reading the field. Tiled lanes still stage their clamped reads and meet at the barrier before returning. Each padded output must match the normal output byte for byte, and both must pass the scalar and inventory checks. Set `WGPU_BACKEND` to `vulkan` or `dx12`. The Direct3D 12 reports used `WGPU_DX12_COMPILER=Dxc` with `dxcompiler.dll` available on the path. [Native control results](http://127.0.0.1:8080/paired-profile-study.html#dispatch-padding) · [Native reports](crystal-web/dispatch-padding-data.json)

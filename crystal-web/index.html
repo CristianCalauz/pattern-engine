@@ -677,6 +677,12 @@
             <button type="button" id="play" class="primary" aria-pressed="false">Play</button>
             <button type="button" id="reset">Restart</button>
           </div>
+          <div class="control" id="chamber-playback-control" hidden>
+            <label for="chamber-playback">Chamber playback</label>
+            <select id="chamber-playback" aria-describedby="chamber-playback-hint"></select>
+            <p id="chamber-playback-hint">Fast modes can grow at every available frame. <a href="./paired-profile-study.html#chamber-playback-study">Compare playback modes</a></p>
+            <p id="chamber-playback-status" role="status" hidden></p>
+          </div>
           <div class="control" id="growth-batch-control">
             <label for="growth-batch">Steps per submission</label>
             <select id="growth-batch">

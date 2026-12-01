@@ -200,6 +200,8 @@ With the 63³ cutaway rendering and 72 slice requests, both paths delivered a me
 
 The fixed 120 Hz sweep reached 48 and 80 steps/s at the paced settings. At the 0 ms growth gap on Radeon, tiling added a median paired 9.3 steps/s at 720 × 504 and 4.0 at 1080 × 756. The larger canvas cost 32–38 steps/s on Radeon. GeForce stayed near the 240 steps/s schedule ceiling at both sizes. [Cadence and framebuffer study](development-log.md#measuring-dispatch-at-higher-growth-rates)
 
-**Prototype faster chamber playback in the lab.** Compare the interactive animation loop with the fixed-clock replay and expose the throughput and slice-response tradeoff at the faster cadence.
+The live chamber offers Standard, Fast direct, and Fast tiled playback, with a completed-growth meter. In six matched sessions per adapter, fast playback raised median growth from about 47 steps/s to 342–351 on GeForce and 168–187 on Radeon. The case study records slice latency and the browser’s changing animation callback rate. [Live chamber playback study](development-log.md#prototyping-faster-chamber-playback)
+
+**Compare faster playback at two framebuffer sizes.** Match the same slice requests across the live runs and measure throughput, completed inputs, and the response time of requests completed in both runs.
 
 Deployment is deferred during local development.

@@ -2285,3 +2285,24 @@ The 40 and 24 ms gaps reached medians of 48 and 80 steps/s with both dispatches 
 Tiled throughput led in all four Radeon sessions at 720 × 504 and in three at 1080 × 756. On Radeon, enlarging the framebuffer cost a median paired 32.2 steps/s with direct dispatch and 37.5 with tiling. It also increased the share of busy ticks by 13.4 and 15.7 percentage points, respectively. GeForce stayed within 3 steps/s of the scheduled ceiling in the four fastest-cadence medians. Median missed ticks were zero in every condition and dispatch. All 64 final fields matched direct replay byte for byte at their ending steps. Maximum relative inventory drift was 2.97 × 10⁻⁸.
 
 The case study loads the sweep archive when its section comes into view. Chrome verified all 48 combinations of adapter, metric, and condition against the raw records. Keyboard navigation, the download, and the 320-pixel layout passed with WebGPU disabled. A fresh GeForce run also passed the original animation-frame benchmark and its field checks. All 18 Rust tests and 124 Deno tests passed.
+
+### Prototyping faster chamber playback
+
+The three-mineral lab now offers Standard, Fast direct, and Fast tiled playback. Standard waits at least 40 ms between two-step growth submissions. The fast modes submit two steps on each available animation frame. A frame waits for the previous frame’s completion. The first tiled selection prepares its GPU pipeline, and the lab reuses that pipeline on later resets. The playback meter counts completed growth. [Live chamber](../crystal-web/index.html?experiment=chamber#lab) · [Playback comparison](../crystal-web/paired-profile-study.html#chamber-playback-study) · [Raw live traces](../crystal-web/chamber-playback-data.json)
+
+The live runner selects each mode through the chamber controls and grows a 63³ field to step 96 before timing. Each six-second run drives the same 72 slice requests through the live slider on a 720 × 504 cutaway. Six fresh Chrome sessions per adapter cover every order of the three modes. Completed frame callbacks provide growth throughput and slice latency. The runner records the browser’s animation callback count and verifies the final field against direct growth at each run’s ending step.
+
+| Adapter | Mode | Steps/s | P95 slice response | Completed slices | Animation callbacks/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | Standard | 46.3 | 13.45 ms | 69.5 | 186.2 |
+| RTX 5070 Ti | Fast direct | 350.5 | 11.50 ms | 69.5 | 188.5 |
+| RTX 5070 Ti | Fast tiled | 342.2 | 14.00 ms | 67.5 | 181.5 |
+| Integrated Radeon | Standard | 46.8 | 20.75 ms | 63 | 182.9 |
+| Integrated Radeon | Fast direct | 167.8 | 21.55 ms | 61 | 168.5 |
+| Integrated Radeon | Fast tiled | 186.8 | 20.55 ms | 59.5 | 213.8 |
+
+Both fast modes completed more growth than Standard in every session. Slice p95 uses the requests that completed in each run, and the table reports session medians. Chrome delivered 57–235 animation callbacks/s across the live sessions. Each adapter reproduced the starting field from the fixed-clock sweep. At 720 × 504, the fixed 120 Hz sweep put both GeForce kernels near 239 steps/s and found a median paired tiled gain of 9.3 steps/s on Radeon. In the live Radeon runs, fast tiled gained a median paired 12.5 steps/s alongside 10.3 extra callbacks/s. The share of callbacks yielding a completed growth batch changed by 0.13 percentage points in paired runs.
+
+All 36 final fields matched direct replay byte for byte. The largest relative inventory drift was 3.54 × 10⁻⁸. Tiled pipeline preparation took a median of 104 ms on GeForce and 143 ms on Radeon outside the measurement window.
+
+Chrome verified the rate meter, startup selection, tiled preparation failure and retry, restart, mineral switching, and the WebGPU preview. The case-study charts matched all 36 adapter, mode, and metric entries against the raw traces. The keyboard link, download, and 320-pixel layout passed with WebGPU disabled. All 18 Rust and 126 Deno tests passed.

@@ -7,6 +7,7 @@ import { benchmarkMode, compareBenchmarkFiles, createBenchmarkFile, parseBenchma
 import { createScalingChart, renderPipelinePreparation, renderSplitValidation } from './benchmark-scaling.js';
 import { burstComparisonFileLimit, burstComparisonFormat, createBurstComparisonFile, readBurstComparisonFile } from './burst-comparison-file.js';
 import { burstPlaybackSetupMatches, compareBurstOrders } from './burst-paired-metrics.js';
+import { chamberPlaybackModes } from './chamber-playback.js';
 import { createBurstRequestComparison, renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
 import { growthBoundaryEdges } from './growth-workgroups.js';
@@ -55,6 +56,12 @@ const profileFile = el('profile-file');
 const replayStatus = el('replay-status');
 const sharedTrialStatus = el('shared-trials-status');
 const play = el('play');
+const chamberPlayback = el('chamber-playback');
+const chamberPlaybackStatus = el('chamber-playback-status');
+for (const [id, { label }] of Object.entries(chamberPlaybackModes)) {
+  chamberPlayback.add(new Option(label, id));
+}
+const chamberTiledOption = chamberPlayback.querySelector('[value="fast-tiled"]');
 const growthBatch = el('growth-batch');
 for (const batch of [...adaptiveBurstBatches, frameGatedBurstBatch, ordinaryFrameBurstBatch]) {
   el('burst-batch-options').append(new Option(adaptiveBurstPolicy(batch).label, batch));
@@ -232,6 +239,8 @@ let attachmentReference;
 let stepCount = 0;
 let warmStart = true;
 let lastAdvance = -Infinity;
+let chamberPlaybackMode = 'standard';
+let tiledChamberReady = false;
 let dirty = true;
 let sliceChanged = false;
 let adaptiveGrowth = createAdaptiveGrowth();
@@ -279,6 +288,11 @@ function updateControls() {
   const disabled = !lab || busy;
   controls.disabled = run.disabled = runSweep.disabled = grid.disabled = benchmarkGridSet.disabled = disabled;
   const chamberSelected = mineral.value === 'chamber';
+  el('chamber-playback-control').hidden = !lab || !chamberSelected;
+  chamberPlayback.disabled = disabled || !chamberSelected || viewedTrial() !== undefined;
+  chamberTiledOption.disabled = typeof lab?.prepare_chamber_frame_tiling !== 'function';
+  playbackMeter.classList.toggle('chamber', chamberSelected);
+  playbackChartsRate.parentElement.hidden = chamberSelected;
   const split = selectedBenchmarkMode() === 'split';
   el('bench-dispatch-control').hidden = !chamberSelected;
   benchmarkDispatch.disabled = disabled || !chamberSelected;
@@ -326,6 +340,9 @@ function updateControls() {
 
 function unavailable(error, message = 'Live WebGPU is unavailable on this device.') {
   lab = undefined;
+  tiledChamberReady = false;
+  chamberPlayback.value = chamberPlaybackMode = 'standard';
+  chamberPlaybackStatus.hidden = true;
   finishPlaybackCapture(playbackCapture, 'Recording stopped. The graphics device disconnected.');
   resetPlaybackRates();
   playbackMeter.hidden = true;
@@ -1026,7 +1043,7 @@ applyPlaybackCapture.addEventListener('click', async () => {
 function refreshPlaybackMeter(now) {
   if (now < nextPlaybackRefresh) return;
   nextPlaybackRefresh = now + 250;
-  const enabled = Boolean(lab && mineral.value === 'halite');
+  const enabled = Boolean(lab && (mineral.value === 'halite' || threeMinerals()));
   if (playbackMeter.hidden === enabled) playbackMeter.hidden = !enabled;
   if (!enabled) {
     playbackRates = undefined;
@@ -1194,7 +1211,8 @@ function updateFrame(now) {
   const active = lab;
   try {
     const trial = viewedTrial();
-    const advance = trial === undefined && growing && now - lastAdvance >= 40;
+    const mode = chamberPlaybackModes[threeMinerals() ? chamberPlaybackMode : 'standard'];
+    const advance = trial === undefined && growing && now - lastAdvance >= mode.minimumGap;
     const batch = mineral.value === 'halite' ? growthBatch.value : '2';
     const adaptiveAdvance = advance && isAdaptiveBatch(batch);
     const adaptive = adaptiveAdvance && !reset && !warmStart
@@ -1233,7 +1251,7 @@ function updateFrame(now) {
     const trackSubmission = Boolean(frameSlice || trace);
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, (growthSlice?.slice_percent ?? Number(slice.value)) / 100, trial, scale, attachmentView, measure, transport,
-      transport && !resident, width, height, trackSubmission, timestampFrame);
+      transport && !resident, width, height, trackSubmission, timestampFrame, mode.tiled && !warmStart && steps > 0);
     if (!drawn) return;
     const submittedAt = trackSubmission ? active.frame_submitted_ms() : undefined;
     if (growthSlice) {
@@ -1338,6 +1356,7 @@ layout.addEventListener('change', () => {
   resetSettings();
 });
 mineral.addEventListener('change', () => {
+  chamberPlaybackStatus.hidden = true;
   if (mineral.value !== 'halite') setMatchedRenderSizes(undefined);
   layout.value = layouts[mineral.value];
   Object.assign(camera, minerals[mineral.value].camera);
@@ -1380,6 +1399,36 @@ function changeSlice() {
 }
 slice.addEventListener('input', changeSlice);
 el('reset').addEventListener('click', resetSettings);
+chamberPlayback.addEventListener('change', async () => {
+  const next = chamberPlayback.value;
+  if (chamberPlayback.disabled || !Object.hasOwn(chamberPlaybackModes, next)) {
+    chamberPlayback.value = chamberPlaybackMode;
+    return;
+  }
+  chamberPlaybackStatus.hidden = true;
+  if (chamberPlaybackModes[next].tiled && !tiledChamberReady) {
+    const hadFocus = document.activeElement === chamberPlayback;
+    chamberPlaybackStatus.textContent = 'Preparing the tiled GPU pipeline…';
+    chamberPlaybackStatus.hidden = false;
+    try {
+      await analyze('Preparing tiled growth', async active => {
+        await active.prepare_chamber_frame_tiling();
+        if (active !== lab) throw new Error('The graphics device disconnected.');
+        tiledChamberReady = true;
+      });
+      chamberPlaybackStatus.hidden = true;
+    } catch (error) {
+      chamberPlayback.value = chamberPlaybackMode;
+      chamberPlaybackStatus.textContent = `Could not prepare tiled growth. ${error}`;
+      chamberPlaybackStatus.hidden = false;
+      return;
+    } finally {
+      if (hadFocus && document.activeElement === document.body) chamberPlayback.focus({ preventScroll: true });
+    }
+  }
+  chamberPlayback.value = chamberPlaybackMode = next;
+  resetPlaybackRates();
+});
 play.addEventListener('click', () => {
   growing = !growing;
   resetPlaybackRates();

@@ -1,7 +1,11 @@
 import {
+  chamberPlaybackOrder,
+  chamberPlaybackRepeats,
+  chamberPlaybackWorkload,
   liveDispatchRepeats,
   liveDispatchSweepPlan,
   liveDispatchWorkload,
+  scoreChamberPlaybackRun,
   scoreLiveDispatchRun,
   scoreLiveDispatchSweepRun,
 } from './crystal-web/live-dispatch.js';
@@ -64,6 +68,47 @@ Deno.test('rendered dispatch counts only in-window completion and verifies all s
       'Expected completed growth and slice timings from the window.',
     );
   }
+});
+
+Deno.test('live chamber playback balances all three modes across six sessions', () => {
+  const orders = chamberPlaybackRepeats.map(chamberPlaybackOrder);
+  if (new Set(orders.map((order) => order.join())).size !== 6) {
+    throw new Error('Expected all six playback orders.');
+  }
+  for (const position of [0, 1, 2]) {
+    if (new Set(orders.map((order) => order[position])).size !== 3) {
+      throw new Error('Expected all three playback modes in every position.');
+    }
+  }
+});
+
+Deno.test('live chamber playback reports completed growth relative to observed callbacks', () => {
+  const run = fixture();
+  run.repeat = 6;
+  run.workload = chamberPlaybackWorkload;
+  run.measurements = chamberPlaybackOrder(run.repeat).map((path) => ({
+    ...run.measurements[0],
+    path,
+    animation_callbacks: 60,
+  }));
+  const score = scoreChamberPlaybackRun(run)['fast-tiled'];
+  if (
+    score.animationHz !== 10 ||
+    Math.abs(score.growthCallbackPercent - 100 / 60) > 1e-9
+  ) {
+    throw new Error('Expected one completed growth batch in 60 callbacks.');
+  }
+  run.measurements[0].animation_callbacks = 1;
+  try {
+    scoreChamberPlaybackRun(run);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes('animation callback count')
+    ) return;
+    throw error;
+  }
+  throw new Error('Expected impossible callback counts to fail.');
 });
 
 Deno.test('dispatch sweep balances condition and dispatch order', () => {

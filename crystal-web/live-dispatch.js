@@ -4,6 +4,7 @@ import {
   playbackSlicePlan,
 } from './playback-capture.js';
 import { nearestRank } from './slice-playback.js';
+import { chamberPlaybackModes } from './chamber-playback.js';
 
 export const liveDispatchWorkload = {
   grid_edge: 63,
@@ -22,6 +23,24 @@ export const liveDispatchWorkload = {
 
 export const liveDispatchPaths = ['direct', 'tiled'];
 export const liveDispatchRepeats = [1, 2, 3, 4];
+export const chamberPlaybackRepeats = [1, 2, 3, 4, 5, 6];
+export const chamberPlaybackWorkload = {
+  ...liveDispatchWorkload,
+  warmup_frames: liveDispatchWorkload.start_step /
+    liveDispatchWorkload.steps_per_growth_frame,
+  mode_gaps_ms: Object.fromEntries(
+    Object.entries(chamberPlaybackModes).map((
+      [mode, { minimumGap }],
+    ) => [mode, minimumGap]),
+  ),
+};
+
+export function chamberPlaybackOrder(repeat) {
+  const modes = Object.keys(chamberPlaybackModes);
+  const first = (repeat - 1) % modes.length;
+  const rest = modes.filter((_, index) => index !== first);
+  return [modes[first], ...(repeat > modes.length ? rest.reverse() : rest)];
+}
 const sweepWorkload = { ...liveDispatchWorkload, render_rate_hz: 120 };
 export const liveDispatchConditions = [
   { id: 'paced', workload: sweepWorkload },
@@ -63,6 +82,9 @@ const digest = (value) =>
   typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
 export function scoreLiveDispatchRun(run) {
+  if (!liveDispatchRepeats.includes(run.repeat)) {
+    throw new Error('Invalid rendered dispatch protocol.');
+  }
   return scoreDispatchPair(
     run,
     liveDispatchWorkload,
@@ -75,7 +97,7 @@ function scoreDispatchPair(
   expectedWorkload,
   order,
 ) {
-  const { repeat, workload, measurements } = run;
+  const { workload, measurements } = run;
   const plan = playbackSlicePlan('burst');
   const {
     start_step,
@@ -87,7 +109,6 @@ function scoreDispatchPair(
   const scheduledTicks = window * (renderRate ?? 0) / 1000;
   const tickPeriod = renderRate ? 1000 / renderRate : 0;
   if (
-    !liveDispatchRepeats.includes(repeat) ||
     Object.keys(expectedWorkload).some((key) =>
       JSON.stringify(workload?.[key]) !==
         JSON.stringify(expectedWorkload[key])
@@ -235,6 +256,31 @@ function scoreDispatchPair(
   );
 }
 
+export function scoreChamberPlaybackRun(run) {
+  if (!chamberPlaybackRepeats.includes(run.repeat)) {
+    throw new Error('Invalid chamber playback repeat.');
+  }
+  const scores = scoreDispatchPair(
+    run,
+    chamberPlaybackWorkload,
+    chamberPlaybackOrder(run.repeat),
+  );
+  for (const { path, animation_callbacks } of run.measurements) {
+    if (
+      !Number.isInteger(animation_callbacks) ||
+      animation_callbacks < scores[path].frames
+    ) {
+      throw new Error('Invalid live animation callback count.');
+    }
+    scores[path].animationHz = animation_callbacks /
+      (chamberPlaybackWorkload.window_ms / 1000);
+    scores[path].growthCallbackPercent = 100 * scores[path].throughput /
+      (scores[path].animationHz *
+        chamberPlaybackWorkload.steps_per_growth_frame);
+  }
+  return scores;
+}
+
 export function scoreLiveDispatchSweepRun({ repeat, cases }) {
   if (!liveDispatchRepeats.includes(repeat)) {
     throw new Error('Invalid dispatch sweep repeat.');
@@ -266,7 +312,11 @@ function median(values) {
     sorted[Math.floor(sorted.length / 2)]) / 2;
 }
 
-function matchedAdapters(archive, format) {
+function matchedAdapters(
+  archive,
+  format,
+  expectedRepeats = liveDispatchRepeats,
+) {
   if (
     archive.format !== format ||
     archive.schema_version !== 1 ||
@@ -274,12 +324,31 @@ function matchedAdapters(archive, format) {
   ) throw new Error('Invalid rendered dispatch archive.');
   for (const { repeats } of archive.adapters) {
     if (
-      repeats?.map(({ repeat }) => repeat).join() !== liveDispatchRepeats.join()
+      repeats?.map(({ repeat }) => repeat).join() !== expectedRepeats.join()
     ) {
-      throw new Error('Expected four matched sessions per adapter.');
+      throw new Error('Unexpected matched session order.');
     }
   }
   return archive.adapters;
+}
+
+export function summarizeChamberPlayback(archive) {
+  return matchedAdapters(
+    archive,
+    'pattern-engine-chamber-playback',
+    chamberPlaybackRepeats,
+  ).map(({ id, label, repeats }) => {
+    const cases = repeats.map(scoreChamberPlaybackRun);
+    const starts = new Set(
+      repeats.map((run) => run.measurements[0].start_sha256),
+    );
+    if (starts.size !== 1) {
+      throw new Error(
+        'Playback sessions on one adapter must share a starting field.',
+      );
+    }
+    return { id, label, cases };
+  });
 }
 
 const dispatchMetrics = [

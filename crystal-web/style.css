@@ -187,6 +187,7 @@ h1 em { color: var(--amber); }
 .playback-meter h3 { color: var(--ink); font-size: 0.9rem; }
 #playback-meter-state { font: 0.77rem var(--mono); }
 .playback-meter dl { flex: 3 0 min(100%, 15rem); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.playback-meter.chamber dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .playback-meter dl > div { display: grid; grid-template-rows: 1fr auto; padding-left: 7px; border-left: 1px solid var(--line); }
 .playback-meter dt { font-size: 0.75rem; }
 .playback-meter dd { margin: 1px 0 0; color: var(--mint); font: 600 1.25rem/1.22 var(--mono); }

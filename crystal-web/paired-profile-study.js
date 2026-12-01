@@ -1,6 +1,7 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
 import { summarizeCalibrationFixtures } from './calibration-fixture.js';
+import { chamberPlaybackModes } from './chamber-playback.js';
 import { summarizeProbeOrder } from './calibration-order.js';
 import { summarizeSampleBudgets } from './calibration-samples.js';
 import { summarizeConfirmations } from './calibration-confirmation.js';
@@ -12,7 +13,7 @@ import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
-import { liveDispatchPaths, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
+import { liveDispatchPaths, summarizeChamberPlayback, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
@@ -891,6 +892,31 @@ async function showLiveDispatchSweep() {
   field('results').hidden = false;
 }
 
+async function showChamberPlayback() {
+  const datasets = summarizeChamberPlayback(await loadReports('chamber-playback-data.json'));
+  const field = name => el(`chamber-playback-study-${name}`);
+  const adapter = field('adapter');
+  const metric = field('metric');
+  const modes = Object.entries(chamberPlaybackModes);
+  const series = ['study-control', 'study-separate', 'study-fused'];
+  const units = { throughput: 'steps/s', sliceP95: 'ms', inputs: 'inputs', growthFrameP95: 'ms', animationHz: 'Hz', growthCallbackPercent: '%' };
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const update = () => {
+    const key = metric.value;
+    const { cases } = datasets[adapter.selectedIndex];
+    const maximum = Math.max(...datasets.flatMap(dataset => dataset.cases.flatMap(run => modes.map(([mode]) => run[mode][key]))));
+    const axisMax = key === 'inputs' ? 72 : key === 'growthCallbackPercent' ? 100 : Math.max(4, Math.ceil(maximum / 4) * 4);
+    timingBars(field('chart'), modes.map(([mode, { label }], index) => ({
+      label, series: series[index], timing: timingRange(cases.map(run => run[mode][key])),
+    })), { axisMax, unit: units[key], digits: 1 });
+  };
+  adapter.addEventListener('change', update);
+  metric.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1573,6 +1599,14 @@ const liveDispatchSweepObserver = new IntersectionObserver(([entry], observer) =
   });
 }, { rootMargin: '200px' });
 liveDispatchSweepObserver.observe(el('live-dispatch-sweep'));
+const chamberPlaybackObserver = new IntersectionObserver(([entry], observer) => {
+  if (!entry.isIntersecting) return;
+  observer.disconnect();
+  showChamberPlayback().catch(() => {
+    el('chamber-playback-study-status').textContent = 'Could not load live chamber playback measurements.';
+  });
+}, { rootMargin: '200px' });
+chamberPlaybackObserver.observe(el('chamber-playback-study'));
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });
