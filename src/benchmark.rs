@@ -409,6 +409,7 @@ pub struct WiderXBoundary {
 pub(crate) struct XSlabComparison {
     pub starting_step: u32,
     pub include_40: bool,
+    pub sample_count: usize,
 }
 
 pub(crate) enum BoundaryPreparation {
@@ -489,6 +490,7 @@ pub async fn measure_mixed_x_slab(
         Some(XSlabComparison {
             starting_step,
             include_40,
+            sample_count: TUNING_SAMPLES,
         }),
     )
     .await
@@ -504,6 +506,9 @@ pub(crate) async fn measure_mixed_boundary_field(
     let starting_step = x_slab
         .as_ref()
         .map_or(GROWN_STEPS, |options| options.starting_step);
+    let sample_count = x_slab
+        .as_ref()
+        .map_or(TUNING_SAMPLES, |options| options.sample_count);
     if compare_x_slab && (size != X_SLAB_EDGE || !X_SLAB_START_STEPS.contains(&starting_step)) {
         return Err(format!(
             "The fixed X-slab benchmark uses the {X_SLAB_EDGE}³ field at step 0, 96, or 120."
@@ -585,7 +590,7 @@ pub(crate) async fn measure_mixed_boundary_field(
         &mut field,
         |_| SampleSource::Host(&initial),
         &dispatches,
-        Sampling::standard(TUNING_SAMPLES),
+        Sampling::standard(sample_count),
         |index, output| {
             let (error, drift) = validate_mixed(totals, &reference, output)?;
             if error > FIELD_TOLERANCE {

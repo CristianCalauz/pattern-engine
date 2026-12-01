@@ -300,6 +300,8 @@ The lab runs all five paths on the visitor's WebGPU adapter and exports the timi
 
 The width study compares a downloaded run with any of the four recorded adapter and runtime baselines. It checks workload, timing scopes, dispatch geometry, and field validation before calculating per-path changes. [Saved width sweep comparison](development-log.md#comparing-a-live-width-sweep-with-recorded-runs)
 
-Next, test whether a short WebGPU calibration can pick the fastest dispatch on the fixed step-120 field. Compare its choices against separate full-length runs and measure the calibration cost.
+A three-sample WebGPU probe matched three of four GPU pass winners on the RTX 5070 Ti and two of four on Radeon in separate 11-sample references. Field preparation and scalar reference work still took about eight seconds per request on both devices. [Short calibration results](development-log.md#testing-a-short-calibration-on-the-step-120-field)
+
+Next, measure a repeat probe that reuses the validated step-120 field and scalar reference. Check that the restored bytes and final outputs match a field rebuilt from the original recipe, and measure the one-time setup and repeated probe costs separately.
 
 Deployment is deferred during local development.

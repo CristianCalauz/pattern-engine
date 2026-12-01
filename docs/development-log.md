@@ -3116,3 +3116,25 @@ The width study now opens the JSON exported by the lab. Each of the five rows sh
 The importer checks the field recipe, sample protocol, timing scopes, workgroups, and per-path validation. It also checks coverage and the exact tiled comparison for each split. A report without GPU timestamps opens in wall-clock mode. A rejected file preserves the last successful comparison.
 
 Chrome followed the lab link to the comparison panel and imported a freshly downloaded run. It verified the five rows against all four recorded baselines, changed timing scopes, and checked the table at 320 pixels. A changed timing scope was rejected and a wall-clock-only file loaded successfully. The full browser walkthrough, 89 archive links, and all 148 Deno tests passed.
+
+### Testing a short calibration on the step-120 field
+
+Chrome ran four fresh sessions on each of the integrated Radeon and RTX 5070 Ti. Each session rebuilt the same 104³ scalar field at step 120 for a three-sample probe and an independent 11-sample reference. Both requests ran one warm-up and timed 24 steps per sample for each of the five paths. The run order alternated by repeat, so each sample budget went first twice per adapter. The first request prepared the tiled and boundary pipelines and the second reused them. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-calibration-data.json)
+
+The probe selected its lowest median independently for GPU pass and wall-clock time. A tie preferred direct, then tiled, then the split with the fewest direct layers. A pick counted as a match if it shared the lowest median in the 11-sample reference.
+
+| Adapter | GPU pass matches | Worst GPU pass penalty | Wall-clock matches | Worst wall-clock penalty |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 3 of 4 | 13.28% | 1 of 4 | 20.00% |
+| Integrated Radeon | 2 of 4 | 10.36% | 4 of 4 | 0.00% |
+
+The penalty is the picked path's held-out median divided by the fastest held-out median, minus one. Direct led all four RTX GPU pass references. Radeon’s 24-layer split led all four references in both timing scopes. Always using direct on Radeon would have taken a median 7.97% more GPU pass time than the reference winner.
+
+| Adapter | Probe total | Full request total | Probe field and scalar reference | Sampling, probe / full |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 8.98 s | 9.50 s | 7.99 s | 0.42 / 1.20 s |
+| Integrated Radeon | 11.08 s | 15.87 s | 7.87 s | 2.16 / 6.65 s |
+
+The costs are medians across four sessions. Request time includes rebuilding the field and scalar reference, pipeline handling, sampling, coverage, and validation. The reduced sample budget cut sampling time by about two-thirds, while field preparation and reference work still took about eight seconds per probe. The probe remains a benchmark command. All 48 split fields matched full tiling byte for byte. Across the 80 path results, the maximum absolute field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹.
+
+The offline Wasm build, all 21 Rust tests, and all 151 Deno tests passed. Chrome replayed the full portfolio walkthrough and the earlier two-width seed benchmark. The local server returned the complete 86,433-byte calibration archive.

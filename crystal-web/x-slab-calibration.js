@@ -1,0 +1,114 @@
+import { calibrationSetupTimes } from './calibration-setup.js';
+import { fixedXSlabEdge } from './growth-workgroups.js';
+import { checkedFixedXSlabRows } from './halite-beryl-study.js';
+
+export const xSlabCalibrationFormat = 'pattern-engine-halite-beryl-x-slab-calibration';
+
+export function xSlabCalibrationOrder(repeat) {
+  return repeat % 2 ? ['probe', 'reference'] : ['reference', 'probe'];
+}
+
+function calibrationRequest(report, sampleCount, reused) {
+  if (report?.sample_count !== sampleCount) throw new Error('Unexpected X slab sample count.');
+  const rows = checkedFixedXSlabRows(report, true);
+  const costs = calibrationSetupTimes({
+    grid_edge: report.standard.grid_edge,
+    probe_wall_ms: report.request_wall_ms,
+    phases_ms: report.phases_ms,
+    preparation_ms: report.preparation_ms,
+    pipeline_reused: report.pipeline_reused,
+  }, { edge: fixedXSlabEdge, reused });
+  return { rows, costs };
+}
+
+function scorePick(probe, reference, timing) {
+  const timings = rows => rows.map(row => row[timing].median);
+  const short = timings(probe);
+  const pick = short.indexOf(Math.min(...short));
+  const heldOut = timings(reference);
+  const fastest = Math.min(...heldOut);
+  return {
+    pick: probe[pick].path,
+    winners: reference.filter((_, i) => heldOut[i] === fastest).map(row => row.path),
+    penalty: 100 * (heldOut[pick] / fastest - 1),
+    directPenalty: 100 * (heldOut[0] / fastest - 1),
+  };
+}
+
+export function scoreXSlabCalibrationRun(run) {
+  const { repeat, workload, timing, order, validation_limits: limits } = run ?? {};
+  const levels = workload?.initial_dissolved_levels;
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 4 ||
+      !Array.isArray(order) || order.join() !== xSlabCalibrationOrder(repeat).join() ||
+      workload?.experiment !== 'halite-beryl' || workload.field_edge !== fixedXSlabEdge ||
+      workload.starting_step !== 120 || workload.rotation_degrees !== 18 || workload.preparation !== 'scalar' ||
+      !Array.isArray(levels) || levels.length !== 2 ||
+      !levels.every(level => Number.isFinite(level) && Math.fround(level) === Math.fround(0.64)) ||
+      timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 ||
+      limits?.field_error !== Math.fround(2e-4) || limits.inventory_drift !== 2e-6) {
+    throw new Error('Unexpected step-120 X slab calibration protocol.');
+  }
+  const probe = calibrationRequest(run.probe, 3, order[0] !== 'probe');
+  const reference = calibrationRequest(run.reference, 11, order[0] !== 'reference');
+  return {
+    repeat,
+    order,
+    costs: { probe: probe.costs, reference: reference.costs },
+    gpu: scorePick(probe.rows, reference.rows, 'gpu_pass_ms'),
+    wall: scorePick(probe.rows, reference.rows, 'wall_ms'),
+  };
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const center = (sorted.length - 1) / 2;
+  return (sorted[Math.floor(center)] + sorted[Math.ceil(center)]) / 2;
+}
+
+function summarizeCosts(runs, phase) {
+  const costs = runs.map(run => run.costs[phase]);
+  return {
+    request_ms: median(costs.map(cost => cost.wall)),
+    field_and_reference_ms: median(costs.map(cost => cost.field_preparation + cost.scalar_reference)),
+    sampling_ms: median(costs.map(cost => cost.sampling)),
+  };
+}
+
+function summarizePicks(runs, metric) {
+  const scores = runs.map(run => run[metric]);
+  const penalties = scores.map(score => score.penalty);
+  return {
+    matched: scores.filter(score => score.winners.includes(score.pick)).length,
+    direct_matched: scores.filter(score => score.winners.includes('direct')).length,
+    median_penalty_percent: median(penalties),
+    max_penalty_percent: Math.max(...penalties),
+    median_direct_penalty_percent: median(scores.map(score => score.directPenalty)),
+  };
+}
+
+export function summarizeXSlabCalibration(archive) {
+  if (archive?.format !== xSlabCalibrationFormat || archive.schema_version !== 1 ||
+      !/^[a-f0-9]{64}$/.test(archive.environment?.wasm_sha256) ||
+      !Array.isArray(archive.adapters) || archive.adapters.length !== 2) {
+    throw new Error('Unexpected X slab calibration archive.');
+  }
+  return archive.adapters.map(({ id, label, repeats }, i) => {
+    const device = i === 0 ? 'RTX 5070 Ti' : 'Radeon';
+    const vendor = i === 0 ? 'nvidia' : 'amd';
+    if (id !== (i === 0 ? 'geforce' : 'radeon') || typeof label !== 'string' ||
+        !label.includes(device) || !Array.isArray(repeats) || repeats.length !== 4 ||
+        repeats.some((run, i) =>
+          run?.repeat !== i + 1 || run.adapter !== label || !/^Chrome\//.test(run.environment?.chrome) ||
+          run.environment?.adapter?.vendor !== vendor || run.environment.adapter.isFallbackAdapter !== false ||
+          !run.environment.adapter.description?.includes(device))) {
+      throw new Error('Expected four independent Chrome sessions on each measured adapter.');
+    }
+    const runs = repeats.map(scoreXSlabCalibrationRun);
+    return {
+      id, label, runs,
+      costs: { probe: summarizeCosts(runs, 'probe'), reference: summarizeCosts(runs, 'reference') },
+      gpu: summarizePicks(runs, 'gpu'),
+      wall: summarizePicks(runs, 'wall'),
+    };
+  });
+}

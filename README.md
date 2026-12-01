@@ -169,6 +169,8 @@ Use `--halite-beryl-x-slab` as the mode flag for the fixed 104³ comparison. Add
 
 Use `--halite-beryl-x-slab-widths --start-step=120` for the three-width sweep. Run repeats `1` through `4` on each adapter.
 
+Use `--halite-beryl-x-slab-calibration` to compare a three-sample probe with a separate 11-sample reference on the same fixed step-120 recipe. Run repeats `1` through `4` on each adapter. Odd repeats run the probe first and even repeats run the reference first. The report records the duration of each entire request and breaks out field preparation, scalar reference, sampling, and validation. [Calibration results](docs/development-log.md#testing-a-short-calibration-on-the-step-120-field) · [Raw Chrome reports](crystal-web/halite-beryl-x-slab-calibration-data.json)
+
 Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
 
 Append `--split` to compare direct, fully tiled, and split chamber growth in Chrome. The runner checks split coverage and compares all paths with the CPU on pre-grown fields. Repeats rotate 63³, 64³, and 65³ and also report 12³ and 68³ controls. [WebGPU split study](http://127.0.0.1:8080/paired-profile-study.html#browser-split) · [Raw reports](crystal-web/browser-split-data.json)

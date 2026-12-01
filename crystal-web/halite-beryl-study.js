@@ -357,6 +357,14 @@ export function summarizeHaliteBerylSplit(archive) {
   });
 }
 
+export function checkedFixedXSlabRows(report, include40) {
+  return [
+    ...checkedSplitRows(report.standard, fixedXSlabEdge),
+    ...checkedSplitRows(report.wider_x, fixedXSlabEdge, 1, ['split_wider_x']),
+    ...(include40 ? checkedSplitRows(report.widest_x, fixedXSlabEdge, 2, ['split_40_x']) : []),
+  ];
+}
+
 export function summarizeHaliteBerylFixedXSlab(archive) {
   const { campaign, environment, workload, timing, runs } = archive ?? {};
   const repeats = campaign?.repeats_per_condition;
@@ -376,11 +384,7 @@ export function summarizeHaliteBerylFixedXSlab(archive) {
 
   const devices = splitDevices(runs, repeats, trials => {
     const ordered = [...trials].sort((a, b) => a.repeat - b.repeat);
-    const rows = ordered.map(({ report }) => [
-      ...checkedSplitRows(report.standard, fixedXSlabEdge),
-      ...checkedSplitRows(report.wider_x, fixedXSlabEdge, 1, ['split_wider_x']),
-      ...(include40 ? checkedSplitRows(report.widest_x, fixedXSlabEdge, 2, ['split_40_x']) : []),
-    ]);
+    const rows = ordered.map(({ report }) => checkedFixedXSlabRows(report, include40));
     const summarize = metric => {
       const ranges = rows.map(([, , standard, wider, widest], index) => ({
         repeat: ordered[index].repeat,

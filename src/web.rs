@@ -1653,6 +1653,39 @@ impl Lab {
                 "Select the fixed X-slab benchmark to vary its width or starting step.",
             ));
         }
+        self.measure_halite_beryl_split(
+            size,
+            compare_x_slab.then(|| benchmark::XSlabComparison {
+                starting_step: starting_step.unwrap_or(benchmark::GROWN_STEPS),
+                include_40,
+                sample_count: benchmark::TUNING_SAMPLES,
+            }),
+        )
+        .await
+    }
+
+    pub async fn calibrate_halite_beryl_x_slab(
+        &mut self,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        self.measure_halite_beryl_split(
+            benchmark::X_SLAB_EDGE,
+            Some(benchmark::XSlabComparison {
+                starting_step: 120,
+                include_40: true,
+                sample_count: benchmark::CALIBRATION_SAMPLES,
+            }),
+        )
+        .await
+    }
+
+    async fn measure_halite_beryl_split(
+        &mut self,
+        size: u32,
+        x_slab: Option<benchmark::XSlabComparison>,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        let sample_count = x_slab
+            .as_ref()
+            .map_or(benchmark::TUNING_SAMPLES, |options| options.sample_count);
         let started = web_time::Instant::now();
         self.gpu.finish().await.map_err(js)?;
         let queue_drain_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -1675,16 +1708,13 @@ impl Lab {
             &self.gpu,
             [direct, tiled, boundary],
             size,
-            compare_x_slab.then(|| benchmark::XSlabComparison {
-                starting_step: starting_step.unwrap_or(benchmark::GROWN_STEPS),
-                include_40,
-            }),
+            x_slab,
         )
         .await
         .map_err(js)?;
         Ok(WasmChamberSplitBenchmark::from_report(
             report,
-            benchmark::TUNING_SAMPLES,
+            sample_count,
             tiled_preparation.expect("pipeline timing requested"),
             boundary_ms,
             boundary_reused,
