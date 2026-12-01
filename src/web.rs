@@ -144,6 +144,7 @@ pub struct Lab {
     halite_transport: [f32; 2],
     mixed: Scene,
     mixed_growth: GrowthKernels,
+    mixed_boundary: Option<ComputeKernel>,
     mixed_initial: [Inventory; 2],
     chamber: Scene,
     chamber_growth: GrowthKernels,
@@ -528,6 +529,7 @@ pub async fn create_lab(
         halite_transport: [halite.diffusion(), halite.saturation()],
         mixed,
         mixed_growth,
+        mixed_boundary: None,
         mixed_initial: [Inventory::default(); 2],
         chamber,
         chamber_growth,
@@ -1632,6 +1634,42 @@ impl Lab {
         .await
     }
 
+    pub async fn benchmark_halite_beryl_split(
+        &mut self,
+        size: u32,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        let started = web_time::Instant::now();
+        self.gpu.finish().await.map_err(js)?;
+        let queue_drain_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let ([direct, tiled], tiled_preparation) = self
+            .gpu
+            .prepare_growth_pair(&mut self.mixed_growth, true)
+            .await
+            .map_err(js)?;
+        let started = web_time::Instant::now();
+        let boundary_reused = self.mixed_boundary.is_some();
+        if !boundary_reused {
+            self.mixed_boundary = Some(self.gpu.mixed_boundary_kernel().await.map_err(js)?);
+        }
+        let boundary_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let boundary = self
+            .mixed_boundary
+            .as_ref()
+            .expect("validated boundary pipeline");
+        let report =
+            benchmark::measure_mixed_boundary_field(&self.gpu, [direct, tiled, boundary], size)
+                .await
+                .map_err(js)?;
+        Ok(WasmChamberSplitBenchmark::from_report(
+            report,
+            benchmark::TUNING_SAMPLES,
+            tiled_preparation.expect("pipeline timing requested"),
+            boundary_ms,
+            boundary_reused,
+            queue_drain_ms,
+        ))
+    }
+
     pub async fn calibrate_chamber_dispatch(
         &mut self,
         size: u32,
@@ -1881,29 +1919,14 @@ impl Lab {
         )
         .await
         .map_err(js)?;
-        let tiled_preparation = tiled_preparation.expect("pipeline timing requested");
-        Ok(WasmChamberSplitBenchmark {
-            boundary_groups: report.boundary_groups,
-            boundary_voxels: report.boundary_voxels,
-            split_to_tiled_error: report.split_to_tiled_error,
-            split_matches_tiled: report.split_matches_tiled,
-            tiled_preparation_ms: tiled_preparation.host_ms,
-            tiled_pipeline_reused: tiled_preparation.reused,
-            boundary_preparation_ms: boundary_ms,
-            boundary_pipeline_reused: boundary_reused,
-            queue_drain_ms,
-            field_preparation_ms: report.timings.field_preparation.as_secs_f64() * 1000.0,
-            scalar_reference_ms: report.timings.scalar_reference.as_secs_f64() * 1000.0,
-            coverage_ms: report.timings.coverage.as_secs_f64() * 1000.0,
-            sampling_ms: report.timings.sampling.as_secs_f64() * 1000.0,
-            validation_ms: report.timings.validation.as_secs_f64() * 1000.0,
+        Ok(WasmChamberSplitBenchmark::from_report(
+            report,
             sample_count,
-            interior_groups: report.interior_groups,
-            boundary_workgroup: report.boundary_workgroup,
-            measurements: benchmark_measurements(report.comparisons),
-            fixture: report.fixture,
-            confirmation: report.confirmation,
-        })
+            tiled_preparation.expect("pipeline timing requested"),
+            boundary_ms,
+            boundary_reused,
+            queue_drain_ms,
+        ))
     }
 
     async fn benchmark_report(
@@ -2395,6 +2418,40 @@ impl WasmChamberSplitBenchmark {
         self.confirmation
             .take()
             .map(|report| benchmark_measurements(report.comparisons))
+    }
+}
+
+impl WasmChamberSplitBenchmark {
+    fn from_report(
+        report: benchmark::BoundaryBenchmark,
+        sample_count: usize,
+        tiled_preparation: TiledPreparation,
+        boundary_ms: f64,
+        boundary_reused: bool,
+        queue_drain_ms: f64,
+    ) -> Self {
+        Self {
+            boundary_groups: report.boundary_groups,
+            boundary_voxels: report.boundary_voxels,
+            split_to_tiled_error: report.split_to_tiled_error,
+            split_matches_tiled: report.split_matches_tiled,
+            tiled_preparation_ms: tiled_preparation.host_ms,
+            tiled_pipeline_reused: tiled_preparation.reused,
+            boundary_preparation_ms: boundary_ms,
+            boundary_pipeline_reused: boundary_reused,
+            queue_drain_ms,
+            field_preparation_ms: report.timings.field_preparation.as_secs_f64() * 1000.0,
+            scalar_reference_ms: report.timings.scalar_reference.as_secs_f64() * 1000.0,
+            coverage_ms: report.timings.coverage.as_secs_f64() * 1000.0,
+            sampling_ms: report.timings.sampling.as_secs_f64() * 1000.0,
+            validation_ms: report.timings.validation.as_secs_f64() * 1000.0,
+            sample_count,
+            interior_groups: report.interior_groups,
+            boundary_workgroup: report.boundary_workgroup,
+            measurements: benchmark_measurements(report.comparisons),
+            fixture: report.fixture,
+            confirmation: report.confirmation,
+        }
     }
 }
 

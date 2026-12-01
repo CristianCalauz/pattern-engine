@@ -678,8 +678,27 @@ impl Gpu {
             .await
     }
 
+    pub(crate) async fn mixed_boundary_kernel(&self) -> Result<ComputeKernel, String> {
+        self.boundary_kernel_timed(
+            MIXED_SHADER,
+            "Direct two-mineral boundary",
+            &mut StartupTiming(None),
+        )
+        .await
+    }
+
     async fn chamber_boundary_kernel_timed(
         &self,
+        timing: &mut StartupTiming<'_>,
+    ) -> Result<ComputeKernel, String> {
+        self.boundary_kernel_timed(CHAMBER_SHADER, "Direct chamber boundary", timing)
+            .await
+    }
+
+    async fn boundary_kernel_timed(
+        &self,
+        shader: &str,
+        label: &str,
         timing: &mut StartupTiming<'_>,
     ) -> Result<ComputeKernel, String> {
         let start = timing.start();
@@ -687,9 +706,9 @@ impl Gpu {
         let module = self
             .device
             .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("Direct chamber boundary"),
+                label: Some(label),
                 source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
-                    "{CHAMBER_SHADER}\n{}",
+                    "{shader}\n{}",
                     include_str!("shaders/chamber_boundary.wgsl")
                 ))),
             });

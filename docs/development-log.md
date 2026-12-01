@@ -2892,3 +2892,26 @@ Each GPU time is a median of repeat medians. The change is the median of the per
 All 12 padded Chrome fields matched their normal outputs byte for byte. Across the 24 validated outputs, the maximum absolute CPU–GPU difference was 2.980 × 10⁻⁷, and the largest relative inventory drift was 2.395 × 10⁻⁹.
 
 Chrome checked the keyboard kernel selector at 320, 768, and 1365 pixels, verified all 82 archive links, and downloaded the fixed-field reports byte for byte. The existing live walkthrough and both native padding commands passed. All 21 Rust tests and 137 Deno tests passed.
+
+### Splitting the boundary for halite and beryl
+
+The two-mineral solver reuses the shared chamber’s partition and boundary WGSL. At 65³, 1,024 tiled groups update the aligned 64³ interior. Another 98 direct groups of 128 lanes cover the remaining 12,481 voxels in three disjoint slabs. Both dispatches use the full 65³ source field, so tiles along the interior seam still read their boundary neighbors. The destination becomes the next source after both dispatches finish. At aligned 64³ the split path dispatches a single tiled pass.
+
+The model counts 786,080 explicit voxel requests per step for full tiling and 644,423 for the split at 65³, a reduction of 18.0% before hardware caching. The split issues two dispatches per step on that grid. The coverage check writes a NaN sentinel into the destination, advances a step, and checks every output against Rust. The benchmark then restores the same step-96 field for every 24-step sample and checks each final field and both inventories.
+
+Each adapter ran three repeats on native Vulkan and Chrome 158.0.8127.37. The first grid rotated among 63³, 64³, and 65³. Each path ran a warm-up and 11 timed samples. The Chrome runner uses a fresh profile and the detailed GPU timestamp flag. The archive includes individual GPU and wall-clock timings, coverage counts, the Wasm fingerprint, and the split-to-tiled field comparisons. [Recorded runs](../crystal-web/halite-beryl-split-data.json)
+
+The 65³ GPU times below are medians of the three repeat medians in milliseconds. The percentage is the median of each repeat’s split change relative to full tiling.
+
+| Adapter and runtime | Direct | Tiled | Split | Paired split change |
+| --- | ---: | ---: | ---: | ---: |
+| Radeon Vulkan | 25.271 | 130.561 | 101.868 | −21.95% |
+| Radeon Chrome | 25.606 | 24.107 | 25.009 | +4.91% |
+| RTX 5070 Ti Vulkan | 0.2180 | 0.2259 | 0.2554 | +12.93% |
+| RTX 5070 Ti Chrome | 0.2101 | 0.2585 | 0.2497 | −3.40% |
+
+Radeon Vulkan’s split GPU time fell 21.92–23.09% across the three 65³ repeats. Its wall-clock median improved by 20.69% within repeats. Whole-grid direct reads still had the lowest median on that stack. GeForce Chrome’s split GPU time fell 2.96–3.45%. Its wall-clock change ranged from −7.50% to +13.89%, with overlapping sample ranges each time. At aligned 64³, the split and tiled sample ranges overlapped in every repeat on all four stacks. The experiment keeps the split available as a benchmark path.
+
+All 36 recorded split fields matched full tiling byte for byte. Across the 108 timing rows, the maximum absolute CPU–GPU field error was 4.172 × 10⁻⁷ and the largest relative inventory drift was 4.931 × 10⁻⁹.
+
+The native smoke checks also passed at 12³, 66³, and 68³. The 12³ field uses only the direct boundary dispatch. The original three-mineral split passed on native Vulkan and in Chrome, and the live walkthrough passed with the rebuilt Wasm package. The server returned the 12-run split archive byte for byte. All 21 Rust tests and 137 Deno tests passed.

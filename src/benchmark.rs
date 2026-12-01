@@ -435,6 +435,124 @@ pub async fn measure_chamber_boundary(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+pub async fn measure_mixed_boundary(
+    gpu: &Gpu,
+    grids: &[u32],
+) -> Result<Vec<BoundaryBenchmark>, String> {
+    let [direct, tiled] = gpu.mixed_kernels().await?;
+    let boundary = gpu.mixed_boundary_kernel().await?;
+    let kernels = [&direct, &tiled, &boundary];
+    let mut reports = Vec::with_capacity(grids.len());
+    for &size in grids {
+        reports.push(measure_mixed_boundary_field(gpu, kernels, size).await?);
+    }
+    Ok(reports)
+}
+
+pub(crate) async fn measure_mixed_boundary_field(
+    gpu: &Gpu,
+    kernels: [&ComputeKernel; 3],
+    size: u32,
+) -> Result<BoundaryBenchmark, String> {
+    let started = Instant::now();
+    let model = MixedModel::for_pair(size, DEFAULT_TURN, MixedPair::HaliteBeryl)?;
+    let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
+    let totals = mixed::inventories(&initial);
+    let mut scratch = vec![MixedCell::default(); initial.len()];
+    grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
+        model.advance(field, scratch, steps);
+    })
+    .await;
+    mixed::measure(totals, &initial)?;
+    let field_prepared = Instant::now();
+    let mut reference = initial.clone();
+    model.advance(&mut reference, &mut scratch, STEPS);
+    mixed::measure(totals, &reference)?;
+    let reference_ready = Instant::now();
+
+    let partition = ChamberPartition::new(size);
+    let dispatches = GrowthDispatch::boundary_paths(size, kernels, partition);
+    let mut field = Field::from_model::<MixedCell>(gpu, size, &model);
+    scratch.fill(bytemuck::cast([f32::NAN; 4]));
+    let covered = check_split_coverage(
+        gpu,
+        &mut field,
+        SampleSource::Host(&initial),
+        &dispatches[2],
+        &scratch,
+    )
+    .await?;
+    let mut one_step = initial.clone();
+    model.advance(&mut one_step, &mut scratch, 1);
+    let (coverage_error, _) = validate_mixed(totals, &one_step, &covered)
+        .map_err(|error| format!("{size}³ boundary coverage failed: {error}"))?;
+    if coverage_error > FIELD_TOLERANCE {
+        return Err(format!(
+            "{size}³ boundary coverage disagrees with Rust by {coverage_error:.3e}."
+        ));
+    }
+    drop((covered, one_step, scratch));
+    let coverage_checked = Instant::now();
+
+    let mut tiled_field = Vec::new();
+    let mut split_to_tiled_error = 0.0;
+    let mut split_matches_tiled = false;
+    let timings = measure_dispatches(
+        gpu,
+        &mut field,
+        |_| SampleSource::Host(&initial),
+        &dispatches,
+        Sampling::standard(TUNING_SAMPLES),
+        |index, output| {
+            let (error, drift) = validate_mixed(totals, &reference, output)?;
+            if error > FIELD_TOLERANCE {
+                return Err(format!(
+                    "CPU validation failed on {size}³ with error {error:.3e}."
+                ));
+            }
+            if index == 1 {
+                tiled_field.extend_from_slice(output);
+            } else if index == 2 {
+                split_to_tiled_error = mixed::max_difference(&tiled_field, output);
+                split_matches_tiled = compare_split_output(
+                    size,
+                    partition,
+                    &tiled_field,
+                    output,
+                    split_to_tiled_error,
+                )?;
+            }
+            Ok((error, drift))
+        },
+    )
+    .await?;
+
+    Ok(BoundaryBenchmark {
+        interior_groups: partition.interior_groups,
+        boundary_groups: partition.boundary_groups(),
+        boundary_voxels: partition.boundary_voxels,
+        boundary_workgroup: kernels[2].workgroup_label(),
+        comparisons: timings
+            .measurements
+            .try_into()
+            .expect("one measurement per path"),
+        split_to_tiled_error,
+        split_matches_tiled,
+        timings: BoundaryTimings {
+            field_preparation: field_prepared - started,
+            scalar_reference: reference_ready - field_prepared,
+            coverage: coverage_checked - reference_ready,
+            sampling: timings.sampling,
+            validation: timings.validation,
+        },
+        #[cfg(target_arch = "wasm32")]
+        fixture: None,
+        #[cfg(target_arch = "wasm32")]
+        confirmation: None,
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn measure_direct_chamber(
     chamber: &mut DirectChamber,
     grids: &[u32],
@@ -514,6 +632,7 @@ pub(crate) async fn measure_boundary_field(
     let reference_ready = Instant::now();
 
     let partition = ChamberPartition::new(size);
+    let dispatches = GrowthDispatch::boundary_paths(size, [direct, tiled, boundary], partition);
     let mut field =
         prepared_field.unwrap_or_else(|| Field::from_model::<ChamberCell>(gpu, size, &model));
     // An unwritten voxel must be detectable even in uniform liquid.
@@ -527,34 +646,14 @@ pub(crate) async fn measure_boundary_field(
         Some(snapshot) => SampleSource::Snapshot(snapshot),
         None => SampleSource::Host(initial.as_slice()),
     };
-    gpu.queue
-        .write_buffer(&field.buffers[1], 0, bytemuck::cast_slice(&scratch));
-    let mut encoder = gpu.encoder("Check chamber partition coverage");
-    input(tiled).restore(gpu, &mut field, Some(&mut encoder));
-    field.encode_chamber_partition(&mut encoder, tiled, boundary, partition, 1, None);
-    gpu.queue.submit([encoder.finish()]);
-    let covered = field.read_as(gpu).await?;
+    let covered =
+        check_split_coverage(gpu, &mut field, input(tiled), &dispatches[2], &scratch).await?;
     chamber::measure(totals, &covered)
         .map_err(|error| format!("{size}³ boundary coverage failed: {error}"))?;
     drop(covered);
     drop(scratch);
     let coverage_checked = Instant::now();
 
-    let dispatches = [
-        GrowthDispatch::Kernel {
-            kernel: direct,
-            coverage_edge: size,
-        },
-        GrowthDispatch::Kernel {
-            kernel: tiled,
-            coverage_edge: size,
-        },
-        GrowthDispatch::ChamberPartition {
-            tiled,
-            boundary,
-            partition,
-        },
-    ];
     let mut tiled_field = Vec::new();
     let mut split_to_tiled_error = 0.0_f32;
     let mut split_matches_tiled = true;
@@ -572,13 +671,7 @@ pub(crate) async fn measure_boundary_field(
             }
             2 => {
                 let error = chamber::max_difference(&tiled_field, output);
-                let matches = bytemuck::cast_slice::<_, u8>(&tiled_field)
-                    == bytemuck::cast_slice::<_, u8>(output);
-                if error > FIELD_TOLERANCE || (partition.boundary_voxels == 0 && !matches) {
-                    return Err(format!(
-                        "Split growth disagrees with tiled growth on {size}³ by {error:.3e}."
-                    ));
-                }
+                let matches = compare_split_output(size, partition, &tiled_field, output, error)?;
                 split_to_tiled_error = split_to_tiled_error.max(error);
                 split_matches_tiled &= matches;
             }
@@ -930,6 +1023,28 @@ enum GrowthDispatch<'a> {
 }
 
 impl<'a> GrowthDispatch<'a> {
+    fn boundary_paths(
+        size: u32,
+        [direct, tiled, boundary]: [&'a ComputeKernel; 3],
+        partition: ChamberPartition,
+    ) -> [Self; 3] {
+        [
+            Self::Kernel {
+                kernel: direct,
+                coverage_edge: size,
+            },
+            Self::Kernel {
+                kernel: tiled,
+                coverage_edge: size,
+            },
+            Self::ChamberPartition {
+                tiled,
+                boundary,
+                partition,
+            },
+        ]
+    }
+
     fn input_kernel(&self) -> &'a ComputeKernel {
         match self {
             Self::Kernel { kernel, .. } => kernel,
@@ -941,19 +1056,20 @@ impl<'a> GrowthDispatch<'a> {
         &self,
         field: &mut Field,
         encoder: &mut wgpu::CommandEncoder,
+        steps: u32,
         timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
     ) {
         match *self {
             Self::Kernel {
                 kernel,
                 coverage_edge,
-            } => field.encode_for_edge(encoder, kernel, coverage_edge, STEPS, timestamps),
+            } => field.encode_for_edge(encoder, kernel, coverage_edge, steps, timestamps),
             Self::ChamberPartition {
                 tiled,
                 boundary,
                 partition,
             } => field
-                .encode_chamber_partition(encoder, tiled, boundary, partition, STEPS, timestamps),
+                .encode_chamber_partition(encoder, tiled, boundary, partition, steps, timestamps),
         }
     }
 }
@@ -999,6 +1115,38 @@ impl<C: bytemuck::Pod> SampleSource<'_, C> {
     }
 }
 
+async fn check_split_coverage<C: bytemuck::Pod>(
+    gpu: &Gpu,
+    field: &mut Field,
+    input: SampleSource<'_, C>,
+    dispatch: &GrowthDispatch<'_>,
+    sentinel: &[C],
+) -> Result<Vec<C>, String> {
+    gpu.queue
+        .write_buffer(&field.buffers[1], 0, bytemuck::cast_slice(sentinel));
+    let mut encoder = gpu.encoder("Check chamber partition coverage");
+    input.restore(gpu, field, Some(&mut encoder));
+    dispatch.encode(field, &mut encoder, 1, None);
+    gpu.queue.submit([encoder.finish()]);
+    field.read_as(gpu).await
+}
+
+fn compare_split_output<C: bytemuck::Pod>(
+    size: u32,
+    partition: ChamberPartition,
+    tiled: &[C],
+    split: &[C],
+    error: f32,
+) -> Result<bool, String> {
+    let matches = bytemuck::cast_slice::<_, u8>(tiled) == bytemuck::cast_slice::<_, u8>(split);
+    if error > FIELD_TOLERANCE || (partition.boundary_voxels == 0 && !matches) {
+        return Err(format!(
+            "Split growth disagrees with tiled growth on {size}³ by {error:.3e}."
+        ));
+    }
+    Ok(matches)
+}
+
 async fn measure_dispatches<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
     field: &mut Field,
@@ -1025,7 +1173,12 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
             input(dispatch.input_kernel()).restore(gpu, field, None);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
-            dispatch.encode(field, &mut encoder, timer.as_ref().map(Timer::writes));
+            dispatch.encode(
+                field,
+                &mut encoder,
+                STEPS,
+                timer.as_ref().map(Timer::writes),
+            );
             let commands = encoder.finish();
             let start = Instant::now();
             gpu.queue.submit([commands]);
@@ -1047,7 +1200,7 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     for (i, dispatch) in dispatches.iter().enumerate() {
         let mut encoder = gpu.encoder("Validate timed kernel");
         input(dispatch.input_kernel()).restore(gpu, field, Some(&mut encoder));
-        dispatch.encode(field, &mut encoder, None);
+        dispatch.encode(field, &mut encoder, STEPS, None);
         gpu.queue.submit([encoder.finish()]);
         let output = field.read_as(gpu).await?;
         let (error, drift) = validate(i, &output)?;

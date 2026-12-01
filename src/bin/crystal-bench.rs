@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl --boundary [GRID_SIZE ...]\n       crystal-bench --halite-beryl --dispatch-padding\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --boundary or --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl --boundary [GRID_SIZE ...]\n       crystal-bench --halite-beryl --dispatch-padding\n       crystal-bench --halite-beryl --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --boundary or --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -48,7 +48,8 @@ async fn run() -> Result<(), String> {
     }
     let halite_beryl = mixed_pair == Some(mixed::MixedPair::HaliteBeryl);
     let dispatch_padding = (three || halite_beryl) && args == ["--dispatch-padding"];
-    let direct_boundary = three && args.first().is_some_and(|arg| arg == "--direct-boundary");
+    let direct_boundary =
+        (three || halite_beryl) && args.first().is_some_and(|arg| arg == "--direct-boundary");
     let mixed_boundary = halite_beryl && args.first().is_some_and(|arg| arg == "--boundary");
     let direct_startup = three && args.first().is_some_and(|arg| arg == "--startup-direct");
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
@@ -102,7 +103,7 @@ async fn run() -> Result<(), String> {
             })
             .collect::<Result<Vec<_>, _>>()?
     };
-    if direct_boundary || direct_startup {
+    if (three && direct_boundary) || direct_startup {
         return run_direct_boundary(&grids, direct_startup).await;
     }
     let host = gpu::instance();
@@ -152,6 +153,10 @@ async fn run() -> Result<(), String> {
     }
     if mixed_boundary {
         return run_mixed_boundary(&gpu, &grids).await;
+    }
+    if direct_boundary {
+        let reports = benchmark::measure_mixed_boundary(&gpu, &grids).await?;
+        return print_boundary_reports(&grids, &reports, &mixed::DEFAULT_LEVELS);
     }
     let mixed_kernels = if shared {
         Some(gpu.mixed_kernels().await?)
@@ -850,15 +855,25 @@ async fn run_direct_boundary(grids: &[u32], profile_startup: bool) -> Result<(),
         }
         println!("Deferred benchmark pipelines passed validation.");
     }
+    print_boundary_reports(grids, &reports, &pattern_engine::chamber::DEFAULT_LEVELS)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn print_boundary_reports(
+    grids: &[u32],
+    reports: &[pattern_engine::benchmark::BoundaryBenchmark],
+    levels: &[f32],
+) -> Result<(), String> {
+    use pattern_engine::benchmark;
+
     println!(
-        "Step {} start · {}° rotation · dissolved levels {:?}\n{} steps · {} samples and one warm-up per path",
+        "Step {} start · {}° rotation · dissolved levels {levels:?}\n{} steps · {} samples and one warm-up per path",
         benchmark::GROWN_STEPS,
         pattern_engine::model::DEFAULT_TURN,
-        pattern_engine::chamber::DEFAULT_LEVELS,
         benchmark::STEPS,
         benchmark::TUNING_SAMPLES,
     );
-    for (&grid, report) in grids.iter().zip(&reports) {
+    for (&grid, report) in grids.iter().zip(reports) {
         let [x, y, z] = report.interior_groups;
         println!(
             "{grid}³ | interior {x}×{y}×{z} groups | boundary {} voxels | {} groups at {}",

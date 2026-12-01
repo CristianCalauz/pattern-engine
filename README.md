@@ -76,6 +76,12 @@ The browser comparison matches the shipped direct and tiled kernels on the same 
 
 The fixed-field Chrome control keeps the field at 64³, launches the group counts for 65³, and checks each padded result against the normal dispatch byte for byte. The case study compares its paired changes with Radeon Vulkan and Direct3D 12. [Fixed-field comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-browser-padding)
 
+The split benchmark grows the actual 63³, 64³, and 65³ fields from step 96. It compares direct reads, full tiling, and a tiled interior with direct reads on three disjoint boundary slabs. Each path is checked against Rust, and the split field is also compared byte for byte with full tiling. Pass grid edges after the flag to change the default sweep. [Split results](docs/development-log.md#splitting-the-boundary-for-halite-and-beryl) · [Recorded runs](crystal-web/halite-beryl-split-data.json)
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --direct-boundary
+```
+
 ### Try the portfolio walkthrough
 
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)
@@ -130,6 +136,8 @@ deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-
 Append `--halite-beryl` to repeat the two-mineral browser sweep. This mode uses the same rotated grid order and records both GPU pass and wall-clock timings. [Recorded halite–beryl browser reports](crystal-web/halite-beryl-browser-data.json)
 
 Append `--halite-beryl-padding` to run the fixed-field control. Run repeats `1`, `2`, and `3` separately for each adapter. The report checks the dispatch geometry, the 24-step result against Rust, and byte equality between the normal and padded results. [Recorded Chrome padding reports](crystal-web/halite-beryl-browser-padding-data.json)
+
+Append `--halite-beryl-split` to time all three dispatch paths on the two-mineral field. Repeats `1`, `2`, and `3` rotate the 63³, 64³, and 65³ grids and record coverage, field comparison, and both timing scopes. [Recorded native and Chrome split reports](crystal-web/halite-beryl-split-data.json)
 
 Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
 
