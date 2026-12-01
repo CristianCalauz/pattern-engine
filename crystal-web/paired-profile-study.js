@@ -1644,8 +1644,8 @@ function loadLinkedStudy(id, load, message) {
     if (entry.isIntersecting) open();
   }, { rootMargin: '200px' });
   const layoutObserver = new ResizeObserver(() => {
-    const { top, bottom } = article.getBoundingClientRect();
-    if (location.hash === hash && (top < -16 || top >= innerHeight || bottom <= 0)) {
+    const { top } = article.getBoundingClientRect();
+    if (location.hash === hash && Math.abs(top) > 16) {
       article.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
   });
