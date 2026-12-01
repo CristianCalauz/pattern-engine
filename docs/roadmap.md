@@ -154,6 +154,8 @@ The Radeon Direct3D 12 compiler study compares FXC and DXC on the same pre-grown
 
 The startup study times adapter and device setup and each of the five growth pipelines in fresh FXC and DXC processes on Radeon. Its table identifies the tiled chamber pipeline as the largest FXC startup cost. [Pipeline startup study](development-log.md#timing-growth-pipeline-startup-on-radeon)
 
-**Measure direct-only startup.** Time startup with the direct chamber pipeline and build the optional pipelines when a benchmark first needs them.
+The native chamber benchmark starts with the direct pipeline and prepares the tiled and boundary pipelines on its first benchmark request. The case study reports eager startup, direct readiness, and deferred preparation separately. [Direct-first startup](development-log.md#starting-with-direct-chamber-growth)
+
+**Defer tiled pipelines in the browser.** Keep the direct kernels ready for live growth and prepare each experiment’s tiled pipeline on its first benchmark request.
 
 Deployment is deferred during local development.

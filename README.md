@@ -82,10 +82,17 @@ For native benchmarks on a specific GPU, set `WGPU_ADAPTER_NAME` to a unique par
 
 The Radeon compiler study runs the same direct-boundary benchmark on Direct3D 12 with `WGPU_DX12_COMPILER` set to `Fxc` and `Dxc`. Keep the adapter and grid order fixed within each pair. Pass several grid sequences in one invocation to reuse its compiled pipelines. Pipeline creation happens before the timed samples. [Radeon compiler study](http://127.0.0.1:8080/paired-profile-study.html#radeon-compiler) · [Compiler reports](crystal-web/radeon-compiler-data.json)
 
-Use the same compiler and adapter settings with `--startup` to time instance, adapter, and device setup, then the creation and validation of the two Halite and three chamber pipelines. Each invocation measures host wall time in a fresh benchmark process. [Radeon startup study](http://127.0.0.1:8080/paired-profile-study.html#radeon-startup) · [Startup reports](crystal-web/radeon-startup-data.json)
+Use the same compiler and adapter settings with `--startup` to profile eager initialization. It times instance, adapter, and device setup, then the creation and validation of the two Halite and three chamber pipelines. Each invocation measures host wall time in a fresh benchmark process. [Radeon startup study](http://127.0.0.1:8080/paired-profile-study.html#radeon-startup) · [Startup reports](crystal-web/radeon-startup-data.json)
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --chamber --startup
+```
+
+The native split benchmark opens a session with the direct chamber pipeline and prepares the tiled and boundary pipelines on its first benchmark request. `--startup-direct` reports time to direct pipeline validation. Append grid edges to also report deferred pipeline preparation and run the validated benchmark. [Direct-first startup comparison](http://127.0.0.1:8080/paired-profile-study.html#radeon-direct-startup) · [Direct-first reports](crystal-web/radeon-direct-startup-data.json)
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --chamber --startup-direct
+cargo run --locked --release --bin crystal-bench -- --chamber --startup-direct 65
 ```
 
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)

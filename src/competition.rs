@@ -91,12 +91,12 @@ pub async fn compare(
     let alone_trial = measure(
         model,
         &alone,
-        &evolve_gpu(gpu, &mut field, &gpu.direct, model, &alone).await?,
+        &evolve_gpu(gpu, &mut field, gpu.direct(), model, &alone).await?,
     )?;
     let pair_trial = measure(
         model,
         &pair,
-        &evolve_gpu(gpu, &mut field, &gpu.direct, model, &pair).await?,
+        &evolve_gpu(gpu, &mut field, gpu.direct(), model, &pair).await?,
     )?;
     Ok([alone_trial, pair_trial])
 }

@@ -259,7 +259,28 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             </table>
             <p class="study-chart-note">Medians of two fresh processes per compiler. The reports include both runs and their driver and compiler versions.</p>
           </div>
-          <a class="study-link study-readback-download" href="./radeon-startup-data.json" download>Download the four startup reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions">
+            <a class="study-link" href="#radeon-direct-startup">Compare direct-first startup <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./radeon-startup-data.json" download>Download the four startup reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-native-boundary" id="radeon-direct-startup" aria-labelledby="radeon-direct-startup-title">
+          <h4 id="radeon-direct-startup-title">Direct-first chamber startup</h4>
+          <p>The native chamber session validates the direct pipeline at startup. It builds the tiled and boundary pipelines on the first benchmark request.</p>
+          <p class="study-chart-note" id="radeon-direct-startup-status" role="status">Loading direct-first measurements…</p>
+          <div id="radeon-direct-startup-results" hidden>
+            <table class="study-table study-startup-table">
+              <caption class="sr-only">Host wall time for eager startup, direct-first startup, and deferred pipelines on Radeon</caption>
+              <thead><tr><th scope="col">Milestone</th><th scope="col">FXC</th><th scope="col">DXC</th></tr></thead>
+              <tbody id="radeon-direct-startup-rows">
+                <tr><th scope="row">Original eager startup</th><td></td><td></td></tr>
+                <tr><th scope="row">Direct chamber ready</th><td></td><td></td></tr>
+                <tr><th scope="row">First benchmark pipeline setup</th><td></td><td></td></tr>
+              </tbody>
+            </table>
+            <p class="study-chart-note">Startup values are medians of two fresh processes per mode. Pipeline setup uses one 65³ benchmark per mode. Both benchmarks passed coverage, CPU, and inventory checks.</p>
+          </div>
+          <a class="study-link study-readback-download" href="./radeon-direct-startup-data.json" download>Download the direct-first reports <span aria-hidden="true">↓</span></a>
         </article>
       </section>
     </section>

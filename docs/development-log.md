@@ -1902,3 +1902,19 @@ The `--chamber --startup` command follows the same instance, device, and pipelin
 The two FXC totals ranged from 352.382 to 390.344 s. The DXC range was 0.996 to 1.044 s. The two tiled pipelines accounted for 99.8% of FXC startup, with the chamber tiled pipeline alone accounting for 91.9%. All four runs passed wgpu pipeline validation. The adjacent GPU pass study measures the same pipelines after creation. [GPU execution measurements](#comparing-fxc-and-dxc-on-radeon)
 
 Chrome verified every displayed phase, range, and total against the archive, along with the keyboard link and 320 px layout without WebGPU. The regular native split benchmark and the rebuilt WebGPU boundary sweep passed. All 18 Rust and 87 Deno tests passed.
+
+### Starting with direct chamber growth
+
+The native split benchmark now opens a session with the device, growth layout, and validated direct chamber pipeline. Its first benchmark request creates the tiled and boundary pipelines and stores each after validation. The session uses the same WGSL kernels and scalar checks as the eager benchmark. `--startup-direct` times startup through direct pipeline validation. Passing grid edges also records the deferred pipeline setup and benchmarks those grids after setup. [Direct-first study](../crystal-web/paired-profile-study.html#radeon-direct-startup) · [Direct-first reports](../crystal-web/radeon-direct-startup-data.json)
+
+The startup median uses two fresh processes per compiler on the integrated Radeon. The eager baseline comes from the earlier study on the same Direct3D 12 driver with the same compiler library versions. One separate 65³ run per compiler records first-benchmark preparation and validates direct, tiled, and split growth. Pipeline preparation and GPU pass timing use separate clocks and scopes.
+
+| Host milestone | FXC | DXC |
+| --- | ---: | ---: |
+| Original eager startup | 371.363 s | 1.020 s |
+| Direct chamber ready | 1.076 s | 0.990 s |
+| First benchmark pipeline preparation | 532.703 s | 1.446 s |
+
+FXC reached the direct chamber pipeline in about one second and paid the tiled compilation cost when the benchmark needed it. The direct startup runs ranged from 1.036 to 1.115 s for FXC and 0.926 to 1.055 s for DXC. The first-benchmark preparation times come from single runs. Creating the tiled chamber pipeline took 532.576 s of the FXC preparation time. Both 65³ benchmarks passed coverage, CPU, and inventory checks, and each split field matched its fully tiled field byte for byte.
+
+A Vulkan check ran two benchmarks in one native session. The first built both optional pipelines, and the second reused them. Chrome matched the case study table to both archives, verified keyboard navigation and the report download, and rendered the table at 320 pixels with WebGPU disabled. The rebuilt WebGPU lab passed its live chamber boundary sweep. All 18 Rust and 87 Deno tests passed.

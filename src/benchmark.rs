@@ -2,7 +2,7 @@ use web_time::Instant;
 
 use crate::chamber::{self, ChamberCell, ChamberModel};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::gpu::ChamberPartition;
+use crate::gpu::{ChamberPartition, DirectChamber};
 use crate::gpu::{ComputeKernel, Field, Gpu, Timer};
 use crate::mixed::{self, Inventory, MixedCell, MixedModel};
 use crate::model::{
@@ -88,7 +88,7 @@ pub async fn run(
         Field::new(gpu, model),
         initial,
         start,
-        [&gpu.direct, &gpu.tiled],
+        [gpu.direct(), gpu.tiled()],
         |source, scratch, steps| advance_cpu(model, source, scratch, steps),
         |reference, output| {
             Ok((
@@ -331,6 +331,25 @@ pub async fn measure_chamber_boundary(
 ) -> Result<Vec<BoundaryBenchmark>, String> {
     let [direct, tiled] = gpu.chamber_kernels().await?;
     let boundary = gpu.chamber_boundary_kernel().await?;
+    measure_boundary_fields(gpu, [&direct, &tiled, &boundary], grids).await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn measure_direct_chamber(
+    chamber: &mut DirectChamber,
+    grids: &[u32],
+    report: impl FnMut(&'static str, std::time::Duration) + Send,
+) -> Result<Vec<BoundaryBenchmark>, String> {
+    let (gpu, kernels) = chamber.benchmark_resources(report).await?;
+    measure_boundary_fields(gpu, kernels, grids).await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn measure_boundary_fields(
+    gpu: &Gpu,
+    [direct, tiled, boundary]: [&ComputeKernel; 3],
+    grids: &[u32],
+) -> Result<Vec<BoundaryBenchmark>, String> {
     let mut reports = Vec::with_capacity(grids.len());
     for &size in grids {
         let model = ChamberModel::new(size, DEFAULT_TURN)?;
@@ -356,7 +375,7 @@ pub async fn measure_chamber_boundary(
         gpu.queue
             .write_buffer(&field.buffers[1], 0, bytemuck::cast_slice(&scratch));
         let mut encoder = gpu.encoder("Check chamber partition coverage");
-        field.encode_chamber_partition(&mut encoder, &tiled, &boundary, partition, 1, None);
+        field.encode_chamber_partition(&mut encoder, tiled, boundary, partition, 1, None);
         gpu.queue.submit([encoder.finish()]);
         let covered = field.read_as(gpu).await?;
         chamber::measure(totals, &covered)
@@ -366,16 +385,16 @@ pub async fn measure_chamber_boundary(
 
         let dispatches = [
             GrowthDispatch::Kernel {
-                kernel: &direct,
+                kernel: direct,
                 coverage_edge: size,
             },
             GrowthDispatch::Kernel {
-                kernel: &tiled,
+                kernel: tiled,
                 coverage_edge: size,
             },
             GrowthDispatch::ChamberPartition {
-                tiled: &tiled,
-                boundary: &boundary,
+                tiled,
+                boundary,
                 partition,
             },
         ];
@@ -548,7 +567,7 @@ pub async fn tune_fusion(
 ) -> Result<(Vec<Measurement>, f32, AttachmentActivity), String> {
     if !kernels
         .first()
-        .is_some_and(|&kernel| std::ptr::eq(kernel, &gpu.direct))
+        .is_some_and(|&kernel| std::ptr::eq(kernel, gpu.direct()))
     {
         return Err("Fusion validation needs the direct kernel as its first path.".into());
     }
@@ -789,7 +808,7 @@ pub async fn verify(
     let mut field = Field::new(gpu, model);
     let mut errors = [0.0; 2];
     let mut drift = (inventory(&reference) / total - 1.0).abs();
-    for (index, kernel) in [&gpu.direct, &gpu.tiled].into_iter().enumerate() {
+    for (index, kernel) in [gpu.direct(), gpu.tiled()].into_iter().enumerate() {
         field.reset(gpu, model, &initial);
         let mut encoder = gpu.encoder("Verify stencil output");
         field.encode(&mut encoder, kernel, steps, None);
@@ -845,7 +864,7 @@ pub async fn verify_fused(
         gpu.queue.submit([encoder.finish()]);
         field.read(gpu).await
     };
-    let direct = solve(&gpu.direct).await?;
+    let direct = solve(gpu.direct()).await?;
     let mut cpu_error = max_difference(&reference, &direct);
     let mut direct_error = 0.0_f32;
     let mut drift = (inventory(&reference) / total - 1.0)

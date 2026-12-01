@@ -1,0 +1,234 @@
+{
+  "format": "pattern-engine-radeon-direct-startup",
+  "schema_version": 1,
+  "runtime": {
+    "platform": "Windows",
+    "wgpu_version": "30.0.2",
+    "adapter": "AMD Radeon(TM) Graphics",
+    "driver": "32.0.21042.62",
+    "backend": "dx12",
+    "compiler_versions": {
+      "dxc": {
+        "version": "1.10.2609.0",
+        "library": "dxcompiler.dll"
+      },
+      "fxc": {
+        "version": "10.0.26100.9974 (WinBuild.160101.0800)",
+        "library": "d3dcompiler_47.dll"
+      }
+    },
+    "benchmark_sha256": "6c222fd447447e82c8489aa0bac7cf65c9d9a14eb0fbef716ea32a0cc9d3bfae"
+  },
+  "protocol": {
+    "startup_repeats_per_compiler": 2,
+    "first_benchmarks_per_compiler": 1,
+    "fresh_process_per_run": true,
+    "startup_scope": "wgpu instance creation through direct chamber pipeline validation",
+    "deferred_scope": "first request for the tiled and boundary pipelines through their validation",
+    "benchmark_grid_edge": 65,
+    "starting_step": 96,
+    "steps_per_sample": 24,
+    "warmup_samples": 1,
+    "measured_samples": 11
+  },
+  "startup_runs": [
+    {
+      "compiler": "fxc",
+      "repeat": 1,
+      "measured_at": "2026-12-01T04:20:40.073Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 37.0131,
+        "adapter": 700.3728,
+        "device": 118.4965,
+        "growth-layout": 0.9355,
+        "layout-validation": 0.0055,
+        "chamber-module": 2.5004,
+        "chamber-direct": 176.501,
+        "chamber-validation": 0.0022,
+        "total": 1035.8431
+      }
+    },
+    {
+      "compiler": "dxc",
+      "repeat": 1,
+      "measured_at": "2026-12-01T04:20:41.273Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 48.8974,
+        "adapter": 789.6584,
+        "device": 129.332,
+        "growth-layout": 0.974,
+        "layout-validation": 0.0044,
+        "chamber-module": 2.6132,
+        "chamber-direct": 83.4237,
+        "chamber-validation": 0.0055,
+        "total": 1054.9235
+      }
+    },
+    {
+      "compiler": "dxc",
+      "repeat": 2,
+      "measured_at": "2026-12-01T04:20:42.339Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 45.5239,
+        "adapter": 634.3859,
+        "device": 140.6717,
+        "growth-layout": 1.7219,
+        "layout-validation": 0.0044,
+        "chamber-module": 4.6362,
+        "chamber-direct": 98.6935,
+        "chamber-validation": 0.0057,
+        "total": 925.6617
+      }
+    },
+    {
+      "compiler": "fxc",
+      "repeat": 2,
+      "measured_at": "2026-12-01T04:20:43.577Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 41.7331,
+        "adapter": 806.3361,
+        "device": 153.096,
+        "growth-layout": 1.5089,
+        "layout-validation": 0.006,
+        "chamber-module": 2.4136,
+        "chamber-direct": 110.3622,
+        "chamber-validation": 0.0054,
+        "total": 1115.4855
+      }
+    }
+  ],
+  "first_benchmarks": [
+    {
+      "compiler": "dxc",
+      "measured_at": "2026-12-01T04:20:52.192Z",
+      "startup_ms": 1194.0421,
+      "deferred_host_wall_ms": {
+        "chamber-tiled": 1259.8158,
+        "chamber-tiled-validation": 0.014,
+        "boundary-module": 7.9006,
+        "chamber-boundary": 177.735,
+        "boundary-validation": 0.0025,
+        "total": 1445.5193
+      },
+      "grid_edge": 65,
+      "coverage_validated": true,
+      "split_to_tiled_error": 0,
+      "split_matches_tiled_bytes": true,
+      "rows": [
+        {
+          "path": "direct",
+          "wall_ms": {
+            "median": 44.4421,
+            "min": 40.7456,
+            "max": 48.4199
+          },
+          "gpu_pass_ms": {
+            "median": 41.73965,
+            "min": 38.67271,
+            "max": 42.06564
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 3.343e-9
+        },
+        {
+          "path": "tiled",
+          "wall_ms": {
+            "median": 66.0647,
+            "min": 61.1949,
+            "max": 71.1447
+          },
+          "gpu_pass_ms": {
+            "median": 62.12518,
+            "min": 60.69576,
+            "max": 62.8526
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 3.343e-9
+        },
+        {
+          "path": "split",
+          "wall_ms": {
+            "median": 56.4024,
+            "min": 54.7413,
+            "max": 67.9557
+          },
+          "gpu_pass_ms": {
+            "median": 54.02476,
+            "min": 53.23512,
+            "max": 56.62194
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 3.343e-9
+        }
+      ]
+    },
+    {
+      "compiler": "fxc",
+      "measured_at": "2026-12-01T04:29:51.400Z",
+      "startup_ms": 967.5102,
+      "deferred_host_wall_ms": {
+        "chamber-tiled": 532575.7905,
+        "chamber-tiled-validation": 0.0097,
+        "boundary-module": 2.2143,
+        "chamber-boundary": 125.0387,
+        "boundary-validation": 0.0046,
+        "total": 532703.0766
+      },
+      "grid_edge": 65,
+      "coverage_validated": true,
+      "split_to_tiled_error": 0,
+      "split_matches_tiled_bytes": true,
+      "rows": [
+        {
+          "path": "direct",
+          "wall_ms": {
+            "median": 44.888,
+            "min": 39.9345,
+            "max": 51.7296
+          },
+          "gpu_pass_ms": {
+            "median": 38.50854,
+            "min": 37.69377,
+            "max": 42.3632
+          },
+          "max_absolute_field_error": 6.557e-7,
+          "max_absolute_relative_inventory_drift": 3.736e-9
+        },
+        {
+          "path": "tiled",
+          "wall_ms": {
+            "median": 49.072,
+            "min": 46.1729,
+            "max": 68.1302
+          },
+          "gpu_pass_ms": {
+            "median": 45.83817,
+            "min": 44.46136,
+            "max": 51.77915
+          },
+          "max_absolute_field_error": 6.557e-7,
+          "max_absolute_relative_inventory_drift": 3.736e-9
+        },
+        {
+          "path": "split",
+          "wall_ms": {
+            "median": 52.4871,
+            "min": 41.5777,
+            "max": 76.3578
+          },
+          "gpu_pass_ms": {
+            "median": 41.64553,
+            "min": 39.47732,
+            "max": 43.20125
+          },
+          "max_absolute_field_error": 6.557e-7,
+          "max_absolute_relative_inventory_drift": 3.736e-9
+        }
+      ]
+    }
+  ]
+}

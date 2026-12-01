@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -39,6 +39,7 @@ async fn run() -> Result<(), String> {
     let competition = args == ["--competition"];
     let dispatch_padding = three && args == ["--dispatch-padding"];
     let direct_boundary = three && args.first().is_some_and(|arg| arg == "--direct-boundary");
+    let direct_startup = three && args.first().is_some_and(|arg| arg == "--startup-direct");
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
     let fused = !shared && !three && args.first().is_some_and(|arg| arg == "--fuse");
     let height_profile = args
@@ -56,13 +57,17 @@ async fn run() -> Result<(), String> {
     let fused_check = fused && args == ["--fuse", "--check"];
     let grown =
         (fused || ((shared || three) && tuning)) && args.get(1).is_some_and(|arg| arg == "--grown");
-    let prefix = usize::from(tuning || fused || profile || dispatch_padding || direct_boundary);
+    let prefix = usize::from(
+        tuning || fused || profile || dispatch_padding || direct_boundary || direct_startup,
+    );
     let grid_args = &args[prefix + usize::from(grown || nearby_pair)..];
     let grids = if check || fused_check || trace || competition || grid_args.is_empty() {
         if tuning {
             vec![33, 64, 96, 128, 160]
         } else if direct_boundary {
             vec![63, 64, 65]
+        } else if direct_startup {
+            Vec::new()
         } else if nearby_pair || transport_profile {
             vec![64]
         } else {
@@ -80,6 +85,9 @@ async fn run() -> Result<(), String> {
             })
             .collect::<Result<Vec<_>, _>>()?
     };
+    if direct_boundary || direct_startup {
+        return run_direct_boundary(&grids, direct_startup).await;
+    }
     let host = gpu::instance();
     let optional_features = if height_profile {
         wgpu::Features::SUBGROUP
@@ -124,9 +132,6 @@ async fn run() -> Result<(), String> {
     }
     if dispatch_padding {
         return run_dispatch_padding(&gpu).await;
-    }
-    if direct_boundary {
-        return run_direct_boundary(&gpu, &grids).await;
     }
     let mixed_kernels = if shared {
         Some(gpu.mixed_kernels().await?)
@@ -260,7 +265,7 @@ async fn run() -> Result<(), String> {
     let [direct, tiled] = mixed_kernels
         .as_ref()
         .or(chamber_kernels.as_ref())
-        .map_or([&gpu.direct, &gpu.tiled], |kernels| {
+        .map_or([gpu.direct(), gpu.tiled()], |kernels| {
             [&kernels[0], &kernels[1]]
         });
     println!(
@@ -340,7 +345,7 @@ async fn run_fusion(
         return Ok(());
     }
 
-    let kernels: Vec<_> = [&gpu.direct, &gpu.tiled]
+    let kernels: Vec<_> = [gpu.direct(), gpu.tiled()]
         .into_iter()
         .chain(&fused)
         .collect();
@@ -413,7 +418,7 @@ async fn run_competition(
             let trial = competition::measure(model, &initial, &reference)?;
             gains[index] = trial.solid_gain;
             salt_drift = salt_drift.max(trial.salt_drift.abs());
-            for kernel in [&gpu.direct, &gpu.tiled] {
+            for kernel in [gpu.direct(), gpu.tiled()] {
                 let output =
                     competition::evolve_gpu(gpu, &mut field, kernel, model, &initial).await?;
                 field_error = field_error.max(max_difference(&reference, &output));
@@ -686,10 +691,43 @@ async fn run_chamber_startup() -> Result<(), String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-async fn run_direct_boundary(gpu: &pattern_engine::gpu::Gpu, grids: &[u32]) -> Result<(), String> {
+async fn run_direct_boundary(grids: &[u32], profile_startup: bool) -> Result<(), String> {
     use pattern_engine::benchmark;
+    use pattern_engine::gpu::DirectChamber;
 
-    let reports = benchmark::measure_chamber_boundary(gpu, grids).await?;
+    let mut startup = Vec::with_capacity(9);
+    let mut session = DirectChamber::open(|phase, elapsed| {
+        startup.push((phase, elapsed.as_secs_f64() * 1000.0));
+    })
+    .await?;
+    let adapter = session.adapter_info();
+    println!(
+        "{} · {:?}\nDriver {} {}",
+        adapter.name, adapter.backend, adapter.driver, adapter.driver_info
+    );
+    println!("Minerals Halite + Calcite + Fluorite");
+    if profile_startup {
+        println!("Direct chamber startup | Host wall ms");
+        for (phase, ms) in startup {
+            println!("{phase} | {ms:.6}");
+        }
+        println!("Direct chamber pipeline passed validation.");
+    }
+    if grids.is_empty() {
+        return Ok(());
+    }
+    let mut deferred = Vec::with_capacity(6);
+    let reports = benchmark::measure_direct_chamber(&mut session, grids, |phase, elapsed| {
+        deferred.push((phase, elapsed.as_secs_f64() * 1000.0));
+    })
+    .await?;
+    if profile_startup {
+        println!("Deferred benchmark pipelines | Host wall ms");
+        for (phase, ms) in deferred {
+            println!("{phase} | {ms:.6}");
+        }
+        println!("Deferred benchmark pipelines passed validation.");
+    }
     println!(
         "Step {} start · {}° rotation · dissolved levels {:?}\n{} steps · {} samples and one warm-up per path",
         benchmark::GROWN_STEPS,

@@ -618,11 +618,11 @@ impl Lab {
     }
 
     pub fn direct_workgroup(&self) -> String {
-        self.gpu.direct.workgroup_label()
+        self.gpu.direct().workgroup_label()
     }
 
     pub fn tiled_workgroup(&self) -> String {
-        self.gpu.tiled.workgroup_label()
+        self.gpu.tiled().workgroup_label()
     }
 
     pub fn reset(
@@ -703,7 +703,7 @@ impl Lab {
             .as_mut()
             .unwrap_or(&mut self.single)
             .field
-            .encode(&mut encoder, &self.gpu.direct, steps, None);
+            .encode(&mut encoder, self.gpu.direct(), steps, None);
         self.gpu.queue.submit([encoder.finish()]);
         let validation = scope.pop();
         let submitted = self.gpu.submitted_work();
@@ -825,10 +825,12 @@ impl Lab {
             let (scene, kernel, mode) = match self.experiment {
                 Experiment::Single(Mineral::Halite) => (
                     self.halite_override.as_mut().unwrap_or(&mut self.single),
-                    &self.gpu.direct,
+                    self.gpu.direct(),
                     Mineral::Halite as u32,
                 ),
-                Experiment::Single(mineral) => (&mut self.single, &self.gpu.direct, mineral as u32),
+                Experiment::Single(mineral) => {
+                    (&mut self.single, self.gpu.direct(), mineral as u32)
+                }
                 Experiment::Mixed => (&mut self.mixed, &self.mixed_kernels[0], 3),
                 Experiment::Chamber => (&mut self.chamber, &self.chamber_kernels[0], 4),
             };

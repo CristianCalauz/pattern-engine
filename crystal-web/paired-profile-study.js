@@ -373,6 +373,44 @@ async function showRadeonStartup() {
   el('radeon-startup-results').hidden = false;
 }
 
+async function showRadeonDirectStartup() {
+  const [eager, direct] = await Promise.all([
+    loadReports('radeon-startup-data.json'),
+    loadReports('radeon-direct-startup-data.json'),
+  ]);
+  if (eager.format !== 'pattern-engine-radeon-pipeline-startup' || eager.schema_version !== 1 ||
+      direct.format !== 'pattern-engine-radeon-direct-startup' || direct.schema_version !== 1 ||
+      direct.runtime.backend !== 'dx12' || direct.runtime.adapter !== 'AMD Radeon(TM) Graphics' ||
+      !['adapter', 'driver', 'backend', 'wgpu_version'].every(key => eager.runtime[key] === direct.runtime[key]) ||
+      !['fxc', 'dxc'].every(mode => ['library', 'version'].every(key =>
+        eager.runtime.compiler_versions[mode][key] === direct.runtime.compiler_versions[mode][key]))) {
+    throw new Error('Expected comparable Radeon startup reports.');
+  }
+  const startupMedian = (runs, compiler) => {
+    const selected = runs.filter(run => run.compiler === compiler);
+    if (selected.length !== 2 || selected.some(run => !run.validation_passed ||
+        !Number.isFinite(run.host_wall_ms.total) || run.host_wall_ms.total <= 0)) {
+      throw new Error('Expected two validated startup totals.');
+    }
+    return timingRange(selected.map(run => run.host_wall_ms.total)).median;
+  };
+  const measures = ['fxc', 'dxc'].map(compiler => {
+    const runs = direct.first_benchmarks.filter(run => run.compiler === compiler);
+    const first = runs[0];
+    const deferred = first?.deferred_host_wall_ms.total;
+    if (runs.length !== 1 || !first.coverage_validated || first.grid_edge !== 65 ||
+        !Number.isFinite(deferred) || deferred <= 0) {
+      throw new Error('Expected a validated first benchmark at 65³.');
+    }
+    return [startupMedian(eager.runs, compiler), startupMedian(direct.startup_runs, compiler), deferred];
+  });
+  for (const [i, row] of [...el('radeon-direct-startup-rows').rows].entries()) {
+    measures.forEach((times, mode) => row.cells[mode + 1].textContent = startupTime(times[i]));
+  }
+  el('radeon-direct-startup-status').hidden = true;
+  el('radeon-direct-startup-results').hidden = false;
+}
+
 function showAdapter(adapter, { grids }) {
   chart(el('study-compute'), grids, {
     mode: 'detailed', metric: 'gpu_compute_span_us', axisMax: adapter.computeMax,
@@ -788,6 +826,9 @@ showRadeonCompilerStudy().catch(() => {
 });
 showRadeonStartup().catch(() => {
   el('radeon-startup-status').textContent = 'Could not load the Radeon startup measurements.';
+});
+showRadeonDirectStartup().catch(() => {
+  el('radeon-direct-startup-status').textContent = 'Could not load the direct-first startup measurements.';
 });
 showReadbackBreakdown().catch(() => {
   el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';
