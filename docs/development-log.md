@@ -2147,3 +2147,20 @@ GeForce triggered confirmation twice in twelve requests. The accepted switch to 
 All 132 benchmark requests and 13 additional confirmation passes passed their field and inventory checks. All 48 measured 33³ requests matched the fixture fingerprint, and split outputs matched full tiling byte for byte. The accepted GeForce switch shows that a reproducible win at 33³ can still transfer poorly to other grids.
 
 Chrome checked both adapter views against the raw reports and verified keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The previous sample-count runner retained its report format. The 33³ Vulkan split benchmark, all 18 Rust tests, and all 107 Deno tests passed.
+
+### Calibrating on the target grid
+
+Four fresh Chrome sessions per adapter warm the pipelines at 12³, then record the 65³ and 33³ transfer probes. The three transfer rules use the 65³ winner, the 5% margin rule, or the same rule with confirmation. A fourth policy picks the fastest path on each target from three timed samples. The targets are 26³, 43³, 48³, 49³, 63³, and 81³. Each session rotates their order. Aligned 48³ treats split as tiled, and 49³ uses the 65³ decision under both two-probe rules. [Target-grid study](../crystal-web/paired-profile-study.html#calibration-target) · [Raw probes and reference timings](../crystal-web/calibration-target-data.json)
+
+Once all choices are recorded, separate requests in reverse order rebuild the step-96 scalar fields and take eleven samples. Both requests at a grid use one warm-up, advance 24 steps per sample, and must have identical starting-field fingerprints. Accuracy compares predictions with the fresh GPU-pass medians. Payback assumes a transferred choice is already cached. Where the local choice is faster, divide the full local probe wall time by the fresh reference savings per 24-step pass, round up to a whole pass, and count its growth steps. The estimate assumes those GPU-pass savings persist. Timing ranges accompany the payback to show where every sample for the local path beat every sample for the transferred path.
+
+| Adapter | 65³ only | 5% transfer | Confirmed transfer | Target probe | Range of median probe wall times |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 24/24 | 21/24 | 24/24 | 23/24 | 389 ms–5.21 s |
+| Integrated Radeon | 15/24 | 16/24 | 16/24 | 18/24 | 407 ms–6.27 s |
+
+On GeForce, the target probe matched the confirmed choice by median GPU time in 23 cases and was slower once at 63³. Against the unconfirmed 5% rule, the target probe saved GPU time in three cases, with the shortest estimated payback at 716,256 steps. On Radeon, the target probe beat the confirmed choice in five cases, was slower in three, and tied in sixteen. Its positive payback estimates ranged from 13,104 to 24,960 steps. The 48³ case with separated timing ranges needed an estimated 18,648 steps. At that size the local probe made the fastest choice in all four sessions, and the confirmed transfer picked it once.
+
+All 112 archived requests passed their coverage, scalar field, and inventory checks. All 48 target and reference pairs matched starting-field fingerprints, and the split outputs matched full tiling byte for byte.
+
+Chrome matched all six case-study views to the raw picks, wall times, and payback estimates. Keyboard navigation, the download, and the 320-pixel layout passed with WebGPU disabled. The previous confirmation runner retained its report format. All 18 Rust tests and 109 Deno tests passed.

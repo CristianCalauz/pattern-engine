@@ -184,6 +184,8 @@ Increasing the 33³ probe from three to eleven samples added a median of 240 ms 
 
 Same-field confirmation raised GeForce from 60 to 66 fastest picks out of 72, matching the eleven-sample score at a median paired saving of 216 ms. Radeon stayed at 42 of 72 with confirmation. An accepted GeForce switch still lost on every held-out grid in its session. [Confirmation study](development-log.md#confirming-a-dispatch-switch)
 
-**Measure calibration at the target grid.** Compare a short probe at each target size against the transferred choices. Use fresh timings to measure accuracy and estimate how many growth steps would recover the extra setup time.
+At the target grid, the short probe picked the fastest path in 23 of 24 GeForce cases and 18 of 24 Radeon cases. Confirmed transfer scored 24 and 16, respectively. Radeon’s 48³ case with separated timing ranges needed an estimated 18,648 growth steps to repay the local probe. [Target-grid study](development-log.md#calibrating-on-the-target-grid)
+
+**Measure a probe from a GPU-resident snapshot.** Time calibration on an already initialized target field and compare its wall time, accuracy, and estimated payback with rebuilding the scalar fixture.
 
 Deployment is deferred during local development.

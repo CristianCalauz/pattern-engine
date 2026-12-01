@@ -445,6 +445,30 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">The fixed three-sample rule uses the same first pass. The eleven-sample rule uses a separate request on byte-identical input. All three are scored against the same 36 held-out runs per adapter.</p>
           </div>
           <a class="study-link" href="./calibration-confirmation-data.json" download>Download confirmation timings and predictions <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-target">Measure the actual target grid <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-target" aria-labelledby="calibration-target-title">
+          <h4 id="calibration-target-title">When does a probe at the target grid pay back?</h4>
+          <p>Each short probe measures three samples on the selected grid. A separate eleven-sample run on identical input scores that choice and the three transferred rules.</p>
+          <p id="calibration-target-status" class="study-chart-note" role="status">Loading target-grid timings…</p>
+          <div id="calibration-target-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-target-adapter">WebGPU adapter <select id="calibration-target-adapter"></select></label>
+              <label for="calibration-target-method">Transferred rule <select id="calibration-target-method"></select></label>
+            </div>
+            <dl class="study-startup-totals" aria-label="Fastest choices in the independent reference runs" aria-live="polite">
+              <div class="study-separate"><dt>Transferred fastest picks</dt><dd id="calibration-target-transfer"></dd></div>
+              <div class="study-fused"><dt>Target fastest picks</dt><dd id="calibration-target-hits"></dd></div>
+            </dl>
+            <p id="calibration-target-savings" class="study-chart-note"></p>
+            <table class="study-table study-split-sweep">
+              <caption class="sr-only">Probe wall time, accuracy, and estimated growth steps to recover setup cost</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Target probe</th><th scope="col">Payback steps</th></tr></thead>
+              <tbody id="calibration-target-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Payback uses the median step estimate from cases where the target choice saved GPU time. It assumes the transferred choice is cached and that the measured savings per 24 growth steps persist.</p>
+          </div>
+          <a class="study-link" href="./calibration-target-data.json" download>Download target probes and reference timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

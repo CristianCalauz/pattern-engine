@@ -47,31 +47,38 @@ export function confirmationPicks(baseline, blocks, edge) {
   });
 }
 
+export function validateConfirmationProbe(baseline, probe, limits) {
+  const { conditional_wall_ms: wall, confirmation } = probe;
+  const extra = confirmation?.wall_ms ?? 0;
+  if (
+    !(confirmation === null ||
+      Number.isFinite(confirmation?.wall_ms) && extra > 0) ||
+    !Number.isFinite(wall) ||
+    Math.abs(wall - probe.probe_wall_ms - extra) > 0.01
+  ) {
+    throw new Error(
+      'Expected a measured confirmation duration and total request time.',
+    );
+  }
+  if (confirmation) {
+    splitGpuMedians(
+      { ...probe, rows: confirmation.rows },
+      splitGrowthDispatch(probe.grid_edge),
+      limits,
+    );
+  }
+  return { ...confirmationDecision(baseline, probe), wall, extra };
+}
+
 export function scoreConfirmationRun(run) {
   const { fingerprint, agreement, scores, times } = scoreSampleBudgetRun(run);
-  const probes = run.blocks.map((block) => {
-    const probe = block.find((entry) => entry.sample_count === 3);
-    const { conditional_wall_ms: wall, confirmation } = probe;
-    const extra = confirmation?.wall_ms ?? 0;
-    if (
-      !(confirmation === null ||
-        Number.isFinite(confirmation?.wall_ms) && extra > 0) ||
-      !Number.isFinite(wall) ||
-      Math.abs(wall - probe.probe_wall_ms - extra) > 0.01
-    ) {
-      throw new Error(
-        'Expected a measured confirmation duration and total request time.',
-      );
-    }
-    if (confirmation) {
-      splitGpuMedians(
-        { ...probe, rows: confirmation.rows },
-        splitGrowthDispatch(probe.grid_edge),
-        run.validation_limits,
-      );
-    }
-    return { ...confirmationDecision(run.baseline, probe), wall, extra };
-  });
+  const probes = run.blocks.map((block) =>
+    validateConfirmationProbe(
+      run.baseline,
+      block.find((entry) => entry.sample_count === 3),
+      run.validation_limits,
+    )
+  );
   let index = 0;
   for (const grid of run.held_out) {
     const best = fastestDispatch(grid).gpu_pass_ms.median;

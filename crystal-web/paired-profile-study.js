@@ -4,6 +4,7 @@ import { summarizeCalibrationFixtures } from './calibration-fixture.js';
 import { summarizeProbeOrder } from './calibration-order.js';
 import { summarizeSampleBudgets } from './calibration-samples.js';
 import { summarizeConfirmations } from './calibration-confirmation.js';
+import { summarizeTargetCalibration, targetTransferMethods } from './calibration-target.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -578,6 +579,45 @@ async function showConfirmations() {
     }));
   };
   adapter.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showTargetCalibration() {
+  const datasets = summarizeTargetCalibration(await loadReports('calibration-target-data.json'));
+  const field = name => el(`calibration-target-${name}`);
+  const adapter = field('adapter');
+  const method = field('method');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  for (const [id, label] of targetTransferMethods) method.add(new Option(label, id));
+  method.value = 'confirmed';
+  const compactSteps = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 });
+  const fullSteps = new Intl.NumberFormat('en');
+  const update = () => {
+    const { grids, comparisons, localHits, total } = datasets[adapter.selectedIndex];
+    const { hits, faster, slower, separated, minSteps } = comparisons[method.value];
+    field('transfer').textContent = `${hits} / ${total}`;
+    field('hits').textContent = `${localHits} / ${total}`;
+    const payback = minSteps === null ? '' : ` Shortest estimated payback ${fullSteps.format(minSteps)} steps.`;
+    field('savings').textContent = `The target choice was faster in ${faster} cases and slower in ${slower}. Of the faster cases, ${separated} had non-overlapping reference timing ranges.${payback}`;
+    field('rows').replaceChildren(...grids.map(grid => {
+      const { hits, faster, medianSteps } = grid.comparisons[method.value];
+      const row = element('tr');
+      const title = element('th', `${grid.edge}³`);
+      title.scope = 'row';
+      const probe = element('td');
+      probe.append(element('strong', startupTime(grid.wall)), element('small', `${grid.localHits}/${grid.total} fastest · transfer ${hits}/${grid.total}`));
+      const steps = element('td');
+      const estimate = element('strong', medianSteps === null ? '—' : compactSteps.format(medianSteps));
+      if (medianSteps !== null) estimate.title = `${fullSteps.format(medianSteps)} steps`;
+      steps.append(estimate, element('small', `${faster}/${grid.total} faster`));
+      row.append(title, probe, steps);
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
+  method.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;
@@ -1235,6 +1275,9 @@ showSampleBudgets().catch(() => {
 });
 showConfirmations().catch(() => {
   el('calibration-confirmation-status').textContent = 'Could not load the conditional confirmation measurements.';
+});
+showTargetCalibration().catch(() => {
+  el('calibration-target-status').textContent = 'Could not load the target-grid measurements.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

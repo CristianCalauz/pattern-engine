@@ -36,6 +36,11 @@ import {
   scoreSampleBudgetRun,
 } from './crystal-web/calibration-samples.js';
 import {
+  scoreTargetCalibrationRun,
+  targetCalibrationPicks,
+  targetGridOrder,
+} from './crystal-web/calibration-target.js';
+import {
   confirmationPicks,
   scoreConfirmationRun,
 } from './crystal-web/calibration-confirmation.js';
@@ -57,6 +62,7 @@ const calibrationFixture = options.includes('--calibration-fixture');
 const calibrationOrder = options.includes('--calibration-order');
 const sampleComparison = options.includes('--calibration-samples');
 const confirmationComparison = options.includes('--calibration-confirmation');
+const targetCalibration = options.includes('--calibration-target');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -65,10 +71,10 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
   Number(calibrationSetup) + Number(calibrationFixture) +
   Number(calibrationOrder) + Number(sampleComparison) +
-  Number(confirmationComparison);
+  Number(confirmationComparison) + Number(targetCalibration);
 const validRepeat = sampleComparison || confirmationComparison
   ? /^[1-6]$/
-  : calibrationFixture || calibrationOrder
+  : calibrationFixture || calibrationOrder || targetCalibration
   ? /^[1-4]$/
   : /^[1-3]$/;
 if (
@@ -78,7 +84,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target]',
   );
 }
 
@@ -328,7 +334,7 @@ async function setup() {
     globalThis.measureSampleBudget = (size, count) =>
       measureFingerprintedProbe(
         size,
-        () => lab.calibrate_chamber_samples(count),
+        () => lab.calibrate_chamber_samples(count, size),
       );
     globalThis.measureConditionalProbe = (size, baseline, minimumLead) =>
       measureFingerprintedProbe(
@@ -412,6 +418,18 @@ function validatedSplitGrid({ results, ...grid }, protocol) {
   return { ...grid, rows };
 }
 
+function validatedConfirmationProbe({ confirmation, ...grid }, protocol) {
+  return {
+    ...validatedSplitGrid(grid, protocol),
+    confirmation: confirmation && {
+      wall_ms: confirmation.wall_ms,
+      rows:
+        validatedSplitGrid({ ...grid, results: confirmation.results }, protocol)
+          .rows,
+    },
+  };
+}
+
 function splitRecipe(settings) {
   return {
     workload: {
@@ -457,6 +475,74 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (targetCalibration) {
+    const [baselineEdge, secondaryEdge] = sizeCalibrationEdges;
+    const warmupEdge = 12;
+    console.error(`Repeat ${repeat} · warm pipelines at ${warmupEdge}³`);
+    const warmup = validatedSplitGrid(
+      await evaluate(`measureSplit(${warmupEdge}, true, true)`),
+      settings.protocol,
+    );
+    calibrationSetupTimes(warmup, { edge: warmupEdge, reused: false });
+    console.error(
+      `Repeat ${repeat} · transfer probes at ${baselineEdge}³ and ${secondaryEdge}³`,
+    );
+    const baseline = validatedSplitGrid(
+      await evaluate(`measureSplit(${baselineEdge}, true, true)`),
+      settings.protocol,
+    );
+    const path = fastestDispatch(baseline).path;
+    const secondary = validatedConfirmationProbe(
+      await evaluate(
+        `measureConditionalProbe(${secondaryEdge}, ${
+          JSON.stringify(path)
+        }, ${minimumProbeLead})`,
+      ),
+      settings.protocol,
+    );
+    const order = targetGridOrder(Number(repeat));
+    const targets = [];
+    for (const edge of order) {
+      console.error(`Repeat ${repeat} · ${edge}³ · target probe`);
+      const probe = validatedSplitGrid(
+        await evaluate(`measureSampleBudget(${edge}, 3)`),
+        settings.protocol,
+      );
+      targets.push({
+        ...probe,
+        predictions: targetCalibrationPicks(baseline, secondary, probe),
+      });
+    }
+    const references = [];
+    for (const edge of [...order].reverse()) {
+      console.error(`Repeat ${repeat} · ${edge}³ · independent reference`);
+      references.push(
+        validatedSplitGrid(
+          await evaluate(`measureSampleBudget(${edge}, 11)`),
+          settings.protocol,
+        ),
+      );
+    }
+    const run = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      ...splitRecipe(settings),
+      timing: {
+        steps_per_sample: settings.protocol.steps,
+        warmup_samples: 1,
+        pipeline_warmup_edge: warmupEdge,
+        local_samples: 3,
+        reference_samples: 11,
+      },
+      baseline,
+      secondary,
+      targets,
+      references,
+    };
+    scoreTargetCalibrationRun(run);
+    return run;
+  }
   if (sampleComparison || confirmationComparison) {
     const [baselineEdge, probeEdge] = sizeCalibrationEdges;
     console.error(`Repeat ${repeat} · baseline at ${baselineEdge}³`);
@@ -475,25 +561,22 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
             conditional ? 'conditional confirmation' : `${count} samples`
           }`,
         );
-        const { confirmation, ...grid } = await evaluate(
+        const grid = await evaluate(
           conditional
             ? `measureConditionalProbe(${probeEdge}, ${
               JSON.stringify(baselinePath)
             }, ${minimumProbeLead})`
             : `measureSampleBudget(${probeEdge}, ${count})`,
         );
-        const probe = validatedSplitGrid(grid, settings.protocol);
+        const probe =
+          (conditional ? validatedConfirmationProbe : validatedSplitGrid)(
+            grid,
+            settings.protocol,
+          );
         if (conditional) {
-          probe.confirmation = confirmation && {
-            wall_ms: confirmation.wall_ms,
-            rows: validatedSplitGrid(
-              { ...grid, results: confirmation.results },
-              settings.protocol,
-            ).rows,
-          };
           console.error(
             `Repeat ${repeat} · ${
-              confirmation ? 'confirmation timed' : 'confirmation skipped'
+              probe.confirmation ? 'confirmation timed' : 'confirmation skipped'
             }`,
           );
         }
