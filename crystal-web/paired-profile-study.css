@@ -238,6 +238,8 @@
   font: 0.76rem var(--mono);
 }
 #ray-march .study-chart-controls select { max-width: 100%; }
+.study-ray-march-breakdown :is(th, td) { padding-inline: clamp(4px, 1.2vw, 12px); }
+.study-ray-march-breakdown tbody tr[data-selected] { background: #b8f4cb12; color: var(--mint); }
 .study-split-sweep td { vertical-align: top; }
 .study-split-sweep td small, .study-recipe-table th small { display: block; margin-top: 3px; color: var(--muted); font-size: 0.72rem; }
 .study-split-sweep td[data-direction='faster'] > strong { color: var(--mint); }

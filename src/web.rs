@@ -1176,6 +1176,24 @@ impl Lab {
         channel: u32,
         slice: f32,
     ) -> Result<Vec<u16>, JsValue> {
+        Ok(self
+            .capture_ray_march_breakdown(width, height, yaw, pitch, distance, channel, slice)
+            .await?
+            .into_iter()
+            .map(|packed| (packed & ray_march::COARSE_MASK) as u16)
+            .collect())
+    }
+
+    pub async fn capture_ray_march_breakdown(
+        &mut self,
+        width: u32,
+        height: u32,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        channel: u32,
+        slice: f32,
+    ) -> Result<Vec<u32>, JsValue> {
         if !matches!(self.experiment, Experiment::Chamber)
             || ![yaw, pitch, distance, slice]
                 .into_iter()

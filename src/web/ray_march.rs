@@ -6,6 +6,8 @@ use crate::gpu::{self, Field, Gpu};
 
 use super::{VIEW_FIELD_SHADER, VIEW_SHADER, js, view_pipeline, view_uniforms, volume_binding};
 
+pub(super) const COARSE_MASK: u32 = (1 << 9) - 1;
+
 pub(super) struct RayMarchDiagnostic {
     pub(super) size: [u32; 2],
     view: wgpu::Buffer,
@@ -26,13 +28,45 @@ fn diagnostic_shader() -> Result<String, JsValue> {
     let (body, _) = crystal
         .split_once("@fragment fn difference(")
         .ok_or_else(|| js("Could not locate the end of the crystal fragment."))?;
-    if body.matches(SAMPLE).count() != 1 || body.matches("return vec4f(").count() != 5 {
+    let shading = prelude
+        .split_once("fn shade(")
+        .and_then(|(_, shader)| shader.split_once("struct ChamberRay"))
+        .ok_or_else(|| js("Could not locate the surface shading samples."))?
+        .0;
+    if body.matches(SAMPLE).count() != 1
+        || body.matches("return vec4f(").count() != 5
+        || body.matches("return vec4f(shade(").count() != 1
+        || shading.matches("sample_field(").count() != 7
+    {
         return Err(js(
             "The ray-march diagnostic needs the original sample and return points.",
         ));
     }
+    // Coarse, cut plane, detection, refinement, and shading occupy 9, 1, 9, 3, and 3 bits.
+    let mut body = body.to_owned();
+    for (original, counted) in [
+        (
+            "let data = sample_field(p);",
+            "let data = counted_sample(p, &sample_count, 9u);",
+        ),
+        (
+            "solid(sample_field(p)) >= 0.38",
+            "solid(counted_sample(p, &sample_count, 10u)) >= 0.38",
+        ),
+        (
+            "sample_field(camera + direction * mid)",
+            "counted_sample(camera + direction * mid, &sample_count, 19u)",
+        ),
+    ] {
+        if body.matches(original).count() != 1 {
+            return Err(js("Could not locate a trilinear sample site."));
+        }
+        body = body.replace(original, counted);
+    }
     let mut source = format!(
         "{VIEW_FIELD_SHADER}\n{prelude}\n\
+         fn counted_sample(p: vec3f, count: ptr<function, u32>, shift: u32) -> vec4f {{\n\
+             *count += 1u << shift;\n    return sample_field(p);\n}}\n\
          @fragment fn count_ray_samples(@builtin(position) pixel: vec4f) -> @location(0) u32 {{\n    var sample_count = 0u;\n"
     );
     for line in body.lines() {
@@ -40,6 +74,9 @@ fn diagnostic_shader() -> Result<String, JsValue> {
             let (_, suffix) = value
                 .rsplit_once(';')
                 .ok_or_else(|| js("Could not find the end of the fragment return."))?;
+            if value.starts_with("shade(") {
+                source.push_str("            sample_count += 7u << 22u;\n");
+            }
             source.push_str(prefix);
             source.push_str("return sample_count;");
             source.push_str(suffix);
@@ -139,7 +176,7 @@ impl RayMarchDiagnostic {
         camera: [f32; 3],
         channel: u32,
         slice: f32,
-    ) -> Result<Vec<u16>, JsValue> {
+    ) -> Result<Vec<u32>, JsValue> {
         let uniforms = view_uniforms(
             self.size,
             field.size,
@@ -184,11 +221,10 @@ impl RayMarchDiagnostic {
         );
         gpu.queue.submit([encoder.finish()]);
         let bytes = gpu.map_bytes(&self.readback).await.map_err(js)?;
-        // Even the longest ray can take at most 340 primary samples.
         Ok(bytes
             .chunks_exact(self.row_bytes as usize)
             .flat_map(|row| row[..self.size[0] as usize * 4].chunks_exact(4))
-            .map(|value| u16::from_le_bytes([value[0], value[1]]))
+            .map(|value| u32::from_le_bytes(value.try_into().unwrap()))
             .collect())
     }
 }

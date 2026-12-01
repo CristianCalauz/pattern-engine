@@ -899,14 +899,15 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
           <a class="study-link" href="#ray-march">See where rays take the most samples <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary" id="ray-march" aria-labelledby="ray-march-title">
-          <h4 id="ray-march-title">Ray-march sample heatmap</h4>
-          <p>Compare the coarse search samples taken by each ray before it hits the crystal or leaves the chamber. Both maps use the same scale.</p>
+          <h4 id="ray-march-title">Ray-march and trilinear sample heatmaps</h4>
+          <p>Compare the coarse search and four types of trilinear samples for the same rays. Both maps use one scale for the selected sample type.</p>
           <p id="ray-march-status" class="study-chart-note" role="status">Loading the ray-march maps…</p>
           <div id="ray-march-results" hidden>
             <div class="study-chart-controls study-boundary-controls">
               <label for="ray-march-adapter">WebGPU adapter <select id="ray-march-adapter"></select></label>
               <label for="ray-march-view">View <select id="ray-march-view"></select></label>
               <label for="ray-march-step">Grown field <select id="ray-march-step"></select></label>
+              <label for="ray-march-metric">Samples <select id="ray-march-metric"></select></label>
             </div>
             <div class="study-ray-march-maps">
               <figure>
@@ -926,14 +927,20 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
                 </figcaption>
               </figure>
             </div>
-            <div class="study-ray-march-scale" aria-label="Coarse samples per ray">
+            <div class="study-ray-march-scale" aria-label="Samples per ray">
               <div id="ray-march-ramp" aria-hidden="true"></div>
-              <div class="study-ray-march-ticks"><span>0</span><span>40</span><span>80</span><span>120</span><span>160</span></div>
+              <div class="study-ray-march-ticks" id="ray-march-ticks"></div>
             </div>
             <p id="ray-march-change" class="study-chart-note" aria-live="polite"></p>
-            <p class="study-chart-note">The 95th percentile uses rays that took at least one coarse sample. Point at a pixel to read its count.</p>
+            <p class="study-chart-note">The 95th percentile uses rays with samples in the selected category. Point at a pixel to read its count.</p>
+            <table class="study-table study-ray-march-breakdown" aria-label="Frame sample totals and GPU draw time">
+              <thead><tr><th scope="col">Samples</th><th scope="col">Seeds</th><th scope="col" id="ray-march-table-step"></th></tr></thead>
+              <tbody id="ray-march-table"></tbody>
+            </table>
+            <p class="study-chart-note">Original draw is the median of four session medians for the same view and field.</p>
           </div>
-          <a class="study-link" href="./ray-march-data.json" download>Download the per-pixel count maps <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./trilinear-samples-data.json" download>Download the trilinear and coarse counts <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./ray-march-data.json" download>Download the original coarse counts <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

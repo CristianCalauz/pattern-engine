@@ -34,6 +34,8 @@ import {
 import {
   captureRayMarch,
   rayMarchCaptureOrder,
+  trilinearCaptureOrder,
+  trilinearEncoding,
   validateRayMarchRun,
 } from './crystal-web/ray-march-study.js';
 import { serveAsset } from './serve.js';
@@ -107,6 +109,20 @@ const comparisonModes = {
     score: validateRayMarchRun,
     timestamps: false,
   },
+  '--trilinear-samples': {
+    order: trilinearCaptureOrder,
+    workload: viewReadWorkload,
+    measure: captureRayMarch,
+    score: (run) => {
+      if (run.encoding !== trilinearEncoding) {
+        throw new Error(
+          'The diagnostic did not return packed trilinear counts.',
+        );
+      }
+      return validateRayMarchRun(run);
+    },
+    timestamps: false,
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -120,7 +136,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera | --ray-march]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera | --ray-march | --trilinear-samples]',
   );
 }
 const flags = [

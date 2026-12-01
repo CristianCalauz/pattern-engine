@@ -2547,3 +2547,22 @@ Every view used 47–85% fewer coarse samples at step 240 than at the seeds. The
 The archived original-renderer medians for that surface view fell from 10.38 ms to 7.36 ms on Radeon and rose from 0.144 ms to 0.225 ms on GeForce. Those GPU timings cover the whole draw, including trilinear hit tests, boundary refinement, and shading. The coarse count guides where to inspect those costs next. [Matched draw timings](../crystal-web/vertex-camera-data.json)
 
 Chrome verified all 44 adapter, view, and grown-stage selections at 320 pixels, including keyboard selection and exact pixel readings. Captures with padded rows returned identical counts for matching rays at two framebuffer sizes. The live walkthrough checked 69 archive links, and the existing vertex-camera benchmark still matched all 66 images in its regression run. All 18 Rust tests and 128 Deno tests passed.
+
+### Counting trilinear work by draw stage
+
+The diagnostic packs five counters into each integer pixel. It tracks coarse search steps, cut-plane samples, trilinear surface tests after the nearest-voxel threshold, and each sample inside hit refinement. A shaded hit also contributes the seven unconditional shading samples used for the finite-difference normal and material color. The case study shows each counter as a heatmap and compares frame totals with the archived original draw times. [Sample heatmaps and timings](../crystal-web/paired-profile-study.html#ray-march) · [Packed count maps](../crystal-web/trilinear-samples-data.json)
+
+Both GPUs captured the same eleven views at the seeds, step 96, and step 240. Each of the 66 maps reproduced in a second Chrome session. Field fingerprints matched the coarse and timing archives, and all 42,577,920 coarse counts matched the original diagnostic. Cut-plane totals held steady across growth stages for every saved view. Trilinear counts increased from the seeds to step 240 in all eleven views on both GPUs.
+
+| GeForce surface view | Seeds | Step 96 | Step 240 |
+| --- | ---: | ---: | ---: |
+| Coarse search | 28,124,104 | 22,712,211 | 9,008,379 |
+| Trilinear surface tests | 58,222 | 428,317 | 839,251 |
+| Hit refinement | 181,587 | 779,597 | 2,313,367 |
+| Shading | 181,587 | 779,597 | 2,313,367 |
+| Trilinear total | 421,396 | 1,987,511 | 5,465,985 |
+| Original GPU draw | 0.144 ms | 0.188 ms | 0.225 ms |
+
+Refinement and shading accounted for 84.6% of the grown-field trilinear samples in the surface view. Radeon reached nearly the same trilinear total at step 240, with a median surface draw of 7.36 ms compared with 10.38 ms at the seeds. The count comparison identifies likely targets for an isolated shader experiment. [Original draw traces](../crystal-web/vertex-camera-data.json)
+
+Chrome checked all 264 adapter, view, stage, and sample-type selections at 320 pixels. The checks verified colors, exact pixel readings, frame totals, archived draw times, and keyboard selection. The walkthrough checked 70 archive links. The earlier coarse capture reproduced all 33 GeForce maps, and the timed vertex-camera comparison retained pixel parity. All 18 Rust tests and 128 Deno tests passed.

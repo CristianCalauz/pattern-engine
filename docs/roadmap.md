@@ -232,6 +232,8 @@ Moving camera setup to the vertex shader preserved all 340.6 million checked pix
 
 The ray-march heatmaps show 47–85% fewer coarse samples at step 240 across all eleven saved views. The surface view had the most samples at every stage, with the longest grown rays concentrated around the crystal silhouette. [Ray-march diagnostic](development-log.md#mapping-ray-march-samples-across-the-chamber)
 
-Next, count trilinear samples for cut planes, surface detection, hit refinement, and shading. Compare that work with the coarse maps and archived draw times on both GPUs.
+All eleven views used more trilinear samples at step 240 on both GPUs. The GeForce surface view rose from 0.42 million to 5.47 million trilinear samples, with refinement and shading accounting for 84.6% of the grown total. The diagnostic shows these counts beside the coarse work and matched draw times. [Trilinear sample breakdown](development-log.md#counting-trilinear-work-by-draw-stage)
+
+Next, measure how many distinct voxel corners the seven shading samples need. Test sharing overlapping loads while preserving the current interpolation and surface normals.
 
 Deployment is deferred during local development.

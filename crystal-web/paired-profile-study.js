@@ -23,7 +23,7 @@ import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from '.
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
-import { decodeRayMarchCounts, rayMarchScale, summarizeRayMarchCounts, validateRayMarchRun } from './ray-march-study.js';
+import { decodeRayMarchBreakdown, rayMarchMetrics, summarizeRayMarchCounts, trilinearEncoding, validateRayMarchRun } from './ray-march-study.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
 
@@ -1337,19 +1337,33 @@ async function showCameraBasis() {
 }
 
 async function showRayMarch() {
-  const { format, schema_version, workload, adapters } = await loadReports('ray-march-data.json');
-  if (format !== 'pattern-engine-ray-march' || schema_version !== 1 || !adapters?.length) {
-    throw new Error('Invalid ray-march archive.');
+  const [archive, timings] = await Promise.all(
+    ['trilinear-samples-data.json', 'vertex-camera-data.json'].map(loadReports)
+  );
+  const { format, schema_version, encoding, workload, scales, adapters } = archive;
+  if (format !== 'pattern-engine-trilinear-samples' || schema_version !== 1 ||
+      encoding !== trilinearEncoding || !adapters?.length ||
+      rayMarchMetrics.some(({ id }) => !Number.isInteger(scales?.[id]) || scales[id] < 1 || scales[id] > 340)) {
+    throw new Error('Invalid sample count archive.');
   }
-  for (const run of adapters) validateRayMarchRun(run, workload);
+  summarizeViewReads(timings);
+  const matchedTimings = adapters.map(run => {
+    validateRayMarchRun(run, workload);
+    const timed = timings.adapters.find(row => row.id === run.id);
+    if (!timed || run.measurements.some(row => row.start_sha256 !== timed.fields[row.step])) {
+      throw new Error('The sample counts and draw times use different fields.');
+    }
+    return timed.repeats;
+  });
   const [width, height] = workload.viewport_px;
   const field = name => el(`ray-march-${name}`);
   const adapter = field('adapter');
   const view = field('view');
   const step = field('step');
+  const metric = field('metric');
   const stops = [[16, 21, 35], [56, 53, 124], [167, 55, 116], [237, 120, 68], [255, 229, 133]];
-  const palette = Array.from({ length: rayMarchScale + 1 }, (_, count) => {
-    const position = count / rayMarchScale * (stops.length - 1);
+  const colors = scale => Array.from({ length: scale + 1 }, (_, count) => {
+    const position = count / scale * (stops.length - 1);
     const low = Math.min(stops.length - 2, Math.floor(position));
     const mix = position - low;
     return [...stops[low].map((value, channel) => Math.round(value + mix * (stops[low + 1][channel] - value))), 255];
@@ -1357,6 +1371,7 @@ async function showRayMarch() {
   field('ramp').style.background = `linear-gradient(90deg, ${stops.map(rgb => `rgb(${rgb.join(',')})`).join(',')})`;
   const changePercent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
   const number = new Intl.NumberFormat('en');
+  for (const { id, label } of rayMarchMetrics) metric.add(new Option(label, id));
   for (const { id, label } of adapters) adapter.add(new Option(label, id));
   for (const value of viewReadSteps.slice(1)) step.add(new Option(`Step ${value}`, value));
   for (const [index, { channel, slice, camera }] of workload.views.entries()) {
@@ -1366,6 +1381,7 @@ async function showRayMarch() {
     view.add(new Option(label, index));
   }
   adapter.value = 'radeon';
+  metric.value = 'trilinear';
   step.value = String(viewReadSteps.at(-1));
   view.selectedIndex = workload.views.findIndex(({ channel }) => channel === 0);
   const panels = ['seed', 'grown'].map(name => {
@@ -1384,38 +1400,65 @@ async function showRayMarch() {
       probe.textContent = `Pixel (${x}, ${y}) · ${counts[y * width + x]} samples`;
     });
     canvas.addEventListener('pointerleave', () => { probe.textContent = ''; });
-    return (samples, title) => {
-      const stats = summarizeRayMarchCounts(samples);
+    return (samples, title, label, scale, palette) => {
+      const stats = summarizeRayMarchCounts(samples, scale);
       counts = samples;
       for (let pixel = 0; pixel < counts.length; pixel++) image.data.set(palette[counts[pixel]], pixel * 4);
       context.putImageData(image, 0, 0);
-      canvas.setAttribute('aria-label', `${title} ray-march heatmap for ${view.selectedOptions[0].textContent}`);
+      canvas.setAttribute('aria-label', `${title} ${label.toLowerCase()} heatmap for ${view.selectedOptions[0].textContent}`);
       field(`${name}-title`).textContent = title;
       field(`${name}-stats`).textContent = `${number.format(stats.total)} samples · p95 ${stats.p95} · max ${stats.max}`;
       probe.textContent = '';
-      return stats.total;
     };
   });
   let requested = 0;
   const update = async () => {
     const token = ++requested;
     const { measurements } = adapters[adapter.selectedIndex];
+    const selected = rayMarchMetrics[metric.selectedIndex];
+    const scale = scales[selected.id];
+    const viewIndex = view.selectedIndex;
     const stages = [measurements[0], measurements.find(row => row.step === Number(step.value))];
     const maps = await Promise.all(stages.map(stage =>
-      decodeRayMarchCounts(stage.maps[view.selectedIndex].counts, width * height)
+      decodeRayMarchBreakdown(stage.maps[viewIndex].counts, width * height, selected)
     ));
     if (token !== requested) return;
-    const [seed, grown] = maps.map((counts, index) =>
-      panels[index](counts, index === 0 ? 'Seeds' : `Step ${stages[index].step}`)
+    const palette = colors(scale);
+    maps.forEach(({ counts }, index) =>
+      panels[index](counts, index === 0 ? 'Seeds' : `Step ${stages[index].step}`, selected.label, scale, palette)
     );
+    field('ticks').replaceChildren(...(scale % 4 === 0 ? [0, scale / 4, scale / 2, scale * 3 / 4, scale] : [0, scale])
+      .map(value => element('span', String(value))));
+    const [seed, grown] = maps.map(({ totals }) => totals[selected.id]);
     const difference = grown - seed;
     field('change').textContent = seed > 0 && difference !== 0
-      ? `Step ${stages[1].step} used ${changePercent.format(Math.abs(difference) / seed)} ${difference < 0 ? 'fewer' : 'more'} coarse samples.`
-      : `Step ${stages[1].step} used ${number.format(grown)} coarse samples.`;
+      ? `Step ${stages[1].step} used ${changePercent.format(Math.abs(difference) / seed)} ${difference < 0 ? 'fewer' : 'more'} samples in this category.`
+      : `Step ${stages[1].step} used ${number.format(grown)} samples in this category.`;
+    field('table-step').textContent = `Step ${stages[1].step}`;
+    const rows = rayMarchMetrics.map(({ id, label }) => {
+      const row = element('tr');
+      if (id === selected.id) row.dataset.selected = '';
+      const head = element('th', label);
+      head.scope = 'row';
+      row.append(head, ...maps.map(({ totals }) => element('td', number.format(totals[id]))));
+      return row;
+    });
+    const draw = stages.map(({ step }) => {
+      const sessions = matchedTimings[adapter.selectedIndex].map(run => {
+        const { frames } = run.measurements.find(row => row.step === step);
+        return timingRange(frames.filter(frame => frame.view === viewIndex).map(frame => frame.original_ms)).median;
+      });
+      return timingRange(sessions).median;
+    });
+    const timingRow = element('tr');
+    const timingLabel = element('th', 'Original draw');
+    timingLabel.scope = 'row';
+    timingRow.append(timingLabel, ...draw.map(ms => element('td', `${ms.toFixed(3)} ms`)));
+    field('table').replaceChildren(...rows, timingRow);
     field('status').hidden = true;
   };
   await update();
-  for (const select of [adapter, view, step]) select.addEventListener('change', () => {
+  for (const select of [adapter, view, step, metric]) select.addEventListener('change', () => {
     update().catch(() => {
       field('status').textContent = 'Could not load these ray-march maps.';
       field('status').hidden = false;
