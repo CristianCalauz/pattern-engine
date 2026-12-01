@@ -2742,3 +2742,9 @@ The locked offline build started in an empty Cargo target directory. The Windows
 Both GPUs completed the full live route. The 64³ profile replay cancelled, retried, and passed scalar count and flow validation on each adapter. GeForce reproduced the archived fingerprint, and Radeon correctly reported a different fingerprint. Both six-second 160³ captures on each GPU matched their archived grid, starting step, render sizes, chart settings, and slice schedule. Eight-step and Adaptive each completed 30 of 30 slice requests.
 
 The 320 px browser preview opened both archived replays with WebGPU disabled. Keyboard navigation reached the visible summary at 320 and 1280 pixels. The walkthrough checked all 79 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Refreshing the portfolio project brief
+
+The two-page brief now shows the live desktop three-mineral cutaway at step 120 and the 390 px performance summary with WebGPU disabled. It records the paired GPU profiling result and the Adaptive playback trade-off, gives the PowerShell commands for a local build, and links to the two guided replays. It cites the verified site revision `1ac9001`. [Project brief](pattern-engine-project-brief.pdf)
+
+Both rendered pages fit with their captions and footers visible. The tagged PDF contains both screenshots and six embedded links. The five local destinations returned successfully, and the workspace brief and Git copy had matching SHA-256 fingerprints.

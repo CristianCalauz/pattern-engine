@@ -258,6 +258,8 @@ The performance summary now opens a guided 64³ profiling benchmark. One action 
 
 The main lab walkthrough and growth gallery link to the performance summary. A fresh offline WebAssembly build passed the full path through both guided replays on GeForce and Radeon, including matching the archived batch settings and completing all slice requests. [Verified visitor path](development-log.md#connecting-the-lab-walkthrough-to-both-guided-replays)
 
-Next, refresh the short portfolio handoff with current desktop and mobile screenshots, the main measured results, and the steps to run and reproduce them locally.
+The two-page portfolio handoff now includes current desktop and mobile captures, the measured compute and playback results, and instructions to reproduce both guided replays. [Project brief](pattern-engine-project-brief.pdf)
+
+Next, choose a fourth mineral with a distinct growth habit. Define the qualitative model and validate isolated-seed growth and material balance against the Rust reference before measuring it in a shared chamber.
 
 Deployment is deferred during local development.

@@ -4,6 +4,8 @@ Pattern Engine grows halite, calcite, and fluorite in 3D, alone or in a shared c
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
+The two-page project brief includes desktop and mobile screenshots, measured results, and the local setup and replay steps. [Project brief](docs/pattern-engine-project-brief.pdf)
+
 ## Run the 3D lab locally
 
 The live lab needs a WebGPU-capable browser. Set up Rust’s WebAssembly target and the matching `wasm-bindgen` CLI once.
