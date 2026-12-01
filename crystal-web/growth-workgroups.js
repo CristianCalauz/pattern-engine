@@ -1,6 +1,8 @@
 const directShape = [32, 2, 2];
 export const tiledShape = [16, 4, 4];
 export const growthBoundaryEdges = Object.freeze([63, 64, 65]);
+export const fixedXSlabEdge = 104;
+export const fixedXSlabWidths = Object.freeze([8, 24]);
 export const splitSweepTileEdges = Object.freeze([48, 64, 80]);
 const volume = ([x, y, z]) => x * y * z;
 const tileLanes = volume(tiledShape);

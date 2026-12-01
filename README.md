@@ -86,7 +86,7 @@ The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³
 
 The 100³ and 104³ study compares X slabs that are four and eight voxels wide. Both grids align with the tile along Y and Z. Pass `100 104` for odd native repeats and `104 100` for even repeats. [Open the 104³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=104#halite-beryl-split) · [Explore the 104³ slices](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104#workgroups) · [Recorded runs](crystal-web/halite-beryl-split-100-104-data.json)
 
-The fixed-field control compares eight and 24 direct X layers on the same 104³ chamber. All four timed paths restore the same step-96 field before each sample. The split paths use the same pipelines and must each match full tiling byte for byte. [Fixed-field results](docs/development-log.md#moving-the-x-partition-on-a-fixed-field) · [Recorded runs](crystal-web/halite-beryl-fixed-x-slab-data.json)
+The fixed-field control compares eight and 24 direct X layers on the same 104³ chamber. All four timed paths restore the same step-96 field before each sample. The split paths use the same pipelines and must each match full tiling byte for byte. Each diagram links to the first direct X layer in the slice explorer. [Interactive comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-fixed-x-slab) · [Fixed-field results](docs/development-log.md#moving-the-x-partition-on-a-fixed-field) · [Recorded runs](crystal-web/halite-beryl-fixed-x-slab-data.json)
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-slab

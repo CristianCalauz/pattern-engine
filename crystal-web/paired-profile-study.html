@@ -239,12 +239,54 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
             </table>
             <p class="study-chart-note study-beryl-footnote" id="halite-beryl-split-method" hidden></p>
             <div class="study-actions study-beryl-footnote">
+              <a class="study-link" href="#halite-beryl-fixed-x-slab">Compare slab widths on the same 104³ field <span aria-hidden="true">↓</span></a>
               <a class="study-link" href="./halite-beryl-split-data.json" download>Download 63³–65³ reports <span aria-hidden="true">↓</span></a>
               <a class="study-link" href="./halite-beryl-split-96-97-data.json" download>Download 96³–97³ reports <span aria-hidden="true">↓</span></a>
               <a class="study-link" href="./halite-beryl-split-100-104-data.json" download>Download 100³ and 104³ reports <span aria-hidden="true">↓</span></a>
             </div>
           </article>
         </div>
+      </section>
+      <section class="study-growth-boundary" id="halite-beryl-fixed-x-slab" aria-labelledby="halite-beryl-fixed-x-slab-title">
+        <div class="study-section-heading">
+          <h3 id="halite-beryl-fixed-x-slab-title">Two splits on the same 104³ field</h3>
+          <p>Moving one 16-voxel band from the tiled interior into the direct X slab changes which workgroups update it. Both partitions use the same starting voxels and GPU pipelines.</p>
+        </div>
+        <div class="study-charts">
+          <figure class="study-chart study-split-geometry study-x-slab-partition" data-x-slab="8">
+            <figcaption><h4>8-layer X slab</h4><p></p></figcaption>
+            <canvas width="720" height="390" role="img" aria-label="Exploded 104³ partition with an eight-layer direct slab"></canvas>
+            <p class="study-chart-note study-x-slab-loads"></p>
+            <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=104&amp;workgroup-x-slab=8#workgroups">Inspect X = 96 <span aria-hidden="true">↗</span></a>
+          </figure>
+          <figure class="study-chart study-split-geometry study-x-slab-partition" data-x-slab="24">
+            <figcaption><h4>24-layer X slab</h4><p></p></figcaption>
+            <canvas width="720" height="390" role="img" aria-label="Exploded 104³ partition with a 24-layer direct slab"></canvas>
+            <p class="study-chart-note study-x-slab-loads"></p>
+            <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=104&amp;workgroup-x-slab=24#workgroups">Inspect X = 80 <span aria-hidden="true">↗</span></a>
+          </figure>
+        </div>
+        <article class="study-chart study-split-results study-x-slab-results" aria-labelledby="halite-beryl-fixed-x-slab-results-title">
+          <h4 id="halite-beryl-fixed-x-slab-results-title">Timings on the fixed field</h4>
+          <div class="study-chart-controls" id="halite-beryl-fixed-x-slab-controls" hidden>
+            <label for="halite-beryl-fixed-x-slab-adapter">Adapter
+              <select id="halite-beryl-fixed-x-slab-adapter" aria-controls="halite-beryl-fixed-x-slab-table"></select>
+            </label>
+            <label for="halite-beryl-fixed-x-slab-metric">Timing
+              <select id="halite-beryl-fixed-x-slab-metric" aria-controls="halite-beryl-fixed-x-slab-table"><option value="gpu">GPU pass</option><option value="wall">Wall clock</option></select>
+            </label>
+          </div>
+          <p class="study-chart-note" id="halite-beryl-fixed-x-slab-status" role="status">Loading validated fixed-field timings…</p>
+          <table class="study-table study-beryl-times study-split-times" id="halite-beryl-fixed-x-slab-table" hidden>
+            <caption class="sr-only">Median time in milliseconds for 24 steps on the same 104³ field</caption>
+            <thead><tr><th scope="col">Dispatch</th><th scope="col">Vulkan</th><th scope="col">Chrome</th></tr></thead>
+            <tbody id="halite-beryl-fixed-x-slab-rows"></tbody>
+          </table>
+          <p class="study-chart-note study-beryl-footnote" id="halite-beryl-fixed-x-slab-method" hidden></p>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-fixed-x-slab-data.json" download>Download fixed-field reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
       </section>
     </section>
 

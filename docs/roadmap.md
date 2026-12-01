@@ -286,6 +286,8 @@ The 100³ and 104³ runs measure an X slab four and eight voxels wide on both ad
 
 The fixed-field control moves one 16-voxel band into the direct X slab on the same 104³ field. It measures the eight- and 24-layer partitions with the same pipelines and compares both outputs against full tiling byte for byte. [Fixed-field comparison](development-log.md#moving-the-x-partition-on-a-fixed-field)
 
-Next, add the fixed-field results to the case study alongside the 100³ and 104³ sweep. Show both partitions of the 104³ field and let visitors inspect the split at X = 80 and X = 96 in the voxel-slice explorer.
+The case study shows both partitions of the 104³ field at the same scale, with timing controls and links to X = 80 and X = 96. The slice explorer switches widths at the current coordinate. [Fixed-field presentation](development-log.md#showing-both-fixed-field-x-partitions)
+
+Next, repeat the fixed 104³ comparison at the seed stage and step 120. Keep the same direct and tiled controls, and check whether the advantage of the wider slab persists as the crystals grow.
 
 Deployment is deferred during local development.

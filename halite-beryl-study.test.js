@@ -1,6 +1,6 @@
 import {
   summarizeHaliteBerylBrowser, summarizeHaliteBerylBrowserPadding, summarizeHaliteBerylPerformance,
-  summarizeHaliteBerylSplit,
+  summarizeHaliteBerylFixedXSlab, summarizeHaliteBerylSplit,
 } from './crystal-web/halite-beryl-study.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -17,6 +17,9 @@ const splitArchive = JSON.parse(await Deno.readTextFile(
 ));
 const largerSplitArchive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-split-96-97-data.json', import.meta.url),
+));
+const fixedXSlabArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-fixed-x-slab-data.json', import.meta.url),
 ));
 
 Deno.test('halite–beryl compares changed grids and paired dispatches separately by backend', () => {
@@ -167,5 +170,36 @@ Deno.test('halite–beryl split archive requires coverage and matching final fie
       continue;
     }
     throw new Error('A split report with altered validation or workload was accepted.');
+  }
+});
+
+Deno.test('fixed X-slab timings compare the two partitions within each repeat and keep both scopes', () => {
+  const { devices, repeats, fields } = summarizeHaliteBerylFixedXSlab(fixedXSlabArchive);
+  const runtimes = devices.flatMap(device => device.runtimes);
+  if (
+    repeats !== 4 || fields !== 32 ||
+    runtimes.map(({ gpu }) => gpu.change.toFixed(2)).join() !== '-12.41,-3.77,-2.16,-2.87' ||
+    runtimes.map(({ gpu }) => gpu.overlap).join() !== '0,4,4,4' ||
+    runtimes[1].gpu.ms[3].toFixed(3) !== '87.167' ||
+    runtimes[3].wall.ms[3] !== 4.9 || runtimes[3].wall.change !== -3.125
+  ) throw new Error('The fixed-field comparison mixed paths, timing scopes, or repeat pairs.');
+});
+
+Deno.test('fixed X-slab timings require both partitions of the validated 104³ field', () => {
+  for (const change of [
+    archive => { archive.workload.field_edge = 100; },
+    archive => { archive.runs[0].report.wider_x.interior_groups[0] = 6; },
+    archive => { archive.runs[0].report.wider_x.split_matches_tiled_bytes = false; },
+    archive => { archive.runs[0].report.standard.rows[2].gpu_pass_ms.max = 0; },
+    archive => { archive.runs[0].repeat = 2; },
+  ]) {
+    const altered = structuredClone(fixedXSlabArchive);
+    change(altered);
+    try {
+      summarizeHaliteBerylFixedXSlab(altered);
+    } catch {
+      continue;
+    }
+    throw new Error('The fixed-field comparison accepted an incompatible run.');
   }
 });

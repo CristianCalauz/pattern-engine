@@ -3018,3 +3018,11 @@ The wider split used less GPU time in every repeat. Radeon Vulkan's sample range
 All 32 split outputs matched full tiling byte for byte. Among the 64 timing rows, the maximum absolute difference from the Rust reference was 3.576 × 10⁻⁷ and the largest relative inventory drift was 5.991 × 10⁻⁹. The archive records each repeat's sample ranges and the native and Wasm build fingerprints.
 
 The original halite–beryl and three-mineral split modes passed their Vulkan and Chrome regressions. The local server returned the new archive byte for byte. All 21 Rust tests, 142 Deno tests, and the live portfolio walkthrough passed.
+
+### Showing both fixed-field X partitions
+
+The case study links the 100³ and 104³ sweep to two exploded views at the same scale. Each view shows the direct X bounds, voxel count, and modeled loads. The four-path table uses the selected adapter and timing scope to highlight the lowest median in Vulkan and Chrome. It also reports the paired change from eight to 24 layers and counts how often their sample ranges overlapped. [Fixed-field comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-fixed-x-slab)
+
+The eight-layer diagram opens the first direct layer at X = 96, and the 24-layer diagram opens X = 80. The 104³ split explorer keeps the chosen slice when switching slab widths. At X = 80 this shows the same 10,816 voxels moving from the tiled interior to the direct slab. [Inspect X = 80](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104&workgroup-x-slab=24#workgroups)
+
+Chrome verified both drawings and the timing controls at 320, 768, and 1365 pixels. The drawings and slice links remained available with the timing archive blocked. The live walkthrough checked both slice links and the fixed-field download, verified all 86 archive links, and passed the WebGPU replays and sweep. All 144 Deno tests passed.

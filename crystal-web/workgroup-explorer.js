@@ -1,4 +1,6 @@
 import {
+  fixedXSlabEdge,
+  fixedXSlabWidths,
   growthBoundaryEdges,
   growthDispatch,
   splitGrowthDispatch,
@@ -21,6 +23,9 @@ const splitEdge = el('workgroup-split-edge');
 const splitPlane = el('workgroup-split-plane');
 const splitKey = el('workgroup-split-key');
 const splitStudy = el('workgroup-split-study');
+const splitWidth = el('workgroup-split-width');
+const splitWidthControl = el('workgroup-split-width-control');
+const fixedXStudy = el('workgroup-fixed-x-study');
 const splitStudyEdges = new Set([...growthBoundaryEdges, 96, 97, 100, 104]);
 const whole = new Intl.NumberFormat('en');
 const ratio = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
@@ -36,6 +41,7 @@ const splitNames = {
 };
 let isSplit;
 let splitGrid;
+let splitReservedXTiles;
 let splitPlan;
 const names = {
   update: ['update', 'updates'],
@@ -196,8 +202,9 @@ function renderSplitDispatch() {
       difference < 0 ? 'fewer' : 'more'
     } modeled loads with the split.`
     : 'Both paths have the same modeled loads.';
-  splitStudy.hidden = !splitStudyEdges.has(splitGrid);
+  splitStudy.hidden = !splitStudyEdges.has(splitGrid) || splitReservedXTiles > 0;
   splitStudy.href = `./paired-profile-study.html?split-grid=${splitGrid}#halite-beryl-split`;
+  fixedXStudy.hidden = splitGrid !== fixedXSlabEdge;
   splitKey.replaceChildren(...regions.map(({ id, voxels }) => {
     const item = document.createElement('li');
     item.dataset.region = id;
@@ -209,12 +216,17 @@ function renderSplitDispatch() {
 }
 
 function renderGrid() {
+  const size = Number(grid.value);
+  const fixedX = size === fixedXSlabEdge;
+  splitWidthControl.hidden = !(isSplit && fixedX);
   if (isSplit) {
-    const size = Number(grid.value);
-    if (splitGrid !== size) {
+    const reservedXTiles = fixedX ? fixedXSlabWidths.indexOf(Number(splitWidth.value)) : 0;
+    const gridChanged = splitGrid !== size;
+    if (gridChanged || splitReservedXTiles !== reservedXTiles) {
       splitGrid = size;
-      splitPlan = splitGrowthDispatch(size);
-      resetSplitLayer();
+      splitReservedXTiles = reservedXTiles;
+      splitPlan = splitGrowthDispatch(size, reservedXTiles);
+      if (gridChanged) resetSplitLayer();
       renderSplitDispatch();
     }
     renderSplitSlice();
@@ -241,6 +253,7 @@ for (let z = 0; z < depth; z++) layer.add(new Option('Z = ' + z, z));
 layer.add(new Option('+Z face', depth));
 layer.value = '0';
 grid.addEventListener('change', renderGrid);
+splitWidth.addEventListener('change', renderGrid);
 tileView.addEventListener('click', () => showView(false));
 splitView.addEventListener('click', () => showView(true));
 group.addEventListener('change', renderTile);
@@ -261,5 +274,17 @@ const requestedGrid = options.get('workgroup-grid');
 if ([...grid.options].some((option) => option.value === requestedGrid)) {
   grid.value = requestedGrid;
 }
-showView(options.get('workgroups') === 'split');
+const startSplit = options.get('workgroups') === 'split';
+const requestedWidth = options.get('workgroup-x-slab');
+const openXSlab = startSplit && Number(grid.value) === fixedXSlabEdge &&
+  [...splitWidth.options].some(option => option.value === requestedWidth);
+if (openXSlab) {
+  splitWidth.value = requestedWidth;
+  splitAxis.value = '0';
+}
+showView(startSplit);
+if (openXSlab) {
+  splitLayer.value = String(splitPlan.regions[0].size[0]);
+  renderSplitSlice();
+}
 el('workgroup-explorer').hidden = false;

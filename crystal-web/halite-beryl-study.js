@@ -1,5 +1,7 @@
 import { parseBenchmarkFile, validTiming } from './benchmark-file.js';
-import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
+import {
+  fixedXSlabEdge, fixedXSlabWidths, growthBoundaryEdges, growthDispatch, splitGrowthDispatch,
+} from './growth-workgroups.js';
 
 const platforms = [
   { id: 'radeon-vulkan', adapter: 'radeon', backend: 'vulkan', label: 'Radeon · Vulkan', padding: true },
@@ -251,11 +253,8 @@ export function summarizeHaliteBerylBrowserPadding(archive, nativePlatforms) {
 
 const splitPaths = ['direct', 'tiled', 'split'];
 
-function readSplitGrids({ report, adapter, runtime, repeat }, gridEdges) {
-  const { environment, grids, workload, timing } = report ?? {};
-  const rotatedEdges = gridEdges.map((_, index) =>
-    gridEdges[(index + repeat - 1) % gridEdges.length]
-  );
+function validateSplitRun({ report, adapter, runtime, repeat }) {
+  const { environment, workload, timing } = report ?? {};
   const vendor = adapter === 'radeon' ? 'amd' : 'nvidia';
   const deviceName = adapter === 'radeon' ? 'Radeon' : 'RTX 5070 Ti';
   if (
@@ -271,37 +270,57 @@ function readSplitGrids({ report, adapter, runtime, repeat }, gridEdges) {
     !workload.initial_dissolved_levels.every(level => Number.isFinite(level) && Math.fround(level) === Math.fround(0.64)) ||
     timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 || timing.measured_samples !== 11
   )) throw new Error('Unexpected Chrome split benchmark workload.');
-  if (!Array.isArray(grids) || grids.length !== rotatedEdges.length) {
-    throw new Error('Missing split benchmark grids.');
-  }
-  for (const [index, grid] of grids.entries()) {
-    const edge = rotatedEdges[index];
-    const { interiorGroups, boundaryGroups, boundaryVoxels } = splitGrowthDispatch(edge);
-    if (
-      grid?.grid_edge !== edge || !Array.isArray(grid.interior_groups) || grid.interior_groups.length !== 3 ||
-      !interiorGroups.every((count, axis) => grid.interior_groups[axis] === count) ||
-      grid.boundary_groups !== boundaryGroups || grid.boundary_voxels !== boundaryVoxels ||
-      grid.boundary_workgroup !== '128×1×1' || grid.coverage_validated !== true ||
-      grid.split_to_tiled_error !== 0 || grid.split_matches_tiled_bytes !== true ||
-      !Array.isArray(grid.rows) || grid.rows.length !== splitPaths.length
-    ) throw new Error('Invalid split geometry or field validation.');
-    if (!grid.rows.every((row, i) =>
-      row.path === splitPaths[i] && validTiming(row.gpu_pass_ms) && row.gpu_pass_ms.min > 0 &&
-      validTiming(row.wall_ms) && row.wall_ms.min > 0 &&
-      Number.isFinite(row.max_cpu_error) && row.max_cpu_error >= 0 && row.max_cpu_error <= 2e-4 &&
-      Number.isFinite(row.max_relative_inventory_drift) &&
-      row.max_relative_inventory_drift >= 0 && row.max_relative_inventory_drift <= 2e-6
-    )) throw new Error('Invalid split benchmark timings.');
-  }
-  return grids;
 }
 
-function splitTiming(grids, metric) {
-  const samples = grids.map(grid => grid.rows.map(row => row[metric].median));
+function checkedSplitRows(grid, edge, reservedXTiles = 0, paths = splitPaths) {
+  const { interiorGroups, boundaryGroups, boundaryVoxels } = splitGrowthDispatch(edge, reservedXTiles);
+  if (
+    grid?.grid_edge !== edge || !Array.isArray(grid.interior_groups) || grid.interior_groups.length !== 3 ||
+    !interiorGroups.every((count, axis) => grid.interior_groups[axis] === count) ||
+    grid.boundary_groups !== boundaryGroups || grid.boundary_voxels !== boundaryVoxels ||
+    grid.boundary_workgroup !== '128×1×1' || grid.coverage_validated !== true ||
+    grid.split_to_tiled_error !== 0 || grid.split_matches_tiled_bytes !== true ||
+    !Array.isArray(grid.rows) || grid.rows.length !== paths.length
+  ) throw new Error('Invalid split geometry or field validation.');
+  if (!grid.rows.every((row, i) =>
+    row?.path === paths[i] && validTiming(row.gpu_pass_ms) && row.gpu_pass_ms.min > 0 &&
+    validTiming(row.wall_ms) && row.wall_ms.min > 0 &&
+    Number.isFinite(row.max_cpu_error) && row.max_cpu_error >= 0 && row.max_cpu_error <= 2e-4 &&
+    Number.isFinite(row.max_relative_inventory_drift) &&
+    row.max_relative_inventory_drift >= 0 && row.max_relative_inventory_drift <= 2e-6
+  )) throw new Error('Invalid split benchmark timings.');
+  return grid.rows;
+}
+
+function splitTiming(rows, metric, reference = 1, comparison = 2) {
+  const samples = rows.map(run => run.map(row => row[metric].median));
   return {
-    ms: splitPaths.map((_, index) => median(samples.map(times => times[index]))),
-    change: median(samples.map(([, tiled, split]) => 100 * (split / tiled - 1))),
+    ms: samples[0].map((_, index) => median(samples.map(times => times[index]))),
+    change: median(samples.map(times => 100 * (times[comparison] / times[reference] - 1))),
   };
+}
+
+function splitDevices(runs, repeatCount, summarize) {
+  return ['radeon', 'geforce'].map(adapter => ({
+    id: adapter,
+    label: adapter === 'radeon' ? 'Radeon' : 'RTX 5070 Ti',
+    runtimes: ['vulkan', 'chrome'].map(runtime => {
+      const repeats = runs.filter(run => run?.adapter === adapter && run.runtime === runtime);
+      if (
+        repeats.length !== repeatCount || new Set(repeats.map(run => run.repeat)).size !== repeatCount ||
+        !repeats.every(({ repeat }) => Number.isInteger(repeat) && repeat >= 1 && repeat <= repeatCount)
+      ) throw new Error('Missing or repeated halite–beryl split runs.');
+      repeats.forEach(validateSplitRun);
+      return summarize(repeats);
+    }),
+  }));
+}
+
+function isSplitRecipe(workload, timing) {
+  return workload?.experiment === 'halite-beryl' && workload.starting_step === 96 &&
+    workload.rotation_degrees === 18 &&
+    workload.initial_dissolved_levels?.halite === 0.64 && workload.initial_dissolved_levels?.beryl === 0.64 &&
+    timing?.steps_per_sample === 24 && timing.warmup_samples === 1 && timing.measured_samples === 11;
 }
 
 export function summarizeHaliteBerylSplit(archive) {
@@ -312,36 +331,55 @@ export function summarizeHaliteBerylSplit(archive) {
   };
   if (
     archive?.format !== 'pattern-engine-halite-beryl-split' || archive.schema_version !== 1 ||
-    workload?.experiment !== 'halite-beryl' || workload.starting_step !== 96 ||
-    workload.rotation_degrees !== 18 ||
-    workload.initial_dissolved_levels?.halite !== 0.64 || workload.initial_dissolved_levels?.beryl !== 0.64 ||
-    timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 || timing.measured_samples !== 11 ||
+    !isSplitRecipe(workload, timing) ||
     !Array.isArray(gridEdges) || gridEdges.length === 0 || new Set(gridEdges).size !== gridEdges.length ||
     !gridEdges.every(edge => Number.isInteger(edge) && edge >= 12 && edge <= 160) ||
     !Number.isSafeInteger(repeatCount) || repeatCount < 1 ||
     !Array.isArray(runs) || runs.length !== 4 * repeatCount
   ) throw new Error('Unexpected halite–beryl split archive.');
 
-  return ['radeon', 'geforce'].map(adapter => ({
-    id: adapter,
-    label: adapter === 'radeon' ? 'Radeon' : 'RTX 5070 Ti',
-    runtimes: ['vulkan', 'chrome'].map(runtime => {
-      const repeats = runs.filter(run => run.adapter === adapter && run.runtime === runtime);
-      if (
-        repeats.length !== repeatCount || new Set(repeats.map(run => run.repeat)).size !== repeatCount ||
-        !repeats.every(({ repeat }) => Number.isInteger(repeat) && repeat >= 1 && repeat <= repeatCount)
-      ) {
-        throw new Error('Missing or repeated halite–beryl split runs.');
+  return splitDevices(runs, repeatCount, repeats => {
+    const grids = repeats.map(({ report, repeat }) => {
+      if (!Array.isArray(report.grids) || report.grids.length !== gridEdges.length) {
+        throw new Error('Missing split benchmark grids.');
       }
-      const grids = repeats.map(run => readSplitGrids(run, gridEdges));
-      return gridEdges.map(edge => {
-        const measurements = grids.map(run => run.find(grid => grid.grid_edge === edge));
-        return {
-          edge,
-          gpu: splitTiming(measurements, 'gpu_pass_ms'),
-          wall: splitTiming(measurements, 'wall_ms'),
-        };
-      });
-    }),
-  }));
+      return new Map(report.grids.map((grid, index) => {
+        const edge = gridEdges[(index + repeat - 1) % gridEdges.length];
+        return [edge, checkedSplitRows(grid, edge)];
+      }));
+    });
+    return gridEdges.map(edge => {
+      const rows = grids.map(run => run.get(edge));
+      return { edge, gpu: splitTiming(rows, 'gpu_pass_ms'), wall: splitTiming(rows, 'wall_ms') };
+    });
+  });
+}
+
+export function summarizeHaliteBerylFixedXSlab(archive) {
+  const { campaign, environment, workload, timing, runs } = archive ?? {};
+  const repeats = campaign?.repeats_per_condition;
+  if (
+    archive?.format !== 'pattern-engine-halite-beryl-fixed-x-slab' || archive.schema_version !== 1 ||
+    !isSplitRecipe(workload, timing) || workload.field_edge !== fixedXSlabEdge ||
+    !Array.isArray(campaign?.compared_x_slab_widths) ||
+    campaign.compared_x_slab_widths.length !== fixedXSlabWidths.length ||
+    !fixedXSlabWidths.every((width, index) => width === campaign.compared_x_slab_widths[index]) ||
+    repeats !== 4 || !Array.isArray(runs) || runs.length !== 4 * repeats ||
+    ![environment?.native_sha256, environment?.wasm_sha256].every(hash => /^[a-f0-9]{64}$/.test(hash))
+  ) throw new Error('Unexpected halite–beryl fixed X-slab archive.');
+
+  const devices = splitDevices(runs, repeats, trials => {
+    const rows = trials.map(({ report }) => [
+      ...checkedSplitRows(report.standard, fixedXSlabEdge),
+      ...checkedSplitRows(report.wider_x, fixedXSlabEdge, 1, ['split_wider_x']),
+    ]);
+    const summarize = metric => ({
+      ...splitTiming(rows, metric, 2, 3),
+      overlap: rows.filter(([, , standard, wider]) =>
+        standard[metric].min <= wider[metric].max && wider[metric].min <= standard[metric].max
+      ).length,
+    });
+    return { gpu: summarize('gpu_pass_ms'), wall: summarize('wall_ms') };
+  });
+  return { devices, repeats, fields: runs.length * fixedXSlabWidths.length };
 }

@@ -933,6 +933,12 @@
                   <option value="104">104³</option>
                 </select>
               </label>
+              <label for="workgroup-split-width" id="workgroup-split-width-control" hidden>X slab width
+                <select id="workgroup-split-width" aria-controls="workgroup-split-plane workgroup-split-counts">
+                  <option value="8">8 layers</option>
+                  <option value="24">24 layers</option>
+                </select>
+              </label>
               <label for="workgroup-position" id="workgroup-position-control">Tiled workgroup
                 <select id="workgroup-position">
                   <option value="first">Near corner</option>
@@ -1018,6 +1024,7 @@
               <p id="workgroup-split-summary" role="status"></p>
               <p>The model counts voxel requests before caching.</p>
               <div><a id="workgroup-split-study" hidden>Compare halite–beryl timings <span aria-hidden="true">↗</span></a></div>
+              <div><a id="workgroup-fixed-x-study" href="./paired-profile-study.html#halite-beryl-fixed-x-slab" hidden>Compare both X slab widths <span aria-hidden="true">↗</span></a></div>
               <a href="./paired-profile-study.html#direct-boundary">Compare three-mineral timings at 63³–65³ <span aria-hidden="true">↗</span></a>
             </div>
           </div>

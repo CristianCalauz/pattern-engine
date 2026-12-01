@@ -193,6 +193,8 @@
 .study-split-results .study-chart-controls { margin-top: 10px; }
 .study-split-times td:nth-child(3) meter { --series: var(--amber); }
 .study-split-times td[data-fastest] { font-weight: 700; color: var(--mint); }
+.study-x-slab-partition .study-x-slab-loads { margin-block: 8px 4px; }
+.study-x-slab-results { margin-top: 13px; }
 
 .study-chamber-views,
 .study-chamber-measurements {
