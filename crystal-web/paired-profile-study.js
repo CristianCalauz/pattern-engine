@@ -12,6 +12,7 @@ import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
+import { liveDispatchPaths, summarizeLiveDispatch } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
@@ -823,6 +824,37 @@ async function showRecipeReuse() {
   field('results').hidden = false;
 }
 
+async function showLiveDispatch() {
+  const datasets = summarizeLiveDispatch(await loadReports('live-dispatch-data.json'));
+  const field = name => el(`live-dispatch-${name}`);
+  const adapter = field('adapter');
+  const metric = field('metric');
+  const labels = { direct: 'Direct', tiled: 'Tiled' };
+  const units = { throughput: 'steps/s', frameP95: 'ms', growthFrameP95: 'ms', sliceP95: 'ms', inputs: 'inputs' };
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const update = () => {
+    const { cases, metrics } = datasets[adapter.selectedIndex];
+    const key = metric.value;
+    const unit = units[key];
+    const digits = 1;
+    const maximum = Math.max(...datasets.flatMap(({ cases }) => cases.flatMap(run => liveDispatchPaths.map(path => run[path][key]))));
+    const axisMax = key === 'inputs' ? 72 : Math.max(4, Math.ceil(maximum / 4) * 4);
+    timingBars(field('chart'), liveDispatchPaths.map((path, index) => ({
+      label: labels[path], series: index ? 'study-fused' : 'study-separate',
+      timing: timingRange(cases.map(run => run[path][key])),
+    })), { axisMax, unit, digits });
+    const delta = metrics[key].delta;
+    const sign = delta === 0 ? '' : delta < 0 ? '−' : '+';
+    field('delta').textContent = `The median paired change with tiling was ${sign}${Math.abs(delta).toFixed(digits)} ${unit}.`;
+    field('fields').textContent = `All ${cases.length * liveDispatchPaths.length} final fields matched a direct reference at the same ending step.`;
+  };
+  adapter.addEventListener('change', update);
+  metric.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1493,6 +1525,9 @@ showCalibrationReuse().catch(() => {
 });
 showRecipeReuse().catch(() => {
   el('calibration-recipe-reuse-status').textContent = 'Could not load the varied-recipe timings.';
+});
+showLiveDispatch().catch(() => {
+  el('live-dispatch-status').textContent = 'Could not load the rendered dispatch measurements.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

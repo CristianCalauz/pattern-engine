@@ -2251,3 +2251,18 @@ Each of four fresh Chrome sessions per adapter visits every recipe ten times. Bo
 Radeon chose full tiling in every session. Across the four recipes, the median of session medians ranged from 52 to 57 ms saved per reset. The tiled pick finished faster in 159 of 160 matched resets. GeForce chose direct in every session. All 320 final-field pairs matched byte for byte with zero maximum cell error. The recipe audits confirmed four distinct starting fields and four distinct final fields per session. Maximum relative inventory drift was 2.33 × 10⁻⁸.
 
 Chrome checked both adapter views against the raw totals and all eight recipe rows. The recipe and fixed-reset panels both worked with keyboard navigation at 320 pixels and with WebGPU disabled. A fresh GeForce run also verified the existing fixed-recipe command and report. All 18 Rust and 120 Deno tests passed.
+
+### Comparing dispatch during live slice interaction
+
+The rendered runner uses the lab’s WebAssembly frame renderer on a dedicated 720 × 504 canvas. Both paths start from matching 63³ fields at step 96. The run uses the live chamber’s two-step batch and 40 ms minimum growth interval, with at most one frame in flight. Each path gets six rendered growth frames of warm-up before the six-second window. Its cutaway replays 72 inputs in six bursts, updating to the latest slice when a frame can be submitted. Four fresh Chrome sessions per adapter alternate which path goes first. [Rendered dispatch study](../crystal-web/paired-profile-study.html#live-dispatch) · [Raw frame traces and field checks](../crystal-web/live-dispatch-data.json)
+
+Throughput counts steps in frames whose queue completion callbacks arrive within the window. Frame p95 measures submission through the callback. Growth-frame p95 uses the subset of frames that advance the field. Slice p95 measures input through the completion of its matching frame. Preparation, warm-up, and field audits are outside the timed window.
+
+| Adapter | Steps/s, direct / tiled | P95 frame, direct / tiled | Paired p95 growth-frame change | Paired p95 slice response change |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 40.33 / 40.33 | 5.05 / 5.25 ms | +0.20 ms | +1.35 ms |
+| Integrated Radeon | 40.33 / 40.33 | 10.35 / 10.35 ms | −0.15 ms | −0.50 ms |
+
+The median interval between growth frames was 50 ms in all four adapter and dispatch combinations, which accounts for the similar throughput at this pacing. The slice p95 change went in both directions across sessions on each adapter. Each timed field matched direct replay byte for byte at its own ending step, including the work of a final frame that finished after the timing window. The largest relative inventory drift was 2.75 × 10⁻⁸.
+
+Chrome checked the five case-study metrics on both adapters against the frame traces. The chart, keyboard link, and data download worked at 320 pixels with WebGPU disabled. The rebuilt browser package also passed live growth and slice checks in the three-mineral and halite cutaways. All 18 Rust and 122 Deno tests passed.

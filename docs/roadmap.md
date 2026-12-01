@@ -196,6 +196,8 @@ Reusing a seed pick paid back by reset 21–27 in all four Radeon 63³ sessions 
 
 At 63³, Radeon reused the tiled pick across four recipes and recovered the probe cost after 23–28 resets in all four sessions. Cached playback finished faster in 159 of 160 paired resets on Radeon. GeForce picked direct in every session and had no observed payback. All 320 paired final fields matched byte for byte. [Varied-recipe study](development-log.md#reusing-a-dispatch-pick-across-chamber-recipes)
 
-**Compare dispatch during live interaction.** Run direct and tiled 63³ growth under the same rendered slice workload. Measure completed growth throughput and slow frames before using the dispatch result in the live lab.
+With the 63³ cutaway rendering and 72 slice requests, both paths delivered a median 40.3 growth steps/s on both adapters. The median paired p95 growth-frame change from tiling was −0.15 ms on Radeon and +0.20 ms on GeForce. All 16 final fields matched direct replay at their ending steps. [Rendered dispatch study](development-log.md#comparing-dispatch-during-live-slice-interaction)
+
+**Measure dispatch at higher growth rates.** Compare matched 63³ slice runs at faster growth cadences. Vary the framebuffer size independently to see where growth and rendering constrain throughput.
 
 Deployment is deferred during local development.

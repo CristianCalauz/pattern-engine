@@ -100,6 +100,12 @@ Use `--calibration-reuse` to compare 40 matched resets at 48³ and 63³ with dir
 
 Use `--calibration-recipe-reuse` to try the cached pick on four 63³ recipes that vary rotation and dissolved supply. Each repeat runs 40 matched resets, and repeats `1` through `4` balance recipe position and policy order. [Recipe reuse study](http://127.0.0.1:8080/paired-profile-study.html#calibration-recipe-reuse) · [Raw recipe timings and field checks](crystal-web/calibration-recipe-reuse-data.json)
 
+The live dispatch runner compares direct and tiled growth through the lab’s WebGPU renderer in a 63³ cutaway. Run repeats `1` through `4` to alternate dispatch order in fresh Chrome sessions. Both paths replay the same 72 slice requests, and each final field is checked against direct growth at its ending step. [Rendered dispatch study](http://127.0.0.1:8080/paired-profile-study.html#live-dispatch) · [Raw frame traces](crystal-web/live-dispatch-data.json)
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-live-dispatch.js "/path/to/chrome" "Adapter name" 1
+```
+
 Select the three-mineral chamber and choose **Split dispatch** under **Benchmark paths** to run the three GPU paths in the lab. This mode starts at step 96 and times eleven samples per path. The bench shows the tiled and boundary pipeline preparation, the number of boundary voxels, and whether the split field matched full tiling byte for byte. [Open the live split benchmark](http://127.0.0.1:8080/?benchmark=split#benchmark)
 
 The native dispatch-padding control keeps the 64³ field fixed and launches the workgroup counts for 65³. Each extra group covers only out-of-bounds coordinates. Direct lanes return before reading the field. Tiled lanes still stage their clamped reads and meet at the barrier before returning. Each padded output must match the normal output byte for byte, and both must pass the scalar and inventory checks. Set `WGPU_BACKEND` to `vulkan` or `dx12`. The Direct3D 12 reports used `WGPU_DX12_COMPILER=Dxc` with `dxcompiler.dll` available on the path. [Native control results](http://127.0.0.1:8080/paired-profile-study.html#dispatch-padding) · [Native reports](crystal-web/dispatch-padding-data.json)

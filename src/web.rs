@@ -751,6 +751,14 @@ impl Lab {
         })
     }
 
+    pub async fn prepare_chamber_frame_tiling(&mut self) -> Result<(), JsValue> {
+        self.gpu
+            .prepare_growth_pair(&mut self.chamber_growth, false)
+            .await
+            .map_err(js)?;
+        Ok(())
+    }
+
     pub fn frame(
         &mut self,
         steps: u32,
@@ -769,9 +777,21 @@ impl Lab {
         chart_height: Option<u32>,
         track_submission: Option<bool>,
         timestamp_frame: Option<bool>,
+        tiled_chamber: Option<bool>,
     ) -> Result<bool, JsValue> {
         self.frame_submitted_ms = None;
         self.frame_timestamp_slot = None;
+        let starts_with_growth = steps > 0 && difference_scale.is_none() && trial.is_none();
+        let chamber_kernel = if tiled_chamber.unwrap_or(false) && starts_with_growth {
+            if !matches!(self.experiment, Experiment::Chamber) {
+                return Err(js("Tiled frames require the three-mineral chamber."));
+            }
+            self.chamber_growth
+                .prepared_tiled()
+                .ok_or_else(|| js("Prepare the chamber tiled pipeline before drawing growth."))?
+        } else {
+            &self.chamber_growth.direct
+        };
         let measure_attachment = measure_attachment.unwrap_or(false);
         let measure_transport = measure_transport.unwrap_or(false);
         let pack_profiles =
@@ -838,7 +858,6 @@ impl Lab {
             .frame_timestamps
             .as_ref()
             .filter(|timer| timestamp_frame.unwrap_or(false) && timer.available());
-        let starts_with_growth = steps > 0 && difference_scale.is_none() && trial.is_none();
         let size = self.grid_edge();
         let (mode, group, reference) = if let Some(scale) = difference_scale {
             if !scale.is_finite() || scale <= 0.0 {
@@ -867,7 +886,7 @@ impl Lab {
                     (&mut self.single, self.gpu.direct(), mineral as u32)
                 }
                 Experiment::Mixed => (&mut self.mixed, &self.mixed_growth.direct, 3),
-                Experiment::Chamber => (&mut self.chamber, &self.chamber_growth.direct, 4),
+                Experiment::Chamber => (&mut self.chamber, chamber_kernel, 4),
             };
             scene.field.encode(
                 &mut encoder,

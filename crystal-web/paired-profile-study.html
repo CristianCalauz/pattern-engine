@@ -592,6 +592,27 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="calibration-recipe-reuse-fields" class="study-chart-note"></p>
           </div>
           <a class="study-link" href="./calibration-recipe-reuse-data.json" download>Download the recipe sequence, timings, and field checks <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#live-dispatch">Compare dispatch with rendering active <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="live-dispatch" aria-labelledby="live-dispatch-title">
+          <h4 id="live-dispatch-title">Does tiling help during slice interaction?</h4>
+          <p>The 63³ chamber starts at step 96 and redraws a 720 × 504 cutaway through 72 slice requests in six seconds. Both paths use the lab’s two-step growth batches and 40 ms minimum growth interval.</p>
+          <p id="live-dispatch-status" class="study-chart-note" role="status">Loading rendered dispatch timings…</p>
+          <div id="live-dispatch-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="live-dispatch-adapter">WebGPU adapter <select id="live-dispatch-adapter"></select></label>
+              <label for="live-dispatch-metric">Metric <select id="live-dispatch-metric">
+                <option value="throughput">Completed growth per second</option><option value="frameP95">P95 frame completion</option>
+                <option value="growthFrameP95">P95 growth frame completion</option>
+                <option value="sliceP95">P95 slice response</option><option value="inputs">Completed slice requests</option>
+              </select></label>
+            </div>
+            <div id="live-dispatch-chart" role="group" aria-label="Median and range over four sessions" aria-live="polite"></div>
+            <p id="live-dispatch-delta" class="study-chart-note"></p>
+            <p id="live-dispatch-fields" class="study-chart-note"></p>
+            <p class="study-chart-note">Frame completion starts at submission. Slice response starts when the input arrives. Both end at the queue completion callback. The timed window follows pipeline preparation and warm-up.</p>
+          </div>
+          <a class="study-link" href="./live-dispatch-data.json" download>Download frame traces and field checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>
