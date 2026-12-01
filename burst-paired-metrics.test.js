@@ -12,6 +12,7 @@ import {
   summarizeBurstCompletions,
   summarizeBurstDeltas,
   summarizeMatchedBurstResponses,
+  summarizeTailFrameWork,
 } from './crystal-web/burst-paired-metrics.js';
 
 function capture(
@@ -397,6 +398,30 @@ Deno.test('p95 requests match schedule positions across gates even when the othe
   ) {
     throw new Error(
       'P95 inspection must use the ranked index in both captures',
+    );
+  }
+});
+
+Deno.test('tail frame work uses traced shared completions as its evidence base', () => {
+  const frame = (steps, sampled_chart) => ({ frame: { steps, sampled_chart } });
+  const paired = (combined, ordinary, responseDelta = 2) => ({
+    timing: { responseDelta },
+    frames: { combined, ordinary },
+  });
+  const counts = summarizeTailFrameWork([
+    paired(frame(0, false), frame(1, true)),
+    paired(frame(2, true), frame(2, true)),
+    paired(null, frame(1, true)),
+    paired(null, frame(1, true), null),
+    null,
+  ]);
+  if (
+    counts.shared !== 3 || counts.compared !== 2 ||
+    counts.moreOrdinarySteps !== 1 || counts.ordinaryChartOnly !== 1 ||
+    counts.sameWork !== 1
+  ) {
+    throw new Error(
+      'Unfinished or untraced requests affected frame work counts',
     );
   }
 });

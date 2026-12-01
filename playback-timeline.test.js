@@ -2,6 +2,7 @@ import {
   playbackSliceDetails,
   playbackTimelineRange,
 } from './crystal-web/playback-timeline.js';
+import { playbackSliceFrame } from './crystal-web/playback-frame-trace.js';
 
 Deno.test('playback timeline zoom contains the selected response and stays inside the capture', () => {
   const cases = [
@@ -45,5 +46,30 @@ Deno.test('timeline counts recorded completions after input through its matching
     throw new Error(
       'Timeline completion counts include work outside the response',
     );
+  }
+});
+
+Deno.test('slice frame lookup requires a unique submission and ready timestamp match', () => {
+  const first = { submitted_ms: 132, ready_ms: 132, steps: 0 };
+  const second = { submitted_ms: 132, ready_ms: 147, steps: 4 };
+  const pending = { submitted_ms: 190, ready_ms: null, steps: 1 };
+  const capture = { frame_trace: { frames: [first, second, pending] } };
+  const completed = { frame_submitted_ms: 132, frame_ready_ms: 147 };
+  const incomplete = { frame_submitted_ms: 190, frame_ready_ms: null };
+  const found = playbackSliceFrame(capture, completed);
+  if (
+    found?.index !== 1 || found.frame !== second ||
+    playbackSliceFrame(capture, incomplete)?.frame !== pending ||
+    playbackSliceFrame(capture, {
+        frame_submitted_ms: null,
+        frame_ready_ms: null,
+      }) !== null ||
+    playbackSliceFrame({}, completed) !== null ||
+    playbackSliceFrame(
+        { frame_trace: { frames: [first, { ...first }] } },
+        { frame_submitted_ms: 132, frame_ready_ms: 132 },
+      ) !== null
+  ) {
+    throw new Error('A slice may only be linked to its own unambiguous frame');
   }
 });

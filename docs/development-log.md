@@ -1624,3 +1624,16 @@ Each gate’s p95 ranks its own completed responses. The inspector takes that ra
 For the ten jointly completed ordinary p95 requests at each interval, the median ordinary-minus-combined change was +0.40 ms before submission and +7.10 ms after submission at 125 ms. At 500 ms it was −0.70 ms before submission and +3.65 ms after submission. The ordinary gate took longer after submission on each of these 20 requests. This comparison selects the requests that ranked at p95 in the ordinary run and then uses the same requests in the combined run. [Raw Radeon captures](../crystal-web/burst-paired-study-data.json)
 
 Chrome independently ranked all 48 p95 inputs and checked the inspector timings and overlap counts without WebGPU. It verified keyboard jumps, the trace for a superseded input, expanded gate evidence at 320 px, and the archive downloads. The selected trace replayed on Radeon. All 75 Deno tests passed.
+
+### Matching chamber frame work at p95
+
+The inspector links a scheduled request to the unique chamber frame with the same recorded submission and completion timestamps. It reports the trace frame number, growth step count, and recorded chart sample flag for each gate. A submitted frame can still match with completion pending. Missing or ambiguous matches leave the frame fields unavailable. The capture timeline marks the matching frame and identifies it by number. [Radeon p95 inspector](../crystal-web/paired-profile-study.html#burst-paired-experiment)
+
+| Chart interval | Traced pairs of jointly completed ordinary p95 requests | More steps under ordinary | Chart sampled only under ordinary | Same steps and chart flag |
+| --- | ---: | ---: | ---: | ---: |
+| 125 ms | 10 of 10 | 6 | 3 | 4 |
+| 500 ms | 10 of 10 | 8 | 3 | 1 |
+
+The growth and chart counts can overlap. All five matches with the same step count and chart flag still took 0.9–5.2 ms longer from submission to completion under ordinary. The recorded interval includes queue work and delivery of the browser completion callback. The two work fields describe what was submitted on those frames. [Raw Radeon captures](../crystal-web/burst-paired-study-data.json)
+
+Chrome independently matched frame fields for all 48 archived p95 requests, checked the cadence counts, and verified that the timeline marks the correct frame or leaves the request unmarked when it was superseded. The archive and saved lab comparisons worked without WebGPU, including the 320 px layout. A downloaded trace replayed on Radeon. All 77 Deno tests passed.

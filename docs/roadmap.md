@@ -112,6 +112,8 @@ The Radeon case study compares paired phase changes across 12 repeats at each ch
 
 The Radeon study identifies the requests behind each gate’s p95, tracks their overlap, and compares the same scheduled input under both gates. Outcome links open either capture at that request. [Archived p95 inspection](development-log.md#inspecting-the-requests-behind-archived-p95)
 
-**Compare frame work at the tail.** Inspect the matching frames’ growth batches and chart work for the paired requests with larger changes after submission.
+The p95 inspector joins requests to their traced chamber frames and compares growth steps and chart sampling. The archive summarizes both kinds of work across jointly completed ordinary-gate p95 requests. [Tail frame work](development-log.md#matching-chamber-frame-work-at-p95)
+
+**Measure GPU time for traced tail frames.** Compare GPU timestamp spans with the recorded submission-to-completion interval on matching frames where the adapter supports timestamps.
 
 Deployment is deferred during local development.

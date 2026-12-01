@@ -6,6 +6,7 @@ import {
   playbackCapturesMatch,
   playbackSliceProtocol,
 } from './playback-capture.js';
+import { playbackSliceFrame } from './playback-frame-trace.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
 import { burstSliceOutcome } from './slice-playback.js';
 
@@ -127,9 +128,44 @@ export function burstP95Requests(pair) {
       scheduledMs: scheduled_ms,
       slicePercent: slice_percent,
       timing: compareBurstRequest(pair, p95.index),
+      frames: {
+        combined: playbackSliceFrame(
+          pair.combined,
+          pair.combined.slice_inputs[p95.index],
+        ),
+        ordinary: playbackSliceFrame(
+          pair.ordinary,
+          pair.ordinary.slice_inputs[p95.index],
+        ),
+      },
     };
   }
   return { combined: find('combined'), ordinary: find('ordinary') };
+}
+
+export function summarizeTailFrameWork(requests) {
+  const counts = {
+    shared: 0,
+    compared: 0,
+    moreOrdinarySteps: 0,
+    ordinaryChartOnly: 0,
+    sameWork: 0,
+  };
+  for (const request of requests) {
+    if (request?.timing.responseDelta == null) continue;
+    counts.shared++;
+    const { combined, ordinary } = request.frames;
+    if (!combined || !ordinary) continue;
+    counts.compared++;
+    const a = combined.frame;
+    const b = ordinary.frame;
+    if (b.steps > a.steps) counts.moreOrdinarySteps++;
+    if (b.sampled_chart && !a.sampled_chart) counts.ordinaryChartOnly++;
+    if (a.steps === b.steps && a.sampled_chart === b.sampled_chart) {
+      counts.sameWork++;
+    }
+  }
+  return counts;
 }
 
 export function summarizeMatchedBurstResponses(pair) {

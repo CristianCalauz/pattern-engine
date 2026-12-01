@@ -7,6 +7,7 @@ import {
 } from './playback-capture.js';
 import {
   playbackGateDecisions,
+  playbackSliceFrame,
   sliceFrameWait,
 } from './playback-frame-trace.js';
 import { burstSliceOutcome } from './slice-playback.js';
@@ -192,6 +193,7 @@ export function createPlaybackTimeline(target) {
     const trace = hasPlaybackFrameTrace(report)
       ? report.frame_trace
       : undefined;
+    const matchingFrame = trace && playbackSliceFrame(report, input)?.frame;
     const tracedGate = hasPlaybackGateTrace(report);
     frameLabel.hidden = frameLane.hidden = !trace;
     for (const lane of [sliceLane, growthLane, frameLane, chartLane]) {
@@ -248,7 +250,7 @@ export function createPlaybackTimeline(target) {
         milliseconds(batch.ready_ms);
       growthLane.append(mark);
     }
-    for (const frame of trace?.frames ?? []) {
+    for (const [index, frame] of (trace?.frames ?? []).entries()) {
       const submitted = frame.submitted_ms ?? report.window_ms;
       const ready = frame.ready_ms ?? report.window_ms;
       if (frame.start_ms > end || ready < start) continue;
@@ -266,7 +268,9 @@ export function createPlaybackTimeline(target) {
         ),
       );
       mark.toggleAttribute('data-unfinished', frame.ready_ms === null);
-      mark.title = (frame.steps ? count(frame.steps, 'step') : 'Redraw') +
+      mark.toggleAttribute('data-slice-frame', frame === matchingFrame);
+      mark.title = `Frame ${index + 1} · ` +
+        (frame.steps ? count(frame.steps, 'step') : 'Redraw') +
         (frame.sampled_chart ? ' with chart' : '') + ' · Start ' +
         milliseconds(frame.start_ms) +
         ' · Submitted ' +
@@ -308,7 +312,8 @@ export function createPlaybackTimeline(target) {
       (trace
         ? ' Chamber frames show preparation in amber and submitted work in mint. Dashed outlines mark frames pending at the deadline.'
         : '') +
-      (tracedGate ? ' Violet marks capped growth.' : '');
+      (tracedGate ? ' Violet marks capped growth.' : '') +
+      (matchingFrame ? ' White marks the selected request’s frame.' : '');
     const submitted = input?.frame_submitted_ms;
     phases.hidden = submitted == null;
     if (submitted != null) {

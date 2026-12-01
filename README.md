@@ -107,6 +107,8 @@ The study also plots the median response and phase changes for requests complete
 
 Select either p95 value in the Radeon study to compare the request behind it at the same scheduled position in both runs. Select an outcome to open its captured timeline, including requests the other gate superseded. [Archived p95 inspection](docs/development-log.md#inspecting-the-requests-behind-archived-p95)
 
+The p95 inspector shows the growth steps and chart sample recorded on each matching chamber frame. The timeline highlights that frame, and the case study counts the recorded work differences for jointly completed ordinary-gate p95 requests. [Tail frame work](docs/development-log.md#matching-chamber-frame-work-at-p95)
+
 In **Record playback**, load a saved Cutaway or Attachment capture and choose **Compare burst gates**. The lab rebuilds the saved field for two six-second burst runs, using its saved camera, chart, render sizes, and trace setting. The result shows p95, completed inputs, and growth throughput for both policies, with signed changes and individual capture downloads. [Live paired comparison](docs/development-log.md#running-paired-gate-comparisons-in-the-lab)
 
 Enable **Run both orders** before comparing to record combined first and ordinary first from the same saved setup. The result shows both signed changes together. Use **Inspect pair** to see the measurements and download either capture from a selected order. [Comparing both run orders](docs/development-log.md#comparing-both-burst-run-orders-in-the-lab)

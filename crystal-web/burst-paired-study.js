@@ -5,6 +5,7 @@ import {
   pairedBurstRuns,
   summarizeBurstDeltas,
   summarizeMatchedBurstResponses,
+  summarizeTailFrameWork,
 } from './burst-paired-metrics.js';
 import {
   formatBurstDelta,
@@ -96,8 +97,7 @@ function drawPlot(
   return points;
 }
 
-function renderTailOverlap(groups) {
-  const table = el('tail-overlap');
+function renderTailTable(table, groups, rows) {
   const heading = [
     'Measure',
     ...groups.map(({ interval }) => `${interval} ms`),
@@ -107,6 +107,21 @@ function renderTailOverlap(groups) {
     cell.scope = 'col';
     return cell;
   }));
+  table.tBodies[0].replaceChildren(
+    ...rows.map(([label, values]) => {
+      const row = element('tr');
+      const name = element('th', label);
+      name.scope = 'row';
+      row.append(name);
+      for (const value of values) row.insertCell().textContent = value;
+      return row;
+    }),
+  );
+}
+
+const countOf = (count, total) => total ? `${count}/${total}` : '—';
+
+function renderTailOverlap(groups) {
   const metrics = [
     [
       'Same scheduled request at p95',
@@ -124,21 +139,47 @@ function renderTailOverlap(groups) {
       ({ ordinary }) => ordinary.timing.responseDelta !== null,
     ],
   ];
-  table.tBodies[0].replaceChildren(
-    ...metrics.map(([label, hasRank, matches]) => {
-      const row = element('tr');
-      const name = element('th', label);
-      name.scope = 'row';
-      row.append(name);
-      for (const { pairs } of groups) {
-        const eligible = pairs.map(({ p95 }) => p95).filter(hasRank);
-        row.insertCell().textContent = eligible.length
-          ? `${eligible.filter(matches).length}/${eligible.length}`
-          : '—';
-      }
-      return row;
-    }),
+  renderTailTable(
+    el('tail-overlap'),
+    groups,
+    metrics.map(
+      ([label, hasRank, matches]) => [
+        label,
+        groups.map(({ pairs }) => {
+          const eligible = pairs.map(({ p95 }) => p95).filter(hasRank);
+          return countOf(eligible.filter(matches).length, eligible.length);
+        }),
+      ],
+    ),
   );
+}
+
+function renderTailFrameWork(groups) {
+  const totals = groups.map(({ pairs }) =>
+    summarizeTailFrameWork(pairs.map(({ p95 }) => p95.ordinary))
+  );
+  renderTailTable(el('tail-frame-work'), groups, [
+    [
+      'Frames matched in both traces',
+      totals.map(({ compared, shared }) => countOf(compared, shared)),
+    ],
+    [
+      'More growth steps under ordinary',
+      totals.map((summary) =>
+        countOf(summary.moreOrdinarySteps, summary.compared)
+      ),
+    ],
+    [
+      'Chart sampled only under ordinary',
+      totals.map((summary) =>
+        countOf(summary.ordinaryChartOnly, summary.compared)
+      ),
+    ],
+    [
+      'Same step count and chart flag',
+      totals.map((summary) => countOf(summary.sameWork, summary.compared)),
+    ],
+  ]);
 }
 
 function showComparison(blocks) {
@@ -161,6 +202,7 @@ function showComparison(blocks) {
   const pairPicker = el('pair');
   const tailInspector = createBurstTailInspector(el('tail-inspector'));
   renderTailOverlap(groups);
+  renderTailFrameWork(groups);
   const points = burstPairMetrics.flatMap((metric) => drawPlot(metric, groups));
   const phaseValues = groups.flatMap(({ pairs }) =>
     pairs.flatMap(({ phases }) =>

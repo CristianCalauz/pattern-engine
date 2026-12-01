@@ -143,6 +143,7 @@
 
 .capture-timeline-frame[data-unfinished] { background: transparent; border: 1px dashed var(--muted); }
 .capture-timeline-frame[data-capped] { outline: 1px solid #c5c7ff; outline-offset: 1px; }
+.capture-timeline-frame[data-slice-frame] { box-shadow: inset 0 0 0 1px var(--ink); z-index: 1; }
 
 .capture-timeline-chart {
   top: 50%;

@@ -142,6 +142,21 @@ export function sliceFrameWait(report, input) {
   };
 }
 
+export function playbackSliceFrame(report, input) {
+  const submitted = input?.frame_submitted_ms;
+  if (!Number.isFinite(submitted)) return null;
+  let match = null;
+  for (const [index, frame] of (report.frame_trace?.frames ?? []).entries()) {
+    if (
+      frame.submitted_ms !== submitted ||
+      frame.ready_ms !== input.frame_ready_ms
+    ) continue;
+    if (match) return null;
+    match = { index, frame };
+  }
+  return match;
+}
+
 export function playbackGateDecisions(trace) {
   return trace.frames.filter((frame) => Number.isInteger(frame.gate_source))
     .map((frame) => ({
