@@ -110,6 +110,21 @@ export function compareBurstRequest(pair, index) {
   };
 }
 
+export function summarizeBurstCompletions({ combined, ordinary }) {
+  const counts = { both: 0, combined: 0, ordinary: 0, neither: 0 };
+  const outcomes = combined.slice_inputs.map(({ frame_ready_ms }, index) => {
+    const combinedComplete = frame_ready_ms !== null;
+    const ordinaryComplete = ordinary.slice_inputs[index].frame_ready_ms !==
+      null;
+    const outcome = combinedComplete === ordinaryComplete
+      ? (combinedComplete ? 'both' : 'neither')
+      : (combinedComplete ? 'combined' : 'ordinary');
+    counts[outcome]++;
+    return outcome;
+  });
+  return { counts, outcomes };
+}
+
 export function pairedBurstRuns(blocks) {
   const byInterval = new Map();
   for (const { block, interval, captures } of blocks) {

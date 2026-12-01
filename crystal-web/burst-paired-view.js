@@ -1,9 +1,11 @@
 import {
   burstPairMetrics,
   compareBurstRequest,
+  summarizeBurstCompletions,
 } from './burst-paired-metrics.js';
 import { playbackSlicePlan } from './playback-capture.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
+import { burstInputsPerGroup } from './slice-playback.js';
 
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 const signed = new Intl.NumberFormat('en', {
@@ -23,6 +25,12 @@ const requestTimings = [
   ['Submission to completion', 'afterSubmission'],
   ['Total response', 'response'],
 ];
+const completionLegend = {
+  both: ['Both', '●'],
+  combined: ['Combined only', 'C'],
+  ordinary: ['Ordinary only', 'O'],
+  neither: ['Neither', '–'],
+};
 
 export function formatBurstDelta(value) {
   return Number.isFinite(value) ? signed.format(value) : '—';
@@ -74,14 +82,74 @@ export function renderBurstPairRows(target, pair, inspectP95) {
   });
 }
 
+function completionMark() {
+  const mark = document.createElement('span');
+  mark.className = 'playback-completion-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  return mark;
+}
+
+function createBurstCompletionMap(panel, length, selectRequest) {
+  const legend = panel.querySelector('.playback-request-counts');
+  const grid = panel.querySelector('.playback-request-grid');
+  const totals = {};
+  for (const [outcome, [text, symbol]] of Object.entries(completionLegend)) {
+    const entry = document.createElement('div');
+    const term = document.createElement('dt');
+    const count = document.createElement('dd');
+    const mark = completionMark();
+    mark.dataset.completion = outcome;
+    mark.textContent = symbol;
+    term.append(mark, text);
+    entry.append(term, count);
+    legend.append(entry);
+    totals[outcome] = count;
+  }
+  grid.style.setProperty('--requests-per-burst', burstInputsPerGroup);
+  const cells = Array.from({ length }, (_, index) => {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'playback-completion-request';
+    radio.value = String(index);
+    const mark = completionMark();
+    label.append(radio, mark);
+    grid.append(label);
+    return { label, radio, mark };
+  });
+  grid.addEventListener('change', ({ target }) => selectRequest(target.value));
+  return {
+    show(pair) {
+      const { counts, outcomes } = summarizeBurstCompletions(pair);
+      for (const [outcome, count] of Object.entries(counts)) {
+        totals[outcome].textContent = count;
+      }
+      outcomes.forEach((outcome, index) => {
+        const { label, radio, mark } = cells[index];
+        const [text, symbol] = completionLegend[outcome];
+        const description = `Request ${index + 1} · ${text}`;
+        mark.dataset.completion = outcome;
+        mark.textContent = symbol;
+        label.title = description;
+        radio.setAttribute('aria-label', description);
+      });
+    },
+    select(index) {
+      cells[index].radio.checked = true;
+    },
+  };
+}
+
 export function createBurstRequestComparison(panel, inspectInput) {
   const request = panel.querySelector('select');
   const rows = panel.querySelector('tbody');
   const change = panel.querySelector('output');
   let pair;
+  let completionMap;
 
   function render() {
     const index = request.selectedIndex;
+    completionMap.select(index);
     const result = compareBurstRequest(pair, index);
     const outcomes = gates.map((gate) => {
       const outcome = outcomeLabels[result[gate].outcome];
@@ -117,9 +185,10 @@ export function createBurstRequestComparison(panel, inspectInput) {
   return {
     show(nextPair) {
       pair = nextPair;
-      if (!request.options.length) {
+      if (!completionMap) {
+        const plan = playbackSlicePlan('burst');
         request.replaceChildren(
-          ...playbackSlicePlan('burst').map(
+          ...plan.map(
             ({ scheduled_ms, slice_percent }, index) => {
               const height = slice_percent > 0
                 ? '+' + slice_percent
@@ -131,7 +200,16 @@ export function createBurstRequestComparison(panel, inspectInput) {
             },
           ),
         );
+        completionMap = createBurstCompletionMap(
+          panel.querySelector('.playback-request-map'),
+          plan.length,
+          (index) => {
+            request.value = index;
+            render();
+          },
+        );
       }
+      completionMap.show(pair);
       render();
     },
   };

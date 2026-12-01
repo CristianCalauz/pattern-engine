@@ -113,6 +113,8 @@ In a live or reopened gate comparison, select either gate’s p95 value to see t
 
 Open **Compare slice requests** to choose the same scheduled request for both gates. The table shows each outcome, the delay before the input arrived, and the frame timing through completion. Select an outcome to open that request in its run’s timeline. [Matched slice requests](docs/development-log.md#matching-slice-requests-across-burst-gates)
 
+The completion map counts requests completed by both gates, either gate alone, or neither. Each row shows one burst in schedule order. Select a cell to inspect that request, and use the arrow keys to step through the sequence. [Completion map](docs/development-log.md#mapping-completions-across-burst-gates)
+
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 
 Select a p95 value in the lab’s comparison table to open its capture timeline and zoom to the input that produced it. [Inspecting p95 from the comparison](docs/development-log.md#opening-the-p95-input-from-the-lab-table)

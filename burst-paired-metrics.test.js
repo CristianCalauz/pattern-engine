@@ -8,6 +8,7 @@ import {
   compareBurstPair,
   compareBurstRequest,
   pairedBurstRuns,
+  summarizeBurstCompletions,
   summarizeBurstDeltas,
 } from './crystal-web/burst-paired-metrics.js';
 
@@ -241,5 +242,53 @@ Deno.test('paired requests retain partial timings and distinguish unfinished out
     last.responseDelta !== null
   ) {
     throw new Error('An unfinished request was assigned a completion timing');
+  }
+});
+
+Deno.test('the completion summary counts paired requests by schedule position', () => {
+  const pair = {
+    combined: {
+      slice_inputs: [
+        request(130, 130, 131, 133),
+        request(142, 142, 143, 145),
+        request(154, 159, null, null),
+        request(166, 166, 168, null),
+      ],
+    },
+    ordinary: {
+      slice_inputs: [
+        request(130, 132, 134, 136),
+        request(142, 149, 150, null),
+        request(154, 154, 155, 158),
+        request(166, 167, null, null),
+      ],
+    },
+  };
+  const { counts, outcomes } = summarizeBurstCompletions(pair);
+  if (
+    outcomes.join(',') !== 'both,combined,ordinary,neither' ||
+    Object.values(counts).some((count) => count !== 1)
+  ) {
+    throw new Error(
+      'Completion counts lost alignment or included pending frames',
+    );
+  }
+  const allPending = {
+    ...pair.combined,
+    slice_inputs: pair.combined.slice_inputs.map(
+      (input) => ({ ...input, frame_ready_ms: null }),
+    ),
+  };
+  const { counts: pendingCounts } = summarizeBurstCompletions({
+    combined: allPending,
+    ordinary: allPending,
+  });
+  if (
+    pendingCounts.neither !== 4 || pendingCounts.both ||
+    pendingCounts.combined || pendingCounts.ordinary
+  ) {
+    throw new Error(
+      'A pair without completions must still count every request',
+    );
   }
 });

@@ -1,6 +1,7 @@
 // Scripted playback captures use this sequence and timing.
 const heights = [-59, 18, -12, 49, 6];
 const gaps = [166, 237, 191, 213, 159];
+export const burstInputsPerGroup = 12;
 
 export function scriptedSlicePlan(duration) {
   const inputs = [];
@@ -15,7 +16,7 @@ export function scriptedSlicePlan(duration) {
 export function burstSlicePlan(duration) {
   const inputs = [];
   for (let start = 130; start < duration - 210; start += 1000) {
-    for (let index = 0; index < 12; index++) {
+    for (let index = 0; index < burstInputsPerGroup; index++) {
       const at = start + index * 12;
       if (at >= duration - 210) break;
       inputs.push({

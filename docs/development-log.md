@@ -1574,3 +1574,11 @@ Chrome checked both timeline links in a fresh Radeon comparison and matched thei
 A superseded request has no submission or completion time. A frame still pending at the deadline can retain its input-to-submission time. Select either outcome to inspect the same input in that run’s timeline. The lab derives these measurements from the captures in both live and reopened comparisons. [Lab playback panel](../crystal-web/index.html#playback-capture)
 
 Chrome checked the displayed timings against a fresh Radeon pair and saved comparisons opened without WebGPU. It verified all four outcomes, selection across run orders, and keyboard navigation into each timeline. The request table wraps long outcomes at 320 px, where the growth batch selector now spans the control grid. All 71 Deno tests passed.
+
+### Mapping completions across burst gates
+
+The completion map counts each scheduled request once. It marks completion by both gates, combined only, ordinary only, or neither. Only requests with a recorded completed frame count. The difference in completed inputs is the ordinary-only count minus the combined-only count, so equal totals can still include different completed requests.
+
+The six rows follow the recorded burst schedule. A cell selects the same input as the **Scheduled request** picker, which then shows both recorded outcomes and their available timings. Changing the run order updates the counts and map while keeping that request selected. The lab derives the map from the captures for both live and saved comparisons. [Lab playback panel](../crystal-web/index.html#playback-capture)
+
+Chrome matched all 72 cells and the category counts to a fresh Radeon pair and to saved two- and four-run files in the WebGPU-free preview. It checked both selection controls, keyboard navigation, and the six-row grid at 320 px. All 72 Deno tests passed.

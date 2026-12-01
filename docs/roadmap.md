@@ -102,6 +102,8 @@ The lab opens either gate’s p95 input directly in the timeline, with all runs 
 
 The paired comparison matches slice requests by their scheduled position. The lab shows delivery delay, submission and completion timings, and each gate’s outcome for the selected request. [Matched slice requests](development-log.md#matching-slice-requests-across-burst-gates)
 
-**Summarize matched request outcomes.** Count which scheduled requests completed under both gates, only one gate, or neither in the selected pair.
+The completion map shows where both gates, either gate alone, or neither completed a scheduled request. Selecting a cell opens the paired timings for that input. [Completion map](development-log.md#mapping-completions-across-burst-gates)
+
+**Compare latency on jointly completed requests.** Summarize signed response changes for requests that reached completion in both runs, and show how many matched requests contributed.
 
 Deployment is deferred during local development.

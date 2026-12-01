@@ -120,6 +120,12 @@
               </table>
               <details class="playback-request-comparison" id="playback-request-comparison">
                 <summary>Compare slice requests</summary>
+                <fieldset class="playback-request-map" aria-describedby="playback-request-map-help">
+                  <legend>Completion by request</legend>
+                  <dl class="playback-request-counts"></dl>
+                  <div class="playback-request-grid"></div>
+                  <p id="playback-request-map-help">Each row is one burst.</p>
+                </fieldset>
                 <label class="playback-slice-sequence" for="playback-request-choice">Scheduled request
                   <select id="playback-request-choice"></select>
                 </label>

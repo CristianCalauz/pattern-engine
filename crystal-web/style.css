@@ -109,6 +109,26 @@ h1 em { color: var(--amber); }
 .playback-request-comparison select { max-width: 100%; }
 .playback-request-comparison .playback-timeline-link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: inherit; }
 .playback-request-comparison output { display: block; margin-top: 7px; color: var(--muted); }
+.playback-request-map { min-width: 0; margin-top: 9px; padding: 8px; border: 1px solid var(--line); border-radius: 5px; }
+.playback-request-map legend { padding-inline: 5px; color: var(--ink); }
+.playback-request-map p { font-size: 0.77rem; }
+.playback-request-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); gap: 6px 10px; margin: 0 0 9px; }
+.playback-request-counts > div, .playback-request-counts dt { display: flex; align-items: center; gap: 5px; }
+.playback-request-counts > div { justify-content: space-between; }
+.playback-request-counts dt { font-size: 0.77rem; }
+.playback-request-counts dd { margin: 0; font: 600 0.84rem var(--mono); color: var(--ink); }
+.playback-request-counts .playback-completion-mark { flex: 0 0 1.2em; }
+.playback-completion-mark { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 3px; color: var(--completion-ink, var(--muted)); background: var(--completion-fill, var(--background)); font: 600 0.75rem var(--mono); }
+.playback-completion-mark[data-completion='both'] { --completion-ink: var(--mint); --completion-fill: #b1e2c124; }
+.playback-completion-mark[data-completion='combined'] { --completion-ink: var(--amber); --completion-fill: #eec18a22; }
+.playback-completion-mark[data-completion='ordinary'] { --completion-ink: #acd9fb; --completion-fill: #acd9fb22; }
+.playback-request-grid { display: grid; grid-template-columns: repeat(var(--requests-per-burst), minmax(0, 1fr)); gap: 3px; }
+.playback-request-grid label { position: relative; min-width: 0; }
+.playback-request-grid input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.playback-request-grid .playback-completion-mark { min-height: 24px; }
+.playback-request-grid input:hover + span { border-color: var(--muted); }
+.playback-request-grid input:checked + span { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.playback-request-grid input:focus-visible + span { outline: 2px solid var(--mint); outline-offset: 1px; }
 .playback-p95, .playback-timeline-link {
   min-height: 24px;
   border: 0;
