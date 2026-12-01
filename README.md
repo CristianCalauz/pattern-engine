@@ -94,7 +94,7 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-sla
 
 Add `--start-step=0` for the seed field or `--start-step=120` for the later field. The default is step 96. Each run restores the same starting voxels before every sample and checks both split outputs byte for byte against full tiling. [Growth-stage results](docs/development-log.md#measuring-the-x-slab-at-two-growth-stages) · [Seed runs](crystal-web/halite-beryl-fixed-x-slab-step-0-data.json) · [Step-96 runs](crystal-web/halite-beryl-fixed-x-slab-data.json) · [Step-120 runs](crystal-web/halite-beryl-fixed-x-slab-step-120-data.json)
 
-The width sweep times the 8-, 24-, and 40-layer splits on the same 104³ field at step 120. It includes whole-grid direct and full tiled controls and validates all three split outputs. [Width sweep results](docs/development-log.md#measuring-a-40-layer-x-slab) · [Recorded runs](crystal-web/halite-beryl-fixed-x-slab-widths-data.json)
+The width sweep times the 8-, 24-, and 40-layer splits on the same 104³ field at step 120. It includes whole-grid direct and full tiled controls and validates all three split outputs. Open **Split sample ranges** to compare each repeat in Vulkan and Chrome. The slice explorer can switch among the three widths at a fixed coordinate. [Interactive width sweep](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-x-slab-widths) · [Inspect X = 64](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104&workgroup-x-slab=40#workgroups) · [Recorded runs](crystal-web/halite-beryl-fixed-x-slab-widths-data.json)
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-slab-widths --start-step=120

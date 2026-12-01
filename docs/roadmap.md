@@ -294,6 +294,8 @@ The fixed-field case study presents all three starting stages with their own tim
 
 The step-120 width sweep compares 8-, 24-, and 40-layer X slabs on one 104³ field, with whole-grid direct and tiled controls. Each split passed the coverage and byte equality checks. [Width sweep](development-log.md#measuring-a-40-layer-x-slab)
 
-Next, show the five-path width sweep in the case study with its own timing ranges and archive. Link the 40-layer geometry to X = 64 in the slice explorer so visitors can compare all three boundaries at the same coordinate.
+The case study presents all five paths in the step-120 sweep, with three partition diagrams, repeat ranges, and a dedicated download. The slice explorer switches among the three widths at the same coordinate and opens X = 64 from the 40-layer diagram. [Width sweep presentation](development-log.md#showing-the-three-width-sweep-in-the-case-study)
+
+Next, add a live reproduction of the five-path benchmark to the lab. Let visitors time the same step-120 field on their own adapter and download the validated results.
 
 Deployment is deferred during local development.

@@ -1,7 +1,7 @@
 import {
   fixedXSlabEdge,
   fixedXSlabStartSteps,
-  fixedXSlabWidths,
+  fixedXSlabSweepWidths,
   growthBoundaryEdges,
   growthDispatch,
   splitGrowthDispatch,
@@ -27,6 +27,7 @@ const splitStudy = el('workgroup-split-study');
 const splitWidth = el('workgroup-split-width');
 const splitWidthControl = el('workgroup-split-width-control');
 const fixedXStudy = el('workgroup-fixed-x-study');
+const widthSweepStudy = el('workgroup-width-sweep');
 const splitStudyEdges = new Set([...growthBoundaryEdges, 96, 97, 100, 104]);
 const whole = new Intl.NumberFormat('en');
 const ratio = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
@@ -205,7 +206,8 @@ function renderSplitDispatch() {
     : 'Both paths have the same modeled loads.';
   splitStudy.hidden = !splitStudyEdges.has(splitGrid) || splitReservedXTiles > 0;
   splitStudy.href = `./paired-profile-study.html?split-grid=${splitGrid}#halite-beryl-split`;
-  fixedXStudy.hidden = splitGrid !== fixedXSlabEdge;
+  fixedXStudy.hidden = splitGrid !== fixedXSlabEdge || splitWidth.value === '40';
+  widthSweepStudy.hidden = splitGrid !== fixedXSlabEdge;
   splitKey.replaceChildren(...regions.map(({ id, voxels }) => {
     const item = document.createElement('li');
     item.dataset.region = id;
@@ -221,7 +223,7 @@ function renderGrid() {
   const fixedX = size === fixedXSlabEdge;
   splitWidthControl.hidden = !(isSplit && fixedX);
   if (isSplit) {
-    const reservedXTiles = fixedX ? fixedXSlabWidths.indexOf(Number(splitWidth.value)) : 0;
+    const reservedXTiles = fixedX ? fixedXSlabSweepWidths.indexOf(Number(splitWidth.value)) : 0;
     const gridChanged = splitGrid !== size;
     if (gridChanged || splitReservedXTiles !== reservedXTiles) {
       splitGrid = size;

@@ -22,7 +22,7 @@ import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
 import {
-  fixedXSlabEdge, fixedXSlabWidths, growthBoundaryEdges, growthDispatch, splitGrowthDispatch,
+  fixedXSlabEdge, fixedXSlabSweepWidths, fixedXSlabWidths, growthBoundaryEdges, growthDispatch, splitGrowthDispatch,
 } from './growth-workgroups.js';
 import {
   summarizeHaliteBerylBrowser, summarizeHaliteBerylBrowserPadding, summarizeHaliteBerylFixedXSlab,
@@ -407,11 +407,10 @@ async function showHaliteBerylSplit() {
   update();
 }
 
-async function showHaliteBerylFixedXSlab() {
-  const section = el('halite-beryl-fixed-x-slab');
+function drawHaliteBerylXSlabs(section) {
   for (const figure of section.querySelectorAll('figure[data-x-slab]')) {
     const width = Number(figure.dataset.xSlab);
-    const plan = splitGrowthDispatch(fixedXSlabEdge, fixedXSlabWidths.indexOf(width));
+    const plan = splitGrowthDispatch(fixedXSlabEdge, fixedXSlabSweepWidths.indexOf(width));
     const slab = plan.regions.find(region => region.id === 'x');
     const start = slab.origin[0];
     drawSplitField(figure.querySelector('canvas'), plan.regions);
@@ -420,15 +419,65 @@ async function showHaliteBerylFixedXSlab() {
     figure.querySelector('.study-x-slab-loads').textContent =
       `${plan.loads.toLocaleString('en')} modeled voxel loads per step`;
   }
+}
+
+function renderHaliteBerylXSlabTimings(id, report) {
+  const { devices, repeats, fields, startingStep, widths } = report;
+  const adapter = el(`${id}-adapter`);
+  const metric = el(`${id}-metric`);
+  if (!adapter.options.length) {
+    adapter.replaceChildren(...devices.map(({ id, label }) => new Option(label, id)));
+  }
+  const device = devices.find(device => device.id === adapter.value) ?? devices[0];
+  const measure = metric.value === 'wall' ? 'wall' : 'gpu';
+  const timings = device.runtimes.map(runtime => runtime[measure]);
+  const digits = device.id === 'geforce' && measure === 'gpu' ? 3 : 2;
+  renderHaliteBerylSplitRows(
+    el(`${id}-rows`),
+    ['Direct', 'Full tiled', ...widths.map(width => `${width}-layer split`)],
+    timings,
+    digits,
+  );
+
+  const [vulkan, chrome] = timings;
+  const pairs = [[8, 24, vulkan, chrome]];
+  const include40 = widths.length === fixedXSlabSweepWidths.length;
+  if (include40) pairs.push([24, 40, vulkan.widestAgainstWider, chrome.widestAgainstWider]);
+  const timeLabel = measure === 'gpu' ? 'GPU time' : 'wall-clock time';
+  el(`${id}-status`).replaceChildren(...pairs.map(([from, to, native, web]) =>
+    element('span', `Moving from ${from} to ${to} direct layers changed median paired ${timeLabel} by ${haliteBerylChange(native.change)} on Vulkan and ${haliteBerylChange(web.change)} in Chrome. Sample ranges overlapped in ${native.overlap} of ${repeats} Vulkan repeats and ${web.overlap} of ${repeats} Chrome repeats.`)
+  ));
+
+  for (const [index, runtime] of ['vulkan', 'chrome'].entries()) {
+    const body = el(`${id}-${runtime}-ranges`);
+    body.replaceChildren(...timings[index].ranges.map(({ repeat, standard, wider, widest }) => {
+      const row = element('tr');
+      const label = element('th', String(repeat));
+      label.scope = 'row';
+      row.append(label);
+      for (const { min, max } of include40 ? [standard, wider, widest] : [standard, wider]) {
+        const cell = element('td');
+        cell.append(`${min.toFixed(digits)}–`, element('wbr'), max.toFixed(digits));
+        row.append(cell);
+      }
+      return row;
+    }));
+  }
+  const campaignNote = startingStep === 96 ? ' Step 96 was measured in an earlier campaign.' : '';
+  el(`${id}-method`).textContent =
+    `Times are medians of ${repeats} repeats in milliseconds per 24 steps from step ${startingStep}. Bold marks the fastest path in each runtime. All ${fields} split fields matched full tiling byte for byte.${campaignNote}`;
+}
+
+async function showHaliteBerylFixedXSlab() {
+  const section = el('halite-beryl-fixed-x-slab');
+  drawHaliteBerylXSlabs(section);
   const stage = el('halite-beryl-fixed-x-slab-stage');
   const adapter = el('halite-beryl-fixed-x-slab-adapter');
   const metric = el('halite-beryl-fixed-x-slab-metric');
-  const rows = el('halite-beryl-fixed-x-slab-rows');
   const status = el('halite-beryl-fixed-x-slab-status');
   const table = el('halite-beryl-fixed-x-slab-table');
   const method = el('halite-beryl-fixed-x-slab-method');
   const ranges = el('halite-beryl-fixed-x-slab-ranges');
-  const rangeRows = ['vulkan', 'chrome'].map(runtime => el(`halite-beryl-fixed-x-slab-${runtime}-ranges`));
   const sliceLinks = section.querySelectorAll('figure[data-x-slab] a');
   const reports = new Map();
   const selectedStage = new URLSearchParams(location.search).get('x-slab-step');
@@ -444,31 +493,7 @@ async function showHaliteBerylFixedXSlab() {
         : `Loading validated ${label} timings…`;
       return;
     }
-    const { devices, repeats, fields, startingStep } = stageReport;
-    if (!adapter.options.length) {
-      adapter.replaceChildren(...devices.map(({ id, label }) => new Option(label, id)));
-    }
-    const { id, runtimes } = devices.find(device => device.id === adapter.value) ?? devices[0];
-    const measure = metric.value === 'wall' ? 'wall' : 'gpu';
-    const timings = runtimes.map(runtime => runtime[measure]);
-    const digits = id === 'geforce' && measure === 'gpu' ? 3 : 2;
-    renderHaliteBerylSplitRows(rows, ['Direct', 'Full tiled', '8-layer split', '24-layer split'], timings, digits);
-    const [vulkan, chrome] = timings;
-    status.textContent =
-      `Moving from 8 to 24 direct layers changed median paired ${measure === 'gpu' ? 'GPU time' : 'wall-clock time'} by ${haliteBerylChange(vulkan.change)} on Vulkan and ${haliteBerylChange(chrome.change)} in Chrome. Sample ranges overlapped in ${vulkan.overlap} of ${repeats} Vulkan repeats and ${chrome.overlap} of ${repeats} Chrome repeats.`;
-    const span = ({ min, max }) => `${min.toFixed(digits)}–${max.toFixed(digits)}`;
-    for (const [index, body] of rangeRows.entries()) {
-      body.replaceChildren(...timings[index].ranges.map(({ repeat, standard, wider }) => {
-        const row = element('tr');
-        const label = element('th', String(repeat));
-        label.scope = 'row';
-        row.append(label, element('td', span(standard)), element('td', span(wider)));
-        return row;
-      }));
-    }
-    const campaignNote = startingStep === 96 ? ' Step 96 was measured in an earlier campaign.' : '';
-    method.textContent =
-      `Times are medians of ${repeats} repeats in milliseconds per 24 steps from step ${startingStep}. Bold marks the fastest path in each runtime. All ${fields} split fields matched full tiling byte for byte.${campaignNote}`;
+    renderHaliteBerylXSlabTimings(section.id, stageReport);
   }
 
   function updateSliceLinks() {
@@ -493,13 +518,28 @@ async function showHaliteBerylFixedXSlab() {
     const step = link.dataset.xSlabStep;
     try {
       const report = summarizeHaliteBerylFixedXSlab(await loadReports(link.getAttribute('href').slice(2)));
-      if (String(report.startingStep) !== step) throw new Error('The archive has a different starting stage.');
+      if (String(report.startingStep) !== step || report.widths.length !== fixedXSlabWidths.length) {
+        throw new Error('The archive has a different starting stage or set of widths.');
+      }
       reports.set(step, report);
     } catch {
       reports.set(step, null);
     }
     if (step === stage.value) update();
   }));
+}
+
+async function showHaliteBerylXSlabWidths() {
+  const id = 'halite-beryl-x-slab-widths';
+  drawHaliteBerylXSlabs(el(id));
+  const report = summarizeHaliteBerylFixedXSlab(await loadReports('halite-beryl-fixed-x-slab-widths-data.json'));
+  if (report.startingStep !== 120 || report.widths.length !== fixedXSlabSweepWidths.length) {
+    throw new Error('Expected all three widths on the step-120 field.');
+  }
+  const update = () => renderHaliteBerylXSlabTimings(id, report);
+  for (const suffix of ['adapter', 'metric']) el(`${id}-${suffix}`).addEventListener('change', update);
+  update();
+  for (const suffix of ['controls', 'table', 'method', 'ranges']) el(`${id}-${suffix}`).hidden = false;
 }
 
 async function showGrowthBoundary() {
@@ -2777,6 +2817,7 @@ loadLinkedStudy('halite-beryl-browser', showHaliteBerylBrowser, 'Could not load 
 loadLinkedStudy('halite-beryl-browser-padding', showHaliteBerylBrowserPadding, 'Could not load the browser padding results.');
 loadLinkedStudy('halite-beryl-split', showHaliteBerylSplit, 'Could not load the halite–beryl split reports.');
 loadLinkedStudy('halite-beryl-fixed-x-slab', showHaliteBerylFixedXSlab, 'Could not load the fixed-field X-slab reports.');
+loadLinkedStudy('halite-beryl-x-slab-widths', showHaliteBerylXSlabWidths, 'Could not load the X slab width sweep.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

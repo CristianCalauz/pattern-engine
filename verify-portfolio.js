@@ -29,6 +29,8 @@ const berylFixedXArchives = {
   96: 'halite-beryl-fixed-x-slab-data.json',
   120: 'halite-beryl-fixed-x-slab-step-120-data.json',
 };
+const berylWidthSweep = '#halite-beryl-x-slab-widths';
+const berylWidthArchive = 'halite-beryl-fixed-x-slab-widths-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -125,6 +127,7 @@ async function auditArchives(origin, links) {
   for (const archive of Object.values(berylFixedXArchives)) {
     check(unique.has('/' + archive), 'The fixed X-slab archive link is missing for ' + archive);
   }
+  check(unique.has('/' + berylWidthArchive), 'The X slab width sweep archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -593,13 +596,69 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#halite-beryl-fixed-x-slab-table')?.hidden === false
     );
   }
+  await click(berylFixedXStudy + ' a[href="' + berylWidthSweep + '"]');
+  await ready('the step-120 width sweep', () =>
+    location.hash === '#halite-beryl-x-slab-widths' &&
+    document.querySelector('#halite-beryl-x-slab-widths-table')?.hidden === false &&
+    document.querySelector('#halite-beryl-x-slab-widths figure[data-x-slab="40"] figcaption p').textContent.includes('X 64–103 · 432,640 direct voxels') &&
+    document.querySelector('#halite-beryl-x-slab-widths-rows').rows.length === 5 &&
+    document.querySelector('#halite-beryl-x-slab-widths-rows tr:last-child td:nth-child(2) meter')?.value.toFixed(2) === '329.13' &&
+    document.querySelector('#halite-beryl-x-slab-widths-rows tr:nth-child(4) td:last-child[data-fastest] meter')?.value.toFixed(2) === '87.31' &&
+    document.querySelector('#halite-beryl-x-slab-widths-status').lastElementChild.textContent.includes('−5.2% on Vulkan and +11.7% in Chrome') &&
+    document.querySelector('#halite-beryl-x-slab-widths-method').textContent.includes('All 48 split fields')
+  );
+  await click(berylWidthSweep + ' summary');
+  check(await page(() =>
+    document.querySelector('#halite-beryl-x-slab-widths-ranges').open &&
+    document.querySelector('#halite-beryl-x-slab-widths-vulkan-ranges tr:first-child td:last-child').textContent === '322.98–333.42' &&
+    document.documentElement.scrollWidth === innerWidth
+  ), 'The 40-layer GPU sample range is wrong or overflows at 320 px');
+  await page(() => {
+    for (const [id, value] of [['adapter', 'geforce'], ['metric', 'wall']]) {
+      const select = document.getElementById('halite-beryl-x-slab-widths-' + id);
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  check(await page(() =>
+    document.querySelector('#halite-beryl-x-slab-widths-rows tr:last-child td:last-child meter')?.value === 5.8 &&
+    document.querySelector('#halite-beryl-x-slab-widths-chrome-ranges tr:first-child td:last-child').textContent === '2.60–6.90' &&
+    document.querySelector('#halite-beryl-x-slab-widths-status').lastElementChild.textContent.includes('wall-clock time by −4.1% on Vulkan and +1.8% in Chrome')
+  ), 'The width sweep mixed adapters or timing scopes');
+  await click(berylWidthSweep + ' a[download]');
+  await sameBytes(await download(profile, berylWidthArchive), await Deno.readFile(file(berylWidthArchive)), berylWidthArchive);
+  await click(berylWidthSweep + ' figure[data-x-slab="40"] a');
+  await ready('the 40-layer boundary at X = 64', () =>
+    location.hash === '#workgroups' && document.querySelector('#workgroup-grid')?.value === '104' &&
+    document.querySelector('#workgroup-split-width').value === '40' &&
+    document.querySelector('#workgroup-split-axis').value === '0' &&
+    document.querySelector('#workgroup-split-layer').value === '64' &&
+    document.querySelector('#workgroup-split-groups').textContent.includes('3,380 direct groups for 432,640 boundary voxels') &&
+    document.querySelector('#workgroup-split-plane').getAttribute('aria-label').includes('X slab 10,816 voxels')
+  );
+  for (const width of ['24', '8']) {
+    await page(width => {
+      const select = document.querySelector('#workgroup-split-width');
+      select.value = width;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, width);
+    check(await page(() =>
+      document.querySelector('#workgroup-split-layer').value === '64' &&
+      document.querySelector('#workgroup-split-plane').getAttribute('aria-label').includes('Tiled interior 10,816 voxels')
+    ), 'The narrower slab should tile X = 64 without moving the slice');
+  }
+  await click('#workgroup-width-sweep');
+  await ready('the step-120 width timings from the slice explorer', () =>
+    location.hash === '#halite-beryl-x-slab-widths' &&
+    document.querySelector('#halite-beryl-x-slab-widths-table')?.hidden === false
+  );
   await click(berylStudy + ' a[href*="#lab"]');
   await ready('the halite–beryl preview from the study', () => {
     const poster = document.querySelector('#poster');
     return location.hash === '#lab' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
       !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
   });
-  console.log('The halite–beryl timings, nine archives, all three starting stages, and both fixed X-slab slice links passed at 320 px.');
+  console.log('The halite–beryl timings, ten archives, all three starting stages, and the X = 64 width comparison passed at 320 px.');
   return links;
 }
 

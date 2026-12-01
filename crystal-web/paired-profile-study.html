@@ -310,6 +310,70 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
             <a class="study-link" href="./halite-beryl-fixed-x-slab-step-0-data.json" data-x-slab-step="0" download>Download seed reports <span aria-hidden="true">↓</span></a>
             <a class="study-link" href="./halite-beryl-fixed-x-slab-data.json" data-x-slab-step="96" download>Download step-96 reports <span aria-hidden="true">↓</span></a>
             <a class="study-link" href="./halite-beryl-fixed-x-slab-step-120-data.json" data-x-slab-step="120" download>Download step-120 reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="#halite-beryl-x-slab-widths">Compare all three widths at step 120 <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+      </section>
+      <section class="study-growth-boundary" id="halite-beryl-x-slab-widths" aria-labelledby="halite-beryl-x-slab-widths-title">
+        <div class="study-section-heading">
+          <h3 id="halite-beryl-x-slab-widths-title">X slab width sweep at step 120</h3>
+          <p>All five paths restore the same 104³ halite–beryl field before each sample. Each wider split moves another 16-voxel tile band into the direct X slab.</p>
+        </div>
+        <div class="study-charts study-x-slab-width-figures">
+          <figure class="study-chart study-split-geometry study-x-slab-partition" data-x-slab="8">
+            <figcaption><h4>8-layer X slab</h4><p></p></figcaption>
+            <canvas width="720" height="390" role="img" aria-label="Exploded 104³ partition with an eight-layer direct slab"></canvas>
+            <p class="study-chart-note study-x-slab-loads"></p>
+            <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=104&amp;workgroup-x-slab=8#workgroups">Inspect X = 96 <span aria-hidden="true">↗</span></a>
+          </figure>
+          <figure class="study-chart study-split-geometry study-x-slab-partition" data-x-slab="24">
+            <figcaption><h4>24-layer X slab</h4><p></p></figcaption>
+            <canvas width="720" height="390" role="img" aria-label="Exploded 104³ partition with a 24-layer direct slab"></canvas>
+            <p class="study-chart-note study-x-slab-loads"></p>
+            <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=104&amp;workgroup-x-slab=24#workgroups">Inspect X = 80 <span aria-hidden="true">↗</span></a>
+          </figure>
+          <figure class="study-chart study-split-geometry study-x-slab-partition" data-x-slab="40">
+            <figcaption><h4>40-layer X slab</h4><p></p></figcaption>
+            <canvas width="720" height="390" role="img" aria-label="Exploded 104³ partition with a 40-layer direct slab"></canvas>
+            <p class="study-chart-note study-x-slab-loads"></p>
+            <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=104&amp;workgroup-x-slab=40#workgroups">Inspect X = 64 <span aria-hidden="true">↗</span></a>
+          </figure>
+        </div>
+        <article class="study-chart study-split-results study-x-slab-results" aria-labelledby="halite-beryl-x-slab-widths-results-title">
+          <h4 id="halite-beryl-x-slab-widths-results-title">Timings by slab width</h4>
+          <div class="study-chart-controls" id="halite-beryl-x-slab-widths-controls" hidden>
+            <label for="halite-beryl-x-slab-widths-adapter">Adapter
+              <select id="halite-beryl-x-slab-widths-adapter" aria-controls="halite-beryl-x-slab-widths-table halite-beryl-x-slab-widths-ranges"></select>
+            </label>
+            <label for="halite-beryl-x-slab-widths-metric">Timing
+              <select id="halite-beryl-x-slab-widths-metric" aria-controls="halite-beryl-x-slab-widths-table halite-beryl-x-slab-widths-ranges"><option value="gpu">GPU pass</option><option value="wall">Wall clock</option></select>
+            </label>
+          </div>
+          <p class="study-chart-note study-x-slab-width-status" id="halite-beryl-x-slab-widths-status" role="status">Loading validated width sweep timings…</p>
+          <table class="study-table study-beryl-times study-split-times" id="halite-beryl-x-slab-widths-table" hidden>
+            <caption class="sr-only">Median time in milliseconds for 24 steps from step 120 on the same 104³ field</caption>
+            <thead><tr><th scope="col">Dispatch</th><th scope="col">Vulkan</th><th scope="col">Chrome</th></tr></thead>
+            <tbody id="halite-beryl-x-slab-widths-rows"></tbody>
+          </table>
+          <p class="study-chart-note study-beryl-footnote" id="halite-beryl-x-slab-widths-method" hidden></p>
+          <details class="study-x-slab-ranges study-x-slab-width-ranges" id="halite-beryl-x-slab-widths-ranges" hidden>
+            <summary>Split sample ranges</summary>
+            <p class="study-chart-note">Minimum and maximum of 11 samples per repeat, in milliseconds.</p>
+            <div class="study-charts">
+              <table class="study-table study-x-slab-range" aria-label="Vulkan split sample ranges by width">
+                <caption>Vulkan</caption>
+                <thead><tr><th scope="col">Repeat</th><th scope="col">8 layers</th><th scope="col">24 layers</th><th scope="col">40 layers</th></tr></thead>
+                <tbody id="halite-beryl-x-slab-widths-vulkan-ranges"></tbody>
+              </table>
+              <table class="study-table study-x-slab-range" aria-label="Chrome split sample ranges by width">
+                <caption>Chrome</caption>
+                <thead><tr><th scope="col">Repeat</th><th scope="col">8 layers</th><th scope="col">24 layers</th><th scope="col">40 layers</th></tr></thead>
+                <tbody id="halite-beryl-x-slab-widths-chrome-ranges"></tbody>
+              </table>
+            </div>
+          </details>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-fixed-x-slab-widths-data.json" download>Download width sweep reports <span aria-hidden="true">↓</span></a>
           </div>
         </article>
       </section>

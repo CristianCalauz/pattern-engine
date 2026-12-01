@@ -3090,3 +3090,11 @@ The 24-to-40-layer GPU change kept the same direction in every repeat on each ad
 All 48 split outputs matched full tiling byte for byte. Across the 80 timing rows, the largest absolute error against Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹. The width archive keeps all five paths together in each repeat for the paired comparison.
 
 The original fixed-field and grid-sweep modes passed in Vulkan and Chrome. The local server returned all 69,760 archive bytes. All 21 Rust tests, 146 Deno tests, and the live Chrome walkthrough passed.
+
+### Showing the three-width sweep in the case study
+
+The step-120 sweep has three same-scale partition diagrams, a five-path timing table, and its own archive. The adapter and timing controls update both paired changes, from eight to 24 layers and from 24 to 40 layers. Expanded tables show all three split ranges for each repeat in Vulkan and Chrome. [Interactive width sweep](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-x-slab-widths)
+
+The diagrams open the first direct layer for their width at X = 96, X = 80, or X = 64. When switching between the three widths at X = 64, the same 10,816 voxels belong to the direct slab at 40 layers and the tiled interior at eight and 24 layers. The explorer links back to the width sweep. [Inspect X = 64](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104&workgroup-x-slab=40#workgroups)
+
+Chrome checked all three diagrams, keyboard controls, and expanded range tables at 320, 768, and 1365 pixels. The diagrams and slice links remained usable with the sweep archive blocked. The live walkthrough verified the X = 64 round trip, the width sweep download, all 89 archive links, and the WebGPU replays and sweep. All 146 Deno tests passed.
