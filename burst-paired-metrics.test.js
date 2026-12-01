@@ -13,6 +13,7 @@ import {
   summarizeBurstDeltas,
   summarizeMatchedBurstResponses,
   summarizeTailFrameWork,
+  summarizeTimedBurstPair,
 } from './crystal-web/burst-paired-metrics.js';
 
 function capture(
@@ -422,6 +423,60 @@ Deno.test('tail frame work uses traced shared completions as its evidence base',
   ) {
     throw new Error(
       'Unfinished or untraced requests affected frame work counts',
+    );
+  }
+});
+
+Deno.test('timed pair summaries use the same completed requests for both timing intervals', () => {
+  const withFrames = (inputs, times, steps) => ({
+    slice_inputs: inputs,
+    frame_trace: {
+      frames: inputs.filter((input) => input.frame_submitted_ms !== null)
+        .map((input, index) => ({
+          submitted_ms: input.frame_submitted_ms,
+          ready_ms: input.frame_ready_ms,
+          gpu_ms: times[index],
+          steps: steps[index],
+          sampled_chart: false,
+        })),
+    },
+  });
+  const combined = withFrames(
+    [
+      request(130, 130, 131, 135),
+      request(142, 142, 143, 151),
+      request(154, 154, 155, 172),
+      request(178, 178, 179, 186),
+    ],
+    [1, 4, 6, 2],
+    [0, 1, 1, 1],
+  );
+  const ordinary = withFrames(
+    [
+      request(130, 130, 132, 139),
+      request(142, 142, 143, 149),
+      request(154, 154, 155, 158),
+      request(178, 178, null, null),
+    ],
+    [3, 2, null],
+    [0, 2, 1],
+  );
+  const summary = summarizeTimedBurstPair({ combined, ordinary });
+  const unavailable = summarizeTimedBurstPair({
+    combined,
+    ordinary: { slice_inputs: ordinary.slice_inputs },
+  });
+  if (
+    summary.shared !== 3 || summary.timed !== 2 || summary.sameWork !== 1 ||
+    summary.gpu.min !== -2 || summary.gpu.median !== 0 ||
+    summary.gpu.max !== 2 ||
+    summary.completion.min !== -2 || summary.completion.median !== 0.5 ||
+    summary.completion.max !== 3 ||
+    unavailable.shared !== 3 || unavailable.timed !== 0 ||
+    unavailable.gpu !== null || unavailable.completion !== null
+  ) {
+    throw new Error(
+      'Timed comparisons must use an identical sample for both intervals',
     );
   }
 });

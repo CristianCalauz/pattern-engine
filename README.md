@@ -101,6 +101,8 @@ With **Bursts · slow frames** and frame tracing enabled, open **Burst cap decis
 
 On an adapter with timestamp queries, enable **Trace GPU time for slice frames** before measuring a slice sequence or comparing the gates. The timeline and paired request table show the span from the first GPU pass’s start to the last pass’s end alongside the browser’s submission-to-completion interval. Use `--gpu-timestamps` to record the same measurements with the runner. [GPU timestamp measurements](docs/development-log.md#timing-slice-frames-on-the-gpu)
 
+The Radeon and GeForce cadence study compares those two intervals at 125 and 500 ms. Both plots use the same jointly completed requests with positive GPU spans in both runs. The case study includes all 32 captured runs. [Timestamped cadence study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-timestamp-experiment) · [Development log](docs/development-log.md#repeating-the-gpu-timestamp-comparison-across-cadences)
+
 Choose **Bursts · ordinary frames** to arm the gate on slow growth frames between chart updates. The cap applies to either kind of growth during a burst. Use `--compare-gate-evidence --trace-frames` to compare it with **Bursts · slow frames**. [Ordinary-frame evidence comparison](http://127.0.0.1:8080/paired-profile-study.html#burst-ordinary-evidence-experiment)
 
 The Radeon repeat study plots the paired changes in p95, completed requests, and throughput at 125 and 500 ms. Select a pair to inspect both measurements and download either trace for replay. [Paired Radeon repeat study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-experiment)

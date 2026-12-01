@@ -116,6 +116,8 @@ The p95 inspector joins requests to their traced chamber frames and compares gro
 
 Timestamp-enabled adapters can record a GPU pass span for each submitted slice frame. The paired inspector and timeline show it alongside the browser completion interval, including for reopened captures. [GPU timestamp measurements](development-log.md#timing-slice-frames-on-the-gpu)
 
-**Repeat the timestamped comparison across cadences.** Measure matched frames at 125 and 500 ms and compare GPU pass spans with frame completion times across repeats.
+The timestamped Radeon and GeForce study compares GPU and browser completion intervals at 125 and 500 ms across 16 pairs. Both plots use the same timed requests and one scale. [Timestamped cadence study](development-log.md#repeating-the-gpu-timestamp-comparison-across-cadences)
+
+**Measure timestamp instrumentation overhead.** Repeat matched captures with GPU timing enabled and disabled to see how the queries and resolves affect browser completion and growth throughput.
 
 Deployment is deferred during local development.

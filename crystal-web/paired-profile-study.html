@@ -762,6 +762,32 @@
         </div>
         <a class="study-link study-readback-download" href="./burst-paired-study-data.json" download>Download all 48 Radeon traces <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-paired-timestamp-experiment">
+        <summary>GPU timing across chart cadences</summary>
+        <p>Each dot is one pair’s median change, ordinary minus combined. Both plots use the same scheduled requests with a completed frame and a GPU span under each gate. Diamonds mark the median across pairs.</p>
+        <p id="burst-paired-timestamp-status" role="status" hidden></p>
+        <div id="burst-paired-timestamp-results" hidden>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-paired-timestamp-adapter">Graphics adapter <select id="burst-paired-timestamp-adapter"></select></label>
+          </div>
+          <div class="study-paired-charts study-timestamp-plots">
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>GPU pass span (ms)</h3></figcaption>
+              <div id="burst-paired-timestamp-gpu"></div>
+            </figure>
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Submission to completion (ms)</h3></figcaption>
+              <div id="burst-paired-timestamp-completion"></div>
+            </figure>
+          </div>
+          <table class="study-table study-breakdown-table study-tail-overlap" id="burst-paired-timestamp-coverage">
+            <caption class="sr-only">Measurement coverage by chart interval</caption>
+            <thead><tr></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-timestamp-cadence-data.json" download>Download all 32 timestamped traces <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

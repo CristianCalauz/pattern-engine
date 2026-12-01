@@ -168,6 +168,40 @@ export function summarizeTailFrameWork(requests) {
   return counts;
 }
 
+export function summarizeTimedBurstPair({ combined, ordinary }) {
+  const gpuChanges = [];
+  const completionChanges = [];
+  let shared = 0;
+  let sameWork = 0;
+  for (const [index, before] of combined.slice_inputs.entries()) {
+    const after = ordinary.slice_inputs[index];
+    if (before.frame_ready_ms === null || after.frame_ready_ms === null) {
+      continue;
+    }
+    shared++;
+    const a = playbackSliceFrame(combined, before)?.frame;
+    const b = playbackSliceFrame(ordinary, after)?.frame;
+    if (
+      !Number.isFinite(a?.gpu_ms) || a.gpu_ms <= 0 ||
+      !Number.isFinite(b?.gpu_ms) || b.gpu_ms <= 0
+    ) continue;
+    gpuChanges.push(b.gpu_ms - a.gpu_ms);
+    completionChanges.push(
+      (after.frame_ready_ms - after.frame_submitted_ms) -
+        (before.frame_ready_ms - before.frame_submitted_ms),
+    );
+    if (a.steps === b.steps && a.sampled_chart === b.sampled_chart) sameWork++;
+  }
+  const timed = gpuChanges.length;
+  return {
+    shared,
+    timed,
+    sameWork,
+    gpu: timed ? summarizeBurstDeltas(gpuChanges) : null,
+    completion: timed ? summarizeBurstDeltas(completionChanges) : null,
+  };
+}
+
 export function summarizeMatchedBurstResponses(pair) {
   const requested = pair.combined.slice_inputs.length;
   const samples = [];

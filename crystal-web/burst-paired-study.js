@@ -6,6 +6,7 @@ import {
   summarizeBurstDeltas,
   summarizeMatchedBurstResponses,
   summarizeTailFrameWork,
+  summarizeTimedBurstPair,
 } from './burst-paired-metrics.js';
 import {
   formatBurstDelta,
@@ -269,30 +270,117 @@ function showComparison(blocks) {
   }
 }
 
-const panel = el('experiment');
-const results = el('results');
-const status = el('status');
-let loading = false;
-async function loadOpenPanel() {
-  if (!panel.open || loading || !results.hidden) return;
-  loading = true;
-  status.hidden = false;
-  status.textContent = 'Loading Radeon burst pairs…';
-  try {
-    const response = await fetch(
-      new URL('./burst-paired-study-data.json', import.meta.url),
-    );
-    if (!response.ok) throw new Error('Archive unavailable.');
-    const { blocks } = await response.json();
-    showComparison(blocks);
-    results.hidden = false;
-    status.hidden = true;
-  } catch {
-    status.textContent =
-      'The Radeon pairs could not be loaded. Reopen this panel to retry.';
-  } finally {
-    loading = false;
+function showTimestampComparison(blocks) {
+  const groups = blocks.map((block) => {
+    const [{ interval, pairs }] = pairedBurstRuns([block]);
+    return {
+      adapter: block.adapter,
+      interval,
+      pairs: pairs.map((pair) => ({
+        ...pair,
+        timing: summarizeTimedBurstPair(pair),
+      })),
+    };
+  });
+  const metrics = ['gpu', 'completion'];
+  const limit = Math.ceil(Math.max(
+    1,
+    ...groups.flatMap(({ pairs }) =>
+      pairs.flatMap(({ timing }) =>
+        timing.timed
+          ? metrics.map((metric) => Math.abs(timing[metric].median))
+          : []
+      )
+    ),
+  ));
+  const adapter = el('timestamp-adapter');
+  const labels = {
+    radeon: 'Integrated Radeon',
+    geforce: 'GeForce RTX 5070 Ti',
+  };
+  adapter.replaceChildren(
+    ...[...new Set(groups.map(({ adapter }) => adapter))].map((id) =>
+      new Option(labels[id], id)
+    ),
+  );
+  function showAdapter() {
+    const selected = groups.filter((group) => group.adapter === adapter.value)
+      .sort((a, b) => a.interval - b.interval);
+    for (const metric of metrics) {
+      drawPlot(
+        {
+          id: 'timestamp-' + metric,
+          unit: 'ms',
+          readDelta: (pair) => pair.timing[metric]?.median,
+          format: formatPhaseDelta,
+        },
+        selected,
+        limit,
+      );
+    }
+    const counts = selected.map(({ pairs }) => ({
+      shared: pairs.reduce((sum, pair) => sum + pair.timing.shared, 0),
+      timed: pairs.reduce((sum, pair) => sum + pair.timing.timed, 0),
+      sameWork: pairs.reduce((sum, pair) => sum + pair.timing.sameWork, 0),
+      measured: pairs.filter((pair) => pair.timing.timed > 0).length,
+      pairs: pairs.length,
+    }));
+    renderTailTable(el('timestamp-coverage'), selected, [
+      [
+        'Pairs in plots',
+        counts.map(({ measured, pairs }) => countOf(measured, pairs)),
+      ],
+      [
+        'Shared completions with both spans',
+        counts.map(({ timed, shared }) => countOf(timed, shared)),
+      ],
+      [
+        'Same growth steps and chart flag',
+        counts.map(({ sameWork, timed }) => countOf(sameWork, timed)),
+      ],
+    ]);
   }
+  adapter.addEventListener('change', showAdapter);
+  showAdapter();
 }
-panel.addEventListener('toggle', loadOpenPanel);
-loadOpenPanel();
+
+function mountArchive(prefix, file, name, render) {
+  const panel = el(prefix + 'experiment');
+  const results = el(prefix + 'results');
+  const status = el(prefix + 'status');
+  let loading = false;
+  async function loadOpenPanel() {
+    if (!panel.open || loading || !results.hidden) return;
+    loading = true;
+    status.hidden = false;
+    status.textContent = `Loading ${name}…`;
+    try {
+      const response = await fetch(new URL(file, import.meta.url));
+      if (!response.ok) throw new Error('Archive unavailable.');
+      const { blocks } = await response.json();
+      render(blocks);
+      results.hidden = false;
+      status.hidden = true;
+    } catch {
+      status.textContent =
+        `The ${name} could not be loaded. Reopen this panel to retry.`;
+    } finally {
+      loading = false;
+    }
+  }
+  panel.addEventListener('toggle', loadOpenPanel);
+  loadOpenPanel();
+}
+
+mountArchive(
+  '',
+  './burst-paired-study-data.json',
+  'Radeon burst pairs',
+  showComparison,
+);
+mountArchive(
+  'timestamp-',
+  './burst-timestamp-cadence-data.json',
+  'timestamped burst pairs',
+  showTimestampComparison,
+);

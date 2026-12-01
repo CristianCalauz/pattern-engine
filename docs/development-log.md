@@ -1654,3 +1654,20 @@ Chrome recorded one gate pair per adapter from the saved 128³ Halite setup with
 Both Radeon frames ran one growth step. Both GeForce frames ran eight. These examples record each GPU span and its browser completion interval for the same submission. The archived Radeon repeats predate GPU timestamps.
 
 The optimized Wasm build ran in Chrome on both adapters. Chrome checked that every timestamp slot in the saved examples belongs to a submitted slice request and that reopening a pair preserves the exact GPU spans in the request table and timeline at 320 px. It also recorded and exported a regular trace with timestamp queries unavailable. The benchmark runner’s `--gpu-timestamps` flag recorded positive spans on Radeon with the packed-readback chart. All 79 Deno tests passed.
+
+### Repeating the GPU timestamp comparison across cadences
+
+Chrome 158 recorded four gate pairs for each adapter and chart interval. The blocks ran in Radeon 125 ms, GeForce 500 ms, Radeon 500 ms, and GeForce 125 ms order. Each block used `--compare-gate-evidence --gpu-timestamps --repeats=4` and alternated which gate ran first. Each run started at step 96 on the saved 128³ Halite field and issued 72 requests with the same 833 × 468 chamber and 815 × 242 GPU-resident chart. [Case study](../crystal-web/paired-profile-study.html#burst-paired-timestamp-experiment) · [Raw archive](../crystal-web/burst-timestamp-cadence-data.json)
+
+The analysis joins both completed frames at the same scheduled request and requires a positive GPU span from each trace. It computes ordinary-minus-combined differences for both the GPU span and the browser interval on that identical set. A pair contributes one median per measurement. The table shows the median and range of those four pair medians.
+
+| Adapter | Chart interval | Timed / shared | GPU pass change, median (range) | Browser completion change, median (range) |
+| --- | ---: | ---: | ---: | ---: |
+| Radeon | 125 ms | 151 / 151 | −0.08 ms (−0.26 to +0.07) | +0.13 ms (−0.20 to +1.00) |
+| Radeon | 500 ms | 165 / 165 | −0.02 ms (−0.29 to +0.16) | +0.10 ms (−0.85 to +0.70) |
+| GeForce RTX 5070 Ti | 125 ms | 155 / 182 | 0.00 ms (0.00 to 0.00) | +0.40 ms (+0.30 to +0.90) |
+| GeForce RTX 5070 Ti | 500 ms | 139 / 181 | 0.00 ms (−0.33 to +0.03) | −0.73 ms (−1.90 to +1.20) |
+
+Of the 610 timed requests, 464 had the same growth step count and chart sample flag under both gates. At 125 ms on GeForce, all four pairs had a zero median GPU span change and a higher median browser completion interval under ordinary. At 500 ms its median browser interval change reversed sign, with repeat medians from −1.90 to +1.20 ms. All runs used timestamp instrumentation, and the case study reports the same-work count alongside measurement coverage.
+
+Chrome independently checked all 32 plotted values, the cadence medians, and the coverage counts against the saved frames. Both adapter views use the same axis. It verified keyboard selection at 320 px and the complete archive download without WebGPU. All 80 Deno tests passed.
