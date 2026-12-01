@@ -128,7 +128,7 @@ export function scoreCutawayStartup(run, order, preparationPath) {
     }
   }
   if (run.samples[0].pixel_sha256 !== run.samples[1].pixel_sha256) {
-    throw new Error('The startup cutaway pixels changed with skipping.');
+    throw new Error('The startup cutaway pixels changed between renderers.');
   }
   return Object.fromEntries(run.samples.map((row) => [row.path, {
     startupMs: row.completed_ms,

@@ -7,6 +7,7 @@ import {
 import { chamberPlaybackRepeats } from './crystal-web/live-dispatch.js';
 import { serveAsset } from './serve.js';
 import {
+  isViewReadModeFlag,
   scoreViewReadStartup,
   viewReadReplayOrder,
 } from './crystal-web/view-reads-live.js';
@@ -16,9 +17,7 @@ const repeat = Number(repeatArg);
 const selection = options.find((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
-const readOption = options.find((option) =>
-  /^--view-reads=(nearest|trilinear)$/.test(option)
-);
+const readOption = options.find(isViewReadModeFlag);
 const viewReads = readOption?.split('=')[1];
 if (
   !chrome || !adapter?.trim() || !chamberPlaybackRepeats.includes(repeat) ||

@@ -1259,9 +1259,9 @@ async function showViewReads() {
   field('results').hidden = false;
 }
 
-async function showViewReadsLive() {
-  const adapters = summarizeViewReadReplay(await loadReports('view-reads-live-data.json'));
-  const field = name => el(`view-reads-live-${name}`);
+async function showViewReadsLive(id, cacheLabel) {
+  const adapters = summarizeViewReadReplay(await loadReports(`${id}-data.json`));
+  const field = name => el(`${id}-${name}`);
   const adapter = field('adapter');
   const metric = field('metric');
   const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
@@ -1274,7 +1274,7 @@ async function showViewReadsLive() {
     const unit = key === 'throughput' ? 'steps/s' : 'ms';
     if (pairs.length) {
       const axisMax = Math.max(4, Math.ceil(Math.max(...pairs.flat()) / 4) * 4);
-      timingBars(field('chart'), ['Original', 'Nearest cache'].map((label, index) => ({
+      timingBars(field('chart'), ['Original', cacheLabel].map((label, index) => ({
         label, series: index ? 'study-fused' : 'study-control',
         timing: timingRange(pairs.map(pair => pair[index])),
       })), { axisMax, unit, digits: 2 });
@@ -2341,11 +2341,12 @@ loadLinkedStudy('empty-space-early', showEarlyEmptySpace, 'Could not load the ea
 loadLinkedStudy('empty-space-live', showEmptySpaceLive, 'Could not load the playback comparison.');
 loadLinkedStudy('empty-space-fixed', showEmptySpaceFixed, 'Could not load the startup and 120 Hz comparison.');
 loadLinkedStudy('view-reads', showViewReads, 'Could not load the field-read comparison.');
-loadLinkedStudy('view-reads-live', showViewReadsLive, 'Could not load the field-read startup and playback results.');
+loadLinkedStudy('view-reads-live', () => showViewReadsLive('view-reads-live', 'Nearest cache'), 'Could not load the field-read startup and playback results.');
 loadLinkedStudy('camera-basis', showCameraBasis, 'Could not load the camera-basis comparison.');
 loadLinkedStudy('ray-march', showRayMarch, 'Could not load the ray-march diagnostic.');
 loadLinkedStudy('shading-corners', showShadingCorners, 'Could not load the shading corner comparison.');
 loadLinkedStudy('refinement-cache', showRefinementCache, 'Could not load the hit-refinement comparison.');
+loadLinkedStudy('refinement-cache-live', () => showViewReadsLive('refinement-cache-live', 'Refinement cache'), 'Could not load the refinement startup and playback results.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

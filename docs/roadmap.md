@@ -240,6 +240,8 @@ Fixed-index planes recovered almost all of the loop-based shading overhead. The 
 
 At step 240, 95.2% of refinement transitions stayed in the same cell. The cache preserved all 4.2 million refined hit positions and saved 0.018 ms on GeForce and 0.323 ms on Radeon in the mature surface view. [Hit-refinement cache](development-log.md#reusing-voxel-corners-in-hit-refinement)
 
-Next, compare the refinement cache during the fixed 120 Hz slice replay and first-cutaway startup on both adapters. Use matched slice responses, completed growth, and startup image checks to decide whether to use it in the live chamber.
+The 120 Hz replay with the refinement cache gained a median 4.0 steps/s on Radeon. Its matched slice p95 rose by 1.0 ms, and GeForce stayed near the schedule ceiling. All startup images and ending fields passed their exact comparisons. The cache remains a benchmark selection. [Refinement startup and slice replay](development-log.md#replaying-the-refinement-cache-at-120-hz)
+
+Next, replay the 120 Hz workload from a step-240 chamber. Measure matched slice response and completed growth from the same mature starting field to isolate the workload where the offscreen cache saved the most draw time.
 
 Deployment is deferred during local development.

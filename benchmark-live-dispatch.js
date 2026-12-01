@@ -6,6 +6,7 @@ import {
 } from './crystal-web/empty-space-fixed.js';
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
+  isViewReadModeFlag,
   scoreViewReadReplay,
   viewReadReplayOrder,
   viewReadReplayWorkload,
@@ -28,9 +29,7 @@ const selections = options.filter((option) =>
 const [selection] = selections;
 const sweep = options.includes('--sweep');
 const early = options.includes('--empty-space-120');
-const readOptions = options.filter((option) =>
-  /^--view-reads=(nearest|trilinear)$/.test(option)
-);
+const readOptions = options.filter(isViewReadModeFlag);
 const viewReads = readOptions[0]?.split('=')[1];
 const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (

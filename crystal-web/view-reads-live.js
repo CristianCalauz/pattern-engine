@@ -7,7 +7,12 @@ import {
   matchChamberSizeSlices,
   scoreDispatchPair,
 } from './live-dispatch.js';
-import { viewReadModes } from './view-reads-study.js';
+import { refinementCacheModes, viewReadModes } from './view-reads-study.js';
+
+const liveViewReadModes = [...viewReadModes, ...refinementCacheModes];
+
+export const isViewReadModeFlag = (option) =>
+  liveViewReadModes.some((mode) => option === `--view-reads=${mode}`);
 
 export const viewReadReplayWorkload = (mode) => ({
   ...liveDispatchWorkload,
@@ -26,7 +31,7 @@ export function viewReadReplayOrder(repeat, mode) {
 export function scoreViewReadReplay(run) {
   const mode = run.workload?.view_reads;
   if (
-    !viewReadModes.includes(mode) ||
+    !liveViewReadModes.includes(mode) ||
     !liveDispatchRepeats.includes(run.repeat) ||
     !run.environment?.adapter?.vendor ||
     run.environment.adapter.isFallbackAdapter
@@ -50,7 +55,7 @@ export function scoreViewReadReplay(run) {
 
 export function scoreViewReadStartup(run) {
   if (
-    !viewReadModes.includes(run.view_reads) ||
+    !liveViewReadModes.includes(run.view_reads) ||
     !liveDispatchRepeats.includes(run.repeat)
   ) {
     throw new Error('Invalid field-read startup protocol.');
@@ -66,7 +71,7 @@ export function summarizeViewReadReplay(archive) {
   if (
     archive?.format !== 'pattern-engine-live-view-reads' ||
     archive.schema_version !== 1 ||
-    !viewReadModes.includes(mode) || !archive.adapters?.length
+    !liveViewReadModes.includes(mode) || !archive.adapters?.length
   ) {
     throw new Error('Invalid field-read replay archive.');
   }

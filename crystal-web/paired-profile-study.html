@@ -982,6 +982,29 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">The diagnostic compares both refinements from the same hit interval. Draw timings come from four separate paired sessions at 960 × 672.</p>
           </div>
           <a class="study-link" href="./refinement-cache-data.json" download>Download the reuse counts and paired timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#refinement-cache-live">Compare startup and slice replay <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="refinement-cache-live" aria-labelledby="refinement-cache-live-title">
+          <h4 id="refinement-cache-live-title">Refinement cache in startup and slice replay</h4>
+          <p>Each renderer starts in a fresh Chrome profile for the first cutaway. After warm-up and reset, the replay offers 120 frame slots per second and issues the same 72 slice requests in each run.</p>
+          <p id="refinement-cache-live-status" class="study-chart-note" role="status">Loading the refinement startup and playback results…</p>
+          <div id="refinement-cache-live-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="refinement-cache-live-adapter">WebGPU adapter <select id="refinement-cache-live-adapter"></select></label>
+              <label for="refinement-cache-live-metric">Metric <select id="refinement-cache-live-metric">
+                <option value="startupMs">Time to first completed cutaway</option>
+                <option value="seedFrameMs">First frame latency</option>
+                <option value="throughput">Completed growth per second</option>
+                <option value="frameP95">Frame completion p95</option>
+                <option value="matchedSliceP95" selected>Matched slice response p95</option>
+              </select></label>
+            </div>
+            <div id="refinement-cache-live-chart" role="group" aria-label="Paired refinement-cache startup and playback"></div>
+            <p id="refinement-cache-live-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="refinement-cache-live-matches" class="study-chart-note"></p>
+            <p class="study-chart-note">The startup pairs match their first cutaway images. Each replay’s ending field matches the direct solver at its final growth step.</p>
+          </div>
+          <a class="study-link" href="./refinement-cache-live-data.json" download>Download the startup and replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

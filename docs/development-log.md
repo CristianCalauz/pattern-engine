@@ -2621,3 +2621,18 @@ Four separate timing sessions per adapter paired the cache and original in both 
 Every step-240 session favored the cache across the saved views. In the surface view, the paired median saving was 0.018 ms on GeForce and 0.323 ms on Radeon, with all four sessions on each adapter favoring the cache. The cache is available in the benchmark for a startup and live-playback comparison.
 
 Chrome verified all 72 chart selections and keyboard navigation at 320 pixels. The renderer drew one-, two-, and three-mineral fields, and switching between all three diagnostics preserved results with padded texture rows. The earlier trilinear and shading diagnostics each reproduced all 33 GeForce maps. The walkthrough checked 73 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Replaying the refinement cache at 120 Hz
+
+Four paired sessions per adapter replayed the 63³ chamber at 960 × 672. Each renderer warmed up for 32 frames, reset to the same seeds, and received the same 72 slice requests over six seconds. Both renderers used direct growth. The slice percentile compares requests that completed in both runs. Each startup used a fresh Chrome profile and timed navigation to GPU completion of the first cutaway. [Startup and replay comparison](../crystal-web/paired-profile-study.html#refinement-cache-live) · [Raw timing and input traces](../crystal-web/refinement-cache-live-data.json)
+
+| Adapter | First completed cutaway | First frame latency | Completed growth | Frame p95 | Matched slice p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | −49.60 ms | −0.90 ms | +0.33 steps/s | −0.20 ms | +0.15 ms |
+| Integrated Radeon | +23.80 ms | +1.70 ms | +4.00 steps/s | +0.05 ms | +1.00 ms |
+
+The table shows medians of paired cache-minus-original changes. GeForce ran near the 240 steps/s schedule ceiling with 284 joint slice completions. Radeon gained growth throughput in three of four pairs and had 168 joint completions. Its matched slice p95 rose by 0.8–1.3 ms in every pair. Among requests for which both response frames had reached step 240, the median paired p95 change was +0.20 ms on GeForce and −0.30 ms on Radeon across 237 and 112 matched requests respectively.
+
+Startup changes ranged from −110.0 to +147.1 ms on GeForce and −270.8 to +215.8 ms on Radeon. All eight startup image pairs matched across 5,160,960 pixels. All 16 replay endings matched direct growth byte for byte at their own final steps. The cache remains a benchmark selection given the increase in Radeon slice p95 across the full replay.
+
+Chrome verified all 20 nearest-cache and refinement-cache chart selections and keyboard navigation at 320 pixels. The archive validator rejected a changed startup image and a changed ending field. The existing nearest-cache startup mode passed, and the live walkthrough checked 74 archive links. All 18 Rust tests and 128 Deno tests passed.
