@@ -3,7 +3,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::{
     benchmark::{FIELD_TOLERANCE, MASS_TOLERANCE},
     gpu::{ComputeKernel, Field, Gpu},
-    model::{Mineral, Model, step_cells},
+    model::{FACET_MIN_GRADIENT, Mineral, Model, step_cells},
 };
 
 pub const DEFAULT_LEVELS: [f32; 2] = [0.64, 0.64];
@@ -13,18 +13,33 @@ pub const DENSE_CASE: (u32, f32, [f32; 2]) = (49, 41.0, [0.90, 0.88]);
 #[cfg(not(target_arch = "wasm32"))]
 pub const TRACE_STEPS: u32 = 160;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MixedPair {
+    HaliteCalcite,
+    HaliteBeryl,
+}
+
+impl MixedPair {
+    pub fn second(self) -> Mineral {
+        match self {
+            Self::HaliteCalcite => Mineral::Calcite,
+            Self::HaliteBeryl => Mineral::Beryl,
+        }
+    }
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 pub struct MixedCell {
     pub halite_dissolved: f32,
     pub halite_solid: f32,
-    pub calcite_dissolved: f32,
-    pub calcite_solid: f32,
+    pub second_dissolved: f32,
+    pub second_solid: f32,
 }
 
 impl MixedCell {
     fn liquid(self) -> f32 {
-        liquid_fraction(self.halite_solid + self.calcite_solid)
+        liquid_fraction(self.halite_solid + self.second_solid)
     }
 }
 
@@ -45,18 +60,28 @@ pub(crate) fn attachment_scale(capacity: f32, requested: f32) -> f32 {
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct MixedModel {
     halite: Model,
-    calcite: Model,
+    second: Model,
     halite_min_gradient: f32,
-    _padding: [f32; 3],
+    second_min_gradient: f32,
+    _padding: [f32; 2],
 }
 
 impl MixedModel {
     pub fn new(size: u32, rotation: f32) -> Result<Self, String> {
+        Self::for_pair(size, rotation, MixedPair::HaliteCalcite)
+    }
+
+    pub fn for_pair(size: u32, rotation: f32, pair: MixedPair) -> Result<Self, String> {
         Ok(Self {
             halite: Model::for_mineral(size, rotation, Mineral::Halite)?,
-            calcite: Model::for_mineral(size, rotation, Mineral::Calcite)?,
+            second: Model::for_mineral(size, rotation, pair.second())?,
             halite_min_gradient: HALITE_MIN_GRADIENT,
-            _padding: [0.0; 3],
+            second_min_gradient: if pair == MixedPair::HaliteBeryl {
+                FACET_MIN_GRADIENT
+            } else {
+                0.0
+            },
+            _padding: [0.0; 2],
         })
     }
 
@@ -64,28 +89,31 @@ impl MixedModel {
         self.halite.size()
     }
 
-    pub fn seed(self, [halite, calcite]: [f32; 2]) -> Result<Vec<MixedCell>, String> {
+    pub fn seed(self, [halite, second]: [f32; 2]) -> Result<Vec<MixedCell>, String> {
         let edge = self.size() as f32;
         let offset = (edge * 0.17).round();
         let left = self
             .halite
             .seed_at(halite, &[[-offset, 0.0]], edge * 0.075)?;
-        let right = self
-            .calcite
-            .seed_at(calcite, &[[offset, 0.0]], edge * 0.09)?;
+        let second_half = if self.second.mineral() == Mineral::Beryl {
+            self.second.seed_half_width()
+        } else {
+            edge * 0.09
+        };
+        let right = self.second.seed_at(second, &[[offset, 0.0]], second_half)?;
         Ok(left
             .into_iter()
             .zip(right)
-            .map(|(h, c)| {
-                let total = (h.solid + c.solid).max(1.0);
+            .map(|(h, other)| {
+                let total = (h.solid + other.solid).max(1.0);
                 let mut cell = MixedCell {
                     halite_solid: h.solid / total,
-                    calcite_solid: c.solid / total,
+                    second_solid: other.solid / total,
                     ..MixedCell::default()
                 };
                 let liquid = cell.liquid();
                 cell.halite_dissolved = halite * liquid;
-                cell.calcite_dissolved = calcite * liquid;
+                cell.second_dissolved = second * liquid;
                 cell
             })
             .collect())
@@ -103,22 +131,22 @@ impl MixedModel {
     fn update(&self, center: MixedCell, neighbors: [MixedCell; 6]) -> MixedCell {
         let liquid = center.liquid();
         let halite_level = center.halite_dissolved / liquid;
-        let calcite_level = center.calcite_dissolved / liquid;
+        let second_level = center.second_dissolved / liquid;
         let mut halite_flux = 0.0;
-        let mut calcite_flux = 0.0;
+        let mut second_flux = 0.0;
         let mut halite_support = center.halite_solid;
-        let mut calcite_support = center.calcite_solid;
+        let mut second_support = center.second_solid;
         for neighbor in neighbors {
             let other_liquid = neighbor.liquid();
             let mobility = liquid.min(other_liquid);
             halite_flux += mobility * (neighbor.halite_dissolved / other_liquid - halite_level);
-            calcite_flux += mobility * (neighbor.calcite_dissolved / other_liquid - calcite_level);
+            second_flux += mobility * (neighbor.second_dissolved / other_liquid - second_level);
             halite_support = halite_support.max(neighbor.halite_solid);
-            calcite_support = calcite_support.max(neighbor.calcite_solid);
+            second_support = second_support.max(neighbor.second_solid);
         }
         let halite = center.halite_dissolved + self.halite.diffusion() * halite_flux;
-        let calcite = center.calcite_dissolved + self.calcite.diffusion() * calcite_flux;
-        let capacity = (1.0 - (center.halite_solid + center.calcite_solid)).max(0.0);
+        let second = center.second_dissolved + self.second.diffusion() * second_flux;
+        let capacity = (1.0 - (center.halite_solid + center.second_solid)).max(0.0);
         let h = self.halite.requested(
             center.halite_solid,
             neighbors.map(|cell| cell.halite_solid),
@@ -126,21 +154,21 @@ impl MixedModel {
             halite_support,
             self.halite_min_gradient,
         );
-        let c = self.calcite.requested(
-            center.calcite_solid,
-            neighbors.map(|cell| cell.calcite_solid),
-            (calcite - self.calcite.saturation() * liquid).max(0.0),
-            calcite_support,
-            0.0,
+        let other = self.second.requested(
+            center.second_solid,
+            neighbors.map(|cell| cell.second_solid),
+            (second - self.second.saturation() * liquid).max(0.0),
+            second_support,
+            self.second_min_gradient,
         );
-        let scale = attachment_scale(capacity, h + c);
+        let scale = attachment_scale(capacity, h + other);
         let halite_attached = h * scale;
-        let calcite_attached = c * scale;
+        let second_attached = other * scale;
         MixedCell {
             halite_dissolved: halite - halite_attached,
             halite_solid: center.halite_solid + halite_attached,
-            calcite_dissolved: calcite - calcite_attached,
-            calcite_solid: center.calcite_solid + calcite_attached,
+            second_dissolved: second - second_attached,
+            second_solid: center.second_solid + second_attached,
         }
     }
 }
@@ -164,8 +192,8 @@ pub fn inventories(field: &[MixedCell]) -> [Inventory; 2] {
     for cell in field {
         result[0].dissolved += f64::from(cell.halite_dissolved);
         result[0].solid += f64::from(cell.halite_solid);
-        result[1].dissolved += f64::from(cell.calcite_dissolved);
-        result[1].solid += f64::from(cell.calcite_solid);
+        result[1].dissolved += f64::from(cell.second_dissolved);
+        result[1].solid += f64::from(cell.second_solid);
     }
     result
 }
@@ -177,7 +205,7 @@ pub fn measure(
     for cell in field {
         let amounts: [f32; 4] = bytemuck::cast(*cell);
         if amounts.iter().any(|x| !x.is_finite() || *x < 0.0)
-            || cell.halite_solid + cell.calcite_solid > 1.0 + 2.0 * f32::EPSILON
+            || cell.halite_solid + cell.second_solid > 1.0 + 2.0 * f32::EPSILON
         {
             return Err(
                 "A mixed voxel has an invalid inventory or exceeds its solid capacity.".into(),
@@ -188,7 +216,7 @@ pub fn measure(
     let drift = std::array::from_fn(|i| current[i].relative_drift(initial[i]));
     if drift.iter().any(|d| d.abs() > MASS_TOLERANCE) {
         return Err(format!(
-            "Mixed inventory drift exceeds tolerance. Halite {:.3e}, calcite {:.3e}.",
+            "Mixed inventory drift exceeds tolerance. Halite {:.3e}, second mineral {:.3e}.",
             drift[0], drift[1]
         ));
     }
@@ -329,8 +357,28 @@ mod tests {
                 assert!(
                     field
                         .iter()
-                        .any(|cell| cell.halite_solid > 0.05 && cell.calcite_solid > 0.05)
+                        .any(|cell| cell.halite_solid > 0.05 && cell.second_solid > 0.05)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn shared_beryl_and_halite_grow_only_from_their_own_supply() {
+        let model = MixedModel::for_pair(33, 18.0, MixedPair::HaliteBeryl).unwrap();
+        for levels in [DEFAULT_LEVELS, [0.64, 0.0], [0.0, 0.64]] {
+            let mut field = model.seed(levels).unwrap();
+            let start = inventories(&field);
+            let mut scratch = vec![MixedCell::default(); field.len()];
+            model.advance(&mut field, &mut scratch, 120);
+            let (end, _) = measure(start, &field).unwrap();
+            for i in 0..2 {
+                if levels[i] == 0.0 {
+                    assert_eq!(end[i].solid, start[i].solid);
+                    assert_eq!(end[i].dissolved, 0.0);
+                } else {
+                    assert!(end[i].solid > start[i].solid);
+                }
             }
         }
     }
@@ -340,14 +388,14 @@ mod tests {
         let model = MixedModel::new(24, 18.0).unwrap();
         let center = MixedCell {
             halite_solid: 0.49,
-            calcite_solid: 0.49,
+            second_solid: 0.49,
             halite_dissolved: 0.20,
-            calcite_dissolved: 0.20,
+            second_dissolved: 0.20,
         };
         let after = model.update(center, [center; 6]);
         assert!(after.halite_solid > center.halite_solid);
-        assert!(after.calcite_solid > center.calcite_solid);
-        assert!((after.halite_solid + after.calcite_solid - 1.0).abs() < f32::EPSILON);
+        assert!(after.second_solid > center.second_solid);
+        assert!((after.halite_solid + after.second_solid - 1.0).abs() < f32::EPSILON);
         measure(inventories(&[center]), &[after]).unwrap();
     }
 
@@ -360,7 +408,7 @@ mod tests {
             ..center
         };
         let open = model.update(center, [neighbor, center, center, center, center, center]);
-        neighbor.calcite_solid = 1.0;
+        neighbor.second_solid = 1.0;
         neighbor.halite_dissolved *= neighbor.liquid();
         let restricted = model.update(center, [neighbor, center, center, center, center, center]);
         assert!(restricted.halite_dissolved > 0.0);

@@ -145,7 +145,7 @@ impl Model {
         })
     }
 
-    fn mineral(&self) -> Mineral {
+    pub(crate) fn mineral(&self) -> Mineral {
         match self.grid[1] {
             1 => Mineral::Calcite,
             2 => Mineral::Fluorite,
@@ -163,13 +163,17 @@ impl Model {
     }
 
     pub fn seed(self, dissolved: f32) -> Result<Vec<Cell>, String> {
+        self.seed_at(dissolved, &[[0.0, 0.0]], self.seed_half_width())
+    }
+
+    pub(crate) fn seed_half_width(self) -> f32 {
         let fraction = match self.mineral() {
             Mineral::Halite => 0.16,
             Mineral::Calcite => 0.13,
             Mineral::Fluorite => 0.12,
             Mineral::Beryl => 0.105,
         };
-        self.seed_at(dissolved, &[[0.0, 0.0]], self.size() as f32 * fraction)
+        self.size() as f32 * fraction
     }
 
     pub fn seed_layout(self, dissolved: f32, layout: SeedLayout) -> Result<Vec<Cell>, String> {

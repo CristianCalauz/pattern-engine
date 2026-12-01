@@ -24,7 +24,7 @@
       <div class="intro-copy">
         <p class="eyebrow"><span id="mineral-tag" class="mineral-tag">Halite</span> <span aria-hidden="true">·</span> <b id="formula">NaCl</b></p>
         <h1 id="title">Crystal <em>growth</em></h1>
-        <p class="intro-description">Grow halite, calcite, and fluorite together in 3D, or try an isolated beryl prism. The live lab and native benchmark run the same WGSL growth kernels.</p>
+        <p class="intro-description">Grow halite, calcite, fluorite, and beryl in 3D. Compare isolated and shared growth with the WGSL kernels used in the native benchmark.</p>
         <div class="intro-actions">
           <a class="intro-chamber" id="intro-chamber" href="./?experiment=chamber&amp;walkthrough=1#lab">Open the shared chamber <span aria-hidden="true">↓</span></a>
           <a class="intro-study" href="#walkthrough">Follow the walkthrough <span aria-hidden="true">↓</span></a>
@@ -74,6 +74,7 @@
           <div id="legend" class="legend" hidden>
             <span id="legend-halite"><i class="legend-solid"></i> <span id="legend-material">Solid</span></span>
             <span id="legend-calcite" hidden><i class="legend-solid cool"></i> Calcite</span>
+            <span id="legend-beryl" data-mineral="beryl" hidden><i class="legend-solid"></i> Beryl</span>
             <span id="legend-fluorite" hidden><i class="legend-solid violet"></i> Fluorite</span>
             <span id="legend-solute"><i class="legend-gradient"></i> <span id="legend-channel">Dissolved material</span></span>
             <span id="legend-attachment" hidden><i class="legend-attachment"></i> Attachment eligible</span>
@@ -108,7 +109,7 @@
               </div>
               <div class="control slice layout-control" id="channel-control" hidden>
                 <label for="channel">Dissolved field</label>
-                <select id="channel"><option value="1">Halite</option><option value="2">Calcite</option><option id="fluorite-channel" value="3" hidden disabled>Fluorite</option></select>
+                <select id="channel"><option value="1">Halite</option><option id="second-channel" value="2">Calcite</option><option id="fluorite-channel" value="3" hidden disabled>Fluorite</option></select>
               </div>
               <div class="control slice layout-control" id="difference-scale-control" hidden>
                 <label for="difference-scale">Color range</label>
@@ -416,7 +417,7 @@
           </div>
           <label id="trial-view-control" hidden>View field
             <select id="trial-view" disabled>
-              <option value="live">Live chamber</option><option value="0">Shared trial</option><option value="1">Halite alone</option><option value="2">Calcite alone</option><option id="fluorite-trial" value="3" hidden disabled>Fluorite alone</option><option value="difference">Shared − alone</option>
+              <option value="live">Live chamber</option><option value="0">Shared trial</option><option value="1">Halite alone</option><option id="second-trial" value="2">Calcite alone</option><option id="fluorite-trial" value="3" hidden disabled>Fluorite alone</option><option value="difference">Shared − alone</option>
             </select>
           </label>
           <details id="attachment-benchmark" class="attachment-benchmark">
@@ -702,6 +703,7 @@
               <option value="fluorite">Fluorite · CaF₂</option>
               <option value="beryl">Beryl · Be₃Al₂Si₆O₁₈</option>
               <option value="mixed">Halite + calcite</option>
+              <option value="halite-beryl">Halite + beryl</option>
               <option value="chamber">Three-mineral chamber</option>
             </select>
           </div>
@@ -733,6 +735,10 @@
           <div id="calcite-control" class="control cool" hidden>
             <div class="label-row"><label for="calcite-level">Dissolved calcite</label><output id="calcite-value" for="calcite-level">0.64</output></div>
             <input id="calcite-level" type="range" min="0" max="0.90" step="0.01" value="0.64" disabled>
+          </div>
+          <div id="beryl-control" class="control" data-mineral="beryl" hidden>
+            <div class="label-row"><label for="beryl-level">Dissolved beryl</label><output id="beryl-value" for="beryl-level">0.64</output></div>
+            <input id="beryl-level" type="range" min="0" max="0.90" step="0.01" value="0.64" disabled>
           </div>
           <div id="fluorite-control" class="control violet" hidden>
             <div class="label-row"><label for="fluorite-level">Dissolved fluorite</label><output id="fluorite-value" for="fluorite-level">0.64</output></div>
@@ -781,10 +787,12 @@
           <div class="result-heading"><strong id="inventory-title"></strong><span>Amounts in model units</span></div>
           <dl id="inventory-values" class="competition-values">
             <div><dt>Halite dissolved</dt><dd id="halite-dissolved"></dd></div>
-            <div class="cool"><dt>Calcite dissolved</dt><dd id="calcite-dissolved"></dd></div>
+            <div class="cool calcite-inventory"><dt>Calcite dissolved</dt><dd id="calcite-dissolved"></dd></div>
+            <div class="beryl-inventory" data-mineral="beryl" hidden><dt>Beryl dissolved</dt><dd id="beryl-dissolved"></dd></div>
             <div class="violet fluorite-inventory" hidden><dt>Fluorite dissolved</dt><dd id="fluorite-dissolved"></dd></div>
             <div><dt>Halite solid</dt><dd id="halite-solid"></dd><small id="halite-gain"></small></div>
-            <div class="cool"><dt>Calcite solid</dt><dd id="calcite-solid"></dd><small id="calcite-gain"></small></div>
+            <div class="cool calcite-inventory"><dt>Calcite solid</dt><dd id="calcite-solid"></dd><small id="calcite-gain"></small></div>
+            <div class="beryl-inventory" data-mineral="beryl" hidden><dt>Beryl solid</dt><dd id="beryl-solid"></dd><small id="beryl-gain"></small></div>
             <div class="violet fluorite-inventory" hidden><dt>Fluorite solid</dt><dd id="fluorite-solid"></dd><small id="fluorite-gain"></small></div>
           </dl>
           <p id="inventory-drift" class="validation"></p>
@@ -1022,7 +1030,7 @@
             <span id="calcite-key" hidden><span><i class="facet"></i> {104} faces</span><span><i class="axis"></i> Threefold axis</span></span>
             <span id="fluorite-key" hidden><span><i class="octahedral"></i> {111} faces</span></span>
             <span id="beryl-key" hidden><span><i class="prism-side"></i> Prism faces</span><span><i class="prism-end"></i> End faces</span></span>
-            <span id="mixed-key" hidden><span><i class="sodium"></i> Halite lattice</span><span><i class="facet"></i> Calcite habit</span><span id="fluorite-mixed-key" hidden><i class="octahedral"></i> Fluorite habit</span></span>
+            <span id="mixed-key" hidden><span><i class="sodium"></i> Halite lattice</span><span id="calcite-mixed-key"><i class="facet"></i> Calcite habit</span><span id="beryl-mixed-key" hidden><i class="prism-side"></i> Beryl habit</span><span id="fluorite-mixed-key" hidden><i class="octahedral"></i> Fluorite habit</span></span>
           </figcaption>
         </figure>
         <article class="panel model-notes">

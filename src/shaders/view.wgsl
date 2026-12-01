@@ -46,9 +46,10 @@ fn proportions(data: vec4f) -> vec3f {
 }
 
 fn phase_color(parts: vec3f, halite: vec3f, calcite: vec3f, fluorite: vec3f, beryl: vec3f) -> vec3f {
-    // Beryl shares the first channel for reads and has its own palette.
-    let first = select(halite, beryl, view.material.x == 0.0 && view.material.y == 1.0);
-    return parts.x * first + parts.y * calcite + parts.z * fluorite;
+    let beryl_palette = view.material.z == 1.0;
+    let first = select(halite, beryl, beryl_palette && view.material.x == 0.0);
+    let second = select(calcite, beryl, beryl_palette && view.material.x == 3.0);
+    return parts.x * first + parts.y * second + parts.z * fluorite;
 }
 
 fn grid_point(p: vec3f) -> vec3f {

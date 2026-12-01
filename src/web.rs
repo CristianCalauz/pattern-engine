@@ -23,7 +23,7 @@ use crate::{
     gpu::{
         self, ComputeKernel, Field, Gpu, GrowthKernels, TiledPreparation, buffer_binding, entry,
     },
-    mixed::{self, Inventory, MixedCell, MixedModel},
+    mixed::{self, Inventory, MixedCell, MixedModel, MixedPair},
     model::{DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, SeedLayout},
 };
 
@@ -57,6 +57,14 @@ fn selected_mineral(name: &str) -> Result<Mineral, JsValue> {
         "fluorite" => Ok(Mineral::Fluorite),
         "beryl" => Ok(Mineral::Beryl),
         _ => Err(js("Unknown mineral.")),
+    }
+}
+
+fn mixed_pair(name: &str) -> MixedPair {
+    if name == "halite-beryl" {
+        MixedPair::HaliteBeryl
+    } else {
+        MixedPair::HaliteCalcite
     }
 }
 
@@ -111,7 +119,7 @@ pub fn benchmark_protocol() -> WasmBenchmarkProtocol {
 #[wasm_bindgen]
 pub fn benchmark_seed_levels(experiment: &str) -> Result<Vec<f32>, JsValue> {
     match experiment {
-        "mixed" => Ok(mixed::DEFAULT_LEVELS.to_vec()),
+        "mixed" | "halite-beryl" => Ok(mixed::DEFAULT_LEVELS.to_vec()),
         "chamber" => Ok(chamber::DEFAULT_LEVELS.to_vec()),
         name => {
             selected_mineral(name)?;
@@ -122,7 +130,7 @@ pub fn benchmark_seed_levels(experiment: &str) -> Result<Vec<f32>, JsValue> {
 
 enum Experiment {
     Single(Mineral),
-    Mixed,
+    Mixed(MixedPair),
     Chamber,
 }
 
@@ -207,6 +215,7 @@ fn halite_profiles(
 
 struct TrialViews {
     mode: u32,
+    beryl_palette: bool,
     groups: Vec<wgpu::BindGroup>,
     references: Vec<wgpu::BindGroup>,
 }
@@ -403,7 +412,7 @@ pub async fn create_lab(
     rotation: f32,
     layout_name: String,
     mineral: String,
-    calcite_level: f32,
+    second_level: f32,
     fluorite_level: f32,
     size: Option<u32>,
     view_reads: Option<String>,
@@ -556,7 +565,7 @@ pub async fn create_lab(
         rotation,
         &layout_name,
         &mineral,
-        calcite_level,
+        second_level,
         fluorite_level,
     )?;
     Ok(lab)
@@ -651,23 +660,24 @@ impl Lab {
         rotation: f32,
         layout: &str,
         mineral: &str,
-        calcite_level: f32,
+        second_level: f32,
         fluorite_level: f32,
     ) -> Result<(), JsValue> {
         let size = self.single.field.size;
         self.experiment = match mineral {
-            "mixed" => {
-                let model = MixedModel::new(size, rotation).map_err(js)?;
-                let initial = model.seed([salt, calcite_level]).map_err(js)?;
+            "mixed" | "halite-beryl" => {
+                let pair = mixed_pair(mineral);
+                let model = MixedModel::for_pair(size, rotation, pair).map_err(js)?;
+                let initial = model.seed([salt, second_level]).map_err(js)?;
                 self.mixed_initial = mixed::inventories(&initial);
                 self.mixed.field.set_model(&self.gpu, &model);
                 self.mixed.field.upload(&self.gpu, &initial);
-                Experiment::Mixed
+                Experiment::Mixed(pair)
             }
             "chamber" => {
                 let model = ChamberModel::new(size, rotation).map_err(js)?;
                 let initial = model
-                    .seed([salt, calcite_level, fluorite_level])
+                    .seed([salt, second_level, fluorite_level])
                     .map_err(js)?;
                 self.chamber_initial = chamber::inventories(&initial);
                 self.chamber_model = model;
@@ -923,7 +933,7 @@ impl Lab {
                 Experiment::Single(mineral) => {
                     (&mut self.single, self.gpu.direct(), mineral as u32)
                 }
-                Experiment::Mixed => (&mut self.mixed, &self.mixed_growth.direct, 3),
+                Experiment::Mixed(_) => (&mut self.mixed, &self.mixed_growth.direct, 3),
                 Experiment::Chamber => (&mut self.chamber, chamber_kernel, 4),
             };
             scene.field.encode(
@@ -949,10 +959,13 @@ impl Lab {
         } else {
             [0.0; 2]
         };
-        let beryl_palette = if matches!(self.experiment, Experiment::Single(Mineral::Beryl)) {
-            1.0
+        let beryl_palette = if trial.is_some() || difference_scale.is_some() {
+            self.trials.as_ref().is_some_and(|view| view.beryl_palette)
         } else {
-            0.0
+            matches!(
+                self.experiment,
+                Experiment::Single(Mineral::Beryl) | Experiment::Mixed(MixedPair::HaliteBeryl)
+            )
         };
         let uniforms = view_uniforms(
             [self.config.width, self.config.height],
@@ -962,8 +975,8 @@ impl Lab {
             slice,
             [
                 mode as f32,
-                difference_scale.unwrap_or(beryl_palette),
-                diffusion,
+                difference_scale.unwrap_or(0.0),
+                if beryl_palette { 1.0 } else { diffusion },
                 saturation,
             ],
         );
@@ -1875,14 +1888,15 @@ impl Lab {
             benchmark::StartingField::Fresh
         };
         let (report, preparation) = match mineral {
-            "mixed" => {
+            "mixed" | "halite-beryl" => {
                 let (kernels, preparation) = self
                     .gpu
                     .prepare_growth_pair(&mut self.mixed_growth, measure)
                     .await
                     .map_err(js)?;
                 (
-                    benchmark::run_mixed(&self.gpu, size, kernels, start).await,
+                    benchmark::run_mixed(&self.gpu, size, kernels, start, mixed_pair(mineral))
+                        .await,
                     preparation,
                 )
             }
@@ -1960,7 +1974,7 @@ impl Lab {
     pub async fn mixed_inventory(&self) -> Result<Vec<f64>, JsValue> {
         match self.experiment {
             Experiment::Single(_) => Err(js("Select a shared chamber to check its inventories.")),
-            Experiment::Mixed => {
+            Experiment::Mixed(_) => {
                 let field = self.mixed.field.read_as(&self.gpu).await.map_err(js)?;
                 let (current, drift) = mixed::measure(self.mixed_initial, &field).map_err(js)?;
                 Ok(inventory_rows(self.mixed_initial, current, drift))
@@ -1999,15 +2013,16 @@ impl Lab {
         salt: f32,
         rotation: f32,
         mineral: String,
-        calcite: f32,
+        second_level: f32,
         fluorite: f32,
     ) -> Result<Vec<f64>, JsValue> {
         self.gpu.finish().await.map_err(js)?;
         let size = self.grid_edge();
         match mineral.as_str() {
-            "mixed" => {
-                let model = MixedModel::new(size, rotation).map_err(js)?;
-                let initial = model.seed([salt, calcite]).map_err(js)?;
+            "mixed" | "halite-beryl" => {
+                let pair = mixed_pair(&mineral);
+                let model = MixedModel::for_pair(size, rotation, pair).map_err(js)?;
+                let initial = model.seed([salt, second_level]).map_err(js)?;
                 let trials = competition::compare_shared(
                     &self.gpu,
                     &self.mixed_growth.direct,
@@ -2018,11 +2033,11 @@ impl Lab {
                 )
                 .await
                 .map_err(js)?;
-                Ok(self.install_trials(3, &trials))
+                Ok(self.install_trials(3, pair == MixedPair::HaliteBeryl, &trials))
             }
             "chamber" => {
                 let model = ChamberModel::new(size, rotation).map_err(js)?;
-                let initial = model.seed([salt, calcite, fluorite]).map_err(js)?;
+                let initial = model.seed([salt, second_level, fluorite]).map_err(js)?;
                 let trials = competition::compare_shared(
                     &self.gpu,
                     &self.chamber_growth.direct,
@@ -2033,7 +2048,7 @@ impl Lab {
                 )
                 .await
                 .map_err(js)?;
-                Ok(self.install_trials(4, &trials))
+                Ok(self.install_trials(4, false, &trials))
             }
             _ => Err(js("Select a shared chamber to compare minerals.")),
         }
@@ -2116,6 +2131,7 @@ impl Lab {
     fn install_trials<const N: usize>(
         &mut self,
         mode: u32,
+        beryl_palette: bool,
         trials: &[competition::SharedTrial<N>],
     ) -> Vec<f64> {
         let rows = trials[0]
@@ -2158,6 +2174,7 @@ impl Lab {
             .collect();
         self.trials = Some(TrialViews {
             mode,
+            beryl_palette,
             groups,
             references,
         });

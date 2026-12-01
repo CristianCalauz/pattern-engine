@@ -262,6 +262,8 @@ The two-page portfolio handoff now includes current desktop and mobile captures,
 
 Beryl adds an elongated hexagonal prism to the isolated growth models. The live lab, native benchmark, and CPU reference agree on the validated single-seed workload, including closed-bath inventory and seeded growth through step 120. [Isolated beryl validation](development-log.md#validating-isolated-beryl-growth)
 
-Next, design a matched halite and beryl trial with separate dissolved inventories. Validate the fields against isolated controls, then measure growth and GPU cost at the same grid size.
+The shared halite–beryl chamber gives each mineral a separate dissolved supply. The lab compares 120-step growth against matched isolated controls and saves line profiles for replay. On both Vulkan adapters the trial fields match the Rust reference, and the benchmark measures all three workloads on the same 64³ grid. [Halite–beryl trials](development-log.md#comparing-halite-and-beryl-in-a-shared-chamber)
+
+Next, compare the direct, tiled, and cached two-channel kernels around the 64³ workgroup boundary. Use the same grown halite–beryl recipe and prioritize the integrated Radeon, where the tiled kernel took about four times as long as the direct kernel at 64³.
 
 Deployment is deferred during local development.

@@ -28,6 +28,7 @@ const seedMinerals = new Map([
   ['fluorite', ['fluorite']],
   ['beryl', ['beryl']],
   ['mixed', ['halite', 'calcite']],
+  ['halite-beryl', ['halite', 'beryl']],
   ['chamber', ['halite', 'calcite', 'fluorite']],
 ]);
 const workloadKeys = [

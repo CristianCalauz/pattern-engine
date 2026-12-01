@@ -140,6 +140,14 @@ Deno.test('beryl benchmarks round-trip with one dissolved level', () => {
   assert(Object.keys(levels).join() === 'beryl' && levels.beryl === 0.64, 'Wrong beryl seed levels');
 });
 
+Deno.test('halite–beryl benchmarks keep both dissolved supplies', () => {
+  const text = JSON.stringify(createBenchmarkFile({ ...input, experiment: 'halite-beryl', values: [0.64, 0.61] }));
+  const saved = parseBenchmarkFile(text);
+  const levels = saved.workload.initial_dissolved_levels;
+  assert(Object.keys(levels).join() === 'halite,beryl', 'Wrong mixed seed minerals');
+  assert(levels.halite === 0.64 && levels.beryl === 0.61, 'Wrong mixed seed levels');
+});
+
 Deno.test('optional tiled pipeline timings round-trip without changing solver comparisons', () => {
   const existing = benchmark();
   const grid = input.grids[1];

@@ -4,7 +4,7 @@ use crate::chamber::{self, ChamberCell, ChamberModel};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::gpu::DirectChamber;
 use crate::gpu::{ChamberPartition, ComputeKernel, Field, Gpu, Timer};
-use crate::mixed::{self, Inventory, MixedCell, MixedModel};
+use crate::mixed::{self, Inventory, MixedCell, MixedModel, MixedPair};
 use crate::model::{
     Cell, DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, advance_cpu, inventory, max_difference,
 };
@@ -118,13 +118,24 @@ pub async fn run_mixed(
     size: u32,
     kernels: [&ComputeKernel; 2],
     start: StartingField,
+    pair: MixedPair,
 ) -> Result<Benchmark, String> {
-    let model = MixedModel::new(size, DEFAULT_TURN)?;
+    let model = MixedModel::for_pair(size, DEFAULT_TURN, pair)?;
     let initial = model.seed(mixed::DEFAULT_LEVELS)?;
+    run_mixed_field(gpu, model, initial, kernels, start).await
+}
+
+pub async fn run_mixed_field(
+    gpu: &Gpu,
+    model: MixedModel,
+    initial: Vec<MixedCell>,
+    kernels: [&ComputeKernel; 2],
+    start: StartingField,
+) -> Result<Benchmark, String> {
     let totals = mixed::inventories(&initial);
     run_case(
         gpu,
-        Field::from_model::<MixedCell>(gpu, size, &model),
+        Field::from_model::<MixedCell>(gpu, model.size(), &model),
         initial,
         start,
         kernels,
@@ -689,8 +700,9 @@ pub async fn tune_mixed(
     size: u32,
     kernels: &[&ComputeKernel],
     grown: bool,
+    pair: MixedPair,
 ) -> Result<Vec<Measurement>, String> {
-    let model = MixedModel::new(size, DEFAULT_TURN)?;
+    let model = MixedModel::for_pair(size, DEFAULT_TURN, pair)?;
     let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
     let totals = mixed::inventories(&initial);
     let mut scratch = vec![MixedCell::default(); initial.len()];

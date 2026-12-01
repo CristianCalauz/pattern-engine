@@ -2765,3 +2765,29 @@ Direct and tiled Vulkan output passed the Rust reference and inventory checks on
 Chrome restored the seed, grew the 3D view and cutaway, and exported and reloaded the 64³ pre-grown benchmark on both GPUs. The GPU fields differed from the CPU reference by at most 1.192 × 10⁻⁷ in that benchmark. A screenshot of the grown simulation provides the 320 px preview without WebGPU. [Captured beryl](../crystal-web/beryl.jpg)
 
 The native fluorite and three-mineral checks passed. Chrome reproduced all eight existing gallery images byte for byte and passed both guided replays. All 20 Rust tests and 129 Deno tests passed.
+
+### Comparing halite and beryl in a shared chamber
+
+The two-channel solver puts a halite cube and an elongated beryl prism in the same lattice. Each phase conserves its dissolved and solid material while sharing pore-dependent mobility and solid capacity. Each isolated control copies its seed voxel for voxel and redistributes the same dissolved inventory uniformly across its open pore volume. The matched trials run for 120 steps on a 64³ field at 18° with both starting dissolved levels set to 0.64. [Live trial](../crystal-web/index.html?experiment=halite-beryl#lab) · [Captured surface](../crystal-web/halite-beryl.jpg)
+
+| Mineral | Solid gain alone | Solid gain together | Shared change |
+| --- | ---: | ---: | ---: |
+| Halite | 25,254.167 | 27,760.235 | +9.92% |
+| Beryl | 9,875.543 | 9,637.618 | −2.41% |
+
+The table uses the GeForce direct run. Integrated Radeon agreed to within 0.001 in solid gain. Across all three trial fields and both GPU kernels the maximum absolute CPU–GPU error was 1.91 × 10⁻⁶ on the RTX 5070 Ti and 2.10 × 10⁻⁶ on Radeon. The largest relative inventory drift was 3.63 × 10⁻⁸. The broader GeForce checks covered simultaneous growth, absent dissolved supplies, and aligned and partial workgroups through 200 steps. The existing halite–calcite checks passed.
+
+The Vulkan benchmark grew each of the three workloads to step 96 on the CPU, then timed 24 steps with each GPU kernel across five samples. Each workload used the same two-channel layout. The table reports median GPU compute spans in milliseconds.
+
+| GPU | Shared direct / tiled | Halite alone direct / tiled | Beryl alone direct / tiled |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 0.1918 / 0.2016 | 0.1867 / 0.1985 | 0.1875 / 0.2040 |
+| Integrated Radeon | 24.3930 / 97.4592 | 24.3177 / 96.9487 | 24.2962 / 97.7154 |
+
+The Radeon shared timings ranged from 23.7019 to 26.9934 ms for direct and 96.1309 to 99.2382 ms for tiled. The GeForce trial had an overlapping timing range across its two kernels. The native command also reports wall-clock timings separately.
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --competition
+```
+
+Chrome grew the two crystals, verified the live per-mineral inventories, and reproduced the matched-trial growth changes on both GPUs. The beryl difference map replayed all 64 saved line samples exactly. The pre-grown benchmark exported and reloaded a report containing both minerals. The 320 px preview showed the captured surface and both crystal habits with WebGPU disabled. The live walkthrough passed, and all eight existing three-mineral gallery renders matched their captured files byte for byte. All 21 Rust tests and 131 Deno tests passed.

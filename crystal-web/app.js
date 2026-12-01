@@ -118,6 +118,7 @@ const salt = el('salt');
 const haliteMinimumDissolved = salt.min;
 const calciteLevel = el('calcite-level');
 const fluoriteLevel = el('fluorite-level');
+const berylLevel = el('beryl-level');
 const channel = el('channel');
 const rotation = el('rotation');
 const mineral = el('mineral');
@@ -155,7 +156,7 @@ const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 const warmSteps = 64;
 const restoreBatchSteps = 24;
-const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', beryl: 'single', mixed: 'mixed', chamber: 'mixed' };
+const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', beryl: 'single', mixed: 'mixed', 'halite-beryl': 'mixed', chamber: 'mixed' };
 const benchmarkGridSets = {
   scaling: { edges: [33, 64, 96], sweepLabel: 'Run scaling sweep', chartTitle: 'Scaling by grid size' },
   boundary: { edges: growthBoundaryEdges, sweepLabel: 'Run boundary sweep', chartTitle: 'Timing at the tile boundary' },
@@ -173,6 +174,9 @@ if (boundaryPreset || pageOptions.get('experiment') === 'chamber') {
 } else if (pageOptions.get('experiment') === 'beryl') {
   mineral.value = 'beryl';
   layout.value = layouts.beryl;
+} else if (pageOptions.get('experiment') === 'halite-beryl') {
+  mineral.value = 'halite-beryl';
+  layout.value = layouts['halite-beryl'];
 }
 if (splitPreset) benchmarkDispatch.value = 'split';
 const minerals = {
@@ -209,6 +213,13 @@ const minerals = {
     poster: './mixed.jpg', alt: 'Gold halite and blue calcite growing in a shared chamber',
     camera: { yaw: 0.28, pitch: 0.41, distance: 2.40 },
   },
+  'halite-beryl': {
+    name: 'Halite + beryl', formula: 'NaCl · Be₃Al₂Si₆O₁₈', title: 'A cube and a hexagonal prism',
+    habit: 'Halite and beryl draw from separate dissolved supplies. The two crystals share the remaining space for transport and attachment in each voxel.',
+    study: 'https://pubs.usgs.gov/bul/1011/report.pdf#page=51', studyLabel: 'Read the USGS observations of beryl',
+    poster: './halite-beryl.jpg', alt: 'Gold halite and green beryl growing in a shared chamber',
+    camera: { yaw: 0.22, pitch: 0.34, distance: 2.34 },
+  },
   chamber: {
     name: 'Three-mineral chamber', formula: 'NaCl · CaCO₃ · CaF₂', title: 'Three habits, one chamber',
     habit: 'Halite, calcite, and fluorite each draw from a separate dissolved supply. Growth restricts both the liquid pathways and the space left for other crystals. The dissolved levels are dimensionless.',
@@ -218,8 +229,10 @@ const minerals = {
   },
 };
 const threeMinerals = () => mineral.value === 'chamber';
-const sharedChamber = () => mineral.value === 'mixed' || threeMinerals();
-const sharedPhases = () => threeMinerals() ? ['halite', 'calcite', 'fluorite'] : ['halite', 'calcite'];
+const haliteBeryl = () => mineral.value === 'halite-beryl';
+const sharedChamber = () => mineral.value === 'mixed' || haliteBeryl() || threeMinerals();
+const sharedPhases = () => threeMinerals() ? ['halite', 'calcite', 'fluorite']
+  : ['halite', haliteBeryl() ? 'beryl' : 'calcite'];
 const viewingDifference = () => trialView.value === 'difference';
 const samplingView = () => attachmentView ? 'attachment' : viewingDifference() ? 'difference' : undefined;
 const samplingLine = () => viewingDifference() && lineTool;
@@ -247,7 +260,7 @@ let benchmarkProtocol;
 let benchmarkSeedLevels;
 let savedBenchmark;
 let trialSettings;
-const startFromSeed = guidedChamber || mineral.value === 'beryl';
+const startFromSeed = guidedChamber || mineral.value === 'beryl' || haliteBeryl();
 let growing = !startFromSeed && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
 let attachmentView = false;
@@ -471,7 +484,7 @@ matchPlaybackSizes.addEventListener('change', () => {
 
 function experimentParameters() {
   return [Number(salt.value), Number(rotation.value), layout.value, mineral.value,
-    Number(calciteLevel.value), Number(fluoriteLevel.value)];
+    Number((haliteBeryl() ? berylLevel : calciteLevel).value), Number(fluoriteLevel.value)];
 }
 
 function resetField(active) {
@@ -1347,6 +1360,7 @@ function updateLabels() {
   el('salt-value').value = Number(salt.value).toFixed(2);
   el('calcite-value').value = Number(calciteLevel.value).toFixed(2);
   el('fluorite-value').value = Number(fluoriteLevel.value).toFixed(2);
+  el('beryl-value').value = Number(berylLevel.value).toFixed(2);
   el('rotation-value').value = `${rotation.value}°`;
   el('slice-value').value = `${slice.value}%`;
 }
@@ -1374,7 +1388,7 @@ function resetSettings() {
   updateLegend();
 }
 
-for (const slider of [salt, calciteLevel, fluoriteLevel, rotation]) {
+for (const slider of [salt, calciteLevel, fluoriteLevel, berylLevel, rotation]) {
   slider.addEventListener('input', updateLabels);
   slider.addEventListener('change', resetSettings);
 }
@@ -1502,7 +1516,9 @@ function updateLegend() {
   el('legend').toggleAttribute('data-attachment', attachmentView);
   el('legend-material').textContent = sharedChamber() ? 'Halite' : 'Solid';
   el('legend-halite').hidden = trial > 1;
-  el('legend-calcite').hidden = !sharedChamber() || (trial > 0 && trial !== 2);
+  const secondVisible = sharedChamber() && (trial === undefined || trial === 0 || trial === 2);
+  el('legend-calcite').hidden = !secondVisible || haliteBeryl();
+  el('legend-beryl').hidden = !secondVisible || !haliteBeryl();
   el('legend-fluorite').hidden = !threeMinerals() || (trial > 0 && trial !== 3);
   el('legend-solute').hidden = !cut || attachmentView;
   el('legend-attachment').hidden = el('legend-inactive').hidden = el('attachment-note').hidden = !attachmentView;
@@ -1990,6 +2006,7 @@ function updateMaterial() {
   const isCalcite = mineral.value === 'calcite';
   const isFluorite = mineral.value === 'fluorite';
   const isBeryl = mineral.value === 'beryl';
+  const withBeryl = haliteBeryl();
   const shared = sharedChamber();
   const three = threeMinerals();
   document.documentElement.dataset.mineral = mineral.value;
@@ -2014,6 +2031,7 @@ function updateMaterial() {
     fluorite: 'A fluorite octahedron with eight triangular faces.',
     beryl: 'An elongated beryl prism with six rectangular side faces and two hexagonal end faces.',
     mixed: 'A halite unit cell and a calcite rhombohedron.',
+    'halite-beryl': 'A halite unit cell and an elongated hexagonal beryl prism.',
     chamber: 'A halite unit cell, a calcite rhombohedron, and a fluorite octahedron.',
   };
   el('lattice').setAttribute('aria-label', diagramLabels[mineral.value]);
@@ -2022,6 +2040,8 @@ function updateMaterial() {
   el('fluorite-key').hidden = !isFluorite;
   el('beryl-key').hidden = !isBeryl;
   el('mixed-key').hidden = !shared;
+  el('calcite-mixed-key').hidden = withBeryl;
+  el('beryl-mixed-key').hidden = !withBeryl;
   el('fluorite-mixed-key').hidden = !three;
   const ctx = el('lattice').getContext('2d');
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -2040,7 +2060,8 @@ function updateMaterial() {
     ctx.scale(0.69, 0.69);
     drawLattice(ctx);
     ctx.translate(340, 0);
-    if (calciteNormals) drawCalciteHabit(ctx);
+    if (withBeryl) drawBerylHabit(ctx);
+    else if (calciteNormals) drawCalciteHabit(ctx);
     ctx.restore();
   } else if (isCalcite) {
     if (calciteNormals) drawCalciteHabit(ctx);
@@ -2053,12 +2074,17 @@ function updateMaterial() {
   }
   layout.disabled = shared || isBeryl;
   el('competition').hidden = el('growth-link').hidden = isBeryl;
-  el('calcite-control').hidden = calciteLevel.disabled = !shared;
+  el('calcite-control').hidden = calciteLevel.disabled = !shared || withBeryl;
   el('fluorite-control').hidden = fluoriteLevel.disabled = !three;
+  el('beryl-control').hidden = berylLevel.disabled = !withBeryl;
+  el('second-channel').textContent = withBeryl ? 'Beryl' : 'Calcite';
+  el('second-trial').textContent = withBeryl ? 'Beryl alone' : 'Calcite alone';
   el('fluorite-channel').hidden = el('fluorite-channel').disabled = !three;
   el('fluorite-trial').hidden = el('fluorite-trial').disabled = !three;
   if (!three && channel.value === '3') channel.value = '1';
   for (const row of document.querySelectorAll('.fluorite-inventory')) row.hidden = !three;
+  for (const row of document.querySelectorAll('.calcite-inventory')) row.hidden = withBeryl;
+  for (const row of document.querySelectorAll('.beryl-inventory')) row.hidden = !withBeryl;
   el('inventory-values').classList.toggle('three', three);
   salt.min = shared ? '0' : haliteMinimumDissolved;
   el('salt-label').textContent = shared ? 'Dissolved halite' : 'Initial dissolved level';
@@ -2745,7 +2771,7 @@ function renderSharedTrials(results, settings) {
     const card = el('shared-trial-template').content.firstElementChild.cloneNode(true);
     const name = minerals[phase].name;
     card.dataset.mineral = phase;
-    if (i === 1) card.classList.add('cool');
+    if (phase === 'calcite') card.classList.add('cool');
     if (i === 2) card.classList.add('violet');
     card.querySelector('h4').textContent = name;
     card.querySelector('.trial-change').textContent = solidGainChange(alone, shared);
@@ -2775,15 +2801,15 @@ function renderSharedTrials(results, settings) {
 }
 
 function runMatchedTrials(active, trial) {
-  const { halite, calcite, fluorite = 0 } = trial.initial_dissolved_levels;
-  return active.compare_shared_growth(halite, trial.rotation_degrees, trial.preset, calcite, fluorite);
+  const { halite, calcite, beryl, fluorite = 0 } = trial.initial_dissolved_levels;
+  return active.compare_shared_growth(halite, trial.rotation_degrees, trial.preset, calcite ?? beryl, fluorite);
 }
 
 compareShared.addEventListener('click', async () => {
   if (compareShared.disabled) return;
-  const [halite, angle, , experiment, calcite, fluorite] = experimentParameters();
+  const [halite, angle, , experiment, second, fluorite] = experimentParameters();
   const phases = sharedPhases();
-  const dissolved = [halite, calcite, fluorite];
+  const dissolved = [halite, second, fluorite];
   const settings = {
     preset: experiment,
     grid_edge: trialGridEdge,
@@ -2818,7 +2844,8 @@ function applyReplaySettings({ trial, sliceY }) {
   updateMaterial();
   const levels = trial.initial_dissolved_levels;
   salt.value = String(levels.halite);
-  calciteLevel.value = String(levels.calcite);
+  if (haliteBeryl()) berylLevel.value = String(levels.beryl);
+  else calciteLevel.value = String(levels.calcite);
   if (levels.fluorite !== undefined) fluoriteLevel.value = String(levels.fluorite);
   rotation.value = String(trial.rotation_degrees);
   slice.value = String(Math.round(sliceY * 100));

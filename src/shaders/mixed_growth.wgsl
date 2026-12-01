@@ -1,14 +1,14 @@
 struct Cell {
     halite_dissolved: f32,
     halite_solid: f32,
-    calcite_dissolved: f32,
-    calcite_solid: f32,
+    second_dissolved: f32,
+    second_solid: f32,
 }
 
 struct Chamber {
     halite: Model,
-    calcite: Model,
-    attachment: vec4f, // Halite minimum gradient, then padding.
+    second: Model,
+    attachment: vec4f, // Minimum gradients for halite and the second mineral.
 }
 
 @group(0) @binding(0) var<uniform> model: Chamber;
@@ -25,15 +25,15 @@ fn edge() -> u32 { return model.halite.grid.x; }
 fn read_cell(i: u32) -> Cell { return source[i]; }
 
 fn occupied(cell: Cell) -> f32 {
-    return cell.halite_solid + cell.calcite_solid;
+    return cell.halite_solid + cell.second_solid;
 }
 
 fn solid_amounts(cell: Cell) -> vec2f {
-    return vec2f(cell.halite_solid, cell.calcite_solid);
+    return vec2f(cell.halite_solid, cell.second_solid);
 }
 
 fn dissolved_amounts(cell: Cell) -> vec2f {
-    return vec2f(cell.halite_dissolved, cell.calcite_dissolved);
+    return vec2f(cell.halite_dissolved, cell.second_dissolved);
 }
 
 fn liquid_fraction(solid: vec2f) -> f32 {
@@ -42,7 +42,7 @@ fn liquid_fraction(solid: vec2f) -> f32 {
 
 fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: Cell, front: Cell) {
     let dissolved = dissolved_amounts(center);
-    let diffusion = vec2f(model.halite.kinetics.x, model.calcite.kinetics.x);
+    let diffusion = vec2f(model.halite.kinetics.x, model.second.kinetics.x);
     let neighbors = array(west, east, down, up, back, front);
     if (MIXED_TRANSPORT == LIQUID_SHORTCUT &&
         max(max(occupied(west), occupied(east)), max(occupied(down), occupied(up))) == 0.0 &&
@@ -84,16 +84,16 @@ fn update(p: vec3u, center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, 
 }
 
 fn grow(p: vec3u, center: Cell, solids: array<vec2f, 6>, liquid: f32, transported: vec2f, support: vec2f) {
-    let available = max(transported - liquid * vec2f(model.halite.kinetics.y, model.calcite.kinetics.y), vec2f(0.0));
+    let available = max(transported - liquid * vec2f(model.halite.kinetics.y, model.second.kinetics.y), vec2f(0.0));
     let h = requested(model.halite, center.halite_solid,
         array(solids[0].x, solids[1].x, solids[2].x, solids[3].x, solids[4].x, solids[5].x),
         available.x, support.x, model.attachment.x);
-    let c = requested(model.calcite, center.calcite_solid,
+    let other = requested(model.second, center.second_solid,
         array(solids[0].y, solids[1].y, solids[2].y, solids[3].y, solids[4].y, solids[5].y),
-        available.y, support.y, 0.0);
-    let capacity = max(1.0 - (center.halite_solid + center.calcite_solid), 0.0);
-    let attached = attachment_scale(capacity, h + c) * vec2f(h, c);
+        available.y, support.y, model.attachment.y);
+    let capacity = max(1.0 - (center.halite_solid + center.second_solid), 0.0);
+    let attached = attachment_scale(capacity, h + other) * vec2f(h, other);
     destination[index(p)] = Cell(
         transported.x - attached.x, center.halite_solid + attached.x,
-        transported.y - attached.y, center.calcite_solid + attached.y);
+        transported.y - attached.y, center.second_solid + attached.y);
 }

@@ -71,6 +71,18 @@ Deno.test('replay reads the original recipe and sample precision', () => {
   );
 });
 
+Deno.test('halite–beryl profiles keep beryl in the second channel', () => {
+  const doc = fixture();
+  doc.trial.preset = 'halite-beryl';
+  doc.trial.initial_dissolved_levels = { halite: 0.61, beryl: 0.47 };
+  doc.profile.mineral = 'beryl';
+  const profile = parseProfile(JSON.stringify(doc), limits);
+  assert(profile.channel === 2, 'Wrong beryl channel');
+  assert(profile.trial.initial_dissolved_levels.beryl === 0.47, 'Wrong beryl supply');
+  doc.profile.mineral = 'calcite';
+  expectRejection(() => parseProfile(JSON.stringify(doc), limits), 'saved mineral');
+});
+
 Deno.test('replay rejects malformed files and unsupported trial settings', () => {
   expectRejection(() => parseProfile('{broken', limits), 'valid JSON');
   const doc = fixture();

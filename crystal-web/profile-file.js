@@ -11,6 +11,7 @@ const units = {
 const columns = ['distance', 'shared', 'isolated', 'difference'];
 const phases = new Map([
   ['mixed', ['halite', 'calcite']],
+  ['halite-beryl', ['halite', 'beryl']],
   ['chamber', ['halite', 'calcite', 'fluorite']],
 ]);
 

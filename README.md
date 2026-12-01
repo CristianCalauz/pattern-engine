@@ -1,6 +1,6 @@
 # Pattern Engine
 
-Pattern Engine grows halite, calcite, and fluorite in 3D, alone or in a shared chamber, and grows beryl from an isolated seed. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
+Pattern Engine grows halite, calcite, fluorite, and beryl in 3D. Grow them alone, grow halite with calcite and fluorite, or pair halite with beryl. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
@@ -46,6 +46,16 @@ Run the native CPU–GPU and inventory checks from the repository root.
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --beryl --check
+```
+
+### Compare halite and beryl
+
+Select **Halite + beryl** under **Experiment**. Adjust their dissolved supplies independently and select **Compare minerals** to run one shared trial and two isolated controls. Use **Map difference** on a mineral’s card to see where its dissolved field changed, then sample a line to save and replay the comparison. With the default recipe at 64³ after 120 steps, halite gained 9.92% more solid in the shared chamber and beryl gained 2.41% less than in their respective controls. [Open the halite–beryl lab](http://127.0.0.1:8080/?experiment=halite-beryl#lab) · [Trial and GPU measurements](docs/development-log.md#comparing-halite-and-beryl-in-a-shared-chamber)
+
+To repeat the matched trials and GPU timings from the repository root, run
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --competition
 ```
 
 ### Try the portfolio walkthrough
@@ -480,7 +490,7 @@ Select **Halite + calcite** for a gold halite seed and a blue calcite seed in on
 
 Select **Three-mineral chamber** to add violet fluorite. Its six-float voxel stores one dissolved and solid pair per mineral, giving a 24-byte stride. The two-mineral experiment uses a 16-byte stride. Both chambers use the same GPU dispatch and striped face loader. The three-mineral preset uses 75% of the individual attachment rates and damps weak gradients for halite and fluorite. The native `--chamber` benchmark compares the scalar CPU, direct GPU, and tiled GPU over 24 steps using that preset.
 
-Select **Compare minerals** in either shared chamber to run one shared trial and one isolated control per mineral. All trials run for 120 steps at the chosen rotation. An isolated control copies that mineral’s seed from the shared starting field and distributes its original dissolved supply uniformly across the new pore volume. The report gives solid gain and relative inventory drift for both runs. Select **Inspect cutaway** on a mineral’s card, then switch between **Shared trial** and that mineral’s isolated field in the viewer. **Live chamber** returns to the live simulation. The native `--competition` checks use the default dissolved levels and rotation and compare every trial field against the CPU with both GPU kernels.
+Select **Compare minerals** in a shared chamber to run one shared trial and one isolated control per mineral. All trials run for 120 steps at the chosen rotation. An isolated control copies that mineral’s seed from the shared starting field and distributes its original dissolved supply uniformly across the new pore volume. The report gives solid gain and relative inventory drift for both runs. Select **Inspect cutaway** on a mineral’s card, then switch between **Shared trial** and that mineral’s isolated field in the viewer. **Live chamber** returns to the live simulation. The native `--competition` checks use the default dissolved levels and rotation and compare every trial field against the CPU with both GPU kernels.
 
 Select **Map difference** to see the shared dissolved concentration minus the isolated concentration on the same slice. Blue marks lower concentration in the shared trial, amber marks higher, and the dark midpoint is zero. The values use the model’s dimensionless concentration units. Choose a color range of ±0.03, ±0.10, or ±0.30. Values beyond the selected range use the end colors. Changing the mineral, slice, or range redraws the map directly from the stored GPU fields.
 

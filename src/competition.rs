@@ -306,6 +306,11 @@ mod tests {
             .seed([0.85, 0.60])
             .unwrap();
         check(bytemuck::cast_slice::<_, [Cell; 2]>(&mixed));
+        let beryl = mixed::MixedModel::for_pair(64, 18.0, mixed::MixedPair::HaliteBeryl)
+            .unwrap()
+            .seed(mixed::DEFAULT_LEVELS)
+            .unwrap();
+        check(bytemuck::cast_slice::<_, [Cell; 2]>(&beryl));
         let chamber = crate::chamber::ChamberModel::new(49, 41.0)
             .unwrap()
             .seed([0.90, 0.88, 0.0])

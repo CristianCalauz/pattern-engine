@@ -42,7 +42,7 @@ fn tiled_cached(
         support = max(support, solids[j]);
     }
     let dissolved = dissolved_amounts(center);
-    let diffusion = vec2f(model.halite.kinetics.x, model.calcite.kinetics.x);
+    let diffusion = vec2f(model.halite.kinetics.x, model.second.kinetics.x);
     grow(id, center, solids, liquid, dissolved + diffusion * flux, support);
 }
 
@@ -87,6 +87,6 @@ fn tiled_concentrations(
         flux += min(liquid, other_liquid) * (neighbor.level - level);
         support = max(support, neighbor.solid);
     }
-    let diffusion = vec2f(model.halite.kinetics.x, model.calcite.kinetics.x);
+    let diffusion = vec2f(model.halite.kinetics.x, model.second.kinetics.x);
     grow(id, center, solids, liquid, dissolved + diffusion * flux, support);
 }

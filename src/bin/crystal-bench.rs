@@ -17,13 +17,18 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
         return Ok(());
     }
-    let shared = arguments.first().is_some_and(|arg| arg == "--mixed");
+    let mixed_pair = match arguments.first().map(String::as_str) {
+        Some("--mixed") => Some(mixed::MixedPair::HaliteCalcite),
+        Some("--halite-beryl") => Some(mixed::MixedPair::HaliteBeryl),
+        _ => None,
+    };
+    let shared = mixed_pair.is_some();
     let three = arguments.first().is_some_and(|arg| arg == "--chamber");
     if arguments == ["--chamber", "--startup"] {
         return run_chamber_startup().await;
@@ -36,7 +41,7 @@ async fn run() -> Result<(), String> {
         _ => (model::Mineral::Halite, arguments.as_slice()),
     };
     let check = args == ["--check"];
-    let trace = shared && args == ["--trace"];
+    let trace = mixed_pair == Some(mixed::MixedPair::HaliteCalcite) && args == ["--trace"];
     let competition = args == ["--competition"];
     if competition && mineral == model::Mineral::Beryl {
         return Err("Beryl uses a single seed.".into());
@@ -108,8 +113,8 @@ async fn run() -> Result<(), String> {
     );
     if three {
         println!("Minerals Halite + Calcite + Fluorite");
-    } else if shared {
-        println!("Minerals Halite + Calcite");
+    } else if let Some(pair) = mixed_pair {
+        println!("Minerals Halite + {}", pair.second().name());
     } else {
         println!("Mineral {}", mineral.name());
     }
@@ -132,7 +137,7 @@ async fn run() -> Result<(), String> {
         if three {
             return run_chamber_tuning(&gpu, &grids, grown).await;
         }
-        return run_tuning(&gpu, &grids, mineral, shared, grown).await;
+        return run_tuning(&gpu, &grids, mineral, mixed_pair, grown).await;
     }
     if dispatch_padding {
         return run_dispatch_padding(&gpu).await;
@@ -149,7 +154,7 @@ async fn run() -> Result<(), String> {
     };
     if competition {
         if let Some(kernels) = chamber_kernels.as_ref().or(mixed_kernels.as_ref()) {
-            return run_shared_competition(&gpu, kernels, three).await;
+            return run_shared_competition(&gpu, kernels, mixed_pair).await;
         }
         return run_competition(&gpu, mineral).await;
     }
@@ -213,7 +218,7 @@ async fn run() -> Result<(), String> {
             }
             return Ok(());
         }
-        if let Some(kernels) = &mixed_kernels {
+        if let Some((kernels, pair)) = mixed_kernels.as_ref().zip(mixed_pair) {
             let (dense_edge, dense_angle, dense_levels) = mixed::DENSE_CASE;
             let cached = gpu
                 .compile_variants(
@@ -239,15 +244,16 @@ async fn run() -> Result<(), String> {
                 (64, 18.0, 120, mixed::DEFAULT_LEVELS),
                 (64, 18.0, 200, [0.90, 0.90]),
             ] {
-                let model = mixed::MixedModel::new(size, angle)?;
-                let ([direct, tiled], [halite, calcite]) =
+                let model = mixed::MixedModel::for_pair(size, angle, pair)?;
+                let ([direct, tiled], [halite, other]) =
                     mixed::verify(&gpu, model, kernels, levels, steps).await?;
-                let ([raw_cache, concentrations], [halite_cache, calcite_cache]) =
+                let ([raw_cache, concentrations], [halite_cache, other_cache]) =
                     mixed::verify(&gpu, model, &cached, levels, steps).await?;
                 let halite = halite.max(halite_cache);
-                let calcite = calcite.max(calcite_cache);
+                let other = other.max(other_cache);
                 println!(
-                    "{size}³ / {angle}° / {steps} steps: direct {direct:.3e}, tiled {tiled:.3e}, raw cache {raw_cache:.3e}, concentrations {concentrations:.3e}, halite drift {halite:.3e}, calcite drift {calcite:.3e}"
+                    "{size}³ / {angle}° / {steps} steps: direct {direct:.3e}, tiled {tiled:.3e}, raw cache {raw_cache:.3e}, concentrations {concentrations:.3e}, halite drift {halite:.3e}, {} drift {other:.3e}",
+                    pair.second().name()
                 );
             }
             return Ok(());
@@ -283,8 +289,8 @@ async fn run() -> Result<(), String> {
         let start = benchmark::StartingField::Fresh;
         let results = if let Some(kernels) = &chamber_kernels {
             benchmark::run_chamber(&gpu, grid, kernels.each_ref(), start).await?
-        } else if let Some(kernels) = &mixed_kernels {
-            benchmark::run_mixed(&gpu, grid, kernels.each_ref(), start).await?
+        } else if let Some((kernels, pair)) = mixed_kernels.as_ref().zip(mixed_pair) {
+            benchmark::run_mixed(&gpu, grid, kernels.each_ref(), start, pair).await?
         } else {
             benchmark::run(&gpu, grid, mineral, start).await?
         };
@@ -450,14 +456,71 @@ async fn run_competition(
 async fn run_shared_competition(
     gpu: &pattern_engine::gpu::Gpu,
     kernels: &[pattern_engine::gpu::ComputeKernel; 2],
-    three: bool,
+    pair: Option<pattern_engine::mixed::MixedPair>,
 ) -> Result<(), String> {
-    use pattern_engine::{chamber, competition, mixed, model::DEFAULT_TURN};
+    use pattern_engine::{benchmark, chamber, competition, mixed, model::DEFAULT_TURN};
 
     const EDGE: u32 = 64;
     let steps = competition::STEPS;
     println!("{EDGE}³ · {steps} steps · solid material gained on the direct GPU path");
-    if three {
+    if let Some(pair) = pair {
+        let model = mixed::MixedModel::for_pair(EDGE, DEFAULT_TURN, pair)?;
+        let initial = model.seed(mixed::DEFAULT_LEVELS)?;
+        let cells = bytemuck::cast_slice(&initial);
+        let (trials, error) = competition::verify_shared(
+            gpu,
+            kernels,
+            &model,
+            EDGE,
+            cells,
+            competition::audit_mixed,
+            |input| {
+                let mut field: Vec<_> = bytemuck::cast_slice::<_, mixed::MixedCell>(input).to_vec();
+                model.advance(
+                    &mut field,
+                    &mut vec![Default::default(); input.len()],
+                    steps,
+                );
+                field.into_iter().map(bytemuck::cast).collect()
+            },
+        )
+        .await?;
+        print_shared_trials(["Halite", pair.second().name()], &trials, error);
+        if pair == mixed::MixedPair::HaliteBeryl {
+            println!(
+                "Matched {EDGE}³ costs · {} steps from step {} · {} samples per path",
+                benchmark::STEPS,
+                benchmark::GROWN_STEPS,
+                benchmark::SAMPLES,
+            );
+            for (label, input) in ["Shared", "Halite alone", "Beryl alone"]
+                .into_iter()
+                .zip(competition::shared_inputs(cells))
+            {
+                let report = benchmark::run_mixed_field(
+                    gpu,
+                    model,
+                    bytemuck::cast_slice(&input).to_vec(),
+                    kernels.each_ref(),
+                    benchmark::StartingField::Grown,
+                )
+                .await?;
+                for (path, row) in [("direct", report.direct), ("tiled", report.tiled)] {
+                    if !row.valid() {
+                        return Err(format!("{label} {path} timing failed field validation."));
+                    }
+                    let span = row.gpu_ms.zip(row.gpu_span_ms).map_or_else(
+                        || "unavailable".into(),
+                        |(median, (min, max))| format!("{median:.4} ms [{min:.4}–{max:.4}]"),
+                    );
+                    println!(
+                        "{label:12} {path:6} · GPU {span} · wall {:.4} ms [{:.4}–{:.4}] · error {:.2e} · drift {:.2e}",
+                        row.median_ms, row.span_ms.0, row.span_ms.1, row.max_error, row.mass_drift,
+                    );
+                }
+            }
+        }
+    } else {
         let model = chamber::ChamberModel::new(EDGE, DEFAULT_TURN)?;
         let initial = model.seed(chamber::DEFAULT_LEVELS)?;
         let (trials, error) = competition::verify_shared(
@@ -478,43 +541,18 @@ async fn run_shared_competition(
             },
         )
         .await?;
-        print_shared_trials(&trials, error);
-    } else {
-        let model = mixed::MixedModel::new(EDGE, DEFAULT_TURN)?;
-        let initial = model.seed(mixed::DEFAULT_LEVELS)?;
-        let (trials, error) = competition::verify_shared(
-            gpu,
-            kernels,
-            &model,
-            EDGE,
-            bytemuck::cast_slice(&initial),
-            competition::audit_mixed,
-            |input| {
-                let mut field: Vec<_> = bytemuck::cast_slice::<_, mixed::MixedCell>(input).to_vec();
-                model.advance(
-                    &mut field,
-                    &mut vec![Default::default(); input.len()],
-                    steps,
-                );
-                field.into_iter().map(bytemuck::cast).collect()
-            },
-        )
-        .await?;
-        print_shared_trials(&trials, error);
+        print_shared_trials(["Halite", "Calcite", "Fluorite"], &trials, error);
     }
     Ok(())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn print_shared_trials<const N: usize>(
+    names: [&str; N],
     trials: &[[pattern_engine::competition::Trial; N]],
     error: f32,
 ) {
-    for (i, name) in ["Halite", "Calcite", "Fluorite"]
-        .into_iter()
-        .take(N)
-        .enumerate()
-    {
+    for (i, name) in names.into_iter().enumerate() {
         let alone = trials[i + 1][i];
         let shared = trials[0][i];
         let change = if alone.solid_gain > 1e-6 {
@@ -541,13 +579,14 @@ async fn run_tuning(
     gpu: &pattern_engine::gpu::Gpu,
     grids: &[u32],
     mineral: pattern_engine::model::Mineral,
-    shared: bool,
+    mixed_pair: Option<pattern_engine::mixed::MixedPair>,
     grown: bool,
 ) -> Result<(), String> {
     use pattern_engine::{
         benchmark,
         gpu::{BASE_WORKGROUP, Kernel, MixedTransport},
     };
+    let shared = mixed_pair.is_some();
 
     let mut shapes = vec![
         BASE_WORKGROUP,
@@ -625,8 +664,8 @@ async fn run_tuning(
         }
     }
     for &grid in grids {
-        let results = if shared {
-            benchmark::tune_mixed(gpu, grid, &kernels, grown).await?
+        let results = if let Some(pair) = mixed_pair {
+            benchmark::tune_mixed(gpu, grid, &kernels, grown, pair).await?
         } else {
             benchmark::tune(gpu, grid, mineral, &kernels).await?
         };
