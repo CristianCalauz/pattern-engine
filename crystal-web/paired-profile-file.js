@@ -117,6 +117,25 @@ export function parsePairedProfileFile(text) {
   } catch {
     throw new Error('Choose a valid JSON benchmark file.');
   }
+  return validatePairedProfileFile(file);
+}
+
+export function selectPairedProfileReplay(archive) {
+  const run = archive?.format === 'pattern-engine-paired-profile-study' &&
+      archive.schema_version === 1 && Array.isArray(archive.grids)
+    ? archive.grids.find((grid) => grid?.saved_run?.workload?.grid_edge === 64)?.saved_run
+    : undefined;
+  if (
+    run?.workload.step !== 96 || run.workload.seed_layout !== 'near' ||
+    !run.field_sha256 || run.runtime?.adapter?.name !== archive.environment?.adapter ||
+    run.runtime?.adapter?.name !== 'NVIDIA GeForce RTX 5070 Ti'
+  ) {
+    throw new Error('The archive is missing the saved 64³ GeForce field.');
+  }
+  return validatePairedProfileFile(run);
+}
+
+function validatePairedProfileFile(file) {
   if (file?.format !== format || file.schema_version !== schemaVersion) {
     throw new Error('Choose a Pattern Engine paired profile benchmark with schema version 1.');
   }

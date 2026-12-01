@@ -12,7 +12,7 @@ import { createBurstRequestComparison, renderBurstOrderRows, renderBurstPairRows
 import { downloadJson } from './download-json.js';
 import { growthBoundaryEdges } from './growth-workgroups.js';
 import { createProfilePlot } from './line-profile.js';
-import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
+import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile, selectPairedProfileReplay } from './paired-profile-file.js';
 import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, hasPlaybackFrameTrace, hasPlaybackGpuTimestamps, playbackSlicePlan, playbackSliceProtocol, renderPlaybackCaptures, validatePlaybackCapture } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { createPlaybackTimeline } from './playback-timeline.js';
@@ -42,6 +42,9 @@ const pairedProfileComparison = el('paired-profile-comparison');
 const restorePairedProfile = el('restore-paired-profile');
 const clearPairedProfile = el('clear-paired-profile');
 const cancelPairedRestore = el('cancel-paired-restore');
+const profileReplayPanel = el('profile-replay');
+const runProfileReplay = el('run-profile-replay');
+const profileReplayStatus = el('profile-replay-status');
 const compare = el('compare');
 const compareShared = el('compare-shared');
 const trialView = el('trial-view');
@@ -223,6 +226,7 @@ let lab;
 let appliedFieldSettings;
 let completedProfileRun;
 let savedProfileRun;
+let archivedProfileReplay;
 let savedFieldRestore;
 let profileFileReadId = 0;
 let trialGridEdge;
@@ -2269,6 +2273,32 @@ function showSavedPairedProfile() {
   renderPairedProfileComparison(pairedProfileComparison, savedProfileRun, completedProfileRun, comparison);
 }
 
+function setSavedProfileRun(run) {
+  savedProfileRun = run;
+  pairedProfileFileStatus.hidden = true;
+  showRestoreStatus('');
+  showSavedPairedProfile();
+}
+
+async function mountProfileReplay() {
+  if (pageOptions.get('replay') !== 'halite-profiles') return;
+  profileReplayPanel.hidden = false;
+  el('paired-profile-benchmark').open = true;
+  if (location.hash === '#profile-replay') profileReplayPanel.scrollIntoView({ block: 'start', behavior: 'instant' });
+  profileReplayStatus.textContent = 'Loading the saved GeForce run…';
+  const readId = profileFileReadId;
+  try {
+    const response = await fetch(new URL('./paired-profile-study-data.json', import.meta.url));
+    if (!response.ok) throw new Error('Profile archive unavailable.');
+    archivedProfileReplay = selectPairedProfileReplay(await response.json());
+    if (readId === profileFileReadId) setSavedProfileRun(archivedProfileReplay);
+    else updateRestoreControls();
+    profileReplayStatus.textContent = '';
+  } catch {
+    profileReplayStatus.textContent = 'Could not load the saved run. Reload to try again.';
+  }
+}
+
 function fitsRangeControl(input, value, min = input.min) {
   const check = input.cloneNode();
   check.min = min;
@@ -2288,9 +2318,11 @@ function savedFieldRestoreProblem(workload) {
 
 function updateRestoreControls() {
   const restoring = Boolean(savedFieldRestore);
+  const busy = Boolean(activity || playbackCapture || savedFieldRestore);
   const workload = savedProfileRun?.workload;
   const problem = workload && savedFieldRestoreProblem(workload);
-  restorePairedProfile.disabled = !workload || Boolean(activity) || Boolean(playbackCapture) || restoring || Boolean(problem);
+  restorePairedProfile.disabled = !workload || busy || Boolean(problem);
+  runProfileReplay.disabled = !lab || !archivedProfileReplay || busy;
   clearPairedProfile.disabled = loadPairedProfile.disabled = restoring || Boolean(playbackCapture);
   const hint = el('paired-restore-hint');
   const resize = workload && workload.grid_edge !== haliteGridEdge;
@@ -2346,8 +2378,8 @@ async function advanceHalite(active, target, shouldContinue, reportProgress) {
   }
 }
 
-restorePairedProfile.addEventListener('click', async () => {
-  if (restorePairedProfile.disabled) return;
+async function restoreSavedPairedProfile() {
+  if (restorePairedProfile.disabled) return false;
   const workload = savedProfileRun.workload;
   const task = savedFieldRestore = { cancelled: false };
   profileFileReadId++;
@@ -2362,6 +2394,7 @@ restorePairedProfile.addEventListener('click', async () => {
   cancelPairedRestore.disabled = false;
   work.hidden = false;
   showRestoreStatus('Restoring the saved halite field…');
+  let restored = false;
   try {
     await analyze('Restoring field', async active => {
       if (task.cancelled) {
@@ -2373,7 +2406,8 @@ restorePairedProfile.addEventListener('click', async () => {
         progress.value = completed;
         stepLabel.textContent = `${format.format(completed)} / ${target} steps`;
       });
-      showRestoreStatus(stepCount === workload.step
+      restored = stepCount === workload.step;
+      showRestoreStatus(restored
         ? `Restored halite at step ${target}. Run the profile benchmark to compare.`
         : `Restore cancelled. The chamber is paused at step ${format.format(stepCount)}.`);
     });
@@ -2384,7 +2418,10 @@ restorePairedProfile.addEventListener('click', async () => {
     work.hidden = true;
     updateRestoreControls();
   }
-});
+  return restored && !task.cancelled;
+}
+
+restorePairedProfile.addEventListener('click', restoreSavedPairedProfile);
 
 cancelPairedRestore.addEventListener('click', () => {
   if (!savedFieldRestore) return;
@@ -2407,8 +2444,8 @@ runResidentChart.addEventListener('click', async () => {
   }
 });
 
-runProfileBenchmark.addEventListener('click', async () => {
-  if (runProfileBenchmark.disabled) return;
+async function measurePairedProfiles() {
+  if (runProfileBenchmark.disabled) return false;
   const message = el('live-profile-status');
   showRestoreStatus('');
   el('live-profile-results').hidden = true;
@@ -2444,6 +2481,23 @@ runProfileBenchmark.addEventListener('click', async () => {
   } catch (error) {
     message.textContent = `Profile benchmark stopped. ${error}`;
   }
+  return Boolean(completedProfileRun);
+}
+
+runProfileBenchmark.addEventListener('click', measurePairedProfiles);
+
+runProfileReplay.addEventListener('click', async () => {
+  if (runProfileReplay.disabled) return;
+  setSavedProfileRun(archivedProfileReplay);
+  profileReplayStatus.textContent = 'Restoring the archived field…';
+  if (!await restoreSavedPairedProfile()) {
+    profileReplayStatus.textContent = el('paired-restore-status').textContent;
+    return;
+  }
+  profileReplayStatus.textContent = 'Timing both profile paths…';
+  const measured = await measurePairedProfiles();
+  profileReplayStatus.textContent = measured ? '' : el('live-profile-status').textContent || 'The live benchmark is unavailable.';
+  if (measured) el('paired-comparison-title').focus();
 });
 
 downloadProfileBenchmark.addEventListener('click', () => {
@@ -2463,10 +2517,7 @@ pairedProfileFile.addEventListener('change', async () => {
   try {
     const text = await file.text();
     if (readId !== profileFileReadId) return;
-    savedProfileRun = parsePairedProfileFile(text);
-    pairedProfileFileStatus.hidden = true;
-    showRestoreStatus('');
-    showSavedPairedProfile();
+    setSavedProfileRun(parsePairedProfileFile(text));
     pairedProfileComparison.scrollIntoView({ block: 'nearest' });
   } catch (error) {
     if (readId !== profileFileReadId) return;
@@ -2478,10 +2529,7 @@ pairedProfileFile.addEventListener('change', async () => {
 clearPairedProfile.addEventListener('click', () => {
   if (clearPairedProfile.disabled) return;
   profileFileReadId++;
-  savedProfileRun = undefined;
-  pairedProfileFileStatus.hidden = true;
-  showRestoreStatus('');
-  showSavedPairedProfile();
+  setSavedProfileRun(undefined);
   loadPairedProfile.focus();
 });
 
@@ -2886,4 +2934,5 @@ async function start() {
 }
 
 mountBatchReplay();
+mountProfileReplay();
 start();

@@ -1,4 +1,5 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
+import { selectPairedProfileReplay } from './crystal-web/paired-profile-file.js';
 import { parsePlaybackCaptureFile } from './crystal-web/playback-capture.js';
 import { serveAsset } from './serve.js';
 
@@ -9,6 +10,7 @@ if (!chrome || options.length !== Number(live)) {
 }
 
 const study = '/paired-profile-study.html';
+const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
 const replay = 'pattern-engine-halite-archived-8.json';
@@ -243,8 +245,33 @@ async function verifyPreview(origin, send, profile) {
       report.slice_response.requested === 30,
     'The Halite download did not reproduce the archived eight-step run',
   );
+  await navigate(send, origin + study + '#performance');
+  await click('#performance-compute a[href*="replay=halite-profiles"]');
+  await ready(
+    'the saved 64³ profile replay',
+    (expected) =>
+      location.href === expected &&
+      document.querySelector('#paired-profile-benchmark').open &&
+      !document.querySelector('#profile-replay').hidden &&
+      !document.querySelector('#paired-profile-comparison').hidden &&
+      document.querySelector('#paired-comparison-workload').textContent
+        .includes('64³ halite') &&
+      document.querySelector('#paired-comparison-workload').textContent
+        .includes('Step 96') &&
+      document.querySelector('#paired-comparison-saved').textContent.includes(
+        'GeForce RTX 5070 Ti',
+      ),
+    origin + profileReplay,
+  );
+  check(
+    await page(() =>
+      document.querySelector('#run-profile-replay').disabled &&
+      document.documentElement.scrollWidth === innerWidth
+    ),
+    'The profile replay enabled WebGPU or overflowed in the 320 px preview',
+  );
   console.log(
-    'The 320 px preview, gallery and replay downloads, both charts, and fragment scrolling passed.',
+    'The 320 px preview, gallery and replay downloads, both charts, fragment scrolling, and the archived profile replay passed.',
   );
   return links;
 }
@@ -292,6 +319,70 @@ async function verifyLive(origin, send) {
   console.log(
     'Live WebGPU initialized at the seeds and completed Fast direct growth on ' + adapter +
       '.',
+  );
+
+  const archive = JSON.parse(
+    await Deno.readTextFile(file('paired-profile-study-data.json')),
+  );
+  const saved = selectPairedProfileReplay(archive);
+  await navigate(send, origin + profileReplay);
+  await waitForPage(
+    send,
+    'the live profile replay controls',
+    () => !document.querySelector('#run-profile-replay').disabled,
+  );
+  await evaluate(send, () => {
+    document.querySelector('#run-profile-replay').click();
+    document.querySelector('#cancel-paired-restore').click();
+  });
+  await waitForPage(
+    send,
+    'the cancelled restore',
+    () =>
+      document.querySelector('#profile-replay-status').textContent.includes(
+        'cancelled',
+      ) &&
+      !document.querySelector('#run-profile-replay').disabled &&
+      document.querySelector('#live-profile-results').hidden,
+  );
+  await evaluate(
+    send,
+    () => document.querySelector('#run-profile-replay').click(),
+  );
+  const compared = await waitForPage(
+    send,
+    'the profile timings and field comparison',
+    () => {
+      const status =
+        document.querySelector('#profile-replay-status').textContent;
+      if (/stopped\./i.test(status)) throw new Error(status);
+      const comparison = document.querySelector(
+        '#paired-comparison-fingerprint',
+      );
+      if (
+        comparison.hidden ||
+        document.querySelector('#live-profile-results').hidden
+      ) return null;
+      return {
+        fingerprint:
+          document.querySelector('#live-profile-fingerprint code').textContent,
+        match: comparison.dataset.match,
+        step: document.querySelector('#step').value,
+        summary: document.querySelector('#live-profile-status').textContent,
+      };
+    },
+  );
+  check(
+    /^[0-9a-f]{64}$/.test(compared.fingerprint) &&
+      compared.match === String(compared.fingerprint === saved.field_sha256) &&
+      compared.step === '96' &&
+      compared.summary.includes('64 counts matched exactly') &&
+      compared.summary.includes('65 flow totals passed scalar validation'),
+    'The live profile replay did not validate step 96 and compare its field fingerprint',
+  );
+  console.log(
+    'The live profile replay cancelled, retried, and benchmarked the 64³ field with fingerprint match ' +
+      compared.match + '.',
   );
 }
 

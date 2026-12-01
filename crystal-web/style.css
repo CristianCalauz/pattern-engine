@@ -391,7 +391,8 @@ h1 em { color: var(--amber); }
 .live-profile-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .live-profile-header h3 { color: var(--ink); font-size: 1rem; }
 .live-profile-header p, #live-profile-status, #live-profile-field { font-size: 0.875rem; }
-#live-profile-status:empty { display: none; }
+#profile-replay .live-profile-actions { align-items: center; column-gap: 14px; }
+#profile-replay-status:empty, #live-profile-status:empty { display: none; }
 #live-profile-results { display: grid; gap: 6px; }
 #live-profile-fingerprint code { overflow-wrap: anywhere; color: var(--ink); font-family: var(--mono); }
 .live-profile-timings { display: grid; gap: 6px; margin: 7px 0 0; font-size: 0.875rem; }

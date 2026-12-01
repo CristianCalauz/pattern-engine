@@ -480,6 +480,17 @@
           <details id="paired-profile-benchmark" class="attachment-benchmark paired-profile-benchmark">
             <summary id="paired-profile-benchmark-title">Paired profile benchmark</summary>
             <div class="attachment-benchmark-body">
+              <section class="live-profile-benchmark" id="profile-replay" aria-labelledby="profile-replay-title" hidden>
+                <div class="live-profile-header">
+                  <h3 id="profile-replay-title">Replay the 64³ halite benchmark</h3>
+                </div>
+                <p>Restore the step-96 field and time the separate and fused profile passes. The results compare your field fingerprint with the saved GeForce run.</p>
+                <div class="live-profile-actions">
+                  <button id="run-profile-replay" class="primary" type="button" disabled>Restore and benchmark</button>
+                  <a href="./paired-profile-study.html#results">See archived timings</a>
+                </div>
+                <p id="profile-replay-status" class="attachment-timing-note" role="status"></p>
+              </section>
               <section class="live-profile-benchmark" aria-labelledby="live-profile-title">
                 <div class="live-profile-header">
                   <div>
@@ -523,7 +534,7 @@
                 <p id="paired-profile-file-status" role="status" hidden></p>
                 <section id="paired-profile-comparison" aria-labelledby="paired-comparison-title" hidden>
                   <div class="live-profile-header">
-                    <h4 id="paired-comparison-title">Saved run comparison</h4>
+                    <h4 id="paired-comparison-title" tabindex="-1">Saved run comparison</h4>
                     <div class="live-profile-actions">
                       <button id="restore-paired-profile" type="button" disabled>Restore saved field</button>
                       <button id="clear-paired-profile" type="button">Clear comparison</button>

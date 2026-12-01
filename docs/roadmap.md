@@ -254,6 +254,8 @@ In the matched Radeon campaign, the second same-shader run completed less growth
 
 The case study opens with measured voxel-read sharing and Adaptive playback results. Each example links to its detailed comparison and lab reproduction path. The GeForce recipe reproduced its saved voxel fingerprint through the live profile benchmark. [Performance summary](development-log.md#opening-the-case-study-with-verified-performance-results)
 
-Next, add a guided 64³ profiling benchmark from the performance summary. Use the archived GeForce recipe to let visitors restore the field, measure both implementations on their GPU, and see the field fingerprint comparison directly in the lab.
+The performance summary now opens a guided 64³ profiling benchmark. One action restores the archived field and times both paths. The live replay reproduced the saved fingerprint and checked scalar counts and signed flow. [Guided 64³ benchmark](development-log.md#replaying-the-paired-profile-benchmark-from-the-case-study)
+
+Next, link the performance summary from the main lab walkthrough. Verify the full visitor path through the shared chamber, growth gallery, performance summary, and both guided replays using a fresh local browser build.
 
 Deployment is deferred during local development.
