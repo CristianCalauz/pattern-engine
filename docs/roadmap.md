@@ -160,6 +160,8 @@ The browser keeps the three direct growth pipelines ready for live growth and tr
 
 The Chrome benchmark records host preparation and GPU execution for paired first and repeat requests on the same pre-grown 65³ workload. The case study shows the three shader models on GeForce and Radeon and links to all raw results. [Browser pipeline preparation](development-log.md#measuring-first-and-repeat-pipeline-preparation-in-chrome)
 
-**Show pipeline preparation in live benchmark results.** Report when the browser compiled or reused a tiled pipeline and keep the preparation time outside the solver timing chart.
+Live benchmark cards show whether each grid’s run built or reused the tiled pipeline and how long preparation took on the host. Downloads carry the same evidence while preserving version 1 solver comparison. [Live pipeline preparation](development-log.md#showing-pipeline-preparation-in-the-live-benchmark)
+
+**Validate the split chamber dispatch in WebGPU.** Bring the native tiled-interior and direct-boundary comparison to Chrome and check field coverage and output against the existing browser kernels.
 
 Deployment is deferred during local development.

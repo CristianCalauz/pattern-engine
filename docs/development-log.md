@@ -1947,3 +1947,11 @@ Chrome 158 ran three fresh sessions per adapter with detailed GPU timestamps ena
 First-request cells show the median of three sessions. All 18 repeat lookups reused the tiled pipeline and registered below the browser clock resolution. For the three-mineral repeat, the median tiled GPU pass for 24 steps took 0.353 ms on GeForce and 34.34 ms on Radeon. All 36 benchmark requests passed scalar and inventory validation. The archive records first and repeat GPU results and the raw host timings for both adapters.
 
 Chrome matched both adapter tables to the archive and verified the keyboard link, report download, and 320-pixel layout with WebGPU disabled. The original boundary runner and live 63³–65³ sweep passed with the rebuilt WebAssembly package. All 18 Rust and 87 Deno tests passed.
+
+### Showing pipeline preparation in the live benchmark
+
+The single-run and sweep controls now use the same instrumented WebAssembly benchmark as the Chrome runner. Both the selected result and each grid in the scaling view show the host preparation time and whether the tiled pipeline was built or reused. A zero-duration lookup displays **Below timer resolution**. The solver charts use the existing sample medians and ranges. [Live boundary benchmark](http://127.0.0.1:8080/?benchmark=boundary#benchmark)
+
+Each measured grid in a downloaded benchmark can carry a `tiled_pipeline_preparation` record with raw elapsed milliseconds and a reuse flag. The version 1 reader accepts older files with the field absent and checks that any supplied elapsed time is finite and nonnegative. Saved-versus-local solver comparisons use the original timing scopes.
+
+The live 63³–65³ sweep on the RTX 5070 Ti displayed one build and two reuses, with the same state in the download. Chrome also verified a repeat, comparison against a version 1 report without setup records, and the 320-pixel layout. Single runs on Radeon showed halite building its pipeline, calcite reusing it, and the two-mineral chamber building its own pipeline. A simulated failed validation and a stopped sweep kept each earlier result with its corresponding setup time. All 18 Rust and 88 Deno tests passed.

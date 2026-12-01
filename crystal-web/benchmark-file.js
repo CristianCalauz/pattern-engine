@@ -71,6 +71,7 @@ export function createBenchmarkFile({
       voxel_updates_per_sample: grid.workload,
       measured_at: grid.measuredAt,
       validation_passed: grid.results.every((result) => result.valid),
+      ...(grid.pipeline && { tiled_pipeline_preparation: grid.pipeline }),
       measurements: grid.results.map((result, i) => ({
         implementation: benchmarkPaths[i].id,
         workgroup: grid.workgroups[i],
@@ -182,6 +183,17 @@ export function parseBenchmarkFile(text) {
   ) {
     throw new Error(
       'The file contains incomplete grid measurements or invalid timing ranges.',
+    );
+  }
+  if (
+    grids.some(({ tiled_pipeline_preparation: pipeline }) =>
+      pipeline !== undefined &&
+      (!nonnegative(pipeline?.host_time_ms) ||
+        typeof pipeline?.reused !== 'boolean')
+    )
+  ) {
+    throw new Error(
+      'The file contains invalid tiled pipeline preparation timings.',
     );
   }
   return data;

@@ -2,6 +2,20 @@ import { growthDispatch } from './growth-workgroups.js';
 
 const tick = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 
+export function renderPipelinePreparation(record, pipeline) {
+  record.hidden = !pipeline;
+  if (!pipeline) return;
+  const { host_time_ms: ms, reused } = pipeline;
+  const elapsed = ms === 0
+    ? 'Below timer resolution'
+    : ms < 0.001
+    ? '<0.001 ms'
+    : `${tick.format(ms)} ms`;
+  record.querySelector('dd').textContent = `${
+    reused ? 'Reused' : 'Built'
+  } · ${elapsed}`;
+}
+
 function axisLimit(largest) {
   const scale = 10 ** Math.floor(Math.log10(largest));
   return Math.max(largest, Math.ceil(largest / scale) * scale);
@@ -50,7 +64,8 @@ export function createScalingChart(section, labels) {
     );
     const percent = (value) => `${100 * value / limit}%`;
 
-    const cards = reports.map(({ size, workload, results }, index) => {
+    const cards = reports.map((report, index) => {
+      const { size, workload, results, pipeline } = report;
       const card = gridTemplate.content.firstElementChild.cloneNode(true);
       card.querySelector('h4').textContent = `${size}³ grid`;
       card.querySelector('.scaling-workload').textContent = `${
@@ -64,6 +79,10 @@ export function createScalingChart(section, labels) {
         } loads/update`;
         tile.hidden = false;
       }
+      renderPipelinePreparation(
+        card.querySelector('.bench-pipeline'),
+        pipeline,
+      );
       const axis = card.querySelector('.scaling-axis');
       const series = card.querySelector('.scaling-series');
       const empty = card.querySelector('.scaling-empty');

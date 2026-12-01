@@ -131,6 +131,54 @@ Deno.test('benchmark files preserve timing precision and distinguish missing sam
   );
 });
 
+Deno.test('optional tiled pipeline timings round-trip without changing solver comparisons', () => {
+  const existing = benchmark();
+  const grid = input.grids[1];
+  const build = { host_time_ms: 97.4123456789, reused: false };
+  const reuse = { host_time_ms: 0, reused: true };
+  const withPipeline = createBenchmarkFile({
+    ...input,
+    grids: [
+      {
+        ...grid,
+        results: [grid.results[0], grid.results[1], common],
+        pipeline: build,
+      },
+      { ...grid, size: 96, workload: 96 ** 3 * 24, pipeline: reuse },
+    ],
+  });
+  const [built, reused] =
+    parseBenchmarkFile(JSON.stringify(withPipeline)).grids;
+  assert(
+    built.tiled_pipeline_preparation.host_time_ms === build.host_time_ms &&
+      built.tiled_pipeline_preparation.reused === false &&
+      reused.tiled_pipeline_preparation.host_time_ms === 0 &&
+      reused.tiled_pipeline_preparation.reused === true &&
+      !Object.hasOwn(existing.grids[0], 'tiled_pipeline_preparation'),
+    'Pipeline creation, reuse and absent records should remain distinct',
+  );
+  const [comparable] = compareBenchmarkFiles(existing, withPipeline).grids;
+  assert(
+    comparable.rows.every((row) => row.wall.change === 0),
+    'Setup entered the solver comparison',
+  );
+
+  for (
+    const invalid of [
+      null,
+      { host_time_ms: -1, reused: false },
+      { host_time_ms: '4', reused: true },
+      { host_time_ms: 0, reused: 'true' },
+    ]
+  ) {
+    built.tiled_pipeline_preparation = invalid;
+    expectBadFile(
+      JSON.stringify({ ...withPipeline, grids: [built, reused] }),
+      'pipeline preparation',
+    );
+  }
+});
+
 Deno.test('benchmark import accepts the saved schema and validates ranges, grids, and status', () => {
   const valid = createBenchmarkFile(input);
   const parsed = parseBenchmarkFile(JSON.stringify(valid));

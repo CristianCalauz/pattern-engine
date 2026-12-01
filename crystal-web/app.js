@@ -4,7 +4,7 @@ import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment
 import { batchReplayRuns, loadBatchReplay, renderBatchReplay } from './batch-replay.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
-import { createScalingChart } from './benchmark-scaling.js';
+import { createScalingChart, renderPipelinePreparation } from './benchmark-scaling.js';
 import { burstComparisonFileLimit, burstComparisonFormat, createBurstComparisonFile, readBurstComparisonFile } from './burst-comparison-file.js';
 import { burstPlaybackSetupMatches, compareBurstOrders } from './burst-paired-metrics.js';
 import { createBurstRequestComparison, renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
@@ -1976,6 +1976,7 @@ function benchmarkGrids(experiment, field, edges = benchmarkGridSets[benchmarkGr
       size,
       workload: size ** 3 * benchmarkProtocol.steps,
       results: measurement?.samples,
+      pipeline: measurement?.pipeline,
       measuredAt: measurement?.measuredAt,
       workgroups: report?.workgroups,
     };
@@ -2015,12 +2016,13 @@ function renderBenchmarkSelection() {
   return report;
 }
 
-function reportCard(field, results, workload, longest, workgroups) {
+function reportCard(field, { samples: results, pipeline }, workload, longest, workgroups) {
   const card = el('bench-report-template').content.firstElementChild.cloneNode(true);
   card.dataset.field = field;
   card.querySelector('h4').textContent = benchmarkFields[field];
   card.querySelector('.bench-step').textContent = `Step ${field === 'grown' ? benchmarkProtocol.grown_steps : 0}`;
   const list = card.querySelector('.rows');
+  renderPipelinePreparation(card.querySelector('.bench-pipeline'), pipeline);
   for (const [i, result] of results.entries()) {
     const row = document.createElement('div');
     row.className = 'row';
@@ -2056,7 +2058,7 @@ function renderBenchmark({ size, fields, workgroups }) {
   const longest = Math.max(...Object.values(fields).flatMap(({ samples }) => samples.map(result => result.median_ms)));
   const cards = Object.keys(benchmarkFields)
     .filter(field => fields[field])
-    .map(field => reportCard(field, fields[field].samples, workload, longest, workgroups));
+    .map(field => reportCard(field, fields[field], workload, longest, workgroups));
   el('workload').textContent = `${format.format(workload)} voxel updates per sample`;
   el('bench-reports').replaceChildren(...cards);
   el('results').hidden = false;
@@ -2084,14 +2086,24 @@ async function analyze(label, work) {
 }
 
 async function measureBenchmark(active, size, experiment, field) {
-  const results = await active.benchmark(size, experiment, field === 'grown');
+  const report = await active.benchmark_with_pipeline_timing(size, experiment, field === 'grown');
+  const results = report.measurements();
   try {
-    return results.map(result => {
+    const samples = results.map(result => {
       const { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid } = result;
       return { median_ms, min_ms, max_ms, pass_ms, min_pass_ms, max_pass_ms, max_error, salt_drift, valid };
     });
+    return {
+      samples,
+      pipeline: {
+        host_time_ms: report.tiled_preparation_ms,
+        reused: report.tiled_pipeline_reused,
+      },
+      measuredAt: new Date().toISOString(),
+    };
   } finally {
     results.forEach(result => result.free());
+    report.free();
   }
 }
 
@@ -2347,14 +2359,14 @@ clearPairedProfile.addEventListener('click', () => {
   loadPairedProfile.focus();
 });
 
-function cacheBenchmark(active, size, experiment, field, samples) {
+function cacheBenchmark(active, size, experiment, field, measurement) {
   const key = `${experiment}/${size}`;
   const report = benchmarkReports.get(key) ?? {
     size,
     fields: {},
     workgroups: [null, active.direct_workgroup(), active.tiled_workgroup()],
   };
-  report.fields[field] = { samples, measuredAt: new Date().toISOString() };
+  report.fields[field] = measurement;
   report.lastMeasured = benchmarkFields[field];
   benchmarkReports.set(key, report);
   showSavedBenchmark();
@@ -2371,8 +2383,8 @@ run.addEventListener('click', async () => {
     : `Measuring the fresh field on ${size}³ voxels…`;
   try {
     await analyze('Measuring solver', async active => {
-      const samples = await measureBenchmark(active, size, experiment, field);
-      cacheBenchmark(active, size, experiment, field, samples);
+      const measurement = await measureBenchmark(active, size, experiment, field);
+      cacheBenchmark(active, size, experiment, field, measurement);
       showBenchmark();
     });
   } catch (error) {
@@ -2398,9 +2410,9 @@ runSweep.addEventListener('click', async () => {
       for (const [i, size] of sizes.entries()) {
         current = size;
         benchStatus.textContent = `${workload} · ${measuring} ${size}³ (${i + 1} of ${sizes.length})…`;
-        const samples = await measureBenchmark(active, size, experiment, field);
-        if (samples.every(result => result.valid)) {
-          cacheBenchmark(active, size, experiment, field, samples);
+        const measurement = await measureBenchmark(active, size, experiment, field);
+        if (measurement.samples.every(result => result.valid)) {
+          cacheBenchmark(active, size, experiment, field, measurement);
           validated += 1;
           renderBenchmarkSelection();
         } else {
