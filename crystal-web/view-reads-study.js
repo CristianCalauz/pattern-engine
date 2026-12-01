@@ -14,6 +14,7 @@ export const fixedShadingModes = [
   ...shadingCornerModes,
   'shading-corners-fixed',
 ];
+export const refinementCacheModes = ['refinement-cache'];
 export const viewReadSteps = [0, 96, 240];
 export const viewReadWorkload = {
   ...chamberPassWorkload,
@@ -192,6 +193,7 @@ export function summarizeViewReads(archive) {
       vertexCameraModes,
       shadingCornerModes,
       fixedShadingModes,
+      refinementCacheModes,
     ]
       .some((expected) =>
         Array.isArray(modes) && modes.length === expected.length &&

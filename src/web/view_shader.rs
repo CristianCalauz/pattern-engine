@@ -3,6 +3,10 @@ use wasm_bindgen::JsValue;
 
 use super::{VIEW_FIELD_SHADER, VIEW_SHADER, js};
 
+pub(super) const REFINEMENT_CACHE_SHADER: &str =
+    include_str!("../shaders/view_refinement_cache.wgsl");
+pub(super) const REFINEMENT_START: &str = "            var near = max(start, t - delta);";
+
 #[derive(Clone, Copy)]
 pub(super) enum ViewShader {
     Original,
@@ -13,6 +17,7 @@ pub(super) enum ViewShader {
     VertexCamera,
     ShadingCorners,
     ShadingCornersFixed,
+    RefinementCache,
 }
 
 type ViewUniforms = [f32; 12];
@@ -29,8 +34,9 @@ impl ViewShader {
             "vertex-camera" => Ok(Self::VertexCamera),
             "shading-corners" => Ok(Self::ShadingCorners),
             "shading-corners-fixed" => Ok(Self::ShadingCornersFixed),
+            "refinement-cache" => Ok(Self::RefinementCache),
             _ => Err(js(
-                "Expected original, nearest, trilinear, indexed, camera-basis, vertex-camera, shading-corners, or shading-corners-fixed view shader.",
+                "Expected original, nearest, trilinear, indexed, camera-basis, vertex-camera, shading-corners, shading-corners-fixed, or refinement-cache view shader.",
             )),
         }
     }
@@ -75,6 +81,7 @@ impl ViewShader {
             Self::ShadingCorners | Self::ShadingCornersFixed => Cow::Owned(shading_corner_source(
                 matches!(self, Self::ShadingCornersFixed),
             )?),
+            Self::RefinementCache => Cow::Owned(refinement_cache_source()?),
         };
         Ok(format!("{VIEW_FIELD_SHADER}\n{view}"))
     }
@@ -111,6 +118,21 @@ impl ViewShader {
             queue.write_buffer(buffer, 0, bytemuck::cast_slice(uniforms));
         }
     }
+}
+
+fn refinement_cache_source() -> Result<String, JsValue> {
+    const HIT: &str =
+        "            return vec4f(shade(camera + direction * (0.5 * (near + far)), direction), 1);";
+    let (march, refinement) = VIEW_SHADER
+        .split_once(REFINEMENT_START)
+        .ok_or_else(|| js("Could not locate the hit-refinement loop."))?;
+    let (_, remainder) = refinement
+        .split_once(HIT)
+        .ok_or_else(|| js("Could not locate the refined surface sample."))?;
+    Ok(format!(
+        "{REFINEMENT_CACHE_SHADER}\n{march}            let refined = refine_cached(camera, direction, max(start, t - delta), t);\n\
+         return vec4f(shade(camera + direction * refined, direction), 1);{remainder}"
+    ))
 }
 
 fn shading_corner_source(fixed: bool) -> Result<String, JsValue> {

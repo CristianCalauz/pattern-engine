@@ -11,11 +11,15 @@ const captureOrder = (method, encoding) =>
 
 export const trilinearEncoding = 'deflate-packed-u32-le';
 export const shadingFootprintEncoding = 'deflate-shading-footprint-u32-le';
+export const refinementFootprintEncoding =
+  'deflate-refinement-footprint-u32-le';
 export const rayMarchCaptureOrder = () => captureOrder('capture_ray_march');
 export const trilinearCaptureOrder = () =>
   captureOrder('capture_ray_march_breakdown', trilinearEncoding);
 export const shadingFootprintCaptureOrder = () =>
   captureOrder('capture_shading_footprint', shadingFootprintEncoding);
+export const refinementFootprintCaptureOrder = () =>
+  captureOrder('capture_refinement_footprint', refinementFootprintEncoding);
 
 export async function captureRayMarch(
   { lab, recipe, workload, order, advance },
@@ -135,6 +139,19 @@ export async function decodeShadingFootprint(packed, pixels) {
     requests[pixel] = loaded;
   }
   return { distinct, requests };
+}
+
+export async function decodeRefinementFootprint(packed, pixels) {
+  const data = await inflateCounts(packed, pixels * 4);
+  const words = new Uint8Array(pixels);
+  for (let pixel = 0; pixel < pixels; pixel++) {
+    const word = data.getUint32(pixel * 4, true);
+    if (word > 15 || word === 8) {
+      throw new Error('Invalid refinement footprint in a captured ray.');
+    }
+    words[pixel] = word;
+  }
+  return words;
 }
 
 export const rayMarchMetrics = [

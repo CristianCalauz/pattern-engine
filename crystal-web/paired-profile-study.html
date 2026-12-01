@@ -962,6 +962,26 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
           </div>
           <a class="study-link" href="./shading-corners-fixed-data.json" download>Download the matched timing pairs <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./shading-corners-data.json" download>Download the footprint totals and earlier loop timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#refinement-cache">See corner reuse in hit refinement <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="refinement-cache" aria-labelledby="refinement-cache-title">
+          <h4 id="refinement-cache-title">Reusing voxel corners during hit refinement</h4>
+          <p>The seven refinement steps narrow the hit interval. When successive samples use the same interpolation cell, the shader can keep the eight corners and apply the next point’s weights.</p>
+          <p id="refinement-cache-status" class="study-chart-note" role="status">Loading the refinement comparison…</p>
+          <div id="refinement-cache-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="refinement-cache-adapter">WebGPU adapter <select id="refinement-cache-adapter"></select></label>
+              <label for="refinement-cache-step">Growth stage <select id="refinement-cache-step"></select></label>
+              <label for="refinement-cache-view">View <select id="refinement-cache-view"><option value="all">All saved views</option></select></label>
+            </div>
+            <p id="refinement-cache-reads" class="study-chart-note"></p>
+            <div id="refinement-cache-chart" role="group" aria-label="GPU draw time with original and cached refinement"></div>
+            <p id="refinement-cache-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="refinement-cache-hits" class="study-chart-note"></p>
+            <p id="refinement-cache-pixels" class="study-chart-note"></p>
+            <p class="study-chart-note">The diagnostic compares both refinements from the same hit interval. Draw timings come from four separate paired sessions at 960 × 672.</p>
+          </div>
+          <a class="study-link" href="./refinement-cache-data.json" download>Download the reuse counts and paired timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

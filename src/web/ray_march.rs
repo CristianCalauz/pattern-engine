@@ -4,6 +4,7 @@ use wasm_bindgen::JsValue;
 
 use crate::gpu::{self, Field, Gpu};
 
+use super::view_shader::{REFINEMENT_CACHE_SHADER, REFINEMENT_START};
 use super::{VIEW_FIELD_SHADER, VIEW_SHADER, js, view_pipeline, view_uniforms, volume_binding};
 
 pub(super) const COARSE_MASK: u32 = (1 << 9) - 1;
@@ -12,6 +13,7 @@ pub(super) const COARSE_MASK: u32 = (1 << 9) - 1;
 pub(super) enum RayMarchMode {
     Samples,
     ShadingFootprint,
+    RefinementFootprint,
 }
 
 pub(super) struct RayMarchDiagnostic {
@@ -53,6 +55,17 @@ fn diagnostic_shader(mode: RayMarchMode) -> Result<String, JsValue> {
     let body = match mode {
         RayMarchMode::Samples => Cow::Owned(count_sample_sites(body)?),
         RayMarchMode::ShadingFootprint => Cow::Borrowed(body),
+        RayMarchMode::RefinementFootprint => {
+            const SAMPLE: &str = "sample_field(camera + direction * mid)";
+            if body.matches(REFINEMENT_START).count() != 1 || body.matches(SAMPLE).count() != 1 {
+                return Err(js("Could not locate the refinement sample."));
+            }
+            Cow::Owned(body.replace(REFINEMENT_START, &format!(
+                "{REFINEMENT_START}\n            var previous_refinement_cell = vec3i(0);"
+            )).replace(
+                SAMPLE, "measure_refinement_sample(camera + direction * mid, j, &previous_refinement_cell, &sample_count)",
+            ))
+        }
     };
     let helpers = match mode {
         RayMarchMode::Samples => {
@@ -60,9 +73,17 @@ fn diagnostic_shader(mode: RayMarchMode) -> Result<String, JsValue> {
             *count += 1u << shift;\n    return sample_field(p);\n}"
         }
         RayMarchMode::ShadingFootprint => include_str!("../shaders/view_shading_footprint.wgsl"),
+        RayMarchMode::RefinementFootprint => {
+            include_str!("../shaders/view_refinement_footprint.wgsl")
+        }
+    };
+    let cache = if mode == RayMarchMode::RefinementFootprint {
+        REFINEMENT_CACHE_SHADER
+    } else {
+        ""
     };
     let mut source = format!(
-        "{VIEW_FIELD_SHADER}\n{prelude}\n{helpers}\n\
+        "{VIEW_FIELD_SHADER}\n{prelude}\n{cache}\n{helpers}\n\
          @fragment fn count_ray_samples(@builtin(position) pixel: vec4f) -> @location(0) u32 {{\n    var sample_count = 0u;\n"
     );
     for line in body.lines() {
@@ -85,6 +106,13 @@ fn diagnostic_shader(mode: RayMarchMode) -> Result<String, JsValue> {
                             .strip_suffix(", direction), 1)")
                             .ok_or_else(|| js("Could not locate the refined hit position."))?;
                         source.push_str(&format!("return shading_footprint({p});"));
+                    } else {
+                        source.push_str("return 0u;");
+                    }
+                }
+                RayMarchMode::RefinementFootprint => {
+                    if hit.is_some() {
+                        source.push_str("return refinement_footprint(camera, direction, max(start, t - delta), t, 0.5 * (near + far), sample_count);");
                     } else {
                         source.push_str("return 0u;");
                     }

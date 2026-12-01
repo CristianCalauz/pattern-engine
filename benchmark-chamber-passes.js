@@ -34,6 +34,8 @@ import {
 import {
   captureRayMarch,
   rayMarchCaptureOrder,
+  refinementFootprintCaptureOrder,
+  refinementFootprintEncoding,
   shadingFootprintCaptureOrder,
   shadingFootprintEncoding,
   trilinearCaptureOrder,
@@ -46,6 +48,7 @@ import {
   fixedShadingModes,
   indexedViewReadModes,
   measureViewReads,
+  refinementCacheModes,
   scoreViewReads,
   shadingCornerModes,
   vertexCameraModes,
@@ -118,6 +121,12 @@ const comparisonModes = {
     measure: measureViewReads,
     score: (run) => scoreViewReads(run, fixedShadingModes),
   },
+  '--refinement-cache': {
+    order: (repeat) => viewReadCases(repeat, refinementCacheModes),
+    workload: viewReadWorkload,
+    measure: measureViewReads,
+    score: (run) => scoreViewReads(run, refinementCacheModes),
+  },
   '--ray-march': {
     order: rayMarchCaptureOrder,
     workload: viewReadWorkload,
@@ -153,6 +162,20 @@ const comparisonModes = {
     },
     timestamps: false,
   },
+  '--refinement-footprint': {
+    order: refinementFootprintCaptureOrder,
+    workload: viewReadWorkload,
+    measure: captureRayMarch,
+    score: (run) => {
+      if (run.encoding !== refinementFootprintEncoding) {
+        throw new Error(
+          'The diagnostic did not return a packed refinement footprint.',
+        );
+      }
+      return validateRayMarchRun(run);
+    },
+    timestamps: false,
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -166,7 +189,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera | --ray-march | --trilinear-samples | --shading-corners | --shading-corners=fixed | --shading-footprint]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera | --ray-march | --trilinear-samples | --shading-corners | --shading-corners=fixed | --shading-footprint | --refinement-cache | --refinement-footprint]',
   );
 }
 const flags = [

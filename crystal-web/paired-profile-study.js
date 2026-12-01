@@ -15,7 +15,7 @@ import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
-import { fixedShadingModes, indexedViewReadModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
+import { fixedShadingModes, indexedViewReadModes, refinementCacheModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
 import { summarizeViewReadReplay } from './view-reads-live.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
@@ -1544,6 +1544,80 @@ async function showShadingCorners() {
   field('results').hidden = false;
 }
 
+async function showRefinementCache() {
+  const archive = await loadReports('refinement-cache-data.json');
+  summarizeViewReads(archive);
+  const { adapters } = archive;
+  const { viewport_px: [width, height], views, camera } = viewReadWorkload;
+  if (archive.modes?.join() !== refinementCacheModes.join() ||
+      adapters.some(({ footprint }) => footprint?.length !== viewReadSteps.length ||
+        footprint.some((stage, index) => stage.step !== viewReadSteps[index] || stage.views?.length !== views.length ||
+          stage.views.some((row, view) => {
+            const bins = row.reuse_histogram;
+            if (row.view !== view || bins?.length !== 7 ||
+                bins.some(count => !Number.isInteger(count) || count < 0)) return true;
+            const hits = bins.reduce((sum, count) => sum + count, 0);
+            return hits > width * height || !Number.isInteger(row.changed_hits) ||
+              row.changed_hits < 0 || row.changed_hits > hits;
+          })))) {
+    throw new Error('Invalid hit-refinement archive.');
+  }
+  const field = name => el(`refinement-cache-${name}`);
+  const adapter = field('adapter');
+  const step = field('step');
+  const view = field('view');
+  const number = new Intl.NumberFormat('en');
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
+  const delta = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 4 });
+  for (const { id, label } of adapters) adapter.add(new Option(label, id));
+  for (const value of viewReadSteps) step.add(new Option(value === 0 ? 'Seeds' : `Step ${value}`, value));
+  for (const [index, settings] of views.entries()) view.add(new Option(chamberViewLabel(settings, camera), index));
+  step.value = '240';
+  view.value = String(views.findIndex(({ channel }) => channel === 0));
+  const update = () => {
+    const { repeats, footprint } = adapters[adapter.selectedIndex];
+    const stage = Number(step.value);
+    const selected = row => view.value === 'all' || row.view === Number(view.value);
+    const frames = repeats.map(run => run.measurements.find(row => row.step === stage).frames.filter(selected));
+    const hitsByView = footprint.find(row => row.step === stage).views.filter(selected);
+    const histogram = Array.from({ length: 7 }, (_, bin) =>
+      hitsByView.reduce((total, row) => total + row.reuse_histogram[bin], 0)
+    );
+    const hits = histogram.reduce((total, count) => total + count, 0);
+    const transitions = hits * 6;
+    const reused = histogram.reduce((total, count, bin) => total + count * bin, 0);
+    field('reads').textContent = hits
+      ? `${number.format(reused)} of ${number.format(transitions)} sample transitions stayed in the same cell (${percent.format(reused / transitions)}). The cache models ${(8 * (7 - reused / hits)).toFixed(2)} corner requests per refined hit, down from 56.`
+      : 'The selected views have no refined hits at this stage.';
+    const rows = [
+      { label: 'Original', series: 'study-control', key: 'original_ms' },
+      { label: 'Cached corners', series: 'study-fused', key: 'candidate_ms' },
+    ].map(({ label, series, key }) => ({
+      label, series, timing: timingRange(frames.map(session => timingRange(session.map(frame => frame[key])).median)),
+    }));
+    const max = Math.max(...rows.map(row => row.timing.max));
+    timingBars(field('chart'), rows, { axisMax: Math.ceil(max * 4) / 4, unit: 'ms', digits: 4 });
+    const paired = timingRange(frames.map(session =>
+      timingRange(session.map(frame => frame.candidate_ms - frame.original_ms)).median
+    )).median;
+    field('change').textContent = `The median paired draw time changed by ${delta.format(paired)} ms.`;
+    const changedHits = hitsByView.reduce((total, row) => total + row.changed_hits, 0);
+    field('hits').textContent = hits === 0 ? '' : changedHits
+      ? `${number.format(changedHits)} of ${number.format(hits)} refined hit distances or positions differed.`
+      : `All ${number.format(hits)} refined hit distances and positions matched bit for bit.`;
+    const comparisons = frames.flat();
+    const checked = comparisons.length * width * height;
+    const changed = comparisons.reduce((total, frame) => total + frame.changed_pixels, 0);
+    field('pixels').textContent = changed
+      ? `${number.format(changed)} of ${number.format(checked)} pixel comparisons differed.`
+      : `All ${number.format(checked)} pixel comparisons matched byte for byte.`;
+  };
+  for (const select of [adapter, step, view]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -2271,6 +2345,7 @@ loadLinkedStudy('view-reads-live', showViewReadsLive, 'Could not load the field-
 loadLinkedStudy('camera-basis', showCameraBasis, 'Could not load the camera-basis comparison.');
 loadLinkedStudy('ray-march', showRayMarch, 'Could not load the ray-march diagnostic.');
 loadLinkedStudy('shading-corners', showShadingCorners, 'Could not load the shading corner comparison.');
+loadLinkedStudy('refinement-cache', showRefinementCache, 'Could not load the hit-refinement comparison.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

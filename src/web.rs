@@ -1224,6 +1224,26 @@ impl Lab {
         .await
     }
 
+    pub async fn capture_refinement_footprint(
+        &mut self,
+        width: u32,
+        height: u32,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        channel: u32,
+        slice: f32,
+    ) -> Result<Vec<u32>, JsValue> {
+        self.capture_diagnostic(
+            [width, height],
+            [yaw, pitch, distance],
+            channel,
+            slice,
+            RayMarchMode::RefinementFootprint,
+        )
+        .await
+    }
+
     pub fn begin_frame_timestamps(&mut self, capacity: u32) -> bool {
         self.frame_timestamps = FrameTimestamps::new(&self.gpu, capacity, false);
         self.frame_timestamps.is_some()

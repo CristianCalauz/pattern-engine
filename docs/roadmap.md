@@ -238,6 +238,8 @@ Sharing planes cut the modeled corner requests from 56 to 28.85 per shaded hit i
 
 Fixed-index planes recovered almost all of the loop-based shading overhead. The paired draw change at step 240 across all views was −0.002 ms on GeForce and +0.010 ms on Radeon relative to the original. Both variants matched all 681.2 million pixel comparisons. [Fixed-index shading experiment](development-log.md#using-fixed-indices-for-shared-shading-planes)
 
-Next, measure how often successive hit-refinement samples fall in the same interpolation cell. Test reusing that cell’s corners during refinement while preserving hit positions and rendered pixels.
+At step 240, 95.2% of refinement transitions stayed in the same cell. The cache preserved all 4.2 million refined hit positions and saved 0.018 ms on GeForce and 0.323 ms on Radeon in the mature surface view. [Hit-refinement cache](development-log.md#reusing-voxel-corners-in-hit-refinement)
+
+Next, compare the refinement cache during the fixed 120 Hz slice replay and first-cutaway startup on both adapters. Use matched slice responses, completed growth, and startup image checks to decide whether to use it in the live chamber.
 
 Deployment is deferred during local development.

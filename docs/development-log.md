@@ -2604,3 +2604,20 @@ The table shows medians of session medians of paired variant-minus-original draw
 The step-240 surface view saved 0.0026 ms against the original on GeForce, with all four pairs favoring fixed indices. The paired Radeon median saved 0.105 ms, with session changes from −0.242 ms to +0.696 ms. The small and variable changes relative to the original leave fixed-index sharing as a benchmark selection.
 
 Chrome verified all 72 chart selections and keyboard navigation at 320 pixels. The fixed-index renderer drew one-, two-, and three-mineral fields. The standalone loop benchmark reproduced exact images in all 66 frame pairs, and the live walkthrough checked 72 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Reusing voxel corners in hit refinement
+
+The refinement cache loads the eight corners at the first midpoint and reloads them when the interpolation cell changes. It still evaluates all seven midpoints with their original interpolation weights and solid threshold. The footprint diagnostic starts both refinements from the same interval and compares the final distance and world-space position bit for bit. Its per-pixel word is zero for a ray that stops before refinement. The low three bits encode one plus the number of reused transitions, and the fourth bit flags a different hit. [Refinement comparison](../crystal-web/paired-profile-study.html#refinement-cache) · [Reuse histograms and timing pairs](../crystal-web/refinement-cache-data.json)
+
+Two independent Chrome captures per GPU reproduced every footprint map for the eleven 960 × 672 views and three growth stages. Field fingerprints and all 4,199,532 refined-ray locations matched the trilinear diagnostic. Every final hit distance and position matched. At step 240, 95.2% of transitions across the saved views stayed in one interpolation cell on both adapters. That reduces modeled corner requests from 56 to 10.28 per refined hit.
+
+Four separate timing sessions per adapter paired the cache and original in both draw orders. All 528 image pairs matched across 340,623,360 pixel comparisons. The table shows the median of session medians of paired draw times for the cache minus the original.
+
+| Adapter | Seeds | Step 96 | Step 240 |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | +0.001 ms | −0.003 ms | −0.008 ms |
+| Integrated Radeon | +0.025 ms | −0.086 ms | −0.092 ms |
+
+Every step-240 session favored the cache across the saved views. In the surface view, the paired median saving was 0.018 ms on GeForce and 0.323 ms on Radeon, with all four sessions on each adapter favoring the cache. The cache is available in the benchmark for a startup and live-playback comparison.
+
+Chrome verified all 72 chart selections and keyboard navigation at 320 pixels. The renderer drew one-, two-, and three-mineral fields, and switching between all three diagnostics preserved results with padded texture rows. The earlier trilinear and shading diagnostics each reproduced all 33 GeForce maps. The walkthrough checked 73 archive links. All 18 Rust tests and 128 Deno tests passed.
