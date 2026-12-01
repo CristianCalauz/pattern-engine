@@ -166,6 +166,8 @@ The Chrome split benchmark uses the native dispatch encoder and validates the fu
 
 The live three-mineral benchmark compares direct, fully tiled, and split growth from step 96. Its downloads record both pipeline timings, dispatch coverage, and the match against full tiling. Saved split runs compare with matching live runs. [Live split benchmark](development-log.md#running-the-split-comparison-in-the-live-chamber)
 
-**Find where split dispatch pays off.** Measure the three paths across more aligned and partial grids and compare the measured break-even points with the modeled load counts on both GPUs.
+The split dispatch sweep compares 15 grids and three Chrome sessions per GPU. GeForce direct reads lead every repeat, and Radeon tiling leads every repeat at ten of twelve partial grids. An interactive table pairs measured changes with the modeled load and workgroup counts. [Split sweep](development-log.md#measuring-where-split-dispatch-pays-off)
+
+**Test dispatch selection on unseen grids.** Check how well a short per-device calibration predicts the fastest path on sizes outside the sweep.
 
 Deployment is deferred during local development.

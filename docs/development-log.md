@@ -1980,3 +1980,22 @@ Dropping the 65³ boundary dispatch in Chrome caused the coverage check to rejec
 The lab caches each dispatch mode’s results independently. Standard downloads use the existing version 1 format. Split downloads use version 2 with the three GPU measurements, dispatch geometry, coverage and byte-match evidence, and both pipeline preparation records. The reader checks the recorded geometry against the grid. Saved comparisons require the same dispatch mode, field, timing protocol, and workgroup sizes.
 
 The live 63³–65³ sweep on the RTX 5070 Ti validated all three grids. The first request built both pipelines and the remaining requests reused them. Radeon’s live 65³ benchmark also matched full tiling byte for byte. Chrome checked version 2 export and repeat comparison, version 1 comparison, switching between cached modes, and the 320-pixel layout. A simulated coverage failure stopped the sweep with its earlier valid result intact, and a retry completed all grids. The case-study link opened the split preset, including the preview on devices without WebGPU. All 18 Rust and 90 Deno tests passed.
+
+### Measuring where split dispatch pays off
+
+The Chrome runner compares direct, fully tiled, and split growth on 15 grids around the 48³, 64³, and 80³ tile boundaries. Each family uses the aligned edge, the two adjacent edges, and the sizes four and eight voxels above the aligned edge. The last two sizes leave only an X boundary slab. Each GPU runs three fresh Chrome sessions that rotate the families and the order within them. Every solver starts from the same step-96 recipe and measures eleven samples of 24 growth steps after one warm-up. [Split sweep](../crystal-web/paired-profile-study.html#split-sweep) · [Raw sweep reports](../crystal-web/browser-split-sweep-data.json)
+
+The comparison divides each session’s split GPU median by its fully tiled GPU median on the same grid, then reports the median and range of those paired changes. It identifies a fastest path only when the same path leads in all three sessions. Modeled loads are voxel requests before caching. The workgroup count includes the interior and boundary launches, and the aligned controls use the fully tiled dispatch in both paths.
+
+All 90 grid runs passed coverage, field, and inventory validation. Every split output matched full tiling byte for byte. On GeForce, split beat full tiling in all three repeats at 65³, 81³, 84³, and 88³. Direct reads were fastest at all 15 sizes in all three repeats. On Radeon, full tiling was consistently fastest at ten of twelve partial sizes. The winner varied at 49³ and 56³. The aligned controls showed paired time variation of up to 1.2% on GeForce and 1.9% on Radeon with identical dispatches.
+
+| Grid | Modeled load change | GeForce GPU time change | Radeon GPU time change |
+| --- | ---: | ---: | ---: |
+| 49³ | −22.7% | +6.2% | +1.6% |
+| 65³ | −18.0% | −1.1% | +4.7% |
+| 81³ | −15.0% | −2.0% | +6.4% |
+| 88³ | +10.8% | −1.7% | +9.5% |
+
+Changes are relative to full tiling. Splitting at 49³ reduces the modeled workgroup count from 676 to 488 and increases median GPU time on both GPUs. At 88³ it launches the same number of groups as full tiling and requests more voxels. GeForce’s split pass runs faster on that grid in every repeat. The sweep shows that the load model alone cannot predict the faster dispatch on either adapter.
+
+Chrome checked the displayed changes, workgroup counts, and consistent winners against the raw archive for all adapter and boundary selections. The keyboard link, download, and 320-pixel layout passed with WebGPU disabled. The original five-grid split runner and all 92 Deno tests passed.

@@ -1,6 +1,7 @@
 const directShape = [32, 2, 2];
 export const tiledShape = [16, 4, 4];
 export const growthBoundaryEdges = Object.freeze([63, 64, 65]);
+export const splitSweepTileEdges = Object.freeze([48, 64, 80]);
 const volume = ([x, y, z]) => x * y * z;
 const tileLanes = volume(tiledShape);
 const [width, height, depth] = tiledShape;
@@ -8,6 +9,19 @@ const faceLoads = 2 * (width * height + width * depth + height * depth);
 const tiledLoads = tileLanes + faceLoads;
 const directLoads = 7;
 const boundaryLanes = 128;
+
+export function splitSweepGrids(tileEdge) {
+  return [-1, 0, 1, 4, 8].map((offset) => tileEdge + offset);
+}
+
+export function splitSweepOrder(repeat) {
+  const order = (values, start) =>
+    values.slice(start).concat(values.slice(0, start));
+  const offset = repeat - 1;
+  return order(splitSweepTileEdges, offset).flatMap((edge) =>
+    order(splitSweepGrids(edge), offset * 2)
+  );
+}
 
 function dispatch(grid, shape) {
   const groups = shape.map((span) => Math.ceil(grid / span));

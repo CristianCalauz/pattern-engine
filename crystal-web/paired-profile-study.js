@@ -3,6 +3,7 @@ import { benchmarkPaths, validTiming } from './benchmark-file.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
+import { compareSplitSweep } from './split-sweep.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -313,6 +314,52 @@ async function showBrowserSplit() {
   update();
   el('browser-split-status').hidden = true;
   el('browser-split-results').hidden = false;
+}
+
+async function showSplitSweep() {
+  const datasets = compareSplitSweep(await loadReports('browser-split-sweep-data.json'));
+  const adapter = el('split-sweep-adapter');
+  const edge = el('split-sweep-edge');
+  const body = el('split-sweep-rows');
+  const delta = new Intl.NumberFormat('en', {
+    style: 'percent', signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1,
+  });
+  const count = new Intl.NumberFormat('en');
+  const labels = { direct: 'Direct leads', tiled: 'Tiled leads', split: 'Split leads' };
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  for (const { tileEdge } of datasets[0].families) edge.add(new Option(`${tileEdge}³`, tileEdge));
+  edge.value = '64';
+  const update = () => {
+    const { families } = datasets[adapter.selectedIndex];
+    const partial = families.flatMap(family => family.rows).filter(row => !row.aligned);
+    const faster = partial.filter(row => row.timeChange.max < 0).length;
+    const best = partial.filter(row => row.fastest === 'split').length;
+    el('split-sweep-finding').textContent =
+      `Split beat full tiling in every repeat on ${faster} of ${partial.length} partial grids and was the fastest path on ${best}.`;
+    body.replaceChildren();
+    for (const row of families[edge.selectedIndex].rows) {
+      const title = element('th', `${row.edge}³`);
+      title.scope = 'row';
+      const loads = element('td');
+      loads.append(element('strong', delta.format(row.loadChange)), element('small',
+        row.aligned ? 'Same dispatch' : `${count.format(row.tiledGroups)} → ${count.format(row.splitGroups)} groups`));
+      const { min, median, max } = row.timeChange;
+      const time = element('td');
+      if (!row.aligned) {
+        if (max < 0) time.dataset.direction = 'faster';
+        if (min > 0) time.dataset.direction = 'slower';
+      }
+      time.append(element('strong', delta.format(median)),
+        element('small', `${delta.format(min)} to ${delta.format(max)}`));
+      if (!row.aligned) time.append(element('small', labels[row.fastest] ?? 'No consistent leader'));
+      body.insertRow().append(title, loads, time);
+    }
+  };
+  adapter.addEventListener('change', update);
+  edge.addEventListener('change', update);
+  update();
+  el('split-sweep-status').hidden = true;
+  el('split-sweep-results').hidden = false;
 }
 
 async function showRadeonCompilerStudy() {
@@ -944,6 +991,9 @@ showDirectBoundary().catch(() => {
 });
 showBrowserSplit().catch(() => {
   el('browser-split-status').textContent = 'Could not load the WebGPU split measurements.';
+});
+showSplitSweep().catch(() => {
+  el('split-sweep-status').textContent = 'Could not load the split sweep.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

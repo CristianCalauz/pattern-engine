@@ -7,23 +7,25 @@ import {
 import {
   growthBoundaryEdges,
   splitGrowthDispatch,
+  splitSweepOrder,
 } from './crystal-web/growth-workgroups.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
+const splitSweep = options.includes('--split-sweep');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
+const modeCount = Number(preparation) + Number(split) + Number(splitSweep);
 if (
   !chrome || !adapter?.trim() || !/^[1-3]$/.test(repeat) ||
-  adapterSelections.length > 1 || (preparation && split) ||
-  options.length !==
-    adapterSelections.length + Number(preparation) + Number(split)
+  adapterSelections.length > 1 || modeCount > 1 ||
+  options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep]',
   );
 }
 
@@ -279,10 +281,13 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
-  if (split) {
+  if (split || splitSweep) {
     const grids = [];
     let measuredSamples;
-    for (const edge of [...rotate(growthBoundaryEdges), ...splitControls]) {
+    const edges = splitSweep
+      ? splitSweepOrder(Number(repeat))
+      : [...rotate(growthBoundaryEdges), ...splitControls];
+    for (const edge of edges) {
       console.error(`Repeat ${repeat} · split chamber · ${edge}³`);
       const measured = await evaluate(`measureSplit(${edge})`);
       const { sample_count, ...grid } = measured;

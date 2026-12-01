@@ -238,8 +238,28 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
           <div class="study-actions">
             <a class="study-link" href="./?benchmark=split#benchmark">Run the split benchmark on this device <span aria-hidden="true">↗</span></a>
             <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=65#workgroups">Inspect the split geometry <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="#split-sweep">See where splitting pays off <span aria-hidden="true">↓</span></a>
             <a class="study-link" href="./browser-split-data.json" download>Download the WebGPU reports <span aria-hidden="true">↓</span></a>
           </div>
+        </article>
+        <article class="study-chart study-native-boundary study-split-sweep" id="split-sweep" aria-labelledby="split-sweep-title">
+          <h4 id="split-sweep-title">Where split dispatch pays off</h4>
+          <p>Fifteen grids around the 48³, 64³, and 80³ tile boundaries compare split dispatch with full tiling. Negative changes mean fewer modeled loads or shorter GPU time.</p>
+          <p id="split-sweep-status" class="study-chart-note" role="status">Loading the split sweep…</p>
+          <div id="split-sweep-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="split-sweep-adapter">WebGPU adapter <select id="split-sweep-adapter"></select></label>
+              <label for="split-sweep-edge">Tile boundary <select id="split-sweep-edge"></select></label>
+            </div>
+            <p id="split-sweep-finding" class="study-chart-note" aria-live="polite"></p>
+            <table class="study-table">
+              <caption class="sr-only">Split dispatch compared with full tiling</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Modeled loads</th><th scope="col">GPU time</th></tr></thead>
+              <tbody id="split-sweep-rows"></tbody>
+            </table>
+            <p class="study-chart-note">The load model counts voxel requests before caching. GPU changes compare the 24-step pass medians within each Chrome session, then show the median and range of those three changes. The aligned rows show timing variation when both paths use the same dispatch.</p>
+          </div>
+          <a class="study-link" href="./browser-split-sweep-data.json" download>Download all sweep reports <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>
