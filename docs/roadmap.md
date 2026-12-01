@@ -182,6 +182,8 @@ With byte-identical 33³ fields, first and second requests chose different paths
 
 Increasing the 33³ probe from three to eleven samples added a median of 240 ms on GeForce and 315 ms on Radeon. Fastest picks changed from 70 to 58 of 72 on GeForce and from 40 to 42 on Radeon. [Sample-count study](development-log.md#comparing-three-and-eleven-timed-samples)
 
-**Test conditional confirmation.** When the first three-sample 33³ probe clears the 5% threshold, repeat the timing on the same prepared field and switch only if the second probe confirms the choice. Compare held-out accuracy and wall time with the fixed sample counts.
+Same-field confirmation raised GeForce from 60 to 66 fastest picks out of 72, matching the eleven-sample score at a median paired saving of 216 ms. Radeon stayed at 42 of 72 with confirmation. An accepted GeForce switch still lost on every held-out grid in its session. [Confirmation study](development-log.md#confirming-a-dispatch-switch)
+
+**Measure calibration at the target grid.** Compare a short probe at each target size against the transferred choices. Use fresh timings to measure accuracy and estimate how many growth steps would recover the extra setup time.
 
 Deployment is deferred during local development.

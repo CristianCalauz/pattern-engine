@@ -1362,6 +1362,31 @@ impl Lab {
         .await
     }
 
+    pub async fn calibrate_chamber_confirmation(
+        &mut self,
+        baseline: String,
+        minimum_lead: f64,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        let baseline = match baseline.as_str() {
+            "direct" => 0,
+            "tiled" => 1,
+            "split" => 2,
+            _ => return Err(js("Expected a measured baseline dispatch path.")),
+        };
+        if !minimum_lead.is_finite() || minimum_lead <= 0.0 || minimum_lead >= 1.0 {
+            return Err(js("Expected a confirmation lead between zero and one."));
+        }
+        self.measure_chamber_split(
+            33,
+            benchmark::CALIBRATION_SAMPLES,
+            benchmark::BoundaryPreparation::Confirm {
+                baseline,
+                minimum_lead,
+            },
+        )
+        .await
+    }
+
     async fn measure_chamber_split(
         &mut self,
         size: u32,
@@ -1417,6 +1442,7 @@ impl Lab {
             boundary_workgroup: report.boundary_workgroup,
             measurements: benchmark_measurements(report.comparisons),
             fixture: report.fixture,
+            confirmation: report.confirmation,
         })
     }
 
@@ -1735,6 +1761,7 @@ pub struct WasmChamberSplitBenchmark {
     boundary_workgroup: String,
     measurements: js_sys::Array,
     fixture: Option<benchmark::BoundaryFixtureFields>,
+    confirmation: Option<benchmark::BoundaryConfirmation>,
 }
 
 #[wasm_bindgen]
@@ -1778,6 +1805,18 @@ impl WasmChamberSplitBenchmark {
 
     pub fn measurements(&self) -> js_sys::Array {
         self.measurements.clone()
+    }
+
+    pub fn confirmation_wall_ms(&self) -> Option<f64> {
+        self.confirmation
+            .as_ref()
+            .map(|report| report.wall.as_secs_f64() * 1000.0)
+    }
+
+    pub fn confirmation_measurements(&mut self) -> Option<js_sys::Array> {
+        self.confirmation
+            .take()
+            .map(|report| benchmark_measurements(report.comparisons))
     }
 }
 

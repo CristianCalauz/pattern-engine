@@ -422,6 +422,29 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">A session agrees when both requests at a given sample count choose the same dispatch. The fixed 5% rule makes two predictions per held-out run, one from each block, yielding 72 predictions against 36 runs per sample count.</p>
           </div>
           <a class="study-link" href="./calibration-samples-data.json" download>Download the sample-count timings and predictions <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-confirmation">Check a switch before accepting it <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-confirmation" aria-labelledby="calibration-confirmation-title">
+          <h4 id="calibration-confirmation-title">Confirming a dispatch switch</h4>
+          <p>A 33³ challenger must win by at least 5% in two three-sample passes before replacing the 65³ choice. The second pass runs only when the first clears the threshold.</p>
+          <p id="calibration-confirmation-status" class="study-chart-note" role="status">Loading confirmation timings…</p>
+          <div id="calibration-confirmation-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-confirmation-adapter">WebGPU adapter <select id="calibration-confirmation-adapter"></select></label>
+            </div>
+            <dl class="study-startup-totals" aria-label="Confirmation outcomes" aria-live="polite">
+              <div class="study-separate"><dt>Second passes run</dt><dd id="calibration-confirmation-attempts"></dd></div>
+              <div class="study-fused"><dt>Switches confirmed</dt><dd id="calibration-confirmation-accepted"></dd></div>
+            </dl>
+            <p id="calibration-confirmation-cost" class="study-chart-note"></p>
+            <table class="study-table">
+              <caption class="sr-only">Held-out accuracy and 33³ probe time by calibration rule</caption>
+              <thead><tr><th scope="col">Measure</th><th scope="col">3 samples</th><th scope="col">11 samples</th><th scope="col">Confirm</th></tr></thead>
+              <tbody id="calibration-confirmation-rows"></tbody>
+            </table>
+            <p class="study-chart-note">The fixed three-sample rule uses the same first pass. The eleven-sample rule uses a separate request on byte-identical input. All three are scored against the same 36 held-out runs per adapter.</p>
+          </div>
+          <a class="study-link" href="./calibration-confirmation-data.json" download>Download confirmation timings and predictions <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

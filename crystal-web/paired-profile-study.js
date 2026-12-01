@@ -3,6 +3,7 @@ import { benchmarkPaths, validTiming } from './benchmark-file.js';
 import { summarizeCalibrationFixtures } from './calibration-fixture.js';
 import { summarizeProbeOrder } from './calibration-order.js';
 import { summarizeSampleBudgets } from './calibration-samples.js';
+import { summarizeConfirmations } from './calibration-confirmation.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -540,6 +541,39 @@ async function showSampleBudgets() {
       const title = element('th', label);
       title.scope = 'row';
       row.append(title, ...summary.map(budget => element('td', value(budget))));
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showConfirmations() {
+  const datasets = summarizeConfirmations(await loadReports('calibration-confirmation-data.json'));
+  const field = name => el(`calibration-confirmation-${name}`);
+  const adapter = field('adapter');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
+  const update = () => {
+    const { summary, sessions, total, probes, attempted, accepted, extra, saved } = datasets[adapter.selectedIndex];
+    field('attempts').textContent = `${attempted} / ${probes}`;
+    field('accepted').textContent = `${accepted} / ${probes}`;
+    const secondPass = extra === null ? '' : `A second pass cost a median of ${startupTime(extra)} when run. `;
+    const comparison = saved >= 0 ? 'less than' : 'more than';
+    field('cost').textContent = `${secondPass}The confirmation rule took a median of ${startupTime(Math.abs(saved))} ${comparison} eleven samples in paired requests.`;
+    const rows = [
+      ['Fastest picks', ({ hits }) => `${hits} / ${total}`],
+      ['Worst extra GPU time', ({ worst }) => percent.format(worst)],
+      ['Matching sessions', ({ agreed }) => `${agreed} / ${sessions}`],
+      ['Median wall time', ({ wall }) => `${Math.round(wall)}\u00a0ms`],
+    ];
+    field('rows').replaceChildren(...rows.map(([label, value]) => {
+      const row = element('tr');
+      const title = element('th', label);
+      title.scope = 'row';
+      row.append(title, ...summary.map(method => element('td', value(method))));
       return row;
     }));
   };
@@ -1198,6 +1232,9 @@ showProbeOrder().catch(() => {
 });
 showSampleBudgets().catch(() => {
   el('calibration-samples-status').textContent = 'Could not load the sample-count measurements.';
+});
+showConfirmations().catch(() => {
+  el('calibration-confirmation-status').textContent = 'Could not load the conditional confirmation measurements.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

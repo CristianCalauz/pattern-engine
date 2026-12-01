@@ -62,7 +62,7 @@ export function heldOutOrder(repeat, edges = heldOutEdges) {
   return edges.slice(start).concat(edges.slice(0, start));
 }
 
-function fastest(grid) {
+export function fastestDispatch(grid) {
   const rows = aligned(grid.grid_edge) ? grid.rows.slice(0, 2) : grid.rows;
   return rows.reduce((best, row) =>
     row.gpu_pass_ms.median < best.gpu_pass_ms.median ? row : best
@@ -70,8 +70,8 @@ function fastest(grid) {
 }
 
 export function calibrateDispatch([first, second]) {
-  const primary = fastest(first).path;
-  const secondary = fastest(second);
+  const primary = fastestDispatch(first).path;
+  const secondary = fastestDispatch(second);
   const reference = aligned(second.grid_edge) && primary === 'split'
     ? 'tiled'
     : primary;
@@ -106,7 +106,7 @@ export function predictedDispatch(choice, edge, mode = 'alignment') {
 function scoreGrid({ predictions, ...grid }, choice, limits, study) {
   splitGpuMedians(grid, splitGrowthDispatch(grid.grid_edge), limits);
   const predicted = predictedDispatch(choice, grid.grid_edge, study.mode);
-  const winner = fastest(grid);
+  const winner = fastestDispatch(grid);
   const scores = Object.fromEntries(
     (study.policies ?? calibrationPolicies).map((method) => {
       if (predictions?.[method] !== predicted[method]) {

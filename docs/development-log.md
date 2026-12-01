@@ -2126,3 +2126,24 @@ Each block makes its predictions before the shared eleven-sample reference runs 
 Eleven samples added a median of 240 ms on GeForce and 315 ms on Radeon. The sampling phase accounted for median increases of 238 ms and 310 ms, respectively. On GeForce, every three-sample request kept direct, and two eleven-sample requests switched to tiled. Direct won on all six held-out sizes in both of those sessions. Radeon gained two fastest picks and one matching session with the longer probe. All 48 measured 33³ probes matched the fingerprint from the probe-order study. All 132 requests passed coverage, field, and inventory checks, with split and full tiling agreeing byte for byte.
 
 Chrome checked both adapter views against the raw report, including keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The preceding probe-order runner kept its report format. All 18 Rust tests and 105 Deno tests passed.
+
+### Confirming a dispatch switch
+
+The 65³ three-sample probe supplies the baseline path. When a challenger wins the first 33³ pass by at least 5% over that path, the benchmark recycles the field and repeats the one warm-up and three timed samples per path. The second pass reuploads the original bytes and checks the results with the existing scalar reference. The switch is accepted when the same challenger wins the second pass by at least 5%. Each sample advances 24 steps. [Confirmation study](../crystal-web/paired-profile-study.html#calibration-confirmation) · [Raw timings and predictions](../crystal-web/calibration-confirmation-data.json)
+
+Six fresh sessions per adapter pair one conditional request with one independent eleven-sample request, then reverse that order. A fingerprint checks that all 33³ inputs match. The fixed three-sample rule uses the first pass of the conditional request. Its wall time is the full request minus the directly timed confirmation window. The confirmation window includes the second pass’s output checks. All three rules make predictions before the shared reference measurements at 23³, 24³, 26³, 43³, 46³, and 48³. Each score includes two predictions against each of the 36 held-out runs per adapter.
+
+| Adapter | Rule | Matching sessions | Fastest picks | Worst extra GPU time | Median wall time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 3 samples | 4/6 | 60/72 | 38.49% | 589 ms |
+| RTX 5070 Ti | 11 samples | 5/6 | 66/72 | 47.49% | 838 ms |
+| RTX 5070 Ti | Confirm | 5/6 | 66/72 | 38.49% | 640 ms |
+| Integrated Radeon | 3 samples | 5/6 | 42/72 | 21.38% | 627 ms |
+| Integrated Radeon | 11 samples | 5/6 | 44/72 | 21.38% | 933 ms |
+| Integrated Radeon | Confirm | 4/6 | 42/72 | 21.38% | 796 ms |
+
+GeForce triggered confirmation twice in twelve requests. The accepted switch to tiled lost on all six held-out grids in that session. Rejecting the other switch recovered six fastest picks. Radeon triggered eleven times and confirmed ten switches. Its rejected switch traded three correct picks for three others. The median second pass took 122 ms on GeForce and 170 ms on Radeon. Relative to eleven samples, the confirmation rule saved a median of 216 ms and 142 ms in paired requests, respectively.
+
+All 132 benchmark requests and 13 additional confirmation passes passed their field and inventory checks. All 48 measured 33³ requests matched the fixture fingerprint, and split outputs matched full tiling byte for byte. The accepted GeForce switch shows that a reproducible win at 33³ can still transfer poorly to other grids.
+
+Chrome checked both adapter views against the raw reports and verified keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The previous sample-count runner retained its report format. The 33³ Vulkan split benchmark, all 18 Rust tests, and all 107 Deno tests passed.

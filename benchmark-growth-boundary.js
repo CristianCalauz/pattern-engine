@@ -2,8 +2,10 @@ import { withBenchmarkChrome } from './benchmark-chrome.js';
 import {
   calibrateDispatch,
   calibrationEdges,
+  fastestDispatch,
   heldOutOrder,
   marginHeldOutEdges,
+  minimumProbeLead,
   predictedDispatch,
   sizeCalibrationEdges,
   sizeHeldOutEdges,
@@ -34,6 +36,10 @@ import {
   scoreSampleBudgetRun,
 } from './crystal-web/calibration-samples.js';
 import {
+  confirmationPicks,
+  scoreConfirmationRun,
+} from './crystal-web/calibration-confirmation.js';
+import {
   growthBoundaryEdges,
   splitGrowthDispatch,
   splitSweepOrder,
@@ -50,6 +56,7 @@ const calibrationSetup = options.includes('--calibration-setup');
 const calibrationFixture = options.includes('--calibration-fixture');
 const calibrationOrder = options.includes('--calibration-order');
 const sampleComparison = options.includes('--calibration-samples');
+const confirmationComparison = options.includes('--calibration-confirmation');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -57,8 +64,9 @@ const [selection] = adapterSelections;
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
   Number(calibrationSetup) + Number(calibrationFixture) +
-  Number(calibrationOrder) + Number(sampleComparison);
-const validRepeat = sampleComparison
+  Number(calibrationOrder) + Number(sampleComparison) +
+  Number(confirmationComparison);
+const validRepeat = sampleComparison || confirmationComparison
   ? /^[1-6]$/
   : calibrationFixture || calibrationOrder
   ? /^[1-4]$/
@@ -70,7 +78,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation]',
   );
 }
 
@@ -286,13 +294,28 @@ async function setup() {
         second?.report.free();
       }
     };
-    const measureFingerprintedProbe = async (size, benchmark) => {
+    const measureFingerprintedProbe = async (
+      size,
+      benchmark,
+      conditional = false,
+    ) => {
       const { report, data } = await measureSplit(size, true, true, benchmark);
       try {
-        return {
-          ...data,
-          field_sha256: await report.calibration_field_sha256(),
-        };
+        data.field_sha256 = await report.calibration_field_sha256();
+        if (conditional) {
+          const wall_ms = report.confirmation_wall_ms();
+          const results = report.confirmation_measurements();
+          try {
+            data.conditional_wall_ms = data.probe_wall_ms;
+            data.probe_wall_ms -= wall_ms ?? 0;
+            data.confirmation = results
+              ? { wall_ms, results: measurementRows(results) }
+              : null;
+          } finally {
+            results?.forEach((result) => result.free());
+          }
+        }
+        return data;
       } finally {
         report.free();
       }
@@ -306,6 +329,12 @@ async function setup() {
       measureFingerprintedProbe(
         size,
         () => lab.calibrate_chamber_samples(count),
+      );
+    globalThis.measureConditionalProbe = (size, baseline, minimumLead) =>
+      measureFingerprintedProbe(
+        size,
+        () => lab.calibrate_chamber_confirmation(baseline, minimumLead),
+        true,
       );
     return {
       experiment,
@@ -428,28 +457,58 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
-  if (sampleComparison) {
+  if (sampleComparison || confirmationComparison) {
     const [baselineEdge, probeEdge] = sizeCalibrationEdges;
     console.error(`Repeat ${repeat} · baseline at ${baselineEdge}³`);
     const baseline = validatedSplitGrid(
       await evaluate(`measureSplit(${baselineEdge}, true, true)`),
       settings.protocol,
     );
+    const baselinePath = fastestDispatch(baseline).path;
     const blocks = [];
     for (const order of sampleBudgetSequence(Number(repeat))) {
       const block = [];
       for (const count of order) {
-        console.error(`Repeat ${repeat} · ${probeEdge}³ · ${count} samples`);
-        const grid = await evaluate(
-          `measureSampleBudget(${probeEdge}, ${count})`,
+        const conditional = confirmationComparison && count === 3;
+        console.error(
+          `Repeat ${repeat} · ${probeEdge}³ · ${
+            conditional ? 'conditional confirmation' : `${count} samples`
+          }`,
         );
-        block.push(validatedSplitGrid(grid, settings.protocol));
+        const { confirmation, ...grid } = await evaluate(
+          conditional
+            ? `measureConditionalProbe(${probeEdge}, ${
+              JSON.stringify(baselinePath)
+            }, ${minimumProbeLead})`
+            : `measureSampleBudget(${probeEdge}, ${count})`,
+        );
+        const probe = validatedSplitGrid(grid, settings.protocol);
+        if (conditional) {
+          probe.confirmation = confirmation && {
+            wall_ms: confirmation.wall_ms,
+            rows: validatedSplitGrid(
+              { ...grid, results: confirmation.results },
+              settings.protocol,
+            ).rows,
+          };
+          console.error(
+            `Repeat ${repeat} · ${
+              confirmation ? 'confirmation timed' : 'confirmation skipped'
+            }`,
+          );
+        }
+        block.push(probe);
       }
       blocks.push(block);
     }
     const heldOut = [];
     for (const edge of sampleBudgetHeldOutOrder(Number(repeat))) {
-      const predictions = sampleBudgetPicks(baseline, blocks, edge);
+      const predictions =
+        (confirmationComparison ? confirmationPicks : sampleBudgetPicks)(
+          baseline,
+          blocks,
+          edge,
+        );
       console.error(`Repeat ${repeat} · held-out grid · ${edge}³`);
       const grid = validatedSplitGrid(
         await evaluate(`measureSplit(${edge})`),
@@ -471,7 +530,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       blocks,
       held_out: heldOut,
     };
-    scoreSampleBudgetRun(run);
+    (confirmationComparison ? scoreConfirmationRun : scoreSampleBudgetRun)(run);
     return run;
   }
   if (calibrationOrder) {

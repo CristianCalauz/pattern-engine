@@ -277,7 +277,7 @@ pub async fn measure_chamber_dispatch_padding(
     let mut normal_output = Vec::new();
     let timings = measure_dispatches(
         gpu,
-        Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
+        &mut Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
         |_| &initial,
         &dispatches,
         Sampling::standard(TUNING_SAMPLES),
@@ -328,6 +328,8 @@ pub struct BoundaryBenchmark {
     pub timings: BoundaryTimings,
     #[cfg(target_arch = "wasm32")]
     pub(crate) fixture: Option<BoundaryFixtureFields>,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) confirmation: Option<BoundaryConfirmation>,
 }
 
 pub(crate) enum BoundaryPreparation {
@@ -341,12 +343,23 @@ pub(crate) enum BoundaryPreparation {
         warmup_rounds: usize,
         previous_growth: bool,
     },
+    #[cfg(target_arch = "wasm32")]
+    Confirm {
+        baseline: usize,
+        minimum_lead: f64,
+    },
 }
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) struct BoundaryFixtureFields {
     pub initial: Vec<ChamberCell>,
     pub reference: Vec<ChamberCell>,
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct BoundaryConfirmation {
+    pub comparisons: [Measurement; 3],
+    pub wall: Duration,
 }
 
 pub struct BoundaryTimings {
@@ -476,9 +489,9 @@ pub(crate) async fn measure_boundary_field(
         },
     ];
     let mut tiled_field = Vec::new();
-    let mut split_to_tiled_error = 0.0;
-    let mut split_matches_tiled = false;
-    let validate = |i, output: &[ChamberCell]| {
+    let mut split_to_tiled_error = 0.0_f32;
+    let mut split_matches_tiled = true;
+    let mut validate = |i, output: &[ChamberCell]| {
         let (error, drift) = validate_chamber(totals, &reference, output)?;
         if error > FIELD_TOLERANCE {
             return Err(format!(
@@ -486,18 +499,21 @@ pub(crate) async fn measure_boundary_field(
             ));
         }
         match i {
-            1 => tiled_field.extend_from_slice(output),
+            1 => {
+                tiled_field.clear();
+                tiled_field.extend_from_slice(output);
+            }
             2 => {
-                split_to_tiled_error = chamber::max_difference(&tiled_field, output);
-                split_matches_tiled = bytemuck::cast_slice::<_, u8>(&tiled_field)
+                let error = chamber::max_difference(&tiled_field, output);
+                let matches = bytemuck::cast_slice::<_, u8>(&tiled_field)
                     == bytemuck::cast_slice::<_, u8>(output);
-                if split_to_tiled_error > FIELD_TOLERANCE
-                    || (partition.boundary_voxels == 0 && !split_matches_tiled)
-                {
+                if error > FIELD_TOLERANCE || (partition.boundary_voxels == 0 && !matches) {
                     return Err(format!(
-                        "Split growth disagrees with tiled growth on {size}³ by {split_to_tiled_error:.3e}."
+                        "Split growth disagrees with tiled growth on {size}³ by {error:.3e}."
                     ));
                 }
+                split_to_tiled_error = split_to_tiled_error.max(error);
+                split_matches_tiled &= matches;
             }
             _ => {}
         }
@@ -524,8 +540,57 @@ pub(crate) async fn measure_boundary_field(
         }
         _ => Sampling::standard(sample_count),
     };
-    let dispatch_timings =
-        measure_dispatches(gpu, field, |_| &initial, &dispatches, sampling, validate).await?;
+    let dispatch_timings = measure_dispatches(
+        gpu,
+        &mut field,
+        |_| &initial,
+        &dispatches,
+        sampling,
+        &mut validate,
+    )
+    .await?;
+    #[cfg(target_arch = "wasm32")]
+    let confirmation = if let BoundaryPreparation::Confirm {
+        baseline,
+        minimum_lead,
+    } = preparation
+    {
+        let timings = dispatch_timings
+            .measurements
+            .iter()
+            .map(|measurement| {
+                measurement
+                    .gpu_ms
+                    .filter(|ms| ms.is_finite() && *ms > 0.0)
+                    .ok_or_else(|| "Confirmation requires validated GPU pass timings.".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let reference = timings[baseline];
+        let fastest = timings.into_iter().fold(reference, f64::min);
+        if (reference - fastest) / reference >= minimum_lead {
+            let started = Instant::now();
+            let repeat = measure_dispatches(
+                gpu,
+                &mut field,
+                |_| &initial,
+                &dispatches,
+                Sampling::standard(sample_count),
+                &mut validate,
+            )
+            .await?;
+            Some(BoundaryConfirmation {
+                comparisons: repeat
+                    .measurements
+                    .try_into()
+                    .expect("one measurement per path"),
+                wall: started.elapsed(),
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     Ok(BoundaryBenchmark {
         interior_groups: partition.interior_groups,
         boundary_groups: partition.boundary_groups(),
@@ -547,6 +612,8 @@ pub(crate) async fn measure_boundary_field(
         #[cfg(target_arch = "wasm32")]
         fixture: (!matches!(preparation, BoundaryPreparation::Scalar))
             .then_some(BoundaryFixtureFields { initial, reference }),
+        #[cfg(target_arch = "wasm32")]
+        confirmation,
     })
 }
 
@@ -764,7 +831,7 @@ async fn tune_single(
 
 async fn measure_kernels<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
-    field: Field,
+    mut field: Field,
     input: impl Fn(&ComputeKernel) -> &'a [C],
     kernels: &[&ComputeKernel],
     sample_count: usize,
@@ -779,7 +846,7 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
         .collect();
     let timings = measure_dispatches(
         gpu,
-        field,
+        &mut field,
         input,
         &dispatches,
         Sampling::standard(sample_count),
@@ -849,7 +916,7 @@ impl Sampling {
 
 async fn measure_dispatches<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
-    mut field: Field,
+    field: &mut Field,
     input: impl Fn(&ComputeKernel) -> &'a [C],
     dispatches: &[GrowthDispatch<'_>],
     Sampling { warmup, samples }: Sampling,
@@ -874,7 +941,7 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
             gpu.queue.submit([]);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
-            dispatch.encode(&mut field, &mut encoder, timer.as_ref().map(Timer::writes));
+            dispatch.encode(field, &mut encoder, timer.as_ref().map(Timer::writes));
             let commands = encoder.finish();
             let start = Instant::now();
             gpu.queue.submit([commands]);
@@ -896,7 +963,7 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     for (i, dispatch) in dispatches.iter().enumerate() {
         field.upload(gpu, input(dispatch.input_kernel()));
         let mut encoder = gpu.encoder("Validate timed kernel");
-        dispatch.encode(&mut field, &mut encoder, None);
+        dispatch.encode(field, &mut encoder, None);
         gpu.queue.submit([encoder.finish()]);
         let output = field.read_as(gpu).await?;
         let (error, drift) = validate(i, &output)?;
