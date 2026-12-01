@@ -6,6 +6,10 @@ import {
 } from './crystal-web/empty-space-fixed.js';
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
+  refinementCampaignOrder,
+  scoreRefinementCampaignBlock,
+} from './crystal-web/refinement-campaign.js';
+import {
   isViewReadModeFlag,
   originalOrderReplayMode,
   refinementReplayStep,
@@ -32,26 +36,31 @@ const [selection] = selections;
 const sweep = options.includes('--sweep');
 const early = options.includes('--empty-space-120');
 const orderControl = options.includes('--original-order-control');
+const campaign = options.includes('--refinement-campaign');
 const readOptions = options.filter(isViewReadModeFlag);
 const viewReads = orderControl
   ? originalOrderReplayMode
   : readOptions[0]?.split('=')[1];
 const mature = options.includes(`--start-step=${refinementReplayStep}`);
-const viewReadStart = mature || orderControl ? refinementReplayStep : 0;
+const viewReadStart = mature || orderControl || campaign
+  ? refinementReplayStep
+  : 0;
 const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (
   !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
-  Number(sweep) + Number(early) + Number(orderControl) + readOptions.length >
+  Number(sweep) + Number(early) + Number(orderControl) + Number(campaign) +
+        readOptions.length >
     1 ||
   (mature && viewReads !== 'refinement-cache') ||
   selections.length > 1 ||
   options.length !==
     selections.length + Number(sweep) + Number(early) + Number(orderControl) +
+      Number(campaign) +
       readOptions.length +
       Number(mature)
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240] | --original-order-control]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240] | --original-order-control | --refinement-campaign]',
   );
 }
 
@@ -393,7 +402,7 @@ async function measure(workload, plan, order) {
   }
 }
 
-const report = await withBenchmarkChrome(chrome, flags, async (send) => {
+async function capturePair(send, mode) {
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', {
     width: sweep ? 1280 : 1024,
@@ -407,10 +416,10 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (errorText) {
     throw new Error('Start the local lab server first. ' + errorText);
   }
-  const conditions = viewReads
+  const conditions = mode
     ? [{
-      workload: viewReadReplayWorkload(viewReads, viewReadStart),
-      order: viewReadReplayOrder(repeat, viewReads),
+      workload: viewReadReplayWorkload(mode, viewReadStart),
+      order: viewReadReplayOrder(repeat, mode),
     }]
     : early
     ? [{
@@ -465,12 +474,13 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     repeat,
     ...(sweep ? { cases } : cases[0]),
   };
-  if (viewReads) {
+  if (mode) {
     const { timings, jointInputs } = scoreViewReadReplay(run, viewReadStart);
     for (
-      const [path, { throughput, frameP95, matchedSliceP95 }] of Object.entries(
-        timings,
-      )
+      const [path, { throughput, frameP95, matchedSliceP95 }] of Object
+        .entries(
+          timings,
+        )
     ) {
       const matched = matchedSliceP95 === null
         ? '—'
@@ -517,6 +527,27 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     }
   }
   return run;
-});
+}
+
+async function measureCampaignBlock() {
+  const pairs = [];
+  for (const mode of refinementCampaignOrder(repeat)) {
+    pairs.push(
+      await withBenchmarkChrome(
+        chrome,
+        flags,
+        (send) => capturePair(send, mode),
+      ),
+    );
+  }
+  const block = { adapter, repeat, pairs };
+  scoreRefinementCampaignBlock(block);
+  return block;
+}
+
+const report = campaign
+  ? await measureCampaignBlock()
+  : await withBenchmarkChrome(chrome, flags, (send) =>
+    capturePair(send, viewReads));
 
 console.log(JSON.stringify(report, null, 2));

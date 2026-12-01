@@ -1049,6 +1049,31 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">The archive verifies each starting field against the step-240 checkpoint and each ending field against direct growth.</p>
           </div>
           <a class="study-link" href="./refinement-order-control-data.json" download>Download the same-shader replay traces <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#refinement-campaign">Compare interleaved controls and cache runs <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="refinement-campaign" aria-labelledby="refinement-campaign-title">
+          <h4 id="refinement-campaign-title">Refinement cache with interleaved controls</h4>
+          <p>Each Radeon block pairs an original/original control with an original/cache comparison from step 240. Both pair order and cache position are balanced across the four blocks.</p>
+          <p id="refinement-campaign-status" class="study-chart-note" role="status">Loading the interleaved replay results…</p>
+          <div id="refinement-campaign-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="refinement-campaign-metric">Metric <select id="refinement-campaign-metric">
+                <option value="throughput">Completed growth per second</option>
+                <option value="frameP95">Frame completion p95</option>
+                <option value="matchedSliceP95" selected>Matched slice response p95</option>
+                <option value="inputs">Completed slice requests</option>
+              </select></label>
+              <span id="refinement-campaign-unit" class="study-chart-note"></span>
+            </div>
+            <table class="study-table study-refinement-campaign" aria-label="Paired replay changes by block">
+              <thead><tr><th scope="col">Block</th><th scope="col">Cache position</th><th scope="col">Control</th><th scope="col">Cache</th></tr></thead>
+              <tbody id="refinement-campaign-rows"></tbody>
+              <tfoot><tr><th scope="row" colspan="2">Paired median</th><td id="refinement-campaign-control"></td><td id="refinement-campaign-cache"></td></tr></tfoot>
+            </table>
+            <p class="study-chart-note">The cache column subtracts original from cache. The control uses the same run positions for the subtraction.</p>
+            <p id="refinement-campaign-matches" class="study-chart-note" aria-live="polite"></p>
+          </div>
+          <a class="study-link" href="./refinement-campaign-data.json" download>Download the interleaved replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

@@ -244,6 +244,9 @@
   #refinement-order-control-chart { --chart-value: 15ch; }
   #refinement-order-control-chart .study-value { white-space: nowrap; }
 }
+.study-refinement-campaign :is(th, td) { padding-inline: clamp(4px, 1.1vw, 12px); }
+.study-refinement-campaign tbody th small { display: block; color: var(--muted); font-weight: 400; }
+.study-refinement-campaign tfoot { color: var(--mint); font-weight: 600; }
 :is(#shading-corners-chart, #refinement-cache-chart) .study-value { white-space: nowrap; }
 @media (max-width: 480px) {
   :is(#shading-corners-chart, #refinement-cache-chart) .study-ticks span:nth-child(even) { visibility: hidden; }

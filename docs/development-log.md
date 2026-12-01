@@ -2666,3 +2666,22 @@ Four Radeon control pairs ran the original shader twice. Each pair used a fresh 
 The second run completed more growth in one same-shader pair, with changes of +2.00, −1.67, −10.00, and −4.00 steps/s. The earlier original/cache pairs all favored the second run for growth. Across 160 jointly completed slice requests in the control, per-pair p95 changes ranged from −1.60 to +3.60 ms. The original renderer alone showed mixed second-run changes, so the next comparison will interleave the control and shader pairs to measure both under the same campaign.
 
 Chrome checked all 32 replay chart selections and keyboard navigation at 320 pixels. The archive rejected a different renderer label, reversed run order, and a changed ending field. The existing mature original/cache replay matched its starting field and passed ending-field checks. The live walkthrough checked 76 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Interleaving refinement cache tests with same-shader controls
+
+Four Radeon blocks each ran an original/original control and an original/cache comparison in separate fresh Chrome profiles. A pair kept both runs in the same profile. The control came first in blocks 1 and 4, and the cache ran first in blocks 2 and 4. Every run used the archived step-240 field, a 32-frame warm-up followed by reset and regrowth, and the six-second 120 Hz slice schedule at 960 × 672. All 16 ending fields matched direct growth at their own final steps. [Interleaved replay comparison](../crystal-web/paired-profile-study.html#refinement-campaign) · [Raw replay traces](../crystal-web/refinement-campaign-data.json)
+
+The cache change subtracts the original renderer from the cache in each pair. The control uses the same order of subtraction. It uses first minus second when the cache runs first, and second minus first when the cache runs second. Slice p95 uses the 124 requests completed by all four runs in their block.
+
+| Paired median change | Control aligned to cache position | Cache minus original | Cache change minus control change |
+| --- | ---: | ---: | ---: |
+| Completed growth | +3.67 steps/s | +2.33 steps/s | −0.67 steps/s |
+| Frame completion p95 | −0.10 ms | −0.70 ms | −0.45 ms |
+| Matched slice p95 | −1.80 ms | −0.20 ms | +1.60 ms |
+| Completed slice requests | −3 | −3 | 0 |
+
+The last column subtracts the aligned control within each block before taking the median. In chronological order, the second original run gained 7.67–22.00 steps/s across the four controls, with a median gain of 16.33 steps/s. The earlier same-shader study had a median second-run change of −2.83 steps/s.
+
+The cache lowered frame-completion p95 in every comparison pair, with savings of 0.30–0.80 ms. Its matched slice p95 changed by −3.20, +2.80, +1.30, and −1.70 ms. Growth and slice response both varied across blocks. The cache remains a benchmark selection.
+
+Independent scoring from the raw frame traces matched all four blocks. The archive validator rejected altered pair order, starting fields, and ending fields. Chrome checked all four metrics and keyboard selection at 320 pixels. The standalone control passed its field checks, and the live walkthrough checked 77 archive links. All 18 Rust tests and 128 Deno tests passed.
