@@ -2856,3 +2856,22 @@ The portfolio case study puts the actual 63³–65³ sweep next to the fixed 64�
 The download keeps all 12 native reports and their 150 measurement rows, with GPU and wall-clock ranges, field error, and inventory drift. The site checks the expected recipe, coverage, repeat counts, and padded field matches before showing the comparison. The fixed-field percentage uses the median of the within-repeat normal and padded changes. [Native archive](../crystal-web/halite-beryl-performance-data.json)
 
 Chrome checked the keyboard selector and table layout at 320, 768, and 1365 pixels with WebGPU disabled. A blocked archive left the native commands and chamber link available. The full walkthrough checked 80 archive links, downloaded the native reports byte for byte, and followed the new benchmark link to a validated 64³ WebGPU run from step 96. All 133 Deno tests passed.
+
+### Comparing browser and native halite and beryl timings
+
+Chrome 158.0.8127.37 on Windows ran three repeats each on integrated Radeon and RTX 5070 Ti. Each repeat used a fresh profile and a tab without the animation loop. The first grid rotated through 63³, 64³, and 65³. Each browser run rebuilt the default step-96 field with Rust/WebAssembly and ran one warm-up and five timed 24-step samples per kernel. The native Vulkan sweep used the same field settings, the same 32 × 2 × 2 direct and 16 × 4 × 4 striped tiled workgroups, and 11 timed samples. The archive gives the Chrome flags, Wasm fingerprint, and every validated grid report. [Browser and native comparison](../crystal-web/paired-profile-study.html#halite-beryl-browser) · [Browser reports](../crystal-web/halite-beryl-browser-data.json)
+
+At 64³, the table shows medians across repeat medians in milliseconds.
+
+| Adapter | Kernel | Vulkan GPU pass | Chrome GPU pass | Vulkan wall | Chrome wall |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Radeon | Direct | 23.78 | 22.22 | 25.57 | 24.40 |
+| Radeon | Tiled striped | 98.33 | 23.78 | 99.14 | 26.30 |
+| RTX 5070 Ti | Direct | 0.188 | 0.176 | 0.277 | 3.00 |
+| RTX 5070 Ti | Tiled striped | 0.200 | 0.211 | 0.289 | 2.90 |
+
+Radeon’s Chrome tiled medians ranged from 21.19 to 23.78 ms across the three grids. The native Vulkan tiled median rose from 95.19 to 130.67 ms. GeForce’s Chrome GPU medians stayed below 0.26 ms across both kernels and three grids, while its wall medians ran from 2.90 to 3.80 ms. Both implementations start the wall timer after field upload and command encoding. The browser waits for a queue completion callback, and native waits with device polling. The comparison measures the tested runtime and backend combinations together.
+
+All 18 browser workloads passed field and inventory validation. Across the 54 measurement rows, the largest absolute CPU–GPU field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 2.395 × 10⁻⁹.
+
+The live link opens halite–beryl with the pre-grown boundary grid set. Chrome validated that sweep on both adapters. The walkthrough export included all three grids at step 96. The case study checked both timing selectors by keyboard at 320, 768, and 1365 pixels, handled a blocked archive, and verified all 81 archive links. The older chamber boundary and split links retained their presets, and the existing three-mineral runner validated all three grids. All 135 Deno tests passed.

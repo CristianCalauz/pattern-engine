@@ -78,6 +78,7 @@ import {
 } from './crystal-web/growth-workgroups.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
+const haliteBeryl = options.includes('--halite-beryl');
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
 const splitSweep = options.includes('--split-sweep');
@@ -105,7 +106,8 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibrationOrder) + Number(sampleComparison) +
   Number(confirmationComparison) + Number(targetCalibration) +
   Number(snapshotCalibration) + Number(playbackCalibration) +
-  Number(endToEndCalibration) + Number(reuseCalibration) + Number(recipeReuse);
+  Number(endToEndCalibration) + Number(reuseCalibration) + Number(recipeReuse) +
+  Number(haliteBeryl);
 const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
@@ -120,7 +122,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -139,7 +141,7 @@ const splitPaths = ['direct', 'tiled', 'split'];
 const rotate = (items) => items.slice(offset).concat(items.slice(0, offset));
 
 // Run the Wasm benchmark in a tab with no animation or drawing loop.
-async function setup(labSize = 64) {
+async function setup(labSize = 64, experiment = 'chamber') {
   if (document.readyState === 'loading') {
     await new Promise((resolve) =>
       document.addEventListener('DOMContentLoaded', resolve, { once: true })
@@ -166,11 +168,10 @@ async function setup(labSize = 64) {
     } = await import('/pkg/pattern_engine.js');
     await init();
     globalThis.releaseBenchmarkLab?.();
-    const experiment = 'chamber';
     const seedLevels = Object.fromEntries(
-      ['halite', 'mixed', 'chamber'].map((
-        name,
-      ) => [name, Array.from(benchmark_seed_levels(name))]),
+      Array.from(new Set(['halite', 'mixed', 'chamber', experiment]), (name) =>
+        [name, Array.from(benchmark_seed_levels(name))]
+      ),
     );
     const values = seedLevels[experiment];
     const [halite, calcite, fluorite] = values;
@@ -797,7 +798,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     ? playbackGridOrder(Number(repeat))
     : [];
   const { adapter: info, seedLevels, ...settings } = await evaluate(
-    `(${setup})(${playbackOrder[0] ?? 64})`,
+    `(${setup})(${playbackOrder[0] ?? 64}, ${haliteBeryl ? '"halite-beryl"' : '"chamber"'})`,
   );
   if (!info?.vendor || info.isFallbackAdapter) {
     throw new Error('A hardware WebGPU adapter is required.');
@@ -1382,6 +1383,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     console.error(`Repeat ${repeat} · ${edge}³`);
     measured.push(await evaluate(`measureGrowth(${edge})`));
   }
+  if (haliteBeryl) await evaluate('releaseBenchmarkLab()');
   return {
     environment,
     repeat: Number(repeat),

@@ -164,17 +164,18 @@ const benchmarkGridSets = {
 const benchmarkEdges = [...new Set(Object.values(benchmarkGridSets).flatMap(({ edges }) => edges))].sort((a, b) => a - b);
 const splitPreset = pageOptions.get('benchmark') === 'split';
 const boundaryPreset = splitPreset || pageOptions.get('benchmark') === 'boundary';
+const experimentPreset = pageOptions.get('experiment');
 if (boundaryPreset) {
   benchmarkGridSet.value = 'boundary';
   startingField.value = 'grown';
 }
-if (boundaryPreset || pageOptions.get('experiment') === 'chamber') {
+if (splitPreset || (boundaryPreset && experimentPreset !== 'halite-beryl') || experimentPreset === 'chamber') {
   mineral.value = 'chamber';
   layout.value = layouts.chamber;
-} else if (pageOptions.get('experiment') === 'beryl') {
+} else if (experimentPreset === 'beryl') {
   mineral.value = 'beryl';
   layout.value = layouts.beryl;
-} else if (pageOptions.get('experiment') === 'halite-beryl') {
+} else if (experimentPreset === 'halite-beryl') {
   mineral.value = 'halite-beryl';
   layout.value = layouts['halite-beryl'];
 }
@@ -335,7 +336,7 @@ function updateControls() {
   benchmarkDispatch.disabled = disabled || !chamberSelected;
   el('bench-start-control').hidden = split;
   startingField.disabled = disabled || split;
-  el('bench-boundary-study').hidden = benchmarkGridSet.value !== 'boundary' || split;
+  updateBenchmarkStudyLinks();
   el('bench-split-study').hidden = !split;
   const halite = mineral.value === 'halite';
   capturePanel.hidden = !halite;
@@ -2123,6 +2124,12 @@ function benchmarkWorkload(experiment, field, mode) {
   return mode === 'split' ? `${label} · Split dispatch` : label;
 }
 
+function updateBenchmarkStudyLinks() {
+  const boundary = benchmarkGridSet.value === 'boundary' && selectedBenchmarkMode() !== 'split';
+  el('bench-boundary-study').hidden = !boundary || haliteBeryl();
+  el('bench-halite-beryl-study').hidden = !boundary || !haliteBeryl();
+}
+
 function selectBenchmarkGridSet() {
   const selection = benchmarkGridSet.value;
   const { edges, sweepLabel, chartTitle } = benchmarkGridSets[selection];
@@ -2134,7 +2141,7 @@ function selectBenchmarkGridSet() {
   runSweep.classList.toggle('primary', boundary);
   runSweep.textContent = sweepLabel;
   el('scaling-title').textContent = chartTitle;
-  el('bench-boundary-study').hidden = !boundary || selectedBenchmarkMode() === 'split';
+  updateBenchmarkStudyLinks();
   if (lab) showBenchmark();
 }
 

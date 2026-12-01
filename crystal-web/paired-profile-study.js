@@ -22,7 +22,7 @@ import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
-import { summarizeHaliteBerylPerformance } from './halite-beryl-study.js';
+import { summarizeHaliteBerylBrowser, summarizeHaliteBerylPerformance } from './halite-beryl-study.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { decodeRayMarchBreakdown, rayMarchMetrics, summarizeRayMarchCounts, trilinearEncoding, validateRayMarchRun } from './ray-march-study.js';
@@ -216,6 +216,40 @@ async function showHaliteBerylPerformance() {
   update();
   el('halite-beryl-controls').hidden = el('halite-beryl-results').hidden = false;
   el('halite-beryl-measurement-note').hidden = false;
+}
+
+async function showHaliteBerylBrowser() {
+  const [browser, native] = await Promise.all([
+    loadReports('halite-beryl-browser-data.json'),
+    loadReports('halite-beryl-performance-data.json'),
+  ]);
+  const devices = summarizeHaliteBerylBrowser(browser, summarizeHaliteBerylPerformance(native));
+  const adapter = el('halite-beryl-browser-adapter');
+  const metric = el('halite-beryl-browser-metric');
+  adapter.replaceChildren(...devices.map(({ id, label }) => new Option(label, id)));
+  function update() {
+    const { rows } = devices.find(device => device.id === adapter.value) ?? devices[0];
+    const timing = metric.value === 'wall' ? 'wall' : 'gpu';
+    const digits = timing === 'gpu' && adapter.value === 'geforce' ? 3 : 2;
+    const max = Math.max(...rows.flatMap(row => row[timing]));
+    el('halite-beryl-browser-rows').replaceChildren(...rows.map(result => {
+      const row = element('tr');
+      const edge = element('th', `${result.edge}³`);
+      edge.scope = 'row';
+      row.append(edge, element('td', result.label), ...result[timing].map(ms =>
+        haliteBerylTimeCell(ms, max, digits)
+      ));
+      return row;
+    }));
+    const [vulkan, chrome] = rows.find(row => row.edge === 64 && row.label === 'Tiled')[timing];
+    const scope = timing === 'gpu' ? 'GPU pass' : 'wall-clock time';
+    el('halite-beryl-browser-status').textContent =
+      `At 64³, tiled ${scope} was ${chrome.toFixed(digits)} ms in Chrome and ${vulkan.toFixed(digits)} ms on native Vulkan.`;
+  }
+  adapter.addEventListener('change', update);
+  metric.addEventListener('change', update);
+  update();
+  el('halite-beryl-browser-controls').hidden = el('halite-beryl-browser-table').hidden = false;
 }
 
 async function showGrowthBoundary() {
@@ -2489,6 +2523,7 @@ function loadLinkedStudy(id, load, message) {
 
 loadLinkedStudy('live-dispatch-sweep', showLiveDispatchSweep, 'Could not load the cadence and framebuffer measurements.');
 loadLinkedStudy('halite-beryl-performance', showHaliteBerylPerformance, 'Could not load the halite–beryl benchmark reports.');
+loadLinkedStudy('halite-beryl-browser', showHaliteBerylBrowser, 'Could not load the browser and native comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

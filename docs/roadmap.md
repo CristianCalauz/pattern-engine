@@ -270,6 +270,8 @@ On the fixed 64³ halite–beryl field, extra workgroups raised the tiled GPU ti
 
 The portfolio case study compares the actual boundary sweep and fixed-field control with one backend selector. It links to the live two-mineral lab, a solver benchmark, the native reproduction commands, and 12 archived reports. [Case-study presentation](development-log.md#presenting-halite-and-beryl-performance)
 
-Next, measure the same pre-grown 63³–65³ halite–beryl workloads through the browser’s two-kernel benchmark on both adapters. Archive validated runs and compare GPU pass and wall-clock timing with the native Vulkan results.
+The browser halite–beryl sweep archives three validated repeats on each adapter. The case study displays its GPU pass and wall-clock results alongside the same kernel shapes on native Vulkan. The live link opens the three pre-grown grid sizes directly. [Browser boundary comparison](development-log.md#comparing-browser-and-native-halite-and-beryl-timings)
+
+Next, run the fixed 64³ dispatch-padding control in WebGPU. Compare the cost of extra workgroups with the native Radeon results and verify that each padded browser run preserves the field byte for byte.
 
 Deployment is deferred during local development.

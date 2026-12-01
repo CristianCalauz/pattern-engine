@@ -72,6 +72,8 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
 
 The portfolio case study places the actual grid sizes and fixed-field dispatch side by side. Select Radeon Vulkan, Radeon Direct3D 12 with DXC, or GeForce Vulkan to inspect the recorded runs. [Interactive comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-performance) · [Native benchmark reports](crystal-web/halite-beryl-performance-data.json)
 
+The browser comparison matches the shipped direct and tiled kernels on the same grids against the native Vulkan measurements. Use **Run boundary sweep** to benchmark the pre-grown 63³, 64³, and 65³ fields on your device. [Browser comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-browser) · [Live boundary sweep](http://127.0.0.1:8080/?experiment=halite-beryl&benchmark=boundary#benchmark)
+
 ### Try the portfolio walkthrough
 
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)
@@ -122,6 +124,8 @@ To repeat the archived measurement protocol, build the browser package and keep 
 ```sh
 deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-growth-boundary.js "/path/to/chrome" "Adapter name" 1
 ```
+
+Append `--halite-beryl` to repeat the two-mineral browser sweep. This mode uses the same rotated grid order and records both GPU pass and wall-clock timings. [Recorded halite–beryl browser reports](crystal-web/halite-beryl-browser-data.json)
 
 Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
 

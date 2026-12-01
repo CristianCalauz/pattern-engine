@@ -125,9 +125,36 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
         <p>For Direct3D 12, put the Windows SDK x64 tools on <code>PATH</code> and set <code>WGPU_BACKEND</code> to <code>dx12</code> and <code>WGPU_DX12_COMPILER</code> to <code>Dxc</code>. The archive retains two grid orders per setup and three padding runs per Radeon backend.</p>
       </details>
       <div class="study-actions study-beryl-footnote">
-        <a class="study-link" href="./?experiment=halite-beryl#benchmark">Compare the two live kernels <span aria-hidden="true">↗</span></a>
+        <a class="study-link" href="./?experiment=halite-beryl&amp;benchmark=boundary#benchmark">Run the live boundary sweep <span aria-hidden="true">↗</span></a>
         <a class="study-link" href="./halite-beryl-performance-data.json" download>Download 12 native reports <span aria-hidden="true">↓</span></a>
       </div>
+      <section class="study-growth-boundary" id="halite-beryl-browser" aria-labelledby="halite-beryl-browser-title">
+        <div class="study-section-heading">
+          <h3 id="halite-beryl-browser-title">Chrome and native Vulkan</h3>
+          <p>The same field recipe and workgroup shapes run in Rust through WebAssembly in Chrome and through Vulkan in the native benchmark.</p>
+        </div>
+        <div class="study-chart">
+          <div class="study-chart-controls" id="halite-beryl-browser-controls" hidden>
+            <label for="halite-beryl-browser-adapter">Graphics adapter
+              <select id="halite-beryl-browser-adapter" aria-controls="halite-beryl-browser-table"></select>
+            </label>
+            <label for="halite-beryl-browser-metric">Timing
+              <select id="halite-beryl-browser-metric" aria-controls="halite-beryl-browser-table">
+                <option value="gpu">GPU pass</option>
+                <option value="wall">Wall clock</option>
+              </select>
+            </label>
+          </div>
+          <p class="study-chart-note" id="halite-beryl-browser-status" role="status">Loading validated browser and native timings…</p>
+          <table class="study-table study-beryl-times study-beryl-browser-times" id="halite-beryl-browser-table" hidden>
+            <caption class="sr-only">Median timing in milliseconds for the selected adapter and timing metric</caption>
+            <thead><tr><th scope="col">Grid</th><th scope="col">Kernel</th><th scope="col">Vulkan</th><th scope="col">Chrome</th></tr></thead>
+            <tbody id="halite-beryl-browser-rows"></tbody>
+          </table>
+          <p class="study-chart-note study-beryl-footnote">Times are in milliseconds for 24 steps from step 96. Chrome used five timed samples per path and native Vulkan used 11. Wall-clock time spans submission through completion.</p>
+          <a class="study-link study-readback-download" href="./halite-beryl-browser-data.json" download>Download six browser reports <span aria-hidden="true">↓</span></a>
+        </div>
+      </section>
     </section>
 
     <section class="study-section" id="shared-chamber" aria-labelledby="shared-chamber-title">

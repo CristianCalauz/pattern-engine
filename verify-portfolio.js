@@ -1,4 +1,5 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
+import { parseBenchmarkFile } from './crystal-web/benchmark-file.js';
 import { batchReplayRuns } from './crystal-web/batch-replay.js';
 import { burstPlaybackSetupMatches } from './crystal-web/burst-paired-metrics.js';
 import { selectPairedProfileReplay } from './crystal-web/paired-profile-file.js';
@@ -14,6 +15,8 @@ if (!chrome || options.length !== Number(live)) {
 const study = '/paired-profile-study.html';
 const berylStudy = '#halite-beryl-performance';
 const berylArchive = 'halite-beryl-performance-data.json';
+const berylBrowserStudy = '#halite-beryl-browser';
+const berylBrowserArchive = 'halite-beryl-browser-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -102,6 +105,7 @@ const file = (name) => new URL('./crystal-web/' + name, import.meta.url);
 async function auditArchives(origin, links) {
   const unique = new Set(links);
   check(unique.has('/' + berylArchive), 'The halite–beryl archive link is missing');
+  check(unique.has('/' + berylBrowserArchive), 'The halite–beryl browser archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -321,13 +325,31 @@ async function verifyPreview(origin, send, profile) {
   }), 'The native reproduction commands did not open');
   await click(berylStudy + ' a[download]');
   await sameBytes(await download(profile, berylArchive), await Deno.readFile(file(berylArchive)), berylArchive);
+  await navigate(send, origin + study + berylBrowserStudy);
+  await ready('the archived halite–beryl browser comparison', () =>
+    !document.querySelector('#halite-beryl-browser-table').hidden &&
+    document.querySelector('#halite-beryl-browser-status').textContent.includes('23.78 ms')
+  );
+  await page(() => {
+    document.querySelector('#halite-beryl-browser-adapter').value = 'geforce';
+    const metric = document.querySelector('#halite-beryl-browser-metric');
+    metric.value = 'wall';
+    metric.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  check(await page(() =>
+    document.querySelector('#halite-beryl-browser-status').textContent.includes('2.90 ms') &&
+    document.querySelector('#halite-beryl-browser-rows tr:nth-child(3) td:last-child').textContent === '3.00' &&
+    document.documentElement.scrollWidth === innerWidth
+  ), 'The browser comparison mixed timing scopes or overflowed');
+  await click(berylBrowserStudy + ' a[download]');
+  await sameBytes(await download(profile, berylBrowserArchive), await Deno.readFile(file(berylBrowserArchive)), berylBrowserArchive);
   await click(berylStudy + ' a[href*="#lab"]');
   await ready('the halite–beryl preview from the study', () => {
     const poster = document.querySelector('#poster');
     return location.hash === '#lab' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
       !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
   });
-  console.log('The halite–beryl comparison, three backend selections, native archive, and chamber link passed at 320 px.');
+  console.log('The halite–beryl timing controls, both archives, and chamber link passed at 320 px.');
   return links;
 }
 
@@ -458,20 +480,31 @@ async function verifyLive(origin, send, profile) {
   await clickControl(send, berylStudy + ' a[href*="#benchmark"]');
   await waitForPage(send, 'the live halite–beryl benchmark from the study', () =>
     location.hash === '#benchmark' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
-    document.querySelector('#run')?.disabled === false
+    document.querySelector('#run-sweep')?.disabled === false &&
+    document.querySelector('#bench-start').value === 'grown' &&
+    Array.from(document.querySelector('#bench-size').options, option => option.value).join() === '63,64,65'
   );
-  await evaluate(send, () => {
-    const start = document.querySelector('#bench-start');
-    start.value = 'grown';
-    start.dispatchEvent(new Event('change', { bubbles: true }));
-    document.querySelector('#run').click();
+  await clickControl(send, '#run-sweep');
+  await waitForPage(send, 'the pre-grown halite–beryl sweep results', () => {
+    const status = document.querySelector('#bench-status').textContent;
+    if (status.includes('Sweep stopped') || status.includes('Validation failed')) throw new Error(status);
+    return status.includes('3 of 3 grids validated.');
   });
-  await waitForPage(send, 'the pre-grown halite–beryl results', () =>
-    document.querySelector('#bench-size').value === '64' &&
-    document.querySelector('#bench-reports [data-field="grown"] .bench-step')?.textContent === 'Step 96' &&
-    document.querySelector('#bench-reports [data-field="grown"] .validation')?.textContent.startsWith('Validation passed')
+  await clickControl(send, '#download-benchmark');
+  const report = parseBenchmarkFile(new TextDecoder().decode(
+    await download(profile, 'pattern-engine-halite-beryl-grown-boundary-benchmark.json'),
+  ));
+  check(
+    report.workload.experiment === 'halite-beryl' && report.workload.starting_step === 96 &&
+      report.grids.map(grid => grid.grid_edge).join() === '63,64,65' &&
+      report.grids.every(grid => grid.validation_passed),
+    'The live sweep exported a different workload',
   );
-  console.log('The case-study benchmark link completed a validated pre-grown 64³ halite–beryl run.');
+  await clickControl(send, '#bench-halite-beryl-study a');
+  await waitForPage(send, 'the recorded browser timings from the lab', () =>
+    location.hash === '#halite-beryl-browser' && document.querySelector('#halite-beryl-browser-table')?.hidden === false
+  );
+  console.log('The case-study link ran and exported all three pre-grown browser grids.');
 }
 
 async function verifyLiveBatchReplay(origin, send, profile) {

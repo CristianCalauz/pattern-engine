@@ -1,4 +1,4 @@
-import { validTiming } from './benchmark-file.js';
+import { parseBenchmarkFile, validTiming } from './benchmark-file.js';
 import { growthBoundaryEdges } from './growth-workgroups.js';
 
 const platforms = [
@@ -37,7 +37,6 @@ function readTimings(runs, sizes, repeats, study) {
     const measurements = new Map(run.rows.map(row => [
       rowKey(row.kernel, row.field_edge, row.coverage_edge), row,
     ]));
-    const times = new Map();
     for (const { id } of kernels) {
       for (const [field, coverage] of sizes) {
         const key = rowKey(id, field, coverage);
@@ -49,24 +48,27 @@ function readTimings(runs, sizes, repeats, study) {
           !(row.inventory_drift >= 0 && row.inventory_drift <= 2e-6) ||
           !Number.isFinite(row.max_error) || !Number.isFinite(row.inventory_drift)
         ) throw new Error('Invalid halite–beryl field or timing.');
-        times.set(key, row.gpu_pass_time_ms.median);
       }
     }
-    return times;
+    return measurements;
   });
 }
 
 function kernelMeasurements(kernel, boundaryRuns, paddingRuns) {
   const { id } = kernel;
-  const medians = (runs, sizes) => sizes.map(([field, coverage]) =>
-    median(runs.map(times => times.get(rowKey(id, field, coverage))))
+  const gpuMedian = (times, size) => times.get(rowKey(id, ...size)).gpu_pass_time_ms.median;
+  const medians = (runs, sizes) => sizes.map(size =>
+    median(runs.map(times => gpuMedian(times, size)))
   );
   const change = (runs, from, to) => median(runs.map(times =>
-    100 * (times.get(rowKey(id, ...to)) / times.get(rowKey(id, ...from)) - 1)
+    100 * (gpuMedian(times, to) / gpuMedian(times, from) - 1)
   ));
   return {
     ...kernel,
     boundaryMs: medians(boundaryRuns, sweep),
+    boundaryWallMs: sweep.map(size =>
+      median(boundaryRuns.map(times => times.get(rowKey(id, ...size)).wall_time_ms.median))
+    ),
     boundaryChange: change(boundaryRuns, [64, 64], [65, 65]),
     padding: paddingRuns.length ? {
       ms: medians(paddingRuns, padding),
@@ -92,5 +94,76 @@ export function summarizeHaliteBerylPerformance(archive) {
     const boundaryRuns = readTimings(runs.filter(run => run.study === 'boundary'), sweep, 2, 'boundary');
     const paddingRuns = readTimings(runs.filter(run => run.study === 'padding'), padding, hasPadding ? 3 : 0, 'padding');
     return { id, label, rows: kernels.map(kernel => kernelMeasurements(kernel, boundaryRuns, paddingRuns)) };
+  });
+}
+
+const browserKernels = [
+  { nativeId: 'direct-32', browserId: 'gpu-direct', label: 'Direct', shape: '32×2×2' },
+  { nativeId: 'striped', browserId: 'gpu-tiled', label: 'Tiled', shape: '16×4×4' },
+];
+
+function readBrowserRun(run, acquisition, chrome) {
+  const { adapter, repeat } = acquisition;
+  const vendor = adapter === 'radeon' ? 'amd' : 'nvidia';
+  const info = run?.environment?.adapter;
+  const report = parseBenchmarkFile(JSON.stringify(run?.benchmark));
+  const { runtime, workload, timing, supported_grid_edges: edges, grids } = report;
+  const expectedEdges = growthBoundaryEdges.map((_, index) =>
+    growthBoundaryEdges[(index + repeat - 1) % growthBoundaryEdges.length]
+  );
+  if (
+    run.repeat !== repeat || run.environment.chrome !== chrome || info?.vendor !== vendor ||
+    info.isFallbackAdapter !== false || info.description !== runtime.adapter ||
+    runtime.host !== 'Rust/WebAssembly' || runtime.gpu_api !== 'WebGPU' || report.schema_version !== 1 ||
+    workload.experiment !== 'halite-beryl' || workload.starting_field !== 'grown' ||
+    workload.starting_step !== 96 || workload.rotation_degrees !== 18 || workload.seed_layout !== 'one-per-mineral' ||
+    !Object.values(workload.initial_dissolved_levels).every(level => Math.fround(level) === Math.fround(0.64)) ||
+    timing.steps_per_sample !== 24 || timing.warmup_samples !== 1 || timing.measured_samples !== 5 ||
+    timing.gpu_wall_scope !== 'submission through completion' || timing.gpu_pass_scope !== 'compute pass timestamps' ||
+    grids.length !== expectedEdges.length || edges.join() !== expectedEdges.join() ||
+    !grids.every((grid, index) => grid.grid_edge === expectedEdges[index] && grid.validation_passed)
+  ) throw new Error('Unexpected halite–beryl browser benchmark settings or adapter.');
+
+  for (const { measurements } of grids) {
+    for (const { browserId, shape } of browserKernels) {
+      const row = measurements.find(row => row.implementation === browserId);
+      if (
+        row?.workgroup !== shape || !(row.gpu_pass_time_ms?.min > 0) ||
+        !(row.wall_time_ms.median > 0) ||
+        row.validation.max_absolute_field_error > 2e-4 ||
+        row.validation.max_absolute_relative_inventory_drift > 2e-6
+      ) throw new Error('Unexpected browser kernel geometry or field validation.');
+    }
+  }
+  return grids;
+}
+
+export function summarizeHaliteBerylBrowser(archive, nativePlatforms) {
+  const { environment, runs } = archive ?? {};
+  if (
+    archive?.format !== 'pattern-engine-halite-beryl-browser' || archive.schema_version !== 1 ||
+    !/^Chrome\//.test(environment?.chrome) || !/^[a-f0-9]{64}$/.test(environment?.wasm_sha256) ||
+    !Array.isArray(runs) || runs.length !== 6
+  ) throw new Error('Invalid halite–beryl browser archive.');
+
+  return ['radeon', 'geforce'].map(adapter => {
+    const repeats = runs.filter(run => run.adapter === adapter);
+    if (repeats.length !== 3 || ![1, 2, 3].every(repeat => repeats.some(run => run.repeat === repeat))) {
+      throw new Error('Missing or repeated halite–beryl browser runs.');
+    }
+    const browser = repeats.map(run => readBrowserRun(run.report, run, environment.chrome));
+    const native = nativePlatforms.find(platform => platform.id === `${adapter}-vulkan`);
+    const rows = growthBoundaryEdges.flatMap((edge, index) => browserKernels.map(({ nativeId, browserId, label }) => {
+      const reference = native.rows.find(row => row.id === nativeId);
+      const timings = browser.map(grids => grids.find(grid => grid.grid_edge === edge)
+        .measurements.find(row => row.implementation === browserId));
+      return {
+        edge,
+        label,
+        gpu: [reference.boundaryMs[index], median(timings.map(row => row.gpu_pass_time_ms.median))],
+        wall: [reference.boundaryWallMs[index], median(timings.map(row => row.wall_time_ms.median))],
+      };
+    }));
+    return { id: adapter, label: native.label.split(' · ')[0], rows };
   });
 }

@@ -146,6 +146,9 @@
 .study-beryl-times meter::-webkit-meter-optimum-value { background: var(--series); }
 .study-beryl-times meter::-moz-meter-bar { background: var(--series); }
 .study-beryl-footnote { margin-top: 12px; }
+.study-beryl-browser-times th:first-child { width: 15%; }
+.study-beryl-browser-times :is(th, td):nth-child(2) { width: 23%; text-align: left; }
+.study-beryl-browser-times meter { width: min(100%, 132px); }
 
 .study-chamber-views,
 .study-chamber-measurements {
@@ -1056,7 +1059,7 @@
 }
 
 @media (max-width: 420px) {
-  .study-beryl-times th:first-child { width: 42%; overflow-wrap: anywhere; }
+  .study-beryl-times:not(.study-beryl-browser-times) th:first-child { width: 42%; overflow-wrap: anywhere; }
   .study-chamber-result .study-table { font-size: 0.72rem; }
   .study-burst-chart .study-ticks span:nth-child(even) { visibility: hidden; }
   :is(#live-dispatch-sweep-chart, #chamber-playback-study-chart, #chamber-playback-sizes-chart) .study-ticks span:nth-child(even) { visibility: hidden; }
