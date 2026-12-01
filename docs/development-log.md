@@ -1732,3 +1732,11 @@ The case study now opens with three scheduling decisions. The 160³ batch compar
 The overview renders directly from HTML. Its comparison links open the existing charts, including the collapsed cadence and timestamp experiments. The values retain their original timing boundaries. Batch and cadence p95 measure from slice input to completion. Timestamp overhead measures from queue submission to the browser completion callback.
 
 Chrome independently recalculated all 41 displayed values from the three archives. It verified keyboard access to the comparisons and checked that all three downloads matched the original files without WebGPU. The overview fit at 320, 768, 1024, and 1440 px. All 83 Deno tests passed.
+
+### Replaying the batch comparison from the case study
+
+The scheduling overview links to the lab’s guided replay. It loads repeat 1 from the original Radeon archive for eight-step and Adaptive growth. Each column shows growth steps per second, p95, and completed slice requests from that individual capture. The archived captures and their timelines are available on the preview without WebGPU. [Batch comparison](../crystal-web/paired-profile-study.html#scheduling-batches) · [Guided replay](../crystal-web/index.html?replay=halite-batches#batch-replay)
+
+**Run both settings** restores the same 160³ Halite field to step 96 for each run. It matches the 833 × 468 canvas and 815 × 242 GPU-resident chart at 250 ms. Each six-second window issues the original 30 steady slice requests. The replay uses the lab’s existing capture workspace and skips GPU timestamp instrumentation to match the original protocol. The local table publishes after both runs finish. Its p95 links and JSON downloads use the same capture data as the timeline.
+
+Chrome replayed the pair on the RTX 5070 Ti and integrated Radeon, checked both downloaded runs against the saved settings, and verified the p95 timeline links. Cancelling during the second run released the controls and allowed a fresh pair. The archived comparison worked without WebGPU at 320 px. The existing two- and four-run burst gate flows passed, along with all 83 Deno tests.

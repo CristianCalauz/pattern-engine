@@ -31,6 +31,8 @@ The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti a
 
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
 
+Open **Replay this comparison in the lab** in the batch overview to inspect the first recorded Radeon pair or choose **Run both settings**. The lab restores 160³ Halite at step 96, matches the recorded canvas and GPU-resident chart sizes, and records 30 slice inputs for each setting. Select a p95 timing to open its input in the timeline. [Guided batch replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay) · [Development log](docs/development-log.md#replaying-the-batch-comparison-from-the-case-study)
+
 ### Reproduce the readback breakdown
 
 Save a paired-profile run with a field fingerprint from the case study or lab, and leave the local server running. The runner starts an isolated Chrome session, restores that field for each run, and compares immediate mapping with mapping after the queue-completion callback. It checks the fingerprint and scalar validation before printing sample timings as JSON.

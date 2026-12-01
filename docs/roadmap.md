@@ -126,6 +126,8 @@ The Growth frames sequence aligns requests with fixed growth batches, half with 
 
 The case study opens with a scheduling overview covering fixed and adaptive growth batches, chart cadence under burst input, and timestamp overhead on matching frame work. Readers can open the supporting plots or download each raw archive from the overview. [Scheduling overview](development-log.md#summarizing-the-scheduling-tradeoffs)
 
-**Guide readers through a scheduling replay.** Make one documented Halite batch comparison easy to reproduce from the case study in the live lab.
+The scheduling overview links to a guided Halite replay. The lab pairs eight-step and Adaptive growth on the saved 160³ workload and shows both local runs beside the first archived Radeon repeat. Each p95 value opens its input in the timeline. [Guided batch replay](development-log.md#replaying-the-batch-comparison-from-the-case-study)
+
+**Showcase shared mineral growth.** Give portfolio readers a short path from the three-mineral chamber to the measurements that explain how the solver shares the grid.
 
 Deployment is deferred during local development.

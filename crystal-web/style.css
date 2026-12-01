@@ -83,6 +83,37 @@ h1 em { color: var(--amber); }
 .cool { --amber: #acd9fb; }
 .violet { --amber: #d2b2f7; }
 .viewer figcaption { padding: 9px 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 14px; color: var(--muted); font-size: 0.86rem; }
+.batch-replay {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: clamp(10px, 2vw, 20px);
+  margin-bottom: 7px;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--mint);
+  border-radius: 6px;
+  background: var(--background);
+  scroll-margin-top: 10px;
+}
+.batch-replay header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 14px; }
+.batch-replay h2 { color: var(--ink); font: 400 clamp(1.3rem, 2.6vw, 1.85rem)/1.1 Georgia, serif; }
+.batch-replay a { color: var(--mint); text-underline-offset: 0.2em; }
+.batch-replay p { max-width: 69ch; }
+.batch-replay-settings { color: var(--amber); font: 0.76rem/1.5 var(--mono); }
+.batch-replay button.batch-replay-run:not(:disabled) { color: var(--background); background: var(--mint); }
+.batch-replay-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 10px; }
+.batch-replay-results:has(> section:not([hidden])) { margin-top: 4px; }
+.batch-replay-results > section { min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
+.batch-replay-results h3 { color: var(--ink); font-size: 0.88rem; font-weight: 620; }
+.batch-replay-results table { margin-top: 5px; }
+.batch-replay-results :is(thead th:not(:first-child), td) { text-align: right; }
+.batch-replay-results thead th:not(:first-child) { font-size: 0.8rem; white-space: nowrap; }
+.batch-replay-results thead th:first-child { width: 40%; }
+.batch-replay-results table :is(th, td) { padding-inline: 4px; }
+.batch-replay-results .playback-p95 { font-size: inherit; white-space: nowrap; }
+.batch-replay-results .playback-capture-actions button { padding-inline: 7px; font-size: 0.78rem; }
+#batch-replay-status:empty { display: none; }
 .playback-meter { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 9px 12px; margin-bottom: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); }
 .playback-meter-heading { flex: 1 0 8rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1px 10px; }
 .playback-meter h3 { color: var(--ink); font-size: 0.9rem; }
@@ -95,10 +126,10 @@ h1 em { color: var(--amber); }
 .playback-capture summary { width: fit-content; cursor: pointer; color: var(--ink); font-weight: 580; }
 .playback-capture p, .playback-capture-actions, .playback-capture table { margin-top: 7px; }
 .playback-capture-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-.playback-capture progress { flex: 1 1 7rem; min-width: 0; max-width: 20rem; accent-color: var(--mint); }
-.playback-capture table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--ink); }
-.playback-capture th, .playback-capture td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
-.playback-capture td { font-variant-numeric: tabular-nums; }
+:is(.playback-capture, .batch-replay) progress { flex: 1 1 7rem; min-width: 0; max-width: 20rem; accent-color: var(--mint); }
+:is(.playback-capture, .batch-replay) table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--ink); }
+:is(.playback-capture, .batch-replay) :is(th, td) { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; overflow-wrap: anywhere; }
+:is(.playback-capture, .batch-replay) td { font-variant-numeric: tabular-nums; }
 .playback-pair-result { border-block: 1px solid var(--line); margin-top: 12px; padding: 9px 0; }
 .playback-pair-result h3 { font-size: 0.96rem; color: var(--ink); }
 .playback-pair-result caption { margin-bottom: 4px; color: var(--muted); text-align: left; }

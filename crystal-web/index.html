@@ -48,6 +48,29 @@
           </div>
         </div>
         <figcaption>
+          <section class="batch-replay" id="batch-replay" aria-labelledby="batch-replay-title" hidden>
+            <header>
+              <h2 id="batch-replay-title">Replay the Halite batch comparison</h2>
+              <a href="./paired-profile-study.html#scheduling-batches">Back to the case study</a>
+            </header>
+            <p class="batch-replay-settings">160³ Halite · step 96 · 250 ms GPU-resident chart</p>
+            <p>Compare eight-step and Adaptive growth. Each run restores the same field and render sizes, then measures 30 slice inputs over six seconds. Keep the chamber in view during both runs.</p>
+            <div class="playback-capture-actions">
+              <button class="batch-replay-run" id="run-batch-replay" type="button" disabled>Run both settings</button>
+              <button id="cancel-batch-replay" type="button" hidden>Cancel replay</button>
+              <progress id="batch-replay-progress" aria-label="Batch replay recording progress" max="12" value="0" hidden></progress>
+            </div>
+            <p id="batch-replay-unavailable" hidden>Live replay requires WebGPU. The archived timings and downloads are available here.</p>
+            <p id="batch-replay-status" role="status"></p>
+            <div class="batch-replay-results">
+              <section id="batch-replay-archive" aria-labelledby="batch-replay-archive-title" hidden>
+                <h3 id="batch-replay-archive-title">Integrated Radeon · archived repeat 1</h3>
+              </section>
+              <section id="batch-replay-local" aria-labelledby="batch-replay-local-title" hidden>
+                <h3 id="batch-replay-local-title">This device · one run per setting</h3>
+              </section>
+            </div>
+          </section>
           <section class="playback-meter" id="playback-meter" aria-labelledby="playback-meter-title" hidden>
             <div class="playback-meter-heading">
               <h3 id="playback-meter-title">Playback rates</h3>

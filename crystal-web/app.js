@@ -1,6 +1,7 @@
 import { adaptiveBurstBatches, adaptiveBurstPolicy, createAdaptiveGrowth, frameGatedBurstBatch, isAdaptiveBatch, ordinaryFrameBurstBatch } from './adaptive-growth.js';
 import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachment-benchmark.js';
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
+import { batchReplayRuns, loadBatchReplay, renderBatchReplay } from './batch-replay.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
 import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
 import { createScalingChart } from './benchmark-scaling.js';
@@ -86,6 +87,14 @@ const playbackSizeStatus = el('playback-size-status');
 const cancelPlayback = el('cancel-playback');
 const captureProgress = el('playback-capture-progress');
 const captureStatus = el('playback-capture-status');
+const captureUi = { status: captureStatus, progress: captureProgress, cancel: cancelPlayback };
+const batchReplayPanel = el('batch-replay');
+const runBatchReplay = el('run-batch-replay');
+const batchReplayUi = {
+  status: el('batch-replay-status'),
+  progress: el('batch-replay-progress'),
+  cancel: el('cancel-batch-replay'),
+};
 const playbackTimelinePanel = el('playback-timeline');
 const playbackTimelineChoice = el('playback-timeline-choice');
 const liveGrid = el('live-grid');
@@ -212,6 +221,8 @@ let playbackCapture;
 const playbackCaptures = [];
 let savedPlaybackCapture;
 let latestBurstComparison;
+let archivedBatchReplay;
+let localBatchReplay;
 let playbackTimeline;
 let recordedPlaybackChoices = [];
 let playbackTimelineChoices = [];
@@ -253,6 +264,10 @@ function updateControls() {
   tracePlaybackFrames.disabled = slicePlaybackSequence.disabled = recordSlicePlayback.disabled = recordPlayback.disabled || !cut;
   loadPlaybackCapture.disabled = clearPlaybackCapture.disabled = busy || !halite;
   updateSavedPlaybackControls();
+  runBatchReplay.disabled = disabled || !archivedBatchReplay;
+  if (archivedBatchReplay) {
+    for (const button of batchReplayPanel.querySelectorAll('.playback-p95')) button.disabled = busy;
+  }
   transportToggle.disabled = Boolean(playbackCapture);
   el('live-grid-control').hidden = !halite;
   liveGrid.disabled = disabled || !halite;
@@ -307,6 +322,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('slice-tools').hidden = profileReadout.hidden = true;
   el('view-error').textContent = message;
   el('view-error').hidden = false;
+  el('batch-replay-unavailable').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
   el('bench-scaling').hidden = true;
   benchmarkComparison.hidden = true;
@@ -446,7 +462,9 @@ function finishPlaybackCapture(task, message) {
   task.timestampLab?.discard_frame_timestamps();
   playbackCapture = undefined;
   growing = false;
-  captureStatus.textContent = message;
+  const { status: notice, cancel, progress } = task.ui;
+  const returnFocus = cancel === batchReplayUi.cancel && cancel === document.activeElement;
+  notice.textContent = message;
   restoreRecordedSlice(task);
   if (task.comparison) {
     growthBatch.value = task.comparison.previousBatch;
@@ -457,8 +475,9 @@ function finishPlaybackCapture(task, message) {
     attachmentProfile.nextAt = -Infinity;
   }
   resetPlaybackRates();
-  cancelPlayback.hidden = captureProgress.hidden = true;
+  cancel.hidden = progress.hidden = true;
   updateControls();
+  if (returnFocus && !runBatchReplay.disabled) runBatchReplay.focus({ preventScroll: true });
   status();
 }
 
@@ -495,6 +514,11 @@ function updatePlaybackTimelineChoices() {
       { report: ordinaryFirst.ordinary, label: 'Run 3 · Ordinary' },
       { report: ordinaryFirst.combined, label: 'Run 4 · Combined' },
     );
+  }
+  for (const [reports, source] of [[archivedBatchReplay, 'Archived'], [localBatchReplay, 'Replay']]) {
+    reports?.forEach((report, index) => {
+      playbackTimelineChoices.push({ report, label: `${source} · ${batchReplayRuns[index].label}` });
+    });
   }
   playbackTimelinePanel.hidden = playbackTimelineChoices.length === 0;
   el('playback-timeline-controls').hidden = playbackTimelineChoices.length < 2;
@@ -544,15 +568,16 @@ for (const policy of ['combined', 'ordinary']) {
   });
 }
 
-function completePairedPlayback(task, report) {
-  const { reference, reports, runs } = task.comparison;
+function completePlaybackComparison(task, report) {
+  const { reference, reports, runs, showResults } = task.comparison;
   if (report.growth_batch !== runs[reports.length].batch ||
+      playbackSliceProtocol(report) !== task.sliceProtocol ||
       !burstPlaybackSetupMatches(reference, report, { matchSliceProtocol: false })) {
     finishPlaybackCapture(task, 'Comparison stopped. The playback settings changed.');
     return;
   }
-  if (report.slice_response.requested !== report.slice_response.planned) {
-    finishPlaybackCapture(task, 'Comparison stopped. The burst sequence did not finish.');
+  if (report.slice_response.requested !== task.window.slicePlan.length) {
+    finishPlaybackCapture(task, 'Comparison stopped. The slice sequence did not finish.');
     return;
   }
   reports.push(report);
@@ -563,16 +588,12 @@ function completePairedPlayback(task, report) {
     task.pendingSlice = undefined;
     growing = false;
     restoreRecordedSlice(task);
-    captureProgress.value = reports.length * captureWindowMs / 1000;
+    task.ui.progress.value = reports.length * captureWindowMs / 1000;
     preparePlaybackCapture(task);
     return;
   }
   try {
-    const result = compareBurstOrders(reports);
-    showCompletedBurstComparison(result);
-    const message = result.ordinaryFirst
-      ? 'Compared both run orders. The chamber is paused.'
-      : 'Compared both burst gates. The chamber is paused.';
+    const message = showResults(reports);
     finishPlaybackCapture(task, message + (task.timestampMissing ? ' GPU timestamps were unavailable in at least one run.' : ''));
   } catch (error) {
     finishPlaybackCapture(task, `Comparison stopped. ${error.message}`);
@@ -620,7 +641,7 @@ function scheduleSliceInput(task, index = 0) {
 function publishPlaybackCapture(task, gpuDurations) {
   const report = task.window.report(gpuDurations);
   if (task.comparison) {
-    completePairedPlayback(task, report);
+    completePlaybackComparison(task, report);
     return;
   }
   if (playbackCaptures.length === 2) playbackCaptures.shift();
@@ -637,7 +658,7 @@ async function collectPlaybackTimestamps(task) {
   task.pendingSlice = undefined;
   clearTimeout(task.sliceTimer);
   growing = false;
-  captureStatus.textContent = 'Reading slice frame GPU timestamps…';
+  task.ui.status.textContent = 'Reading slice frame GPU timestamps…';
   let durations;
   try {
     const readback = task.timestampLab.read_frame_timestamps();
@@ -660,6 +681,7 @@ function updatePlaybackCapture() {
   }
   const runIndex = task.comparison?.reports.length ?? 0;
   const progressOffset = runIndex * captureWindowMs / 1000;
+  const { progress, status: notice } = task.ui;
   if (!task.window) {
     if (dirty || frameWork || sampleWork || attachmentWork) return;
     if (task.gpuTimestamps) {
@@ -693,10 +715,10 @@ function updatePlaybackCapture() {
         transport: renderer === 'interactive' && transportToggle.checked,
       },
     };
-    captureProgress.max = (task.comparison?.runs.length ?? 1) * captureWindowMs / 1000;
-    captureProgress.value = progressOffset;
-    captureProgress.hidden = false;
-    captureStatus.textContent = task.comparison
+    progress.max = (task.comparison?.runs.length ?? 1) * captureWindowMs / 1000;
+    progress.value = progressOffset;
+    progress.hidden = false;
+    notice.textContent = task.comparison
       ? `Recording ${task.comparison.runs[runIndex].label} · Run ${runIndex + 1} of ${task.comparison.runs.length}…`
       : task.scripted ? 'Recording slice response…' : 'Recording…';
     growing = true;
@@ -715,26 +737,27 @@ function updatePlaybackCapture() {
     else publishPlaybackCapture(task);
     return;
   }
-  const progress = progressOffset + Math.floor((at - task.window.startedAt) / 250) / 4;
-  if (captureProgress.value !== progress) captureProgress.value = progress;
+  const elapsed = progressOffset + Math.floor((at - task.window.startedAt) / 250) / 4;
+  if (progress.value !== elapsed) progress.value = elapsed;
 }
 
 function startPlaybackCapture(scripted, comparison) {
-  if ((comparison ? comparePlaybackGates : scripted ? recordSlicePlayback : recordPlayback).disabled) return;
+  if (!comparison && (scripted ? recordSlicePlayback : recordPlayback).disabled) return;
+  const ui = comparison?.ui ?? captureUi;
   if (scripted && typeof lab.frame_submitted_ms !== 'function') {
-    captureStatus.textContent = 'Rebuild the WebAssembly package to record frame submission times.';
+    ui.status.textContent = 'Rebuild the WebAssembly package to record frame submission times.';
     return;
   }
-  const sliceProtocol = comparison ? 'burst' : scripted ? slicePlaybackSequence.value : 'fixed';
+  const sliceProtocol = comparison?.protocol ?? (scripted ? slicePlaybackSequence.value : 'fixed');
   if (sliceProtocol === 'growth' &&
       (attachmentProfile?.mode !== 'resident' || isAdaptiveBatch(growthBatch.value))) {
-    captureStatus.textContent = 'Growth-frame inputs require a GPU-resident chart and a fixed growth batch.';
+    ui.status.textContent = 'Growth-frame inputs require a GPU-resident chart and a fixed growth batch.';
     return;
   }
   const task = playbackCapture = {
-    ready: false, scripted, comparison,
+    ready: false, scripted, comparison, ui,
     sliceProtocol,
-    gpuTimestamps: scripted && measurePlaybackGpu.checked && !measurePlaybackGpu.disabled,
+    gpuTimestamps: comparison?.gpuTimestamps ?? (scripted && measurePlaybackGpu.checked && !measurePlaybackGpu.disabled),
     startSlice: scripted && !comparison ? slice.value : undefined,
   };
   task.traceFrames = task.gpuTimestamps || sliceProtocol === 'growth' ||
@@ -743,24 +766,27 @@ function startPlaybackCapture(scripted, comparison) {
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
   growing = false;
   if (comparison) setMatchedRenderSizes(comparison.sizes);
-  cancelPlayback.textContent = comparison ? 'Cancel comparison' : 'Cancel recording';
-  cancelPlayback.hidden = false;
-  if (!visible && !attachmentVisible) view.scrollIntoView({ block: 'start', behavior: 'instant' });
+  if (ui === captureUi) ui.cancel.textContent = comparison ? 'Cancel comparison' : 'Cancel recording';
+  ui.cancel.hidden = false;
+  if (ui === batchReplayUi || (!visible && !attachmentVisible)) {
+    view.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+  if (ui === batchReplayUi) ui.cancel.focus({ preventScroll: true });
   preparePlaybackCapture(task);
 }
 
 async function preparePlaybackCapture(task) {
   const comparison = task.comparison;
-  const gate = comparison?.runs[comparison.reports.length];
-  captureStatus.textContent = gate
-    ? `Preparing ${gate.label} · Run ${comparison.reports.length + 1} of ${comparison.runs.length}…`
+  const run = comparison?.runs[comparison.reports.length];
+  task.ui.status.textContent = run
+    ? `Preparing ${run.label} · Run ${comparison.reports.length + 1} of ${comparison.runs.length}…`
     : 'Preparing the starting field…';
   const running = () => task === playbackCapture;
   try {
     await analyze('Preparing playback', async active => {
       if (!running()) return;
-      if (gate) {
-        await restorePlaybackSetup(active, comparison.reference, gate.batch, running);
+      if (run) {
+        await restorePlaybackSetup(active, comparison.reference, run.batch, running);
         if (running()) task.startSlice = slice.value;
       } else {
         resetField(active);
@@ -773,30 +799,88 @@ async function preparePlaybackCapture(task) {
       task.ready = running();
     });
   } catch (error) {
-    finishPlaybackCapture(task, `${gate ? 'Comparison' : 'Recording'} stopped. ${error}`);
+    finishPlaybackCapture(task, `${run ? 'Comparison' : 'Recording'} stopped. ${error}`);
   }
 }
 
 recordPlayback.addEventListener('click', () => startPlaybackCapture(false));
 recordSlicePlayback.addEventListener('click', () => startPlaybackCapture(true));
-comparePlaybackGates.addEventListener('click', () => {
-  if (comparePlaybackGates.disabled) return;
-  const reference = savedPlaybackCapture.report;
+
+function startPlaybackComparison({ reference, runs, protocol, showResults, ui = captureUi, gpuTimestamps }) {
   const problem = playbackRestoreProblem(reference);
   const sizes = savedRenderSizes(reference);
   if (problem || !sizes) {
-    captureStatus.textContent = problem ?? 'The saved sizes exceed the lab’s render limits.';
+    ui.status.textContent = problem ?? 'The saved sizes exceed the lab’s render limits.';
     return;
   }
+  startPlaybackCapture(true, {
+    reference, sizes, runs, protocol, showResults, ui, gpuTimestamps, reports: [],
+    previousBatch: growthBatch.value, previousSizes: matchedRenderSizes,
+  });
+}
+
+comparePlaybackGates.addEventListener('click', () => {
+  if (comparePlaybackGates.disabled) return;
   const runs = comparePlaybackOrders.checked
     ? [...burstPairPolicies, burstPairPolicies[1], burstPairPolicies[0]] : burstPairPolicies;
-  startPlaybackCapture(true, {
-    reference, sizes, runs, reports: [], previousBatch: growthBatch.value, previousSizes: matchedRenderSizes,
+  startPlaybackComparison({
+    reference: savedPlaybackCapture.report, runs, protocol: 'burst',
+    showResults(reports) {
+      const result = compareBurstOrders(reports);
+      showCompletedBurstComparison(result);
+      return result.ordinaryFirst
+        ? 'Compared both run orders. The chamber is paused.'
+        : 'Compared both burst gates. The chamber is paused.';
+    },
   });
 });
 
 cancelPlayback.addEventListener('click', () => {
-  finishPlaybackCapture(playbackCapture, playbackCapture?.comparison ? 'Comparison cancelled.' : 'Recording cancelled.');
+  if (playbackCapture?.ui === captureUi) {
+    finishPlaybackCapture(playbackCapture, playbackCapture.comparison ? 'Comparison cancelled.' : 'Recording cancelled.');
+  }
+});
+
+function inspectBatchReplay(report, index) {
+  if (playbackCapture) return;
+  capturePanel.hidden = false;
+  capturePanel.open = true;
+  inspectPlaybackInput(report, index);
+}
+
+async function mountBatchReplay() {
+  if (new URLSearchParams(location.search).get('replay') !== 'halite-batches') return;
+  batchReplayPanel.hidden = false;
+  if (location.hash === '#batch-replay') batchReplayPanel.scrollIntoView({ block: 'start', behavior: 'instant' });
+  batchReplayUi.status.textContent = 'Loading the archived comparison…';
+  try {
+    archivedBatchReplay = await loadBatchReplay();
+    renderBatchReplay(el('batch-replay-archive'), archivedBatchReplay, 'archived', inspectBatchReplay);
+    updatePlaybackTimelineChoices();
+    batchReplayUi.status.textContent = '';
+  } catch {
+    archivedBatchReplay = undefined;
+    batchReplayUi.status.textContent = 'Could not load the archived comparison. Reload to try again.';
+  }
+  updateControls();
+}
+
+runBatchReplay.addEventListener('click', () => {
+  if (runBatchReplay.disabled) return;
+  startPlaybackComparison({
+    reference: archivedBatchReplay[0], runs: batchReplayRuns, protocol: 'steady',
+    ui: batchReplayUi, gpuTimestamps: false,
+    showResults(reports) {
+      localBatchReplay = reports;
+      renderBatchReplay(el('batch-replay-local'), reports, 'local', inspectBatchReplay);
+      updatePlaybackTimelineChoices();
+      return 'Both runs finished. The chamber is paused.';
+    },
+  });
+});
+
+batchReplayUi.cancel.addEventListener('click', () => {
+  if (playbackCapture?.ui === batchReplayUi) finishPlaybackCapture(playbackCapture, 'Replay cancelled.');
 });
 
 loadPlaybackCapture.addEventListener('click', () => {
@@ -2617,4 +2701,5 @@ async function start() {
   }
 }
 
+mountBatchReplay();
 start();
