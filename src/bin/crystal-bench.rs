@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl --boundary [GRID_SIZE ...]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --boundary or --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl --boundary [GRID_SIZE ...]\n       crystal-bench --halite-beryl --dispatch-padding\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --boundary or --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -46,10 +46,10 @@ async fn run() -> Result<(), String> {
     if competition && mineral == model::Mineral::Beryl {
         return Err("Beryl uses a single seed.".into());
     }
-    let dispatch_padding = three && args == ["--dispatch-padding"];
+    let halite_beryl = mixed_pair == Some(mixed::MixedPair::HaliteBeryl);
+    let dispatch_padding = (three || halite_beryl) && args == ["--dispatch-padding"];
     let direct_boundary = three && args.first().is_some_and(|arg| arg == "--direct-boundary");
-    let mixed_boundary = mixed_pair == Some(mixed::MixedPair::HaliteBeryl)
-        && args.first().is_some_and(|arg| arg == "--boundary");
+    let mixed_boundary = halite_beryl && args.first().is_some_and(|arg| arg == "--boundary");
     let direct_startup = three && args.first().is_some_and(|arg| arg == "--startup-direct");
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
     let fused = !shared && !three && args.first().is_some_and(|arg| arg == "--fuse");
@@ -148,7 +148,7 @@ async fn run() -> Result<(), String> {
         return run_tuning(&gpu, &grids, mineral, mixed_pair, grown).await;
     }
     if dispatch_padding {
-        return run_dispatch_padding(&gpu).await;
+        return run_dispatch_padding(&gpu, mixed_pair).await;
     }
     if mixed_boundary {
         return run_mixed_boundary(&gpu, &grids).await;
@@ -686,24 +686,34 @@ async fn run_tuning(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-async fn run_mixed_boundary(gpu: &pattern_engine::gpu::Gpu, grids: &[u32]) -> Result<(), String> {
-    use pattern_engine::{
-        benchmark,
-        gpu::{Kernel, MixedTransport, TILED_WORKGROUP},
-        mixed::{DEFAULT_LEVELS, MixedPair},
-        model::DEFAULT_TURN,
-    };
+async fn mixed_boundary_kernels(
+    gpu: &pattern_engine::gpu::Gpu,
+) -> Result<Vec<pattern_engine::gpu::ComputeKernel>, String> {
+    use pattern_engine::gpu::{Kernel, MixedTransport, TILED_WORKGROUP};
 
-    let [direct, tiled] = gpu.mixed_kernels().await?;
+    let mut kernels = Vec::from(gpu.mixed_kernels().await?);
     let variants = [
         (Kernel::Direct, TILED_WORKGROUP),
         (Kernel::TiledCached, TILED_WORKGROUP),
         (Kernel::TiledConcentrations, TILED_WORKGROUP),
     ];
-    let controls = gpu
-        .compile_variants(&variants, Some(MixedTransport::Original))
-        .await?;
-    let kernels: Vec<_> = [&direct, &tiled].into_iter().chain(&controls).collect();
+    kernels.extend(
+        gpu.compile_variants(&variants, Some(MixedTransport::Original))
+            .await?,
+    );
+    Ok(kernels)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn run_mixed_boundary(gpu: &pattern_engine::gpu::Gpu, grids: &[u32]) -> Result<(), String> {
+    use pattern_engine::{
+        benchmark,
+        mixed::{DEFAULT_LEVELS, MixedPair},
+        model::DEFAULT_TURN,
+    };
+
+    let compiled = mixed_boundary_kernels(gpu).await?;
+    let kernels: Vec<_> = compiled.iter().collect();
     println!(
         "{DEFAULT_TURN}° rotation · dissolved levels {DEFAULT_LEVELS:?} · start at step {}\n{} steps per sample · {} timed samples per path · one warm-up",
         benchmark::GROWN_STEPS,
@@ -720,24 +730,46 @@ async fn run_mixed_boundary(gpu: &pattern_engine::gpu::Gpu, grids: &[u32]) -> Re
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-async fn run_dispatch_padding(gpu: &pattern_engine::gpu::Gpu) -> Result<(), String> {
-    use pattern_engine::benchmark;
+async fn run_dispatch_padding(
+    gpu: &pattern_engine::gpu::Gpu,
+    pair: Option<pattern_engine::mixed::MixedPair>,
+) -> Result<(), String> {
+    use pattern_engine::{benchmark, chamber, mixed, model::DEFAULT_TURN};
 
-    let kernels = gpu.chamber_kernels().await?;
-    let reports = benchmark::measure_chamber_dispatch_padding(gpu, &kernels).await?;
+    let (levels, labels, reports) = if let Some(pair) = pair {
+        let compiled = mixed_boundary_kernels(gpu).await?;
+        let kernels: Vec<_> = compiled.iter().collect();
+        let labels = compiled
+            .iter()
+            .map(|kernel| kernel.loader_label())
+            .collect();
+        (
+            &mixed::DEFAULT_LEVELS[..],
+            labels,
+            benchmark::measure_mixed_dispatch_padding(gpu, &kernels, pair).await?,
+        )
+    } else {
+        let kernels = gpu.chamber_kernels().await?;
+        (
+            &chamber::DEFAULT_LEVELS[..],
+            vec!["Direct", "Tiled"],
+            benchmark::measure_chamber_dispatch_padding(gpu, &kernels).await?,
+        )
+    };
     println!(
-        "{}³ field at step {} · same seeds, {}° rotation and dissolved levels {:?}\n{} steps · {} samples and one warm-up per path",
+        "{}³ field at step {} · same seeds, {DEFAULT_TURN}° rotation and dissolved levels {levels:?}\n{} steps · {} samples and one warm-up per path",
         benchmark::PADDING_GRID,
         benchmark::GROWN_STEPS,
-        pattern_engine::model::DEFAULT_TURN,
-        pattern_engine::chamber::DEFAULT_LEVELS,
         benchmark::STEPS,
         benchmark::TUNING_SAMPLES,
     );
     println!(
         "Path | Workgroup | Coverage edge | Grid of groups | Groups | Wall ms [min, max] | GPU pass ms [min, max] | CPU error | Inventory drift"
     );
-    for (report, name) in reports.iter().zip(["Direct", "Direct", "Tiled", "Tiled"]) {
+    for (report, name) in reports
+        .iter()
+        .zip(labels.into_iter().flat_map(|label| [label; 2]))
+    {
         let sample = &report.timing;
         let Some((median, (min, max))) = sample.gpu_ms.zip(sample.gpu_span_ms) else {
             return Err("The dispatch padding control requires GPU pass timestamps.".into());

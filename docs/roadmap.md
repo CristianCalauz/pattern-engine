@@ -266,6 +266,8 @@ The shared halite–beryl chamber gives each mineral a separate dissolved supply
 
 The halite–beryl boundary sweep compares two direct shapes and three tiled loaders at 63³, 64³, and 65³. Direct with a 16 × 4 × 4 workgroup led on Radeon Vulkan and Direct3D 12 with DXC. The tiled concentration cache improved on the striped loader with DXC, and the much larger Vulkan gap was already present on the aligned 64³ field. [Boundary measurements](development-log.md#measuring-halite-and-beryl-around-the-workgroup-boundary)
 
-Next, hold the grown 64³ halite–beryl field fixed and compare normal dispatch with the group counts for 65³. Measure the cost of extra groups across the two Radeon backends and verify that each padded run produces the same field as its normal dispatch.
+On the fixed 64³ halite–beryl field, extra workgroups raised the tiled GPU time by 23–37% across the two Radeon backends. The direct timing ranges overlapped. All 30 padded outputs matched their normal dispatch byte for byte. [Fixed-field padding control](development-log.md#isolating-dispatch-padding-for-halite-and-beryl)
+
+Next, add the halite–beryl performance comparison to the portfolio case study. Show the actual boundary sweep alongside the fixed-field control and link the evidence to the live two-mineral chamber and its reproducible benchmark commands.
 
 Deployment is deferred during local development.

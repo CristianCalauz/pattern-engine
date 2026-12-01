@@ -2822,3 +2822,29 @@ On Radeon Direct3D 12 with DXC, tiled striped took 1.82–2.35 times as long as 
 At 65³, 25.76% of the 16 × 4 × 4 lanes and 34.33% of the 32 × 2 × 2 lanes were outside the field. Radeon’s striped median rose by about 33% from 64³ to 65³. Across those two sizes the amount of valid work also grew by 4.76%, and the simulations used different fields. A fixed-field padding control can measure the cost of dispatching the extra groups on its own.
 
 All 90 path checks passed. The maximum absolute field error was 4.17 × 10⁻⁷, and the largest relative inventory drift was 4.93 × 10⁻⁹. The broader halite–beryl checks and the halite–calcite smoke benchmark passed on Radeon Vulkan. All 21 Rust tests and 131 Deno tests passed.
+
+### Isolating dispatch padding for halite and beryl
+
+The fixed-field benchmark keeps the 64³ voxel buffers, model uniforms, and five pipelines from the boundary sweep. It restores the same step-96 Rust field before every sample and advances it by 24 steps. The padded dispatch uses group counts for 65³ while the shader’s field edge stays at 64. A separate readback checks that each normal and padded pair produces byte-identical fields, agrees with the step-120 Rust reference, and conserves both inventories.
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-padding
+```
+
+For 32 × 2 × 2, the dispatch grows from 2,048 to 3,267 groups. For 16 × 4 × 4, it grows from 1,024 to 1,445. Every added group begins outside the 64³ field on at least one axis. The direct shader returns before loading voxels. Each tiled loader stages its clamped neighbors and reaches the barrier before its lanes return. For the tiled paths, the extra 421 groups per step issue 229,024 modeled voxel requests before hardware caching. A genuine 65³ field also adds 12,481 valid voxel updates per step and changes the storage strides.
+
+The integrated Radeon ran three repeats on Vulkan and three on Direct3D 12 with DXC, alternating the backend order across repeat blocks. Each path ran one warm-up and 11 timed samples per repeat. The first path rotated across sample rounds. Driver and SDK versions matched the boundary sweep.
+
+The timings below are medians of the three repeat GPU medians in milliseconds. The percentage is the median change calculated within each normal and padded pair.
+
+| Kernel | Vulkan normal → padded | Vulkan change | Direct3D 12 normal → padded | Direct3D 12 change |
+| --- | ---: | ---: | ---: | ---: |
+| Direct 32 × 2 × 2 | 24.136 → 23.787 | −1.63% | 23.414 → 22.793 | −2.65% |
+| Direct 16 × 4 × 4 | 21.760 → 22.102 | +2.70% | 19.581 → 19.395 | −0.95% |
+| Tiled striped | 97.006 → 123.999 | +27.63% | 41.400 → 54.271 | +31.24% |
+| Tiled cached | 139.737 → 176.940 | +26.49% | 43.639 → 59.975 | +37.42% |
+| Tiled concentrations | 99.117 → 122.319 | +23.15% | 26.734 → 35.519 | +32.86% |
+
+The normal and padded timing ranges overlapped for both direct shapes in every repeat. The padded tiled samples were consistently slower than the normal samples for all three loaders. For the striped loader, the paired increases ranged from 26.82% to 28.31% on Vulkan and 30.41% to 31.98% on Direct3D 12. The fixed-field overhead is close in magnitude to the roughly 33% and 34–35% increases observed with the actual 65³ field. At 64³, before any extra groups were dispatched, both backends already measured a large gap between the striped and direct kernels at the same workgroup shape.
+
+All 30 padded fields matched their normal GPU fields byte for byte. The maximum absolute error against Rust across the 60 outputs was 4.172 × 10⁻⁷. The largest relative inventory drift was 3.645 × 10⁻⁹. The original three-mineral padding benchmark kept its report format and passed on GeForce Vulkan, as did the halite–beryl boundary smoke benchmark. All 21 Rust tests and 131 Deno tests passed.

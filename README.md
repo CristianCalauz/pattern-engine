@@ -64,6 +64,12 @@ Run the workgroup boundary benchmark to compare the standard direct and tiled ke
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --boundary
 ```
 
+Run the dispatch-padding control to isolate the cost of extra workgroups. It runs the same five kernels on a fixed 64³ field with both the normal and 65³ workgroup counts. Each kernel must produce byte-identical output across those two dispatches, and both fields must pass the Rust reference and inventory checks. [Fixed-field measurements](docs/development-log.md#isolating-dispatch-padding-for-halite-and-beryl)
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-padding
+```
+
 ### Try the portfolio walkthrough
 
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)

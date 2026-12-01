@@ -144,8 +144,8 @@ impl ComputeKernel {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn label(&self) -> String {
-        let loader = match self.kind {
+    pub fn loader_label(&self) -> &'static str {
+        match self.kind {
             Kernel::Direct => "Direct",
             Kernel::DirectOffsets => "Direct offsets",
             Kernel::DirectBoundary => "Direct boundary",
@@ -155,7 +155,11 @@ impl ComputeKernel {
             Kernel::TiledConcentrations => "Tiled concentrations",
             Kernel::TiledBox => "Tiled box",
             Kernel::FusedPair => "Fused pair",
-        };
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn label(&self) -> String {
         let suffix = match self.variant {
             ShaderVariant::ReducedHalo => " / reduced halo",
             ShaderVariant::RowHalo => " / row halo",
@@ -169,7 +173,7 @@ impl ComputeKernel {
             ShaderVariant::Chamber(ChamberVariant::InlineState) => " / inline state",
             _ => "",
         };
-        format!("{loader} {}{suffix}", self.workgroup_label())
+        format!("{} {}{suffix}", self.loader_label(), self.workgroup_label())
     }
 
     #[cfg(not(target_arch = "wasm32"))]

@@ -274,22 +274,66 @@ pub async fn measure_chamber_dispatch_padding(
     model.advance(&mut reference, &mut scratch, STEPS);
     chamber::measure(totals, &reference)?;
 
-    let [direct, tiled] = kernels;
-    let paths = [
-        (direct, PADDING_GRID),
-        (direct, PADDING_COVERAGE),
-        (tiled, PADDING_GRID),
-        (tiled, PADDING_COVERAGE),
-    ];
-    let dispatches = paths.map(|(kernel, coverage_edge)| GrowthDispatch::Kernel {
-        kernel,
-        coverage_edge,
-    });
+    measure_dispatch_padding(
+        gpu,
+        Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
+        &initial,
+        &kernels.each_ref(),
+        |output| validate_chamber(totals, &reference, output),
+    )
+    .await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn measure_mixed_dispatch_padding(
+    gpu: &Gpu,
+    kernels: &[&ComputeKernel],
+    pair: MixedPair,
+) -> Result<Vec<PaddingMeasurement>, String> {
+    let model = MixedModel::for_pair(PADDING_GRID, DEFAULT_TURN, pair)?;
+    let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
+    let totals = mixed::inventories(&initial);
+    let mut scratch = vec![MixedCell::default(); initial.len()];
+    model.advance(&mut initial, &mut scratch, GROWN_STEPS);
+    mixed::measure(totals, &initial)?;
+    let mut reference = initial.clone();
+    model.advance(&mut reference, &mut scratch, STEPS);
+    mixed::measure(totals, &reference)?;
+
+    measure_dispatch_padding(
+        gpu,
+        Field::from_model::<MixedCell>(gpu, PADDING_GRID, &model),
+        &initial,
+        kernels,
+        |output| validate_mixed(totals, &reference, output),
+    )
+    .await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn measure_dispatch_padding<C: bytemuck::Pod>(
+    gpu: &Gpu,
+    mut field: Field,
+    initial: &[C],
+    kernels: &[&ComputeKernel],
+    validate: impl Fn(&[C]) -> Result<(f32, f64), String>,
+) -> Result<Vec<PaddingMeasurement>, String> {
+    let paths: Vec<_> = kernels
+        .iter()
+        .flat_map(|&kernel| [PADDING_GRID, PADDING_COVERAGE].map(|coverage| (kernel, coverage)))
+        .collect();
+    let dispatches: Vec<_> = paths
+        .iter()
+        .map(|&(kernel, coverage_edge)| GrowthDispatch::Kernel {
+            kernel,
+            coverage_edge,
+        })
+        .collect();
     let mut normal_output = Vec::new();
     let timings = measure_dispatches(
         gpu,
-        &mut Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
-        |_| SampleSource::Host(&initial),
+        &mut field,
+        |_| SampleSource::Host(initial),
         &dispatches,
         Sampling::standard(TUNING_SAMPLES),
         |i, output| {
@@ -300,12 +344,9 @@ pub async fn measure_chamber_dispatch_padding(
             } else if bytemuck::cast_slice::<_, u8>(output)
                 != bytemuck::cast_slice::<_, u8>(&normal_output)
             {
-                return Err(format!(
-                    "Padding changed the {} field.",
-                    kernel.workgroup_label()
-                ));
+                return Err(format!("Padding changed the {} field.", kernel.label()));
             }
-            let (error, drift) = validate_chamber(totals, &reference, output)?;
+            let (error, drift) = validate(output)?;
             if error > FIELD_TOLERANCE {
                 return Err(format!(
                     "CPU validation failed at coverage {} with error {error:.3e}.",
