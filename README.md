@@ -72,11 +72,13 @@ The native dispatch-padding control keeps the 64³ field fixed and launches the 
 cargo run --locked --release --bin crystal-bench -- --chamber --dispatch-padding
 ```
 
-The direct-boundary benchmark compares full direct, full tiled, and split dispatches on the same pre-grown three-mineral field. The split path tiles the aligned interior and uses one direct dispatch for three disjoint boundary slabs. It swaps the source and destination buffers after both dispatches. Each grid runs one warm-up and 11 timed samples per path. The default grid order is 63³, 64³, and 65³. Pass explicit grid edges to change the order. [Direct-boundary results](http://127.0.0.1:8080/paired-profile-study.html#direct-boundary) · [Native reports](crystal-web/direct-boundary-data.json)
+The direct-boundary benchmark compares full direct, full tiled, and split dispatches on the same pre-grown three-mineral field. The split path tiles the aligned interior and uses one direct dispatch for three disjoint boundary slabs. It swaps the source and destination buffers after both dispatches. Each grid runs one warm-up and 11 timed samples per path. The default grid order is 63³, 64³, and 65³. Pass explicit grid edges to change the order. Switch adapters in the case study to compare both sets of native timings. [Direct-boundary results](http://127.0.0.1:8080/paired-profile-study.html#direct-boundary) · [GeForce reports](crystal-web/direct-boundary-data.json) · [Radeon reports](crystal-web/direct-boundary-radeon-data.json)
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --chamber --direct-boundary
 ```
+
+For native benchmarks on a specific GPU, set `WGPU_ADAPTER_NAME` to a unique part of its name, such as `AMD Radeon(TM) Graphics`, and set `WGPU_BACKEND` to `vulkan` or `dx12`. The name match is case-insensitive. The Radeon Direct3D 12 runs used `WGPU_DX12_COMPILER=Dxc`.
 
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
 

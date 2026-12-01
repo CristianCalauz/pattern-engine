@@ -7,6 +7,9 @@ import {
 import boundaryBenchmark from './crystal-web/direct-boundary-data.json' with {
   type: 'json',
 };
+import radeonBoundaryBenchmark from './crystal-web/direct-boundary-radeon-data.json' with {
+  type: 'json',
+};
 
 Deno.test('partial workgroups stage the full tile but write only in-bounds voxels', () => {
   const aligned = growthDispatch(64);
@@ -53,7 +56,12 @@ Deno.test('the padded workgroup loads its six faces and clamps reads at the far 
 });
 
 Deno.test('split dispatch counts match the recorded native workgroups and load model', () => {
-  for (const saved of boundaryBenchmark.geometry) {
+  for (
+    const saved of [
+      ...boundaryBenchmark.geometry,
+      ...radeonBoundaryBenchmark.geometry,
+    ]
+  ) {
     const plan = splitGrowthDispatch(saved.grid_edge);
     const { tiled, updates } = growthDispatch(saved.grid_edge);
     if (

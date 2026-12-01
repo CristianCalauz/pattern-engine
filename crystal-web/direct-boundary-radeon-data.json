@@ -1,0 +1,1104 @@
+{
+  "format": "pattern-engine-direct-boundary",
+  "schema_version": 1,
+  "runtime": {
+    "platform": "Windows",
+    "wgpu_version": "30.0.2"
+  },
+  "workload": {
+    "experiment": "chamber",
+    "starting_step": 96,
+    "rotation_degrees": 18,
+    "initial_dissolved_levels": {
+      "halite": 0.64,
+      "calcite": 0.64,
+      "fluorite": 0.64
+    }
+  },
+  "workgroups": {
+    "direct": [
+      32,
+      2,
+      2
+    ],
+    "tiled": [
+      16,
+      4,
+      4
+    ],
+    "direct_boundary": [
+      128,
+      1,
+      1
+    ]
+  },
+  "timing": {
+    "steps_per_sample": 24,
+    "warmup_samples": 1,
+    "measured_samples": 11,
+    "repeats_per_backend": 3
+  },
+  "geometry": [
+    {
+      "grid_edge": 63,
+      "interior_groups": [
+        3,
+        15,
+        15
+      ],
+      "interior_voxels": 172800,
+      "boundary_voxels": 77247,
+      "boundary_groups": 604,
+      "modeled_loads_per_step": {
+        "direct": 1750329,
+        "tiled": 557056,
+        "split": 907929
+      }
+    },
+    {
+      "grid_edge": 64,
+      "interior_groups": [
+        4,
+        16,
+        16
+      ],
+      "interior_voxels": 262144,
+      "boundary_voxels": 0,
+      "boundary_groups": 0,
+      "modeled_loads_per_step": {
+        "direct": 1835008,
+        "tiled": 557056,
+        "split": 557056
+      }
+    },
+    {
+      "grid_edge": 65,
+      "interior_groups": [
+        4,
+        16,
+        16
+      ],
+      "interior_voxels": 262144,
+      "boundary_voxels": 12481,
+      "boundary_groups": 98,
+      "modeled_loads_per_step": {
+        "direct": 1922375,
+        "tiled": 786080,
+        "split": 644423
+      }
+    }
+  ],
+  "runs": [
+    {
+      "repeat": 1,
+      "backend": "vulkan",
+      "adapter": "AMD Radeon(TM) Graphics",
+      "driver": "AMD proprietary driver 2026.04.17 (AMD proprietary shader compiler)",
+      "measured_at": "2026-12-01T03:37:13.546Z",
+      "grids": [
+        {
+          "grid_edge": 63,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 36.7376,
+                "min": 32.3369,
+                "max": 39.8969
+              },
+              "gpu_pass_ms": {
+                "median": 36.037,
+                "min": 32.02256,
+                "max": 39.42264
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 145.5352,
+                "min": 144.8201,
+                "max": 151.5967
+              },
+              "gpu_pass_ms": {
+                "median": 144.63688,
+                "min": 143.63336,
+                "max": 146.49753
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 110.6208,
+                "min": 107.7975,
+                "max": 113.6056
+              },
+              "gpu_pass_ms": {
+                "median": 110.06003,
+                "min": 106.46941,
+                "max": 112.9384
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 64,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 35.9276,
+                "min": 32.6575,
+                "max": 38.9694
+              },
+              "gpu_pass_ms": {
+                "median": 35.1372,
+                "min": 32.2748,
+                "max": 38.56508
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 151.5234,
+                "min": 149.5877,
+                "max": 183.3074
+              },
+              "gpu_pass_ms": {
+                "median": 150.95224,
+                "min": 148.89503,
+                "max": 153.56732
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 151.2575,
+                "min": 149.8874,
+                "max": 152.6204
+              },
+              "gpu_pass_ms": {
+                "median": 150.68008,
+                "min": 148.87188,
+                "max": 151.69884
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 65,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 44.744,
+                "min": 39.9196,
+                "max": 54.5397
+              },
+              "gpu_pass_ms": {
+                "median": 43.98491,
+                "min": 39.54496,
+                "max": 50.06919
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 200.5585,
+                "min": 199.2235,
+                "max": 203.6733
+              },
+              "gpu_pass_ms": {
+                "median": 199.50556,
+                "min": 198.32396,
+                "max": 199.84964
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 154.3889,
+                "min": 153.6375,
+                "max": 157.7719
+              },
+              "gpu_pass_ms": {
+                "median": 153.68159,
+                "min": 153.0099,
+                "max": 155.25087
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "repeat": 1,
+      "backend": "dx12",
+      "adapter": "AMD Radeon(TM) Graphics",
+      "driver": "32.0.21042.62",
+      "shader_compiler": "DXC",
+      "measured_at": "2026-12-01T03:37:26.372Z",
+      "grids": [
+        {
+          "grid_edge": 63,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 32.5883,
+                "min": 31.1178,
+                "max": 36.59
+              },
+              "gpu_pass_ms": {
+                "median": 32.09432,
+                "min": 30.45372,
+                "max": 36.22932
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 44.0487,
+                "min": 42.4434,
+                "max": 45.7132
+              },
+              "gpu_pass_ms": {
+                "median": 43.38488,
+                "min": 42.08136,
+                "max": 45.12944
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 43.0981,
+                "min": 38.5505,
+                "max": 45.7944
+              },
+              "gpu_pass_ms": {
+                "median": 41.59832,
+                "min": 38.18996,
+                "max": 44.73626
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 64,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 34.0758,
+                "min": 30.1138,
+                "max": 40.1921
+              },
+              "gpu_pass_ms": {
+                "median": 33.47652,
+                "min": 29.758,
+                "max": 35.98448
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 46.9247,
+                "min": 44.4043,
+                "max": 47.9896
+              },
+              "gpu_pass_ms": {
+                "median": 46.22196,
+                "min": 44.06032,
+                "max": 47.584
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 46.4257,
+                "min": 43.9244,
+                "max": 49.0304
+              },
+              "gpu_pass_ms": {
+                "median": 45.83788,
+                "min": 43.43492,
+                "max": 48.48148
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 65,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 37.6612,
+                "min": 34.8303,
+                "max": 40.0402
+              },
+              "gpu_pass_ms": {
+                "median": 36.8556,
+                "min": 34.46848,
+                "max": 39.58764
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 57.7443,
+                "min": 55.8585,
+                "max": 61.5544
+              },
+              "gpu_pass_ms": {
+                "median": 57.27168,
+                "min": 55.312,
+                "max": 60.24819
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 49.0891,
+                "min": 48.0658,
+                "max": 54.6146
+              },
+              "gpu_pass_ms": {
+                "median": 48.60168,
+                "min": 46.88824,
+                "max": 54.20816
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "repeat": 2,
+      "backend": "dx12",
+      "adapter": "AMD Radeon(TM) Graphics",
+      "driver": "32.0.21042.62",
+      "shader_compiler": "DXC",
+      "measured_at": "2026-12-01T03:37:37.844Z",
+      "grids": [
+        {
+          "grid_edge": 64,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 34.2976,
+                "min": 29.8863,
+                "max": 37.9919
+              },
+              "gpu_pass_ms": {
+                "median": 33.23907,
+                "min": 29.45392,
+                "max": 36.28832
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 46.0645,
+                "min": 44.6399,
+                "max": 49.5176
+              },
+              "gpu_pass_ms": {
+                "median": 45.32844,
+                "min": 44.15912,
+                "max": 48.11382
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 46.5254,
+                "min": 45.3771,
+                "max": 49.6101
+              },
+              "gpu_pass_ms": {
+                "median": 46.19832,
+                "min": 44.97452,
+                "max": 48.45275
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 65,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 36.1663,
+                "min": 33.7556,
+                "max": 38.5696
+              },
+              "gpu_pass_ms": {
+                "median": 35.74952,
+                "min": 33.42768,
+                "max": 37.952
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 58.4923,
+                "min": 57.3874,
+                "max": 63.3611
+              },
+              "gpu_pass_ms": {
+                "median": 57.95576,
+                "min": 57.00816,
+                "max": 58.3614
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 50.5477,
+                "min": 47.5888,
+                "max": 57.6619
+              },
+              "gpu_pass_ms": {
+                "median": 49.91296,
+                "min": 47.19588,
+                "max": 52.37059
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 63,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 33.0135,
+                "min": 29.6683,
+                "max": 38.4856
+              },
+              "gpu_pass_ms": {
+                "median": 32.13352,
+                "min": 29.3272,
+                "max": 37.42816
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 44.435,
+                "min": 43.3642,
+                "max": 55.1267
+              },
+              "gpu_pass_ms": {
+                "median": 43.71383,
+                "min": 42.94452,
+                "max": 46.26776
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 42.3668,
+                "min": 38.8119,
+                "max": 51.1533
+              },
+              "gpu_pass_ms": {
+                "median": 40.8028,
+                "min": 38.42588,
+                "max": 50.55505
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "repeat": 2,
+      "backend": "vulkan",
+      "adapter": "AMD Radeon(TM) Graphics",
+      "driver": "AMD proprietary driver 2026.04.17 (AMD proprietary shader compiler)",
+      "measured_at": "2026-12-01T03:37:57.470Z",
+      "grids": [
+        {
+          "grid_edge": 64,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 38.0991,
+                "min": 35.1535,
+                "max": 43.0651
+              },
+              "gpu_pass_ms": {
+                "median": 36.7712,
+                "min": 34.6526,
+                "max": 42.7002
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 152.841,
+                "min": 151.7914,
+                "max": 158.9332
+              },
+              "gpu_pass_ms": {
+                "median": 151.86796,
+                "min": 150.51096,
+                "max": 153.50772
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 151.8536,
+                "min": 151.3435,
+                "max": 157.2471
+              },
+              "gpu_pass_ms": {
+                "median": 151.1798,
+                "min": 150.68268,
+                "max": 153.3036
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 65,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 44.6972,
+                "min": 43.2742,
+                "max": 52.1311
+              },
+              "gpu_pass_ms": {
+                "median": 43.97724,
+                "min": 42.7636,
+                "max": 50.4297
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 200.0245,
+                "min": 199.5755,
+                "max": 200.6072
+              },
+              "gpu_pass_ms": {
+                "median": 199.06848,
+                "min": 198.63192,
+                "max": 199.83272
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 154.1703,
+                "min": 152.1829,
+                "max": 159.1108
+              },
+              "gpu_pass_ms": {
+                "median": 153.40289,
+                "min": 151.59026,
+                "max": 158.4688
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 63,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 35.6369,
+                "min": 32.1959,
+                "max": 39.4718
+              },
+              "gpu_pass_ms": {
+                "median": 34.26244,
+                "min": 31.88,
+                "max": 38.2898
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 146.6296,
+                "min": 144.5571,
+                "max": 152.0895
+              },
+              "gpu_pass_ms": {
+                "median": 145.6248,
+                "min": 144.01868,
+                "max": 147.0762
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 109.122,
+                "min": 108.1731,
+                "max": 113.7083
+              },
+              "gpu_pass_ms": {
+                "median": 108.41183,
+                "min": 106.81292,
+                "max": 111.14319
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "repeat": 3,
+      "backend": "vulkan",
+      "adapter": "AMD Radeon(TM) Graphics",
+      "driver": "AMD proprietary driver 2026.04.17 (AMD proprietary shader compiler)",
+      "measured_at": "2026-12-01T03:38:16.694Z",
+      "grids": [
+        {
+          "grid_edge": 65,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 42.7575,
+                "min": 40.1671,
+                "max": 48.712
+              },
+              "gpu_pass_ms": {
+                "median": 42.26744,
+                "min": 39.72052,
+                "max": 48.19684
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 199.2675,
+                "min": 198.7661,
+                "max": 200.2787
+              },
+              "gpu_pass_ms": {
+                "median": 198.33476,
+                "min": 197.99576,
+                "max": 199.47075
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 153.581,
+                "min": 150.4554,
+                "max": 155.8374
+              },
+              "gpu_pass_ms": {
+                "median": 152.82332,
+                "min": 149.84516,
+                "max": 155.14507
+              },
+              "max_absolute_field_error": 5.662e-7,
+              "max_absolute_relative_inventory_drift": 3.291e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 63,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 35.9985,
+                "min": 32.1899,
+                "max": 50.1859
+              },
+              "gpu_pass_ms": {
+                "median": 35.18456,
+                "min": 31.76568,
+                "max": 39.20424
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 145.9942,
+                "min": 145.3438,
+                "max": 149.363
+              },
+              "gpu_pass_ms": {
+                "median": 145.28684,
+                "min": 144.1764,
+                "max": 146.9806
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 110.5666,
+                "min": 107.1563,
+                "max": 116.9458
+              },
+              "gpu_pass_ms": {
+                "median": 109.93299,
+                "min": 106.62652,
+                "max": 111.66994
+              },
+              "max_absolute_field_error": 0.00000152,
+              "max_absolute_relative_inventory_drift": 4.706e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 64,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 38.6418,
+                "min": 36.8427,
+                "max": 49.3928
+              },
+              "gpu_pass_ms": {
+                "median": 38.21088,
+                "min": 36.18836,
+                "max": 40.125
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 154.2587,
+                "min": 151.4871,
+                "max": 164.4582
+              },
+              "gpu_pass_ms": {
+                "median": 152.69164,
+                "min": 150.70118,
+                "max": 154.69812
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 155.0241,
+                "min": 152.0487,
+                "max": 161.8627
+              },
+              "gpu_pass_ms": {
+                "median": 153.62624,
+                "min": 151.42471,
+                "max": 156.54677
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 4.434e-9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "repeat": 3,
+      "backend": "dx12",
+      "adapter": "AMD Radeon(TM) Graphics",
+      "driver": "32.0.21042.62",
+      "shader_compiler": "DXC",
+      "measured_at": "2026-12-01T03:38:29.070Z",
+      "grids": [
+        {
+          "grid_edge": 65,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 38.7518,
+                "min": 33.3571,
+                "max": 49.0685
+              },
+              "gpu_pass_ms": {
+                "median": 37.98784,
+                "min": 33.03544,
+                "max": 40.04828
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 59.5944,
+                "min": 58.5553,
+                "max": 64.6973
+              },
+              "gpu_pass_ms": {
+                "median": 58.35284,
+                "min": 57.63096,
+                "max": 60.61824
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 52.2059,
+                "min": 49.1646,
+                "max": 54.0595
+              },
+              "gpu_pass_ms": {
+                "median": 51.08199,
+                "min": 48.58028,
+                "max": 52.53464
+              },
+              "max_absolute_field_error": 6.258e-7,
+              "max_absolute_relative_inventory_drift": 3.343e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 63,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 33.7505,
+                "min": 29.9838,
+                "max": 37.1624
+              },
+              "gpu_pass_ms": {
+                "median": 33.35988,
+                "min": 29.58824,
+                "max": 35.31868
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 45.3606,
+                "min": 43.1786,
+                "max": 46.3578
+              },
+              "gpu_pass_ms": {
+                "median": 44.09576,
+                "min": 42.75524,
+                "max": 45.77116
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 41.9668,
+                "min": 38.0589,
+                "max": 45.8893
+              },
+              "gpu_pass_ms": {
+                "median": 41.37652,
+                "min": 37.75176,
+                "max": 45.18666
+              },
+              "max_absolute_field_error": 0.000001371,
+              "max_absolute_relative_inventory_drift": 4.632e-9
+            }
+          ]
+        },
+        {
+          "grid_edge": 64,
+          "coverage_validated": true,
+          "split_to_tiled_error": 0,
+          "split_matches_tiled_bytes": true,
+          "rows": [
+            {
+              "path": "direct",
+              "wall_ms": {
+                "median": 34.3866,
+                "min": 31.728,
+                "max": 39.3154
+              },
+              "gpu_pass_ms": {
+                "median": 33.99564,
+                "min": 30.72984,
+                "max": 38.92044
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            },
+            {
+              "path": "tiled",
+              "wall_ms": {
+                "median": 46.7806,
+                "min": 44.2895,
+                "max": 49.4489
+              },
+              "gpu_pass_ms": {
+                "median": 46.24584,
+                "min": 43.93668,
+                "max": 47.96192
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            },
+            {
+              "path": "split",
+              "wall_ms": {
+                "median": 46.3859,
+                "min": 44.916,
+                "max": 50.449
+              },
+              "gpu_pass_ms": {
+                "median": 45.8724,
+                "min": 44.52512,
+                "max": 49.56706
+              },
+              "max_absolute_field_error": 5.364e-7,
+              "max_absolute_relative_inventory_drift": 4.331e-9
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

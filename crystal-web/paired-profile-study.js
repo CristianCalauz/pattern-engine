@@ -188,6 +188,76 @@ async function showGrowthBoundary() {
   el('growth-boundary-status').hidden = true;
 }
 
+async function showDirectBoundary() {
+  const backends = [['vulkan', 'Vulkan'], ['dx12', 'Direct3D 12']];
+  const paths = ['direct', 'tiled', 'split'];
+  const datasets = await Promise.all(adapters.map(async ({ id, label }) => {
+    const file = id === 'geforce' ? 'direct-boundary-data.json' : 'direct-boundary-radeon-data.json';
+    const adapterName = id === 'geforce' ? 'NVIDIA GeForce RTX 5070 Ti' : 'AMD Radeon(TM) Graphics';
+    const archive = await loadReports(file);
+    if (archive.format !== 'pattern-engine-direct-boundary' || archive.schema_version !== 1 ||
+        archive.runs.some(run => run.adapter !== adapterName)) {
+      throw new Error('Invalid split-dispatch archive.');
+    }
+    const rows = backends.map(([backend, backendLabel]) => {
+      const runs = archive.runs.filter(run => run.backend === backend);
+      if (runs.length !== 3) throw new Error('Expected three repeats per backend.');
+      const grids = growthBoundaryEdges.map(edge => {
+        const measured = runs.map(run => run.grids.find(grid => grid.grid_edge === edge));
+        const times = paths.map(path => {
+          const values = measured.map(grid => {
+            const row = grid?.rows.find(result => result.path === path);
+            if (!grid?.coverage_validated || !validTiming(row?.gpu_pass_ms) || row.gpu_pass_ms.median <= 0) {
+              throw new Error('Expected validated split-dispatch timings.');
+            }
+            return row.gpu_pass_ms.median;
+          });
+          return timingRange(values).median;
+        });
+        return { edge, times, byteMatch: measured.every(grid => grid.split_matches_tiled_bytes) };
+      });
+      return { backend, backendLabel, grids };
+    });
+    return { id, label, file, rows };
+  }));
+
+  const select = el('direct-boundary-adapter');
+  for (const { id, label } of datasets) select.add(new Option(label, id));
+  const requested = new URLSearchParams(location.search).get('boundary-adapter');
+  if (datasets.some(({ id }) => id === requested)) select.value = requested;
+  const section = el('direct-boundary');
+  const download = el('direct-boundary-download');
+  const update = () => {
+    const { id, label, file, rows } = datasets[select.selectedIndex];
+    for (const { backend, grids } of rows) {
+      for (const { edge, times } of grids) {
+        const cells = section.querySelectorAll(`[data-backend="${backend}"] [data-grid="${edge}"] td`);
+        times.forEach((time, i) => cells[i].textContent = time.toFixed(3));
+      }
+    }
+    const shortName = id === 'geforce' ? 'GeForce' : 'Radeon';
+    const changes = rows.map(({ backendLabel, grids }) => {
+      const [, tiled, split] = grids.find(grid => grid.edge === 65).times;
+      const change = 100 * (split / tiled - 1);
+      return `${Math.abs(change).toFixed(1)}% ${change < 0 ? 'less' : 'more'} GPU time on ${backendLabel}`;
+    });
+    const directLeads = rows.every(({ grids }) => grids.every(({ times: [direct, tiled, split] }) =>
+      direct < Math.min(tiled, split)));
+    el('direct-boundary-finding').textContent = `On ${shortName} at 65³, splitting took ${changes.join(' and ')} compared with full tiling.` +
+      (directLeads ? ' Full direct reads led at all three sizes.' : '');
+    const byteMatch = rows.every(({ grids }) => grids.every(grid => grid.byteMatch));
+    el('direct-boundary-validation').textContent = byteMatch
+      ? 'Every split output matched the fully tiled field byte for byte.'
+      : 'Every split output passed the CPU, inventory, and coverage checks.';
+    el('direct-boundary-caption').textContent = `GPU pass times in milliseconds on ${label}`;
+    download.href = './' + file;
+    el('direct-boundary-download-label').textContent = `Download ${shortName} reports`;
+  };
+  select.addEventListener('change', update);
+  update();
+  el('direct-boundary-controls').hidden = false;
+}
+
 function showAdapter(adapter, { grids }) {
   chart(el('study-compute'), grids, {
     mode: 'detailed', metric: 'gpu_compute_span_us', axisMax: adapter.computeMax,
@@ -592,6 +662,11 @@ showStudy().catch(() => {
 });
 showGrowthBoundary().catch(() => {
   el('growth-boundary-status').textContent = 'The growth timings could not be loaded. Try reloading this page.';
+});
+showDirectBoundary().catch(() => {
+  const status = el('direct-boundary-status');
+  status.textContent = 'Could not load the adapter comparison. GeForce results are shown below.';
+  status.hidden = false;
 });
 showReadbackBreakdown().catch(() => {
   el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';

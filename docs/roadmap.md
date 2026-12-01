@@ -148,6 +148,8 @@ The native split path tiles the aligned interior and packs the remaining voxels 
 
 The workgroup explorer shows the split dispatch on X, Y, and Z slices. It compares the launch counts and modeled voxel loads with full tiling and links to the native benchmark. [Split dispatch explorer](development-log.md#exploring-the-split-dispatch)
 
-**Measure the split on integrated Radeon.** Run the same pre-grown native workloads on the integrated GPU and compare the split with full direct and full tiled growth.
+The integrated Radeon ran the same native workloads on Vulkan and Direct3D 12. The case study switches between both GPUs and downloads the selected archive. [Native Radeon comparison](development-log.md#measuring-the-split-on-integrated-radeon)
+
+**Measure the Radeon Direct3D 12 compiler effect.** Compare FXC and DXC on the same native workload and report how compiler choice changes each growth path.
 
 Deployment is deferred during local development.

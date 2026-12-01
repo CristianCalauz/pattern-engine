@@ -338,19 +338,7 @@ impl Gpu {
         surface: Option<&wgpu::Surface<'_>>,
         optional_features: wgpu::Features,
     ) -> Result<Self, String> {
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: if cfg!(target_arch = "wasm32") {
-                    wgpu::PowerPreference::None
-                } else {
-                    wgpu::PowerPreference::HighPerformance
-                },
-                force_fallback_adapter: false,
-                compatible_surface: surface,
-                ..Default::default()
-            })
-            .await
-            .map_err(|error| format!("Could not find a WebGPU-capable adapter. {error}"))?;
+        let adapter = select_adapter(instance, surface).await?;
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("Pattern Engine"),
@@ -684,6 +672,52 @@ pub(crate) fn map_readback(
         buffer.unmap();
         bytes
     }
+}
+
+async fn select_adapter(
+    instance: &wgpu::Instance,
+    surface: Option<&wgpu::Surface<'_>>,
+) -> Result<wgpu::Adapter, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(name) = std::env::var_os("WGPU_ADAPTER_NAME") {
+        let name = name
+            .to_str()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .ok_or("WGPU_ADAPTER_NAME must be a nonempty adapter name.")?;
+        let needle = name.to_lowercase();
+        let mut matches = instance
+            .enumerate_adapters(wgpu::Backends::all())
+            .await
+            .into_iter()
+            .filter(|adapter| {
+                surface.is_none_or(|surface| adapter.is_surface_supported(surface))
+                    && adapter.get_info().name.to_lowercase().contains(&needle)
+            });
+        return match (matches.next(), matches.next()) {
+            (Some(adapter), None) => Ok(adapter),
+            (Some(_), Some(_)) => Err(format!(
+                "Multiple adapters match {name:?}. Set WGPU_BACKEND and use a more specific adapter name."
+            )),
+            _ => Err(format!(
+                "No adapter matches {name:?} on the enabled backends."
+            )),
+        };
+    }
+
+    instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: if cfg!(target_arch = "wasm32") {
+                wgpu::PowerPreference::None
+            } else {
+                wgpu::PowerPreference::HighPerformance
+            },
+            force_fallback_adapter: false,
+            compatible_surface: surface,
+            ..Default::default()
+        })
+        .await
+        .map_err(|error| format!("Could not find a WebGPU-capable adapter. {error}"))
 }
 
 pub struct Field {

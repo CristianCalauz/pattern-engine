@@ -199,6 +199,7 @@
 .study-native-boundary { margin-top: 20px; }
 .study-native-boundary h4 { margin-bottom: 8px; }
 .study-native-boundary > p { color: var(--muted); }
+.study-boundary-controls { margin-block: 14px 8px; }
 .study-boundary-comparison th[scope='rowgroup'] { color: var(--mint); }
 .study-chamber-method summary { width: fit-content; cursor: pointer; }
 .study-chamber-method pre {

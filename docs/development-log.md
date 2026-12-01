@@ -1846,3 +1846,22 @@ The explorer switches between a single tiled workgroup and a cross-section of th
 The table compares full tiling with the split for the current grid. At 65³ the split divides its work between 1,024 tiled groups and 98 direct groups for the 12,481 boundary voxels. It models 644,423 loads per step compared with 786,080 for full tiling. At 63³ the split assigns 77,247 voxels to direct reads and models 63% more loads than full tiling. At 64³ both paths use the same tiled dispatch. The case study links directly to the 65³ split, and the explorer links back to the measured GPU pass times. [Native results](../crystal-web/paired-profile-study.html#direct-boundary)
 
 Two Deno tests check the counts against the native benchmark archive and verify that the projected regions cover each tested slice exactly once. Chrome checked all five grid presets, keyboard navigation between the case study and explorer, the original tiled diagram, and the 320 px layout without WebGPU. The live GeForce chamber benchmark and all 87 Deno tests passed.
+
+### Measuring the split on integrated Radeon
+
+The native benchmark now accepts a unique `WGPU_ADAPTER_NAME` match on the enabled backend. This selected `AMD Radeon(TM) Graphics` for three repeats per backend. The runs used the same pre-grown 63³, 64³, and 65³ fields, rotating grid order, one warm-up, and 11 timed samples per path. The table shows the median of three repeat medians for each 24-step GPU pass. [Radeon reports](../crystal-web/direct-boundary-radeon-data.json) · [Case study](../crystal-web/paired-profile-study.html?boundary-adapter=radeon#direct-boundary)
+
+| Radeon backend | Grid | Direct | Tiled | Split |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan | 63³ | 35.185 ms | 145.287 ms | 109.933 ms |
+| Vulkan | 64³ | 36.771 ms | 151.868 ms | 151.180 ms |
+| Vulkan | 65³ | 43.977 ms | 199.068 ms | 153.403 ms |
+| Direct3D 12 with DXC | 63³ | 32.134 ms | 43.714 ms | 41.377 ms |
+| Direct3D 12 with DXC | 64³ | 33.477 ms | 46.222 ms | 45.872 ms |
+| Direct3D 12 with DXC | 65³ | 36.856 ms | 57.956 ms | 49.913 ms |
+
+At 65³ the split took 22.9% less GPU time than full tiling on Vulkan and 13.9% less on Direct3D 12. Full direct led at all three sizes on both native backends. In the earlier Radeon Chrome study, full tiling led at all three sizes. At 65³ in Chrome, direct took 36.339 ms and tiled took 32.022 ms. The ranking changed between the browser and native runs. The shader compiler’s contribution remains unmeasured. [Browser Radeon measurements](#timing-growth-across-the-tile-boundary)
+
+All 18 Radeon grid runs passed coverage, CPU, and inventory checks. Each split output matched the fully tiled output byte for byte. The largest absolute CPU error was `1.52e-6`, and the largest relative inventory drift was `4.71e-9`.
+
+Chrome matched both adapters’ tables to their downloadable reports and checked keyboard switching, the Radeon link, and the 320 px layout without WebGPU. The native selector rejected empty, unknown, and ambiguous names. The default Vulkan benchmark still opened the GeForce and passed validation. The WebAssembly target compiled, and all 18 Rust and 87 Deno tests passed.

@@ -189,9 +189,14 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
         </article>
         <article class="study-chart study-native-boundary" id="direct-boundary" aria-labelledby="direct-boundary-title">
           <h4 id="direct-boundary-title">Direct reads at the boundary</h4>
-          <p>The split path tiles the aligned interior and packs the remaining voxels into one direct dispatch. At 65³ it makes 18% fewer modeled voxel requests than full tiling. Compared with full tiling, its GPU pass took 14.4% less time on Direct3D 12 and 6.7% more on Vulkan. Full direct reads led at every tested size on both backends.</p>
+          <p>The split path tiles the aligned interior and packs the remaining voxels into one direct dispatch. At 65³ it makes 18% fewer modeled voxel requests than full tiling.</p>
+          <div class="study-chart-controls study-boundary-controls" id="direct-boundary-controls" hidden>
+            <label for="direct-boundary-adapter">Native graphics adapter <select id="direct-boundary-adapter"></select></label>
+          </div>
+          <p class="study-chart-note" id="direct-boundary-status" role="status" hidden></p>
+          <p id="direct-boundary-finding" role="status">On GeForce at 65³, splitting took 6.7% more GPU time on Vulkan and 14.4% less on Direct3D 12 than full tiling.</p>
           <table class="study-table study-boundary-comparison">
-            <caption class="sr-only">GPU pass times in milliseconds on the RTX 5070 Ti</caption>
+            <caption class="sr-only" id="direct-boundary-caption">GPU pass times in milliseconds on GeForce RTX 5070 Ti</caption>
             <thead><tr><th scope="col">Grid</th><th scope="col">Direct</th><th scope="col">Tiled</th><th scope="col">Split</th></tr></thead>
             <tbody data-backend="vulkan">
               <tr><th scope="rowgroup" colspan="4">Vulkan</th></tr>
@@ -206,10 +211,11 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
               <tr data-grid="65"><th scope="row">65³</th><td>0.331</td><td>0.741</td><td>0.634</td></tr>
             </tbody>
           </table>
-          <p class="study-chart-note">RTX 5070 Ti · 24-step GPU pass in milliseconds · median of three repeat medians. At 64³, the split path uses the same dispatch as full tiling. Every split output matched the fully tiled output byte for byte.</p>
+          <p class="study-chart-note">24-step GPU pass in milliseconds · median of three repeat medians. At 64³, the split path uses the same dispatch as full tiling.</p>
+          <p class="study-chart-note" id="direct-boundary-validation">The split outputs matched full tiling byte for byte on the RTX 5070 Ti.</p>
           <div class="study-actions">
             <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=65#workgroups">Explore the split at 65³ <span aria-hidden="true">↗</span></a>
-            <a class="study-link" href="./direct-boundary-data.json" download>Download the split benchmark reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" id="direct-boundary-download" href="./direct-boundary-data.json" download><span id="direct-boundary-download-label">Download GeForce reports</span> <span aria-hidden="true">↓</span></a>
           </div>
         </article>
       </section>
