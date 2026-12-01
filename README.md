@@ -178,7 +178,9 @@ Add `--start-step=240` to the refinement-cache **live dispatch** command to begi
 
 Use `--original-order-control` on the **live dispatch** command with repeats `1` through `4` to time two original-renderer runs from step 240. The control keeps the same warm-up, 120 Hz render schedule, and slice requests as the cache comparison. [Run-order control](http://127.0.0.1:8080/paired-profile-study.html#refinement-order-control)
 
-Use `--refinement-campaign` with repeats `1` through `4` to collect one control and one cache comparison per block in fresh Chrome profiles. The four repeats balance both pair order and cache position. [Interleaved refinement replay](http://127.0.0.1:8080/paired-profile-study.html#refinement-campaign)
+Use `--refinement-campaign` with repeats `1` through `4` to collect one control and one cache comparison per block, with one fresh Chrome profile for each pair. The four repeats balance both pair order and cache position. [Interleaved refinement replay](http://127.0.0.1:8080/paired-profile-study.html#refinement-campaign)
+
+Use `--refinement-campaign-isolated` on the same live dispatch command and repeat range to launch a fresh Chrome process and profile for every measured run. Each of the four blocks starts four processes and uses the same step-240 field, warm-up, and request schedule. [Separate-process refinement replay](http://127.0.0.1:8080/paired-profile-study.html#refinement-isolated)
 
 Select the three-mineral chamber and choose **Split dispatch** under **Benchmark paths** to run the three GPU paths in the lab. This mode starts at step 96 and times eleven samples per path. The bench shows the tiled and boundary pipeline preparation, the number of boundary voxels, and whether the split field matched full tiling byte for byte. [Open the live split benchmark](http://127.0.0.1:8080/?benchmark=split#benchmark)
 

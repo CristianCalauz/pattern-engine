@@ -19,7 +19,7 @@ export function refinementCampaignOrder(repeat) {
     : [cacheMode, originalOrderReplayMode];
 }
 
-export function scoreRefinementCampaignBlock(block) {
+export function scoreRefinementCampaignBlock(block, separateProcesses = false) {
   const { repeat, adapter, pairs } = block;
   const order = refinementCampaignOrder(repeat);
   if (
@@ -27,6 +27,7 @@ export function scoreRefinementCampaignBlock(block) {
     pairs.some((run, index) =>
       run.repeat !== repeat || run.adapter !== adapter ||
       run.workload?.view_reads !== order[index] ||
+      (run.separate_processes === true) !== separateProcesses ||
       JSON.stringify(run.environment) !== JSON.stringify(pairs[0].environment)
     )
   ) throw new Error('Invalid interleaved refinement replay block.');
@@ -83,9 +84,9 @@ export function scoreRefinementCampaignBlock(block) {
   };
 }
 
-export function summarizeRefinementCampaign(archive) {
+function summarizeCampaignArchive(archive, format, separateProcesses) {
   if (
-    archive?.format !== 'pattern-engine-refinement-campaign' ||
+    archive?.format !== format ||
     archive.schema_version !== 1 ||
     archive.start_step !== refinementReplayStep ||
     !/^[0-9a-f]{64}$/.test(archive.start_sha256) ||
@@ -102,5 +103,23 @@ export function summarizeRefinementCampaign(archive) {
       )
     )
   ) throw new Error('Invalid interleaved refinement replay archive.');
-  return archive.blocks.map(scoreRefinementCampaignBlock);
+  return archive.blocks.map((block) =>
+    scoreRefinementCampaignBlock(block, separateProcesses)
+  );
+}
+
+export function summarizeRefinementCampaign(archive) {
+  return summarizeCampaignArchive(
+    archive,
+    'pattern-engine-refinement-campaign',
+    false,
+  );
+}
+
+export function summarizeIsolatedRefinementCampaign(archive) {
+  return summarizeCampaignArchive(
+    archive,
+    'pattern-engine-isolated-refinement-campaign',
+    true,
+  );
 }

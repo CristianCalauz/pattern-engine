@@ -37,30 +37,31 @@ const sweep = options.includes('--sweep');
 const early = options.includes('--empty-space-120');
 const orderControl = options.includes('--original-order-control');
 const campaign = options.includes('--refinement-campaign');
+const isolatedCampaign = options.includes('--refinement-campaign-isolated');
 const readOptions = options.filter(isViewReadModeFlag);
 const viewReads = orderControl
   ? originalOrderReplayMode
   : readOptions[0]?.split('=')[1];
 const mature = options.includes(`--start-step=${refinementReplayStep}`);
-const viewReadStart = mature || orderControl || campaign
+const viewReadStart = mature || orderControl || campaign || isolatedCampaign
   ? refinementReplayStep
   : 0;
 const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (
   !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
   Number(sweep) + Number(early) + Number(orderControl) + Number(campaign) +
-        readOptions.length >
+        Number(isolatedCampaign) + readOptions.length >
     1 ||
   (mature && viewReads !== 'refinement-cache') ||
   selections.length > 1 ||
   options.length !==
     selections.length + Number(sweep) + Number(early) + Number(orderControl) +
-      Number(campaign) +
+      Number(campaign) + Number(isolatedCampaign) +
       readOptions.length +
       Number(mature)
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240] | --original-order-control | --refinement-campaign]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240] | --original-order-control | --refinement-campaign | --refinement-campaign-isolated]',
   );
 }
 
@@ -402,7 +403,26 @@ async function measure(workload, plan, order) {
   }
 }
 
-async function capturePair(send, mode) {
+function logViewReadReplay(run) {
+  const { timings, jointInputs } = scoreViewReadReplay(run, viewReadStart);
+  for (
+    const [path, { throughput, frameP95, matchedSliceP95 }] of Object.entries(
+      timings,
+    )
+  ) {
+    const matched = matchedSliceP95 === null
+      ? '—'
+      : matchedSliceP95.toFixed(1) + ' ms';
+    console.error(
+      `${path} · ${throughput.toFixed(1)} steps/s · ${
+        frameP95.toFixed(1)
+      } ms p95 frame · ${matched} matched slice p95`,
+    );
+  }
+  console.error(`${jointInputs} shared slice completions.`);
+}
+
+async function capturePair(send, mode, isolatedPath) {
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', {
     width: sweep ? 1280 : 1024,
@@ -419,7 +439,7 @@ async function capturePair(send, mode) {
   const conditions = mode
     ? [{
       workload: viewReadReplayWorkload(mode, viewReadStart),
-      order: viewReadReplayOrder(repeat, mode),
+      order: isolatedPath ? [isolatedPath] : viewReadReplayOrder(repeat, mode),
     }]
     : early
     ? [{
@@ -475,23 +495,7 @@ async function capturePair(send, mode) {
     ...(sweep ? { cases } : cases[0]),
   };
   if (mode) {
-    const { timings, jointInputs } = scoreViewReadReplay(run, viewReadStart);
-    for (
-      const [path, { throughput, frameP95, matchedSliceP95 }] of Object
-        .entries(
-          timings,
-        )
-    ) {
-      const matched = matchedSliceP95 === null
-        ? '—'
-        : matchedSliceP95.toFixed(1) + ' ms';
-      console.error(
-        `${path} · ${throughput.toFixed(1)} steps/s · ${
-          frameP95.toFixed(1)
-        } ms p95 frame · ${matched} matched slice p95`,
-      );
-    }
-    console.error(`${jointInputs} shared slice completions.`);
+    if (!isolatedPath) logViewReadReplay(run);
     return run;
   }
   if (early) {
@@ -529,23 +533,49 @@ async function capturePair(send, mode) {
   return run;
 }
 
+async function captureIsolatedPair(mode) {
+  const runs = [];
+  for (const path of viewReadReplayOrder(repeat, mode)) {
+    runs.push(
+      await withBenchmarkChrome(
+        chrome,
+        flags,
+        (send) => capturePair(send, mode, path),
+      ),
+    );
+  }
+  const [first, second] = runs;
+  if (
+    first.measurements.length !== 1 || second.measurements.length !== 1 ||
+    first.tiled_preparation_ms !== second.tiled_preparation_ms ||
+    JSON.stringify(first.workload) !== JSON.stringify(second.workload) ||
+    JSON.stringify(first.environment) !== JSON.stringify(second.environment)
+  ) throw new Error('Separated Chrome runs used different replay conditions.');
+  const pair = {
+    ...first,
+    separate_processes: true,
+    measurements: [...first.measurements, ...second.measurements],
+  };
+  logViewReadReplay(pair);
+  return pair;
+}
+
 async function measureCampaignBlock() {
   const pairs = [];
   for (const mode of refinementCampaignOrder(repeat)) {
     pairs.push(
-      await withBenchmarkChrome(
-        chrome,
-        flags,
-        (send) => capturePair(send, mode),
-      ),
+      isolatedCampaign
+        ? await captureIsolatedPair(mode)
+        : await withBenchmarkChrome(chrome, flags, (send) =>
+          capturePair(send, mode)),
     );
   }
   const block = { adapter, repeat, pairs };
-  scoreRefinementCampaignBlock(block);
+  scoreRefinementCampaignBlock(block, isolatedCampaign);
   return block;
 }
 
-const report = campaign
+const report = campaign || isolatedCampaign
   ? await measureCampaignBlock()
   : await withBenchmarkChrome(chrome, flags, (send) =>
     capturePair(send, viewReads));

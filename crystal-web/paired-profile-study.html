@@ -1074,6 +1074,32 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="refinement-campaign-matches" class="study-chart-note" aria-live="polite"></p>
           </div>
           <a class="study-link" href="./refinement-campaign-data.json" download>Download the interleaved replay traces <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#refinement-isolated">Compare runs in separate Chrome processes <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="refinement-isolated" aria-labelledby="refinement-isolated-title">
+          <h4 id="refinement-isolated-title">Refinement cache in separate Chrome processes</h4>
+          <p>Each measured run uses its own Chrome process and profile. The four Radeon blocks keep the same step-240 field, warm-up, 120 Hz slice schedule, and balanced order.</p>
+          <p>In the same-shader controls, the second run gained a median of 1.67 steps/s with separate processes, compared with 16.33 steps/s in the earlier shared-process campaign.</p>
+          <p id="refinement-isolated-status" class="study-chart-note" role="status">Loading the separate-process replay results…</p>
+          <div id="refinement-isolated-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="refinement-isolated-metric">Metric <select id="refinement-isolated-metric">
+                <option value="throughput" selected>Completed growth per second</option>
+                <option value="frameP95">Frame completion p95</option>
+                <option value="matchedSliceP95">Matched slice response p95</option>
+                <option value="inputs">Completed slice requests</option>
+              </select></label>
+              <span id="refinement-isolated-unit" class="study-chart-note"></span>
+            </div>
+            <table class="study-table study-refinement-campaign" aria-label="Separate-process replay changes by block">
+              <thead><tr><th scope="col">Block</th><th scope="col">Cache position</th><th scope="col">Control</th><th scope="col">Cache</th></tr></thead>
+              <tbody id="refinement-isolated-rows"></tbody>
+              <tfoot><tr><th scope="row" colspan="2">Paired median</th><td id="refinement-isolated-control"></td><td id="refinement-isolated-cache"></td></tr></tfoot>
+            </table>
+            <p class="study-chart-note">The cache column subtracts original from cache. The control uses the same run positions for the subtraction.</p>
+            <p id="refinement-isolated-matches" class="study-chart-note" aria-live="polite"></p>
+          </div>
+          <a class="study-link" href="./refinement-isolated-data.json" download>Download the separate-process replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

@@ -17,7 +17,7 @@ import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
 import { fixedShadingModes, indexedViewReadModes, refinementCacheModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
 import { summarizeMatureRefinementReplay, summarizeOriginalOrderReplay, summarizeViewReadReplay } from './view-reads-live.js';
-import { summarizeRefinementCampaign } from './refinement-campaign.js';
+import { summarizeIsolatedRefinementCampaign, summarizeRefinementCampaign } from './refinement-campaign.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
@@ -1317,9 +1317,9 @@ async function showOriginalOrderControl() {
   update();
 }
 
-async function showRefinementCampaign() {
-  const field = name => el(`refinement-campaign-${name}`);
-  const blocks = summarizeRefinementCampaign(await loadReports('refinement-campaign-data.json'));
+async function showRefinementCampaign(id, summarize) {
+  const field = name => el(`${id}-${name}`);
+  const blocks = summarize(await loadReports(`${id}-data.json`));
   const metric = field('metric');
   const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
   const update = () => {
@@ -2408,7 +2408,8 @@ loadLinkedStudy('refinement-cache', showRefinementCache, 'Could not load the hit
 loadLinkedStudy('refinement-cache-live', () => showViewReadsLive('refinement-cache-live', ['Original', 'Refinement cache']), 'Could not load the refinement startup and playback results.');
 loadLinkedStudy('refinement-cache-mature', () => showViewReadsLive('refinement-cache-mature', ['Original', 'Refinement cache'], summarizeMatureRefinementReplay), 'Could not load the step-240 replay results.');
 loadLinkedStudy('refinement-order-control', showOriginalOrderControl, 'Could not load the run-order control.');
-loadLinkedStudy('refinement-campaign', showRefinementCampaign, 'Could not load the interleaved refinement replay.');
+loadLinkedStudy('refinement-campaign', () => showRefinementCampaign('refinement-campaign', summarizeRefinementCampaign), 'Could not load the interleaved refinement replay.');
+loadLinkedStudy('refinement-isolated', () => showRefinementCampaign('refinement-isolated', summarizeIsolatedRefinementCampaign), 'Could not load the separate-process refinement replay.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

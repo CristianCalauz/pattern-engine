@@ -248,6 +248,8 @@ With the same original shader in both step-240 runs, Radeon’s second run gaine
 
 Interleaving on Radeon showed a 0.70 ms median reduction in frame-completion p95 with the cache. Matched slice p95 changed by −0.20 ms across 124 requests common to all four runs in their block. Same-shader controls gained a median 16.33 steps/s on the second run. [Interleaved refinement replay](development-log.md#interleaving-refinement-cache-tests-with-same-shader-controls)
 
-Next, run each renderer in its own fresh Chrome profile within each pair. Use the same balanced block order and step-240 field to see whether the second-run growth advantage persists across browser processes.
+With a fresh Chrome process per run, Radeon’s median same-shader second-run gain fell to 1.67 steps/s. The cache added a median 5.33 steps/s against the original across four blocks, and slice response varied by block. [Separate-process refinement replay](development-log.md#replaying-refinement-in-separate-chrome-processes)
+
+Next, interleave the shared-process and separate-process protocols in one Radeon campaign. Alternate which protocol runs first and use the same balanced step-240 schedule for both. Compare the same-shader order effect and the cache’s growth and slice-response changes within that campaign.
 
 Deployment is deferred during local development.

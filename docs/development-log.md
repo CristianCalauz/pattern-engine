@@ -2685,3 +2685,20 @@ The last column subtracts the aligned control within each block before taking th
 The cache lowered frame-completion p95 in every comparison pair, with savings of 0.30–0.80 ms. Its matched slice p95 changed by −3.20, +2.80, +1.30, and −1.70 ms. Growth and slice response both varied across blocks. The cache remains a benchmark selection.
 
 Independent scoring from the raw frame traces matched all four blocks. The archive validator rejected altered pair order, starting fields, and ending fields. Chrome checked all four metrics and keyboard selection at 320 pixels. The standalone control passed its field checks, and the live walkthrough checked 77 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Replaying refinement in separate Chrome processes
+
+The Radeon follow-up opened one fresh Chrome process and profile per measured run. It kept the four balanced blocks, the archived 63³ step-240 field, the 32-frame warm-up and reset, and the six-second 120 Hz slice schedule at 960 × 672. All 16 ending fields matched direct growth at the measured ending step. [Separate-process comparison](../crystal-web/paired-profile-study.html#refinement-isolated) · [Raw traces](../crystal-web/refinement-isolated-data.json)
+
+In the same-shader controls, the second run changed completed growth by −0.67, +8.00, −4.00, and +4.00 steps/s. The median was +1.67 steps/s, down from +16.33 in the earlier shared-process campaign. The campaigns ran at different times, so runtime conditions could also have contributed to the change.
+
+| Paired median change | Control aligned to cache position | Cache minus original | Cache change minus control change |
+| --- | ---: | ---: | ---: |
+| Completed growth | −4.00 steps/s | +5.33 steps/s | +11.33 steps/s |
+| Frame completion p95 | −0.20 ms | −0.35 ms | −0.20 ms |
+| Matched slice p95 | +0.40 ms | −0.15 ms | +0.50 ms |
+| Completed slice requests | −1 | +0.5 | +1.5 |
+
+The last column subtracts the aligned control before taking the median across blocks. The cache gained growth in three blocks, with paired changes of +13.33, +4.00, +6.67, and −15.00 steps/s. Across the 129 requests completed by all four runs in their block, per-block cache changes in slice p95 ranged from −2.20 to +2.00 ms. The variation in growth and slice latency keeps the cache in the benchmark menu.
+
+Independent scoring matched all four blocks. The archive checks rejected missing process isolation, altered pair order, a different starting field, and an invalid ending field. Chrome matched all four metric selections and keyboard navigation at 320 pixels in both comparison panels. The browser walkthrough checked 78 archive links. All 18 Rust tests and 128 Deno tests passed.
