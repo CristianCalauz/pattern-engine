@@ -877,6 +877,23 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="view-reads-live-matches" class="study-chart-note"></p>
           </div>
           <a class="study-link" href="./view-reads-live-data.json" download>Download the startup and replay traces <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#camera-basis">Compare precomputed camera setup <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="camera-basis" aria-labelledby="camera-basis-title">
+          <h4 id="camera-basis-title">Camera setup once per draw</h4>
+          <p>Rust computes the camera position and three basis vectors before uploading them to the shader. The shader still normalizes and traces one ray per pixel.</p>
+          <p id="camera-basis-status" class="study-chart-note" role="status">Loading the camera-basis comparison…</p>
+          <div id="camera-basis-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="camera-basis-adapter">WebGPU adapter <select id="camera-basis-adapter"></select></label>
+              <label for="camera-basis-step">Growth stage <select id="camera-basis-step"></select></label>
+            </div>
+            <div id="camera-basis-chart" role="group" aria-label="GPU draw time with original and precomputed camera setup"></div>
+            <p id="camera-basis-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="camera-basis-pixels" class="study-chart-note"></p>
+            <p class="study-chart-note">Bars show the median across four sessions at 960 × 672. Whiskers show the range of session medians. Timings cover the offscreen GPU draw.</p>
+          </div>
+          <a class="study-link" href="./camera-basis-data.json" download>Download the camera timings and pixel counts <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

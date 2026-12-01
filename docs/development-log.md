@@ -2503,3 +2503,20 @@ Four fresh Chrome sessions per adapter rendered the same eleven 960 × 672 views
 The table shows the median of the four session medians of paired candidate-minus-original draw times. Radeon’s step-240 medians ranged from −0.085 ms to +0.045 ms, and three of four favored shared offsets. The seed stage favored the original in three of four Radeon sessions. The gains did not hold across stages, so the shared-offset shader remains a benchmark selection and the experiment ended after the offscreen comparison.
 
 Chrome checked all six adapter and stage selections at 320 pixels, including the values, pixel totals, and archive links for all three variants. The live portfolio walkthrough passed and checked 66 archive links. The earlier Radeon field-read benchmark still matched every image. All 18 Rust tests and 128 Deno tests passed.
+
+### Precomputing the camera basis in Rust
+
+The camera variant calculates the orbit position and the forward, right, and up vectors once before the draw. It packs those four vectors into 64 extra uniform bytes. Each fragment still computes and normalizes its own ray direction, then uses the same intersections, field reads, and shading. [Interactive timing and pixel comparison](../crystal-web/paired-profile-study.html#camera-basis) · [Paired frame archive](../crystal-web/camera-basis-data.json)
+
+Four fresh Chrome sessions per adapter balanced draw order across eleven views of the same 63³ fields at 960 × 672. The fingerprints matched the field-read study at the seeds and at steps 96 and 240. These are medians of session medians of paired GPU draw times, calculated as the camera variant minus the original. CPU setup and the uniform upload are outside the timestamped render passes.
+
+| Adapter | Seeds | Step 96 | Step 240 |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | −0.0014 ms | −0.0016 ms | −0.0002 ms |
+| Integrated Radeon | −0.0568 ms | −0.0093 ms | −0.0985 ms |
+
+All four Radeon sessions favored the camera variant at step 240, with draw changes from −0.1980 ms to −0.0322 ms. The earlier Radeon stages had mixed results. Across 528 image pairs, 490,584 of 340,623,360 pixel comparisons differed. At the seeds and step 96, every difference was at most one level in an 8-bit channel. At step 240, the largest difference was 109 on GeForce and 59 on Radeon. The GeForce maximum appeared in the halite cutaway at an 80% slice height.
+
+The original camera setup remains the live default. The camera variant stays in the benchmark, where the timing can be read alongside the image differences.
+
+Chrome verified all six chart selections, keyboard navigation, and the 320 px layout. The optional renderer drew live cutaway and surface views and resolved a Halite attachment probe. The rebuilt shader reproduced all 66 Radeon pixel counts and maximum errors in a repeat, and the shared-offset benchmark still produced exact images. The live walkthrough checked 67 archive links. All 18 Rust tests and 128 Deno tests passed.

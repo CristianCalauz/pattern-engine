@@ -226,6 +226,8 @@ The field-read comparison tested nearest caching and clamped-corner reuse with p
 
 The shared-offset variant matched all 340.6 million checked pixels. It added about 0.001 ms to median paired GeForce draws at each stage. Radeon medians ranged from a 0.141 ms cost at the seeds to a 0.050 ms saving at step 240. The original renderer remains the default. [Shared-offset comparison](development-log.md#sharing-row-and-plane-offsets-in-trilinear-sampling)
 
-Next, test computing the camera position and view basis once per draw and passing them to the ray marcher. Compare paired draw time and check pixel differences across the same cutaway and surface views on both GPUs.
+Precomputing the camera basis in Rust saved a median 0.098 ms per draw on Radeon at step 240. Across both adapters, 0.144% of pixel comparisons differed, with a maximum channel difference of 109 out of 255. The Rust camera path is available in the offscreen benchmark. [Camera setup study](development-log.md#precomputing-the-camera-basis-in-rust)
+
+Next, move the camera setup to the fullscreen triangle’s vertex shader and pass the basis to the fragment shader with flat interpolation. Test whether keeping the math on the GPU preserves pixels and reduces draw time.
 
 Deployment is deferred during local development.

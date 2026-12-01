@@ -4,7 +4,7 @@ use wasm_bindgen::prelude::*;
 use crate::gpu::{self, Field, Gpu, buffer_binding, entry};
 
 use super::{
-    VIEW_FIELD_SHADER, VIEW_SHADER, ViewReads, js, view_pipeline, view_uniforms, volume_binding,
+    VIEW_FIELD_SHADER, VIEW_SHADER, ViewShader, js, view_pipeline, view_uniforms, volume_binding,
 };
 
 const BLOCK_EDGE: u32 = 8;
@@ -29,6 +29,7 @@ pub struct WasmEmptySpaceSample {
 pub(super) struct EmptySpaceComparison {
     size: [u32; 2],
     view: wgpu::Buffer,
+    view_shader: ViewShader,
     query: wgpu::QuerySet,
     resolve: wgpu::Buffer,
     readback: wgpu::Buffer,
@@ -44,7 +45,7 @@ pub(super) struct EmptySpaceComparison {
 
 enum ComparisonRenderer {
     Blocks(EmptySpaceRenderer),
-    FieldReads(wgpu::RenderPipeline),
+    Shader(wgpu::RenderPipeline),
 }
 
 pub(super) struct EmptySpaceRenderer {
@@ -193,21 +194,22 @@ impl EmptySpaceComparison {
         layout: &wgpu::BindGroupLayout,
         field: &Field,
         size: [u32; 2],
-        view_reads: Option<ViewReads>,
+        view_reads: Option<ViewShader>,
     ) -> Result<Self, JsValue> {
         let device = &gpu.device;
+        let view_shader = view_reads.unwrap_or(ViewShader::Original);
         let view = gpu::buffer(
             device,
             "Comparison view",
-            48,
+            view_shader.uniform_size(),
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
         let candidate = if let Some(variant) = view_reads {
-            let source = format!("{VIEW_FIELD_SHADER}\n{}", variant.shader()?);
-            ComparisonRenderer::FieldReads(view_pipeline(
+            let source = variant.source()?;
+            ComparisonRenderer::Shader(view_pipeline(
                 device,
                 &[Some(layout)],
-                &shader(device, "Field-read comparison", Cow::Owned(source)),
+                &shader(device, "Comparison ray marcher", Cow::Owned(source)),
                 FORMAT,
                 "crystal",
             ))
@@ -275,6 +277,7 @@ impl EmptySpaceComparison {
         Ok(Self {
             size,
             view,
+            view_shader,
             baseline,
             candidate,
             targets,
@@ -307,7 +310,7 @@ impl EmptySpaceComparison {
         let baseline_group = &self.baseline_groups[field.index];
         let (pipeline, group) = match (&self.candidate, skip) {
             (ComparisonRenderer::Blocks(renderer), true) => renderer.bindings(field),
-            (ComparisonRenderer::FieldReads(pipeline), true) => (pipeline, baseline_group),
+            (ComparisonRenderer::Shader(pipeline), true) => (pipeline, baseline_group),
             (_, false) => (&self.baseline, baseline_group),
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -374,8 +377,8 @@ impl EmptySpaceComparison {
             slice,
             [4.0, 0.0, 0.0, 0.0],
         );
-        gpu.queue
-            .write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
+        self.view_shader
+            .write_uniforms(&gpu.queue, &self.view, &view);
         let mut encoder = gpu.encoder("Measure two cutaways of the same chamber field");
         if skip_first {
             self.draw_skipping(&mut encoder, field, rebuild);

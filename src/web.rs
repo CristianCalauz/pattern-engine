@@ -6,10 +6,10 @@ use web_sys::{HtmlCanvasElement, Performance};
 
 mod empty_space;
 mod frame_timestamps;
-mod view_reads;
+mod view_shader;
 use empty_space::{EmptySpaceComparison, EmptySpaceRenderer, WasmEmptySpaceSample};
 use frame_timestamps::FrameTimestamps;
-use view_reads::ViewReads;
+use view_shader::ViewShader;
 
 use crate::{
     attachment_profile::browser::WasmPairedProfileAdapter,
@@ -146,6 +146,7 @@ pub struct Lab {
     render_layout: wgpu::BindGroupLayout,
     reference_layout: wgpu::BindGroupLayout,
     view: wgpu::Buffer,
+    view_shader: ViewShader,
     probe: SliceSampler,
     attachment_probe: SliceSampler,
     attachment_profile: LayerProfile,
@@ -404,7 +405,8 @@ pub async fn create_lab(
     view_reads: Option<String>,
 ) -> Result<Lab, JsValue> {
     let size = size.unwrap_or(SIZE);
-    let view_shader = ViewReads::parse(view_reads.as_deref().unwrap_or("original"))?.shader()?;
+    let view_shader = ViewShader::parse(view_reads.as_deref().unwrap_or("original"))?;
+    let view_source = view_shader.source()?;
     let halite = Model::new(size, rotation).map_err(js)?;
     let (width, height) = (canvas.width().max(1), canvas.height().max(1));
     let host = gpu::instance();
@@ -426,7 +428,7 @@ pub async fn create_lab(
     surface.configure(&gpu.device, &config);
     let view = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Orbit camera and cutaway"),
-        size: 48,
+        size: view_shader.uniform_size(),
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -450,9 +452,7 @@ pub async fn create_lab(
         .device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Crystal ray marcher"),
-            source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
-                "{VIEW_FIELD_SHADER}\n{view_shader}"
-            ))),
+            source: wgpu::ShaderSource::Wgsl(Cow::Owned(view_source)),
         });
     let pipeline = view_pipeline(
         &gpu.device,
@@ -528,6 +528,7 @@ pub async fn create_lab(
         render_layout: layout,
         reference_layout,
         view,
+        view_shader,
         probe,
         attachment_probe,
         attachment_profile,
@@ -955,9 +956,8 @@ impl Lab {
                 saturation,
             ],
         );
-        self.gpu
-            .queue
-            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        self.view_shader
+            .write_uniforms(&self.gpu.queue, &self.view, &uniforms);
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: &target,
@@ -1104,7 +1104,7 @@ impl Lab {
                 "The comparison requires supported framebuffer dimensions.",
             ));
         }
-        let view_reads = view_reads.as_deref().map(ViewReads::parse).transpose()?;
+        let view_reads = view_reads.as_deref().map(ViewShader::parse).transpose()?;
         let scope = self
             .gpu
             .device
@@ -1321,9 +1321,8 @@ impl Lab {
             slice,
             [diffusion, saturation, pixel_x, pixel_y],
         );
-        self.gpu
-            .queue
-            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        self.view_shader
+            .write_uniforms(&self.gpu.queue, &self.view, &uniforms);
         let field = self.halite_scene().active_group();
         let bytes = self.attachment_probe.sample(&self.gpu, &[field]).await?;
         let [
@@ -1396,9 +1395,8 @@ impl Lab {
             slice,
             [mode as f32, 0.0, pixel_x, pixel_y],
         );
-        self.gpu
-            .queue
-            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        self.view_shader
+            .write_uniforms(&self.gpu.queue, &self.view, &uniforms);
         let bytes = self.probe.sample(&self.gpu, &[shared, isolated]).await?;
         let [
             shared,

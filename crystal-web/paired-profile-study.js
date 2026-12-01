@@ -1291,6 +1291,38 @@ async function showViewReadsLive() {
   field('results').hidden = false;
 }
 
+async function showCameraBasis() {
+  const adapters = summarizeViewReads(await loadReports('camera-basis-data.json'));
+  const field = name => el(`camera-basis-${name}`);
+  const adapter = field('adapter');
+  const step = field('step');
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 4 });
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 3 });
+  for (const { id, label } of adapters) adapter.add(new Option(label, id));
+  for (const value of viewReadSteps) step.add(new Option(value === 0 ? 'Seeds' : `Step ${value}`, value));
+  step.value = '240';
+  const update = () => {
+    const { sessions } = adapters[adapter.selectedIndex];
+    const pairs = sessions.map(run => run['camera-basis/' + step.value]);
+    const rows = [
+      { label: 'Original', series: 'study-control', timing: timingRange(pairs.map(row => row.original_ms)) },
+      { label: 'Rust camera basis', series: 'study-fused', timing: timingRange(pairs.map(row => row.candidate_ms)) },
+    ];
+    const max = Math.max(...rows.map(({ timing }) => timing.max));
+    timingBars(field('chart'), rows, { axisMax: Math.ceil(max * 4) / 4, unit: 'ms', digits: 4 });
+    const delta = signed.format(timingRange(pairs.map(row => row.paired_ms)).median);
+    field('change').textContent = `The median paired GPU draw time changed by ${delta} ms.`;
+    const checked = pairs.reduce((sum, row) => sum + row.compared_pixels, 0);
+    const changed = pairs.reduce((sum, row) => sum + row.changed_pixels, 0);
+    const maxError = Math.max(...pairs.map(row => row.max_byte_error));
+    field('pixels').textContent = `${changed.toLocaleString('en')} of ${checked.toLocaleString('en')} pixel comparisons differed (${percent.format(changed / checked)}). The largest channel difference was ${maxError} of 255.`;
+  };
+  for (const select of [adapter, step]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -2015,6 +2047,7 @@ loadLinkedStudy('empty-space-live', showEmptySpaceLive, 'Could not load the play
 loadLinkedStudy('empty-space-fixed', showEmptySpaceFixed, 'Could not load the startup and 120 Hz comparison.');
 loadLinkedStudy('view-reads', showViewReads, 'Could not load the field-read comparison.');
 loadLinkedStudy('view-reads-live', showViewReadsLive, 'Could not load the field-read startup and playback results.');
+loadLinkedStudy('camera-basis', showCameraBasis, 'Could not load the camera-basis comparison.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });
