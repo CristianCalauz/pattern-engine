@@ -1,9 +1,16 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
 import {
+  compareEmptySpaceFrame,
   emptySpaceCases,
   measureEmptySpace,
   scoreEmptySpaceRun,
 } from './crystal-web/empty-space-benchmark.js';
+import {
+  emptySpaceReuseCases,
+  emptySpaceReuseWorkload,
+  measureEmptySpaceReuse,
+  scoreEmptySpaceReuseRun,
+} from './crystal-web/empty-space-reuse.js';
 import {
   chamberPassSlices,
   chamberPassWorkload,
@@ -18,13 +25,16 @@ const selection = options.find((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const emptySpace = options.includes('--empty-space');
+const reuse = options.includes('--empty-space-reuse');
 const repeat = Number(repeatArg);
 if (
   !chrome || !adapter?.trim() || !liveDispatchRepeats.includes(repeat) ||
-  options.length !== Number(Boolean(selection)) + Number(emptySpace)
+  (emptySpace && reuse) ||
+  options.length !==
+    Number(Boolean(selection)) + Number(emptySpace) + Number(reuse)
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse]',
   );
 }
 const flags = [
@@ -36,11 +46,26 @@ const flags = [
     ]
     : []),
 ];
-const order = emptySpace
+const order = reuse
+  ? emptySpaceReuseCases(repeat)
+  : emptySpace
   ? emptySpaceCases(repeat)
   : chamberPlaybackSizeOrder(repeat);
+const workload = reuse ? emptySpaceReuseWorkload : chamberPassWorkload;
+const measureComparison = reuse
+  ? measureEmptySpaceReuse
+  : emptySpace
+  ? measureEmptySpace
+  : undefined;
 
-async function measure(workload, order, slices, repeat, measureEmptySpace) {
+async function measure(
+  workload,
+  order,
+  slices,
+  repeat,
+  measureComparison,
+  compareFrame,
+) {
   if (document.readyState === 'loading') {
     await new Promise((resolve) =>
       document.addEventListener('DOMContentLoaded', resolve, { once: true })
@@ -126,7 +151,7 @@ async function measure(workload, order, slices, repeat, measureEmptySpace) {
         'The requested grid and a hardware WebGPU adapter are required.',
       );
     }
-    if (measureEmptySpace) {
+    if (measureComparison) {
       if (
         !lab.frame_timestamps_supported() ||
         typeof lab.prepare_empty_space_comparison !== 'function'
@@ -135,7 +160,7 @@ async function measure(workload, order, slices, repeat, measureEmptySpace) {
           'Build the current browser package and select a WebGPU adapter with timestamp queries.',
         );
       }
-      const measurements = await measureEmptySpace(
+      const comparison = await measureComparison({
         lab,
         recipe,
         workload,
@@ -143,8 +168,10 @@ async function measure(workload, order, slices, repeat, measureEmptySpace) {
         order,
         repeat,
         advance,
-      );
-      return { adapterInfo, measurements };
+        draw,
+        compareFrame,
+      });
+      return { adapterInfo, ...comparison };
     }
     if (
       typeof lab.begin_chamber_pass_timestamps !== 'function' ||
@@ -263,12 +290,15 @@ try {
     const { result, exceptionDetails } = await send('Runtime.evaluate', {
       expression: '(' + measure + ')(...' +
         JSON.stringify([
-          chamberPassWorkload,
+          workload,
           order,
           chamberPassSlices,
           repeat,
         ]) +
-        (emptySpace ? ', ' + measureEmptySpace : '') + ')',
+        (measureComparison
+          ? ', ' + measureComparison + ', ' + compareEmptySpaceFrame
+          : '') +
+        ')',
       returnByValue: true,
       awaitPromise: true,
     });
@@ -287,12 +317,13 @@ try {
       },
       adapter,
       repeat,
-      workload: chamberPassWorkload,
+      workload,
       slices_percent: chamberPassSlices,
       ...data,
     };
   });
-  if (emptySpace) scoreEmptySpaceRun(report);
+  if (reuse) scoreEmptySpaceReuseRun(report);
+  else if (emptySpace) scoreEmptySpaceRun(report);
   else scoreChamberPassRun(report);
   console.log(JSON.stringify(report));
 } finally {

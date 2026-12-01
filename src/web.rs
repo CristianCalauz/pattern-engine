@@ -1069,6 +1069,7 @@ impl Lab {
         channel: u32,
         slice: f32,
         skip_first: bool,
+        reuse_blocks: Option<bool>,
     ) -> Result<WasmEmptySpaceSample, JsValue> {
         if !matches!(self.experiment, Experiment::Chamber)
             || ![yaw, pitch, distance, slice]
@@ -1084,7 +1085,7 @@ impl Lab {
         }
         let comparison = self
             .empty_space_comparison
-            .as_ref()
+            .as_mut()
             .ok_or_else(|| js("Prepare the empty-space comparison first."))?;
         comparison
             .measure(
@@ -1094,6 +1095,7 @@ impl Lab {
                 channel,
                 slice,
                 skip_first,
+                reuse_blocks.unwrap_or(false),
             )
             .await
     }

@@ -214,6 +214,8 @@ The matched-frame GPU comparison measures growth and cutaway rendering separatel
 
 The empty-block prototype compared 612.9 million pixels byte for byte. At 960 × 672 on Radeon, drawing with the map saved about 0.17 ms, while rebuilding the map for each grown frame made the full path about 0.25 ms slower. [Empty-space experiment](development-log.md#skipping-empty-blocks-in-the-ray-marcher)
 
-Next, reuse the block map across paused slice and orbit changes on Radeon. Measure how many redraws repay one build and verify that growth and resets invalidate the cached map.
+The paused Radeon comparison reused one block map across each sequence of 72 redraws. The original renderer finished ahead in all 16 sequences, and all 590.7 million pixel comparisons matched. Growth and resets triggered fresh builds. [Paused redraw comparison](development-log.md#reusing-the-block-map-across-paused-redraws)
+
+Next, time the original draw, a fresh map, and a reused map on the same fixed fields at multiple growth stages. Balance draw order on each field to test how much the observed difference follows the field or the preceding compute pass.
 
 Deployment is deferred during local development.

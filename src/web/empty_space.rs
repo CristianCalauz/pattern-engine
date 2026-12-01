@@ -21,6 +21,7 @@ pub struct WasmEmptySpaceSample {
     pub skip_total_ms: f64,
     pub changed_pixels: u32,
     pub max_byte_error: u32,
+    pub rebuilt_blocks: bool,
 }
 
 pub(super) struct EmptySpaceComparison {
@@ -39,6 +40,7 @@ pub(super) struct EmptySpaceComparison {
     block_groups: [wgpu::BindGroup; 2],
     compare: wgpu::ComputePipeline,
     compare_group: wgpu::BindGroup,
+    cached_revision: Option<u64>,
 }
 
 fn shader(device: &wgpu::Device, label: &str, source: Cow<'_, str>) -> wgpu::ShaderModule {
@@ -221,6 +223,7 @@ impl EmptySpaceComparison {
             compare,
             compare_group,
             differences,
+            cached_revision: None,
             query: device.create_query_set(&wgpu::QuerySetDescriptor {
                 label: Some("Cutaway comparison timestamps"),
                 ty: wgpu::QueryType::Timestamp,
@@ -241,11 +244,11 @@ impl EmptySpaceComparison {
         })
     }
 
-    fn draw(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, skip: bool) {
-        let (pipeline, groups, target, start) = if skip {
-            (&self.skip, &self.skip_groups, &self.targets[1], 4)
+    fn draw(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, skip: bool, start: u32) {
+        let (pipeline, groups, target) = if skip {
+            (&self.skip, &self.skip_groups, &self.targets[1])
         } else {
-            (&self.baseline, &self.baseline_groups, &self.targets[0], 0)
+            (&self.baseline, &self.baseline_groups, &self.targets[0])
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(if skip {
@@ -274,8 +277,8 @@ impl EmptySpaceComparison {
         pass.draw(0..3, 0..1);
     }
 
-    fn draw_skipping(&self, encoder: &mut wgpu::CommandEncoder, field: &Field) {
-        {
+    fn draw_skipping(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, rebuild: bool) {
+        if rebuild {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("Mark occupied chamber blocks"),
                 timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
@@ -289,18 +292,22 @@ impl EmptySpaceComparison {
             let blocks = field.size.div_ceil(BLOCK_EDGE);
             pass.dispatch_workgroups(blocks, blocks, blocks);
         }
-        self.draw(encoder, field, true);
+        self.draw(encoder, field, true, if rebuild { 4 } else { 2 });
     }
 
     pub(super) async fn measure(
-        &self,
+        &mut self,
         gpu: &Gpu,
         field: &Field,
         camera: [f32; 3],
         channel: u32,
         slice: f32,
         skip_first: bool,
+        reuse_blocks: bool,
     ) -> Result<WasmEmptySpaceSample, JsValue> {
+        let rebuild = !reuse_blocks || self.cached_revision != Some(field.revision);
+        // A failed render or readback leaves the map invalid for the next comparison.
+        self.cached_revision = None;
         let view = view_uniforms(
             self.size,
             field.size,
@@ -313,11 +320,11 @@ impl EmptySpaceComparison {
             .write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
         let mut encoder = gpu.encoder("Measure two cutaways of the same chamber field");
         if skip_first {
-            self.draw_skipping(&mut encoder, field);
-            self.draw(&mut encoder, field, false);
+            self.draw_skipping(&mut encoder, field, rebuild);
+            self.draw(&mut encoder, field, false, 0);
         } else {
-            self.draw(&mut encoder, field, false);
-            self.draw_skipping(&mut encoder, field);
+            self.draw(&mut encoder, field, false, 0);
+            self.draw_skipping(&mut encoder, field, rebuild);
         }
         encoder.clear_buffer(&self.differences, 0, None);
         {
@@ -330,8 +337,9 @@ impl EmptySpaceComparison {
             let [width, height] = self.size;
             pass.dispatch_workgroups(width.div_ceil(8), height.div_ceil(8), 1);
         }
-        encoder.resolve_query_set(&self.query, 0..6, &self.resolve, 0);
-        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.readback, 0, QUERY_BYTES);
+        let count = if rebuild { 6 } else { 4 };
+        encoder.resolve_query_set(&self.query, 0..count, &self.resolve, 0);
+        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.readback, 0, u64::from(count) * 8);
         encoder.copy_buffer_to_buffer(
             &self.differences,
             0,
@@ -350,13 +358,20 @@ impl EmptySpaceComparison {
             }
             Ok((b - a) as f64 * f64::from(gpu.queue.get_timestamp_period()) / 1e6)
         };
-        Ok(WasmEmptySpaceSample {
+        let sample = WasmEmptySpaceSample {
             baseline_ms: elapsed(0, 1)?,
-            blocks_ms: elapsed(2, 3)?,
-            skip_render_ms: elapsed(4, 5)?,
-            skip_total_ms: elapsed(2, 5)?,
+            blocks_ms: if rebuild { elapsed(2, 3)? } else { 0.0 },
+            skip_render_ms: if rebuild {
+                elapsed(4, 5)?
+            } else {
+                elapsed(2, 3)?
+            },
+            skip_total_ms: elapsed(2, count as usize - 1)?,
             changed_pixels: u32::from_le_bytes(bytes[48..52].try_into().unwrap()),
             max_byte_error: u32::from_le_bytes(bytes[52..56].try_into().unwrap()),
-        })
+            rebuilt_blocks: rebuild,
+        };
+        self.cached_revision = Some(field.revision);
+        Ok(sample)
     }
 }

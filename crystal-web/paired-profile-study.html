@@ -727,7 +727,26 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="empty-space-comparison-pixels" class="study-chart-note" aria-live="polite"></p>
             <p class="study-chart-note">Bars show the median of four session medians. Whiskers show their range. The full path includes building the map and drawing the cutaway.</p>
           </div>
+          <a class="study-link" href="#empty-space-reuse">Compare a single map build across paused redraws <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./empty-space-benchmark-data.json" download>Download the timings and pixel checks <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="empty-space-reuse" aria-labelledby="empty-space-reuse-title">
+          <h4 id="empty-space-reuse-title">When does reusing the block map pay off?</h4>
+          <p>Integrated Radeon redraws the same paused step-240 field as the slice or camera moves. The first cached redraw includes one block-map build.</p>
+          <p id="empty-space-reuse-status" class="study-chart-note" role="status">Loading the paused redraw comparison…</p>
+          <div id="empty-space-reuse-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="empty-space-reuse-condition">Redraw sequence <select id="empty-space-reuse-condition"></select></label>
+              <label for="empty-space-reuse-count">Redraws <output id="empty-space-reuse-count-label" for="empty-space-reuse-count">8</output>
+                <input id="empty-space-reuse-count" type="range" min="1" max="72" value="8">
+              </label>
+            </div>
+            <div id="empty-space-reuse-chart" role="group" aria-label="Cumulative GPU time by redraw count"></div>
+            <p id="empty-space-reuse-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="empty-space-reuse-payback" class="study-chart-note"></p>
+            <p class="study-chart-note">Bars show the median cumulative GPU time across four sessions. Whiskers show their range. A map has paid for itself once the cached path stays at or below the original path through redraw 72.</p>
+          </div>
+          <a class="study-link" href="./empty-space-reuse-data.json" download>Download the redraw timings and cache checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

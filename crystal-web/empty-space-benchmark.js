@@ -8,15 +8,48 @@ import {
 export const emptySpaceCases = (repeat) =>
   repeat % 2 === 1 ? chamberPlaybackSizes : chamberPlaybackSizes.toReversed();
 
-export async function measureEmptySpace(
+export async function compareEmptySpaceFrame(
+  lab,
+  { yaw, pitch, distance },
+  channel,
+  slice,
+  skipFirst,
+  reuse = false,
+) {
+  const sample = await lab.compare_empty_space_frame(
+    yaw,
+    pitch,
+    distance,
+    channel,
+    slice / 100,
+    skipFirst,
+    reuse,
+  );
+  try {
+    return {
+      baseline_ms: sample.baseline_ms,
+      blocks_ms: sample.blocks_ms,
+      skip_render_ms: sample.skip_render_ms,
+      skip_total_ms: sample.skip_total_ms,
+      changed_pixels: sample.changed_pixels,
+      max_byte_error: sample.max_byte_error,
+      ...(reuse && { rebuilt_blocks: sample.rebuilt_blocks }),
+    };
+  } finally {
+    sample.free();
+  }
+}
+
+export async function measureEmptySpace({
   lab,
   recipe,
   workload,
   slices,
-  sizes,
+  order: sizes,
   repeat,
   advance,
-) {
+  compareFrame,
+}) {
   const {
     start_step: startStep,
     steps_per_growth_frame: batch,
@@ -27,28 +60,8 @@ export async function measureEmptySpace(
   } = workload;
   const measurements = [];
 
-  async function compare({ yaw, pitch, distance }, channel, slice, skipFirst) {
-    const sample = await lab.compare_empty_space_frame(
-      yaw,
-      pitch,
-      distance,
-      channel,
-      slice / 100,
-      skipFirst,
-    );
-    try {
-      return {
-        baseline_ms: sample.baseline_ms,
-        blocks_ms: sample.blocks_ms,
-        skip_render_ms: sample.skip_render_ms,
-        skip_total_ms: sample.skip_total_ms,
-        changed_pixels: sample.changed_pixels,
-        max_byte_error: sample.max_byte_error,
-      };
-    } finally {
-      sample.free();
-    }
-  }
+  const compare = (camera, channel, slice, skipFirst) =>
+    compareFrame(lab, camera, channel, slice, skipFirst);
 
   for (const { id, viewport_px } of sizes) {
     await lab.prepare_empty_space_comparison(...viewport_px);
@@ -104,7 +117,7 @@ export async function measureEmptySpace(
       final.free();
     }
   }
-  return measurements;
+  return { measurements };
 }
 
 const timingKeys = [

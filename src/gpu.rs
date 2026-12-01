@@ -1072,6 +1072,8 @@ async fn select_adapter(
 pub struct Field {
     pub(crate) buffers: [wgpu::Buffer; 2],
     pub(crate) index: usize,
+    // Even growth batches and uploads can change the contents at the same buffer index.
+    pub(crate) revision: u64,
     pub(crate) size: u32,
     model: wgpu::Buffer,
     groups: [wgpu::BindGroup; 2],
@@ -1137,6 +1139,7 @@ impl Field {
         Self {
             buffers,
             index: 0,
+            revision: 0,
             size,
             groups,
             model: uniform,
@@ -1159,6 +1162,7 @@ impl Field {
     pub(crate) fn upload(&mut self, gpu: &Gpu, initial: &[impl bytemuck::Pod]) {
         assert_eq!(self.bytes as usize, size_of_val(initial));
         self.index = 0;
+        self.revision = self.revision.wrapping_add(1);
         gpu.queue
             .write_buffer(&self.buffers[0], 0, bytemuck::cast_slice(initial));
     }
@@ -1169,6 +1173,7 @@ impl Field {
         source: &wgpu::Buffer,
     ) {
         self.index = 0;
+        self.revision = self.revision.wrapping_add(1);
         encoder.copy_buffer_to_buffer(source, 0, &self.buffers[0], 0, self.bytes);
     }
 
@@ -1207,6 +1212,7 @@ impl Field {
             pass.dispatch_workgroups(x, y, z);
             self.index = 1 - self.index;
         }
+        self.revision = self.revision.wrapping_add(1);
     }
 
     pub async fn read(&self, gpu: &Gpu) -> Result<Vec<Cell>, String> {
@@ -1246,6 +1252,7 @@ impl Field {
             pass.dispatch_workgroups(boundary_groups, 1, 1);
             self.index = 1 - self.index;
         }
+        self.revision = self.revision.wrapping_add(1);
     }
 
     pub(crate) async fn read_as<C: bytemuck::Pod>(&self, gpu: &Gpu) -> Result<Vec<C>, String> {

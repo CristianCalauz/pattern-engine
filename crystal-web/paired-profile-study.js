@@ -13,6 +13,7 @@ import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
+import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
@@ -1037,6 +1038,48 @@ async function showEmptySpaceComparison() {
   field('results').hidden = false;
 }
 
+async function showEmptySpaceReuse() {
+  const sessions = summarizeEmptySpaceReuse(await loadReports('empty-space-reuse-data.json'));
+  const field = name => el(`empty-space-reuse-${name}`);
+  const condition = field('condition');
+  const count = field('count');
+  const labels = { slice: 'Slice changes', orbit: 'Camera orbit' };
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
+  for (const { id, viewport_px } of chamberPlaybackSizes) {
+    for (const input of emptySpaceReuseInputs) {
+      condition.add(new Option(`${viewport_px.join(' × ')} · ${labels[input]}`, `${id}/${input}`));
+    }
+  }
+  condition.value = 'large/slice';
+  count.max = emptySpaceReuseCount;
+  const update = () => {
+    const redraw = count.valueAsNumber;
+    const rows = sessions.map(run => run[condition.value]);
+    const at = rows.map(({ totals }) => totals[redraw]);
+    const axisMax = Math.max(4, Math.ceil(Math.max(...at.flatMap(({ direct, cached }) => [direct, cached])) / 4) * 4);
+    timingBars(field('chart'), [
+      { label: 'Original', series: 'study-control', timing: timingRange(at.map(row => row.direct)) },
+      { label: 'Cached map', series: 'study-fused', timing: timingRange(at.map(row => row.cached)) },
+    ], { axisMax, unit: 'ms', digits: 2 });
+    field('count-label').textContent = redraw;
+    const change = signed.format(timingRange(at.map(row => row.extra)).median);
+    field('change').textContent = `At redraw ${redraw}, the median paired change was ${change} ms.`;
+    const paid = rows.map(row => row.sustainedPayback).filter(value => value !== null);
+    if (paid.length) {
+      const [min, max] = [Math.min(...paid), Math.max(...paid)];
+      const when = min === max ? `redraw ${min}` : `redraws ${min}–${max}`;
+      field('payback').textContent = `Sustained payback at ${when} in ${paid.length} of ${rows.length} sessions.`;
+    } else {
+      field('payback').textContent = `The original path finished ahead in all ${rows.length} sessions.`;
+    }
+  };
+  condition.addEventListener('change', update);
+  count.addEventListener('input', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1754,6 +1797,7 @@ loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load l
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');
 loadLinkedStudy('empty-space-comparison', showEmptySpaceComparison, 'Could not load the empty-space comparison.');
+loadLinkedStudy('empty-space-reuse', showEmptySpaceReuse, 'Could not load the paused redraw comparison.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

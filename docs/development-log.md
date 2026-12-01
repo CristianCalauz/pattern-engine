@@ -2381,3 +2381,22 @@ The `--empty-space` mode extends the matched-frame runner. Chrome 158 ran four s
 The table takes the median of four session medians. The final column first pairs the full-path and original durations within each frame. The full path took longer in all 16 size and adapter repeats. Radeon’s draw alone improved in all eight conditions, by roughly 0.17 ms at 960 × 672 across session medians. Map construction and synchronization consumed those savings when every frame grew the field. All 612,864,000 paired pixel comparisons matched byte for byte across 1,152 timed frames and 64 extra views. All 16 final fields matched the earlier direct reference at step 240. These results motivate measuring the build cost once across multiple redraws of a paused field.
 
 Chrome verified all four chart selections at 320 pixels with WebGPU disabled. A GPU control with two deliberately changed pixels returned a count of two and the expected maximum byte difference of 77. The live walkthrough passed and checked all 58 linked archives. All 18 Rust tests and 128 Deno tests passed.
+
+### Reusing the block map across paused redraws
+
+The block map records the GPU field revision. Uploads, snapshot restores, and positive-step growth submissions advance the revision even when the ping-pong buffer index stays the same. A successful comparison can reuse the map on that revision. The next comparison builds a fresh map after a field write or failed readback. [Paused redraw comparison](../crystal-web/paired-profile-study.html#empty-space-reuse) · [Redraw timings and cache checks](../crystal-web/empty-space-reuse-data.json)
+
+Four Chrome sessions on integrated Radeon replayed the 63³ step-240 field at both sizes. Each condition warmed both pipelines, restored the same field, and ran 72 paired redraws. The slice sequence used the earlier 72 heights and a fixed camera. The orbit swept 2.4 radians of yaw and varied pitch sinusoidally while holding the slice at 50%. Condition position and render order rotated across repeats. Each first cached redraw charged the full build-and-draw GPU span. The others charged the cached render span. Cumulative times add GPU spans without the time between redraws.
+
+| Cutaway pixels | Sequence | Map build | Paired change at redraw 8 | Paired change at redraw 72 | Sessions with sustained payback |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 720 × 504 | Slice | 0.235 ms | +2.01 ms | +10.21 ms | 0 / 4 |
+| 720 × 504 | Orbit | 0.204 ms | +2.47 ms | +26.80 ms | 0 / 4 |
+| 960 × 672 | Slice | 0.224 ms | +2.55 ms | +17.63 ms | 0 / 4 |
+| 960 × 672 | Orbit | 0.286 ms | +4.48 ms | +40.98 ms | 0 / 4 |
+
+Each change is the median of paired cumulative differences from four sessions. Four sequences briefly led at the first redraw. The original renderer finished ahead in all 16 sequences. These results describe a fixed step-240 field. The earlier experiment measured fields growing through steps 98–240 and rebuilt the map for every draw.
+
+All 1,152 timed pairs and 20 control pairs matched across 590,688,000 pixel comparisons. The direct advance and the rendered advance each grew two steps and triggered one rebuild. A reset with a changed crystal rotation triggered another. The zero-step redraws before growth and after reset reused the existing map. Each timed sequence retained the step-240 fingerprint from the earlier direct reference.
+
+Chrome verified the keyboard slider and all four chart sequences at 320 pixels with WebGPU disabled. The archive validator rejected a control marked as reusing a stale map after growth. The live walkthrough checked 59 archive links, and both earlier chamber benchmark modes reproduced the direct reference. All 18 Rust tests and 128 Deno tests passed.
