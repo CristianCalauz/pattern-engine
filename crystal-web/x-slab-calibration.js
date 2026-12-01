@@ -3,9 +3,14 @@ import { fixedXSlabEdge } from './growth-workgroups.js';
 import { checkedFixedXSlabRows } from './halite-beryl-study.js';
 
 export const xSlabCalibrationFormat = 'pattern-engine-halite-beryl-x-slab-calibration';
+export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
 
 export function xSlabCalibrationOrder(repeat) {
   return repeat % 2 ? ['probe', 'reference'] : ['reference', 'probe'];
+}
+
+export function xSlabReuseOrder(repeat) {
+  return repeat % 2 ? ['rebuilt', 'cached'] : ['cached', 'rebuilt'];
 }
 
 function calibrationRequest(report, sampleCount, reused) {
@@ -35,11 +40,11 @@ function scorePick(probe, reference, timing) {
   };
 }
 
-export function scoreXSlabCalibrationRun(run) {
+function checkRecipe(run, orderForRepeat) {
   const { repeat, workload, timing, order, validation_limits: limits } = run ?? {};
   const levels = workload?.initial_dissolved_levels;
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 4 ||
-      !Array.isArray(order) || order.join() !== xSlabCalibrationOrder(repeat).join() ||
+      !Array.isArray(order) || order.join() !== orderForRepeat(repeat).join() ||
       workload?.experiment !== 'halite-beryl' || workload.field_edge !== fixedXSlabEdge ||
       workload.starting_step !== 120 || workload.rotation_degrees !== 18 || workload.preparation !== 'scalar' ||
       !Array.isArray(levels) || levels.length !== 2 ||
@@ -48,6 +53,11 @@ export function scoreXSlabCalibrationRun(run) {
       limits?.field_error !== Math.fround(2e-4) || limits.inventory_drift !== 2e-6) {
     throw new Error('Unexpected step-120 X slab calibration protocol.');
   }
+}
+
+export function scoreXSlabCalibrationRun(run) {
+  checkRecipe(run, xSlabCalibrationOrder);
+  const { repeat, order } = run;
   const probe = calibrationRequest(run.probe, 3, order[0] !== 'probe');
   const reference = calibrationRequest(run.reference, 11, order[0] !== 'reference');
   return {
@@ -56,6 +66,48 @@ export function scoreXSlabCalibrationRun(run) {
     costs: { probe: probe.costs, reference: reference.costs },
     gpu: scorePick(probe.rows, reference.rows, 'gpu_pass_ms'),
     wall: scorePick(probe.rows, reference.rows, 'wall_ms'),
+  };
+}
+
+function fixtureSetup(setup) {
+  const { wall_ms, field_preparation_ms, scalar_reference_ms } = setup ?? {};
+  if (!Number.isFinite(wall_ms) || wall_ms <= 0 ||
+      ![field_preparation_ms, scalar_reference_ms].every(ms => Number.isFinite(ms) && ms > 0) ||
+      field_preparation_ms + scalar_reference_ms > wall_ms + 0.01) {
+    throw new Error('Invalid X slab fixture setup times.');
+  }
+  return wall_ms;
+}
+
+export function scoreXSlabReuseRun(run) {
+  checkRecipe(run, xSlabReuseOrder);
+  const setupMs = fixtureSetup(run.setup);
+  const rebuildSetupMs = fixtureSetup(run.rebuild_setup);
+  const first = calibrationRequest(run.first, 3, false).costs;
+  const rebuilt = calibrationRequest(run.rebuilt, 3, true).costs;
+  const cached = calibrationRequest(run.cached, 3, true).costs;
+  if ([first, cached].some(costs => costs.field_preparation !== 0 || costs.scalar_reference !== 0) ||
+      rebuilt.field_preparation !== run.rebuild_setup.field_preparation_ms ||
+      rebuilt.scalar_reference !== run.rebuild_setup.scalar_reference_ms ||
+      rebuilt.wall <= rebuildSetupMs) {
+    throw new Error('X slab probe costs do not match the fixture setup records.');
+  }
+  const proof = run.byte_comparison;
+  if (proof?.field_bytes !== fixedXSlabEdge ** 3 * 16 ||
+      proof.restored_field_matches !== true || proof.scalar_reference_matches !== true ||
+      proof.final_paths_matched !== 5) {
+    throw new Error('Expected byte equality for the restored field, scalar reference, and all five paths.');
+  }
+  return {
+    repeat: run.repeat,
+    order: run.order,
+    setupMs,
+    rebuildSetupMs,
+    first,
+    rebuilt,
+    cached,
+    savedMs: rebuilt.wall - cached.wall,
+    reductionPercent: 100 * (1 - cached.wall / rebuilt.wall),
   };
 }
 
@@ -86,8 +138,8 @@ function summarizePicks(runs, metric) {
   };
 }
 
-export function summarizeXSlabCalibration(archive) {
-  if (archive?.format !== xSlabCalibrationFormat || archive.schema_version !== 1 ||
+function checkedCampaign(archive, format, scoreRun) {
+  if (archive?.format !== format || archive.schema_version !== 1 ||
       !/^[a-f0-9]{64}$/.test(archive.environment?.wasm_sha256) ||
       !Array.isArray(archive.adapters) || archive.adapters.length !== 2) {
     throw new Error('Unexpected X slab calibration archive.');
@@ -103,12 +155,30 @@ export function summarizeXSlabCalibration(archive) {
           !run.environment.adapter.description?.includes(device))) {
       throw new Error('Expected four independent Chrome sessions on each measured adapter.');
     }
-    const runs = repeats.map(scoreXSlabCalibrationRun);
-    return {
-      id, label, runs,
-      costs: { probe: summarizeCosts(runs, 'probe'), reference: summarizeCosts(runs, 'reference') },
-      gpu: summarizePicks(runs, 'gpu'),
-      wall: summarizePicks(runs, 'wall'),
-    };
+    return { id, label, runs: repeats.map(scoreRun) };
   });
+}
+
+export function summarizeXSlabCalibration(archive) {
+  return checkedCampaign(archive, xSlabCalibrationFormat, scoreXSlabCalibrationRun).map(({ id, label, runs }) => ({
+    id, label, runs,
+    costs: { probe: summarizeCosts(runs, 'probe'), reference: summarizeCosts(runs, 'reference') },
+    gpu: summarizePicks(runs, 'gpu'),
+    wall: summarizePicks(runs, 'wall'),
+  }));
+}
+
+export function summarizeXSlabReuse(archive) {
+  return checkedCampaign(archive, xSlabReuseFormat, scoreXSlabReuseRun).map(({ id, label, runs }) => ({
+    id, label, runs,
+    setupMs: median(runs.map(run => run.setupMs)),
+    firstUseMs: median(runs.map(run => run.setupMs + run.first.wall)),
+    rebuiltMs: median(runs.map(run => run.rebuilt.wall)),
+    cachedMs: median(runs.map(run => run.cached.wall)),
+    cachedSamplingMs: median(runs.map(run => run.cached.sampling)),
+    cachedCoverageMs: median(runs.map(run => run.cached.coverage)),
+    cachedValidationMs: median(runs.map(run => run.cached.validation)),
+    savedMs: median(runs.map(run => run.savedMs)),
+    reductionPercent: median(runs.map(run => run.reductionPercent)),
+  }));
 }

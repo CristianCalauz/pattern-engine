@@ -81,7 +81,7 @@ import {
   splitSweepOrder,
 } from './crystal-web/growth-workgroups.js';
 import { validateHaliteBerylPaddingRun } from './crystal-web/halite-beryl-study.js';
-import { scoreXSlabCalibrationRun, xSlabCalibrationOrder } from './crystal-web/x-slab-calibration.js';
+import { scoreXSlabCalibrationRun, scoreXSlabReuseRun, xSlabCalibrationOrder, xSlabReuseOrder } from './crystal-web/x-slab-calibration.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
 const haliteBeryl = options.includes('--halite-beryl');
@@ -90,6 +90,7 @@ const haliteBerylSplit = options.includes('--halite-beryl-split');
 const haliteBerylXSlabWidths = options.includes('--halite-beryl-x-slab-widths');
 const haliteBerylXSlab = options.includes('--halite-beryl-x-slab') || haliteBerylXSlabWidths;
 const xSlabCalibration = options.includes('--halite-beryl-x-slab-calibration');
+const xSlabReuse = options.includes('--halite-beryl-x-slab-reuse');
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
 const splitSweep = options.includes('--split-sweep');
@@ -123,13 +124,13 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(snapshotCalibration) + Number(playbackCalibration) +
   Number(endToEndCalibration) + Number(reuseCalibration) + Number(recipeReuse) +
   Number(haliteBeryl) + Number(haliteBerylPadding) + Number(haliteBerylSplit) +
-  Number(haliteBerylXSlab) + Number(xSlabCalibration);
+  Number(haliteBerylXSlab) + Number(xSlabCalibration) + Number(xSlabReuse);
 const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
         snapshotCalibration || reuseCalibration || recipeReuse || haliteBerylXSlab ||
-        xSlabCalibration || splitGridOptions.length > 0
+        xSlabCalibration || xSlabReuse || splitGridOptions.length > 0
     ? /^[1-4]$/
     : /^[1-3]$/;
 if (
@@ -144,7 +145,7 @@ if (
   splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -423,6 +424,61 @@ async function setup(labSize = 64, experiment = 'chamber') {
     globalThis.measureXSlabProbe = (size, startingStep) => splitReport(
       size, true, true, true, startingStep, true, () => lab.calibrate_halite_beryl_x_slab(),
     );
+    globalThis.measureXSlabReuse = async (size, step, order) => {
+      async function prepare() {
+        const started = performance.now();
+        const fixture = await lab.prepare_halite_beryl_x_slab_fixture();
+        return {
+          fixture,
+          setup: {
+            wall_ms: performance.now() - started,
+            field_preparation_ms: fixture.field_preparation_ms,
+            scalar_reference_ms: fixture.scalar_reference_ms,
+          },
+        };
+      }
+      const measure = fixture => splitReport(
+        size, true, true, true, step, true, () => lab.calibrate_prepared_halite_beryl_x_slab(fixture),
+      );
+      const cached = await prepare();
+      let rebuilt;
+      try {
+        const first = await measure(cached.fixture);
+        const runs = {};
+        for (const phase of order) {
+          if (phase === 'rebuilt') {
+            rebuilt = await prepare();
+            const timed = await measure(rebuilt.fixture);
+            timed.probe_wall_ms += rebuilt.setup.wall_ms;
+            timed.phases_ms.field_preparation = rebuilt.setup.field_preparation_ms;
+            timed.phases_ms.scalar_reference = rebuilt.setup.scalar_reference_ms;
+            runs.rebuilt = timed;
+          } else {
+            runs.cached = await measure(cached.fixture);
+          }
+        }
+        const proof = await lab.verify_halite_beryl_x_slab_reuse(cached.fixture, rebuilt.fixture);
+        try {
+          return {
+            setup: cached.setup,
+            rebuild_setup: rebuilt.setup,
+            first,
+            ...runs,
+            byte_comparison: {
+              field_bytes: proof.field_bytes,
+              restored_field_matches: true,
+              scalar_reference_matches: true,
+              final_paths_matched: proof.paths_compared,
+            },
+          };
+        } finally {
+          proof.free();
+        }
+      } finally {
+        rebuilt?.fixture.free();
+        cached.fixture.free();
+      }
+    };
     globalThis.measureFixturePair = async (size, order) => {
       let first;
       let second;
@@ -885,6 +941,18 @@ function validatedXSlab({ sample_count, starting_step, wider_x, widest_x, ...sta
   return { standard: baseline, wider_x: wide, ...(widest && { widest_x: widest }) };
 }
 
+function timedXSlabReport(measured, protocol, step, count) {
+  const { sample_count, probe_wall_ms, preparation_ms, pipeline_reused, phases_ms, ...fields } = measured;
+  return {
+    sample_count,
+    request_wall_ms: probe_wall_ms,
+    preparation_ms,
+    pipeline_reused,
+    phases_ms,
+    ...validatedXSlab({ sample_count, ...fields }, protocol, step, count, true),
+  };
+}
+
 const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const evaluate = async (expression) => {
     const { result, exceptionDetails } = await send('Runtime.evaluate', {
@@ -909,7 +977,8 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const playbackOrder = playbackCalibration
     ? playbackGridOrder(Number(repeat))
     : [];
-  const experiment = haliteBeryl || haliteBerylPadding || haliteBerylSplit || haliteBerylXSlab || xSlabCalibration
+  const experiment = haliteBeryl || haliteBerylPadding || haliteBerylSplit || haliteBerylXSlab ||
+    xSlabCalibration || xSlabReuse
     ? 'halite-beryl'
     : 'chamber';
   const { adapter: info, seedLevels, ...settings } = await evaluate(
@@ -1439,6 +1508,32 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       held_out: heldOut,
     };
   }
+  if (xSlabReuse) {
+    const edge = fixedXSlabEdge;
+    const step = 120;
+    const order = xSlabReuseOrder(Number(repeat));
+    console.error(`Repeat ${repeat} · ${edge}³ at step ${step} · ${order.join(' then ')}`);
+    const { first, rebuilt, cached, ...profile } = await evaluate(
+      `measureXSlabReuse(${edge}, ${step}, ${JSON.stringify(order)})`,
+    );
+    await evaluate('releaseBenchmarkLab()');
+    const { workload, validation_limits } = splitRecipe(settings);
+    const report = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      workload: { ...workload, field_edge: edge, starting_step: step, preparation: 'scalar' },
+      timing: { steps_per_sample: settings.protocol.steps, warmup_samples: 1 },
+      validation_limits,
+      order,
+      ...profile,
+      first: timedXSlabReport(first, settings.protocol, step, 3),
+      rebuilt: timedXSlabReport(rebuilt, settings.protocol, step, 3),
+      cached: timedXSlabReport(cached, settings.protocol, step, 3),
+    };
+    scoreXSlabReuseRun(report);
+    return report;
+  }
   if (xSlabCalibration) {
     const edge = fixedXSlabEdge;
     const step = 120;
@@ -1450,15 +1545,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       const measured = await evaluate(probe
         ? `measureXSlabProbe(${edge}, ${step})`
         : `measureSplit(${edge}, true, true, true, ${step}, true)`);
-      const { sample_count, probe_wall_ms, preparation_ms, pipeline_reused, phases_ms, ...fields } = measured;
-      runs[phase] = {
-        sample_count,
-        request_wall_ms: probe_wall_ms,
-        preparation_ms,
-        pipeline_reused,
-        phases_ms,
-        ...validatedXSlab({ sample_count, ...fields }, settings.protocol, step, probe ? 3 : 11, true),
-      };
+      runs[phase] = timedXSlabReport(measured, settings.protocol, step, probe ? 3 : 11);
     }
     await evaluate('releaseBenchmarkLab()');
     const { workload, validation_limits } = splitRecipe(settings);

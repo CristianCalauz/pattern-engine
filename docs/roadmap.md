@@ -302,6 +302,8 @@ The width study compares a downloaded run with any of the four recorded adapter 
 
 A three-sample WebGPU probe matched three of four GPU pass winners on the RTX 5070 Ti and two of four on Radeon in separate 11-sample references. Field preparation and scalar reference work still took about eight seconds per request on both devices. [Short calibration results](development-log.md#testing-a-short-calibration-on-the-step-120-field)
 
-Next, measure a repeat probe that reuses the validated step-120 field and scalar reference. Check that the restored bytes and final outputs match a field rebuilt from the original recipe, and measure the one-time setup and repeated probe costs separately.
+Reusing the step-120 field and scalar reference cut repeat probe time by a paired median of 89.5% on the RTX and 69.1% on Radeon. The restored starting bytes, scalar reference, and all five final outputs matched an independently rebuilt fixture in every session. [Fixture reuse results](development-log.md#reusing-the-step-120-field-and-scalar-reference)
+
+Next, compare GPU-resident snapshot restores with host uploads using the same cached field and scalar reference. Measure the snapshot setup and repeat costs, and verify byte equality for the restored field and all five dispatch paths.
 
 Deployment is deferred during local development.

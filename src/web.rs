@@ -1660,6 +1660,7 @@ impl Lab {
                 include_40,
                 sample_count: benchmark::TUNING_SAMPLES,
             }),
+            None,
         )
         .await
     }
@@ -1667,21 +1668,72 @@ impl Lab {
     pub async fn calibrate_halite_beryl_x_slab(
         &mut self,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
-        self.measure_halite_beryl_split(
+        self.measure_halite_beryl_split(benchmark::X_SLAB_EDGE, Some(X_SLAB_PROBE), None)
+            .await
+    }
+
+    pub async fn prepare_halite_beryl_x_slab_fixture(&self) -> Result<WasmXSlabFixture, JsValue> {
+        let fields = benchmark::prepare_mixed_boundary_fixture(
             benchmark::X_SLAB_EDGE,
-            Some(benchmark::XSlabComparison {
-                starting_step: 120,
-                include_40: true,
-                sample_count: benchmark::CALIBRATION_SAMPLES,
-            }),
+            X_SLAB_PROBE.starting_step,
         )
         .await
+        .map_err(js)?;
+        Ok(WasmXSlabFixture {
+            field_preparation_ms: fields.field_preparation.as_secs_f64() * 1000.0,
+            scalar_reference_ms: fields.scalar_reference.as_secs_f64() * 1000.0,
+            fields,
+        })
+    }
+
+    pub async fn calibrate_prepared_halite_beryl_x_slab(
+        &mut self,
+        fixture: &WasmXSlabFixture,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        self.measure_halite_beryl_split(
+            benchmark::X_SLAB_EDGE,
+            Some(X_SLAB_PROBE),
+            Some(&fixture.fields),
+        )
+        .await
+    }
+
+    pub async fn verify_halite_beryl_x_slab_reuse(
+        &mut self,
+        cached: &WasmXSlabFixture,
+        rebuilt: &WasmXSlabFixture,
+    ) -> Result<WasmXSlabReuseProof, JsValue> {
+        let ([direct, tiled], _) = self
+            .gpu
+            .prepare_growth_pair(&mut self.mixed_growth, false)
+            .await
+            .map_err(js)?;
+        if self.mixed_boundary.is_none() {
+            self.mixed_boundary = Some(self.gpu.mixed_boundary_kernel().await.map_err(js)?);
+        }
+        let boundary = self
+            .mixed_boundary
+            .as_ref()
+            .expect("validated boundary pipeline");
+        let (field_bytes, paths_compared) = benchmark::verify_reused_mixed_boundary(
+            &self.gpu,
+            [direct, tiled, boundary],
+            &cached.fields,
+            &rebuilt.fields,
+        )
+        .await
+        .map_err(js)?;
+        Ok(WasmXSlabReuseProof {
+            field_bytes,
+            paths_compared,
+        })
     }
 
     async fn measure_halite_beryl_split(
         &mut self,
         size: u32,
         x_slab: Option<benchmark::XSlabComparison>,
+        fixture: Option<&benchmark::MixedBoundaryFixture>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let sample_count = x_slab
             .as_ref()
@@ -1704,13 +1756,14 @@ impl Lab {
             .mixed_boundary
             .as_ref()
             .expect("validated boundary pipeline");
-        let report = benchmark::measure_mixed_boundary_field(
-            &self.gpu,
-            [direct, tiled, boundary],
-            size,
-            x_slab,
-        )
-        .await
+        let kernels = [direct, tiled, boundary];
+        let report = match fixture {
+            Some(fixture) => {
+                benchmark::measure_prepared_mixed_boundary(&self.gpu, kernels, fixture, x_slab)
+                    .await
+            }
+            None => benchmark::measure_mixed_boundary_field(&self.gpu, kernels, size, x_slab).await,
+        }
         .map_err(js)?;
         Ok(WasmChamberSplitBenchmark::from_report(
             report,
@@ -2372,6 +2425,25 @@ pub struct WasmCalibrationSource {
     device: wgpu::Device,
     field: Field,
     totals: [Inventory; 3],
+}
+
+const X_SLAB_PROBE: benchmark::XSlabComparison = benchmark::XSlabComparison {
+    starting_step: 120,
+    include_40: true,
+    sample_count: benchmark::CALIBRATION_SAMPLES,
+};
+
+#[wasm_bindgen]
+pub struct WasmXSlabFixture {
+    fields: benchmark::MixedBoundaryFixture,
+    pub field_preparation_ms: f64,
+    pub scalar_reference_ms: f64,
+}
+
+#[wasm_bindgen]
+pub struct WasmXSlabReuseProof {
+    pub field_bytes: usize,
+    pub paths_compared: usize,
 }
 
 #[wasm_bindgen]

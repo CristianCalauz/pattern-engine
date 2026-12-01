@@ -3138,3 +3138,20 @@ The penalty is the picked path's held-out median divided by the fastest held-out
 The costs are medians across four sessions. Request time includes rebuilding the field and scalar reference, pipeline handling, sampling, coverage, and validation. The reduced sample budget cut sampling time by about two-thirds, while field preparation and reference work still took about eight seconds per probe. The probe remains a benchmark command. All 48 split fields matched full tiling byte for byte. Across the 80 path results, the maximum absolute field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹.
 
 The offline Wasm build, all 21 Rust tests, and all 151 Deno tests passed. Chrome replayed the full portfolio walkthrough and the earlier two-width seed benchmark. The local server returned the complete 86,433-byte calibration archive.
+
+### Reusing the step-120 field and scalar reference
+
+Each Chrome session first prepared the 104³ step-120 field and the step-144 Rust reference. The fixture retains 34.3 MiB of cell data. Its first probe includes pipeline preparation. With both pipelines cached, the session then measured a probe that reused the fixture and a probe that rebuilt it from the original recipe. Their order alternated across four fresh sessions on each adapter. Both restore paths upload the same number of bytes from host memory and run the same warm-up, three timed samples, coverage checks, and output validation. [Raw Chrome reports](../crystal-web/halite-beryl-x-slab-reuse-data.json)
+
+Outside the request timers, the proof compared both scalar references and read back the starting bytes after each GPU restore. It also ran all five paths from each fixture and compared the corresponding 24-step outputs byte for byte.
+
+| Adapter | One-time field and reference | Setup plus first probe | Rebuilt probe | Cached probe | Paired reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 5.97 s | 6.79 s | 6.71 s | 0.70 s | 89.5% |
+| Integrated Radeon | 6.09 s | 8.51 s | 8.42 s | 2.56 s | 69.1% |
+
+The times are medians across four sessions. The reduction is the median of the four within-session reductions. It ranged from 88.5% to 89.7% on the RTX and from 64.8% to 72.5% on Radeon. Reuse saves the field and reference preparation beginning with the second probe. The cached probe still spent a median 0.34 s sampling on the RTX and 1.75 s on Radeon, including restoring the field before each sample.
+
+Both GPU restores, the scalar references, and all 40 paired path outputs matched byte for byte across the eight sessions. All 72 timed-request split checks still matched full tiling. Across the 120 measured paths the largest absolute field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹.
+
+The offline Wasm build, all 21 Rust tests, all 153 Deno tests, and the live Chrome walkthrough passed. The local server returned the complete 128,804-byte archive.

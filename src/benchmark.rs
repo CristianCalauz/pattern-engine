@@ -412,6 +412,60 @@ pub(crate) struct XSlabComparison {
     pub sample_count: usize,
 }
 
+pub(crate) struct MixedBoundaryFixture {
+    model: MixedModel,
+    initial: Vec<MixedCell>,
+    reference: Vec<MixedCell>,
+    totals: [Inventory; 2],
+    pub(crate) field_preparation: Duration,
+    pub(crate) scalar_reference: Duration,
+}
+
+struct MixedBoundaryPlan {
+    partition: ChamberPartition,
+    wider: Vec<(u32, ChamberPartition, [wgpu::BindGroup; 2])>,
+}
+
+impl MixedBoundaryPlan {
+    fn new(gpu: &Gpu, field: &Field, model: MixedModel, reserved_bands: u32) -> Self {
+        let size = model.size();
+        let wider = (1..=reserved_bands)
+            .map(|reserved| {
+                (
+                    reserved,
+                    ChamberPartition::with_reserved_x_tiles(size, reserved),
+                    field.growth_groups_with_model(gpu, &model.with_reserved_x_tiles(reserved)),
+                )
+            })
+            .collect();
+        Self {
+            partition: ChamberPartition::new(size),
+            wider,
+        }
+    }
+
+    fn dispatches<'a>(
+        &'a self,
+        size: u32,
+        kernels: [&'a ComputeKernel; 3],
+    ) -> Vec<GrowthDispatch<'a>> {
+        let mut dispatches = Vec::from(GrowthDispatch::boundary_paths(
+            size,
+            kernels,
+            self.partition,
+        ));
+        dispatches.extend(self.wider.iter().map(|(_, partition, groups)| {
+            GrowthDispatch::ChamberPartition {
+                tiled: kernels[1],
+                boundary: kernels[2],
+                partition: *partition,
+                groups: Some(groups),
+            }
+        }));
+        dispatches
+    }
+}
+
 pub(crate) enum BoundaryPreparation {
     Scalar,
     #[cfg(target_arch = "wasm32")]
@@ -502,18 +556,25 @@ pub(crate) async fn measure_mixed_boundary_field(
     size: u32,
     x_slab: Option<XSlabComparison>,
 ) -> Result<BoundaryBenchmark, String> {
-    let compare_x_slab = x_slab.is_some();
     let starting_step = x_slab
         .as_ref()
         .map_or(GROWN_STEPS, |options| options.starting_step);
-    let sample_count = x_slab
-        .as_ref()
-        .map_or(TUNING_SAMPLES, |options| options.sample_count);
-    if compare_x_slab && (size != X_SLAB_EDGE || !X_SLAB_START_STEPS.contains(&starting_step)) {
+    if x_slab.is_some() && (size != X_SLAB_EDGE || !X_SLAB_START_STEPS.contains(&starting_step)) {
         return Err(format!(
             "The fixed X-slab benchmark uses the {X_SLAB_EDGE}³ field at step 0, 96, or 120."
         ));
     }
+    let fixture = prepare_mixed_boundary_fixture(size, starting_step).await?;
+    let mut report = measure_prepared_mixed_boundary(gpu, kernels, &fixture, x_slab).await?;
+    report.timings.field_preparation = fixture.field_preparation;
+    report.timings.scalar_reference = fixture.scalar_reference;
+    Ok(report)
+}
+
+pub(crate) async fn prepare_mixed_boundary_fixture(
+    size: u32,
+    starting_step: u32,
+) -> Result<MixedBoundaryFixture, String> {
     let started = Instant::now();
     let model = MixedModel::for_pair(size, DEFAULT_TURN, MixedPair::HaliteBeryl)?;
     let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
@@ -533,42 +594,51 @@ pub(crate) async fn measure_mixed_boundary_field(
     let mut reference = initial.clone();
     model.advance(&mut reference, &mut scratch, STEPS);
     mixed::measure(totals, &reference)?;
-    let reference_ready = Instant::now();
+    Ok(MixedBoundaryFixture {
+        model,
+        initial,
+        reference,
+        totals,
+        field_preparation: field_prepared - started,
+        scalar_reference: field_prepared.elapsed(),
+    })
+}
 
-    let partition = ChamberPartition::new(size);
-    let mut field = Field::from_model::<MixedCell>(gpu, size, &model);
-    let mut dispatches = Vec::from(GrowthDispatch::boundary_paths(size, kernels, partition));
+pub(crate) async fn measure_prepared_mixed_boundary(
+    gpu: &Gpu,
+    kernels: [&ComputeKernel; 3],
+    fixture: &MixedBoundaryFixture,
+    x_slab: Option<XSlabComparison>,
+) -> Result<BoundaryBenchmark, String> {
+    let compare_x_slab = x_slab.is_some();
+    let starting_step = x_slab
+        .as_ref()
+        .map_or(GROWN_STEPS, |options| options.starting_step);
+    let sample_count = x_slab
+        .as_ref()
+        .map_or(TUNING_SAMPLES, |options| options.sample_count);
     let reserved_bands = x_slab.map_or(0, |options| 1 + u32::from(options.include_40));
-    let wider_partitions = (1..=reserved_bands)
-        .map(|reserved| {
-            (
-                reserved,
-                ChamberPartition::with_reserved_x_tiles(size, reserved),
-                field.growth_groups_with_model(gpu, &model.with_reserved_x_tiles(reserved)),
-            )
-        })
-        .collect::<Vec<_>>();
-    dispatches.extend(wider_partitions.iter().map(|(_, partition, groups)| {
-        GrowthDispatch::ChamberPartition {
-            tiled: kernels[1],
-            boundary: kernels[2],
-            partition: *partition,
-            groups: Some(groups),
-        }
-    }));
+    let MixedBoundaryFixture {
+        model,
+        initial,
+        reference,
+        totals,
+        ..
+    } = fixture;
+    let size = model.size();
+    let coverage_started = Instant::now();
+    let mut field = Field::from_model::<MixedCell>(gpu, size, model);
+    let plan = MixedBoundaryPlan::new(gpu, &field, *model, reserved_bands);
+    let dispatches = plan.dispatches(size, kernels);
+    let partition = plan.partition;
+    let input = SampleSource::Host(initial.as_slice());
+    let mut scratch = vec![MixedCell::default(); initial.len()];
     let mut one_step = initial.clone();
     model.advance(&mut one_step, &mut scratch, 1);
     scratch.fill(bytemuck::cast([f32::NAN; 4]));
     for dispatch in &dispatches[2..] {
-        let covered = check_split_coverage(
-            gpu,
-            &mut field,
-            SampleSource::Host(&initial),
-            dispatch,
-            &scratch,
-        )
-        .await?;
-        let (coverage_error, _) = validate_mixed(totals, &one_step, &covered)
+        let covered = check_split_coverage(gpu, &mut field, input, dispatch, &scratch).await?;
+        let (coverage_error, _) = validate_mixed(*totals, &one_step, &covered)
             .map_err(|error| format!("{size}³ boundary coverage failed: {error}"))?;
         if coverage_error > FIELD_TOLERANCE {
             return Err(format!(
@@ -588,11 +658,11 @@ pub(crate) async fn measure_mixed_boundary_field(
     } = measure_dispatches(
         gpu,
         &mut field,
-        |_| SampleSource::Host(&initial),
+        |_| input,
         &dispatches,
         Sampling::standard(sample_count),
         |index, output| {
-            let (error, drift) = validate_mixed(totals, &reference, output)?;
+            let (error, drift) = validate_mixed(*totals, reference, output)?;
             if error > FIELD_TOLERANCE {
                 return Err(format!(
                     "CPU validation failed on {size}³ with error {error:.3e}."
@@ -604,7 +674,7 @@ pub(crate) async fn measure_mixed_boundary_field(
                 let partition = if index == 2 {
                     partition
                 } else {
-                    wider_partitions[index - 3].1
+                    plan.wider[index - 3].1
                 };
                 let error = mixed::max_difference(&tiled_field, output);
                 let matches = compare_split_output(size, partition, &tiled_field, output, error)?;
@@ -621,7 +691,8 @@ pub(crate) async fn measure_mixed_boundary_field(
     .await?;
 
     let (split_to_tiled_error, split_matches_tiled) = split_checks[0];
-    let wider_x = wider_partitions
+    let wider_x = plan
+        .wider
         .iter()
         .zip(split_checks.into_iter().skip(1))
         .zip(measurements.drain(3..))
@@ -648,9 +719,9 @@ pub(crate) async fn measure_mixed_boundary_field(
         split_matches_tiled,
         wider_x,
         timings: BoundaryTimings {
-            field_preparation: field_prepared - started,
-            scalar_reference: reference_ready - field_prepared,
-            coverage: coverage_checked - reference_ready,
+            field_preparation: Duration::ZERO,
+            scalar_reference: Duration::ZERO,
+            coverage: coverage_checked - coverage_started,
             sampling,
             validation,
         },
@@ -659,6 +730,46 @@ pub(crate) async fn measure_mixed_boundary_field(
         #[cfg(target_arch = "wasm32")]
         confirmation: None,
     })
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) async fn verify_reused_mixed_boundary(
+    gpu: &Gpu,
+    kernels: [&ComputeKernel; 3],
+    cached: &MixedBoundaryFixture,
+    rebuilt: &MixedBoundaryFixture,
+) -> Result<(usize, usize), String> {
+    let bytes = bytemuck::cast_slice::<MixedCell, u8>;
+    if bytes(&cached.initial) != bytes(&rebuilt.initial)
+        || bytes(&cached.reference) != bytes(&rebuilt.reference)
+    {
+        return Err(
+            "The cached starting field or scalar reference differs from the rebuild.".into(),
+        );
+    }
+    let size = cached.model.size();
+    let mut field = Field::from_model::<MixedCell>(gpu, size, &cached.model);
+    let plan = MixedBoundaryPlan::new(gpu, &field, cached.model, 2);
+    let dispatches = plan.dispatches(size, kernels);
+    let cached_input = SampleSource::Host(cached.initial.as_slice());
+    let rebuilt_input = SampleSource::Host(rebuilt.initial.as_slice());
+    for input in [cached_input, rebuilt_input] {
+        input.restore(gpu, &mut field, None);
+        let restored = field.read_as::<MixedCell>(gpu).await?;
+        if bytes(&restored) != bytes(&rebuilt.initial) {
+            return Err("The GPU restored different starting bytes.".into());
+        }
+    }
+    for (index, dispatch) in dispatches.iter().enumerate() {
+        let expected = read_dispatch_output(gpu, &mut field, rebuilt_input, dispatch).await?;
+        let actual = read_dispatch_output(gpu, &mut field, cached_input, dispatch).await?;
+        if bytes(&actual) != bytes(&expected) {
+            return Err(format!(
+                "Cached X slab path {index} differs from the rebuilt result."
+            ));
+        }
+    }
+    Ok((size_of_val(cached.initial.as_slice()), dispatches.len()))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1215,6 +1326,7 @@ impl Sampling {
     }
 }
 
+#[derive(Clone, Copy)]
 enum SampleSource<'a, C> {
     Host(&'a [C]),
     Snapshot(&'a wgpu::Buffer),
@@ -1322,11 +1434,8 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     // Compare every kernel on a separate run after the timed samples.
     let mut results = Vec::with_capacity(count);
     for (i, dispatch) in dispatches.iter().enumerate() {
-        let mut encoder = gpu.encoder("Validate timed kernel");
-        input(dispatch.input_kernel()).restore(gpu, field, Some(&mut encoder));
-        dispatch.encode(field, &mut encoder, STEPS, None);
-        gpu.queue.submit([encoder.finish()]);
-        let output = field.read_as(gpu).await?;
+        let output =
+            read_dispatch_output(gpu, field, input(dispatch.input_kernel()), dispatch).await?;
         let (error, drift) = validate(i, &output)?;
         results.push(summarize(
             &mut timings[i],
@@ -1340,6 +1449,19 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
         sampling: samples_completed - started,
         validation: samples_completed.elapsed(),
     })
+}
+
+async fn read_dispatch_output<C: bytemuck::Pod>(
+    gpu: &Gpu,
+    field: &mut Field,
+    input: SampleSource<'_, C>,
+    dispatch: &GrowthDispatch<'_>,
+) -> Result<Vec<C>, String> {
+    let mut encoder = gpu.encoder("Validate timed kernel");
+    input.restore(gpu, field, Some(&mut encoder));
+    dispatch.encode(field, &mut encoder, STEPS, None);
+    gpu.queue.submit([encoder.finish()]);
+    field.read_as(gpu).await
 }
 
 pub async fn verify(

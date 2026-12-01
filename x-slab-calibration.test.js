@@ -1,7 +1,12 @@
-import { scoreXSlabCalibrationRun, summarizeXSlabCalibration } from './crystal-web/x-slab-calibration.js';
+import {
+  scoreXSlabCalibrationRun, scoreXSlabReuseRun, summarizeXSlabCalibration, summarizeXSlabReuse,
+} from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-x-slab-calibration-data.json', import.meta.url),
+));
+const reuseArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-x-slab-reuse-data.json', import.meta.url),
 ));
 
 Deno.test('the X slab calibration study scores eight distinct probe and reference pairs', () => {
@@ -50,5 +55,37 @@ Deno.test('the X slab campaign rejects invalid held-out coverage and phase attri
       continue;
     }
     throw new Error('An incompatible calibration repeat was accepted.');
+  }
+});
+
+Deno.test('the X slab reuse campaign separates setup, first use, and repeat costs', () => {
+  const summary = summarizeXSlabReuse(reuseArchive);
+  if (summary.length !== 2 || summary.some(({ runs, setupMs, firstUseMs, rebuiltMs, cachedMs }) =>
+    runs.length !== 4 || firstUseMs <= setupMs || rebuiltMs <= cachedMs ||
+    runs.some(({ savedMs, cached, rebuilt, reductionPercent }) =>
+      savedMs !== rebuilt.wall - cached.wall ||
+      reductionPercent !== 100 * (1 - cached.wall / rebuilt.wall))
+  )) throw new Error('The X slab reuse costs were mixed.');
+});
+
+Deno.test('the X slab reuse comparison requires actual restore and final-field evidence', () => {
+  for (const alter of [
+    run => { run.byte_comparison.restored_field_matches = false; },
+    run => { run.byte_comparison.scalar_reference_matches = false; },
+    run => { run.byte_comparison.final_paths_matched = 4; },
+    run => { run.byte_comparison.field_bytes = 16; },
+    run => { run.cached.phases_ms.scalar_reference = 1; },
+    run => { run.rebuild_setup.field_preparation_ms /= 2; },
+    run => { run.setup.wall_ms = 1; },
+    run => { run.first.pipeline_reused.boundary = true; },
+  ]) {
+    const run = structuredClone(reuseArchive.adapters[0].repeats[0]);
+    alter(run);
+    try {
+      scoreXSlabReuseRun(run);
+    } catch {
+      continue;
+    }
+    throw new Error('A run with mismatched fixture costs or byte evidence was accepted.');
   }
 });
