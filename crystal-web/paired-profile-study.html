@@ -14,6 +14,7 @@
   <script type="module" src="./slice-response-study.js"></script>
   <script type="module" src="./slice-frame-study.js"></script>
   <script type="module" src="./burst-paired-study.js"></script>
+  <script type="module" src="./chamber-progression.js"></script>
 </head>
 <body class="study">
   <header class="site-bar wrap">
@@ -49,22 +50,50 @@
         <h2 id="shared-chamber-title">Three minerals,<br>one grid</h2>
         <p>Cubic halite, rhombohedral calcite, and octahedral fluorite start from separate seeds. Each draws from its own dissolved supply. Growth changes how much space remains for liquid transport and solid growth in the same voxel.</p>
       </div>
-      <div class="study-chamber-overview">
-        <figure class="study-specimen study-chamber-specimen">
-          <img src="./chamber.jpg" alt="The simulated chamber contains gold halite at the left, pale blue calcite at the right, and a violet fluorite crystal in front." width="974" height="547" loading="lazy">
-          <figcaption>
-            <span class="study-mineral-key study-halite">Halite</span>
-            <span class="study-mineral-key study-calcite">Calcite</span>
-            <span class="study-mineral-key study-fluorite">Fluorite</span>
-          </figcaption>
-        </figure>
-        <div class="study-chamber-model">
-          <h3>One update per voxel</h3>
+      <section class="study-progression" id="chamber-progression" aria-labelledby="chamber-progression-title" data-step="120">
+        <div class="study-progression-heading">
+          <div>
+            <h3 id="chamber-progression-title">From seeds to shared growth</h3>
+            <p>64³ chamber · 18° lattice rotation · dissolved levels start at 0.64 · fixed camera</p>
+          </div>
+          <fieldset id="chamber-progression-steps" hidden>
+            <legend class="sr-only">Growth step</legend>
+          </fieldset>
+        </div>
+        <p class="study-progression-status" id="chamber-progression-status" role="status">Step 120</p>
+        <div class="study-chamber-views">
+          <figure class="study-specimen study-chamber-specimen">
+            <img id="chamber-progression-surface" src="./chamber-step-120-surface.jpg" alt="Surface view at step 120, showing gold halite and blue calcite behind violet fluorite." width="960" height="540" loading="lazy">
+            <figcaption>
+              <strong>Surface</strong>
+              <span class="study-mineral-key study-halite">Halite</span>
+              <span class="study-mineral-key study-calcite">Calcite</span>
+              <span class="study-mineral-key study-fluorite">Fluorite</span>
+            </figcaption>
+          </figure>
+          <figure class="study-specimen study-chamber-specimen">
+            <img id="chamber-progression-cutaway" src="./chamber-step-120-cutaway.jpg" alt="The same chamber at step 120, cut through the center with dissolved fluorite shown in the liquid plane." width="960" height="540" loading="lazy">
+            <figcaption><strong>Central cutaway</strong><span>Dissolved fluorite · y = 0</span></figcaption>
+          </figure>
+        </div>
+        <div class="study-progression-gains" id="chamber-progression-gains" hidden>
+          <h4>Solid gained <small>Model units</small></h4>
+          <dl>
+            <div class="study-halite"><dt>Halite</dt><dd id="chamber-gain-halite"></dd></div>
+            <div class="study-calcite"><dt>Calcite</dt><dd id="chamber-gain-calcite"></dd></div>
+            <div class="study-fluorite"><dt>Fluorite</dt><dd id="chamber-gain-fluorite"></dd></div>
+          </dl>
+        </div>
+        <div class="study-actions study-progression-actions">
+          <a class="study-link" href="./?experiment=chamber#lab">Open the three-mineral chamber <span aria-hidden="true">↗</span></a>
+          <a class="study-link" href="./chamber-progression-data.json" download>Download the capture recipe and inventories <span aria-hidden="true">↓</span></a>
+        </div>
+      </section>
+      <div class="study-chamber-model">
+        <h3>One update per voxel</h3>
+        <div class="study-chamber-model-copy">
           <p>Three dissolved and solid pairs take 24 bytes per voxel. Each update uses the center and six face neighbors from the previous field and writes the three updated pairs to the next field. If attachment requests exceed the remaining capacity, each mineral gets a share proportional to its request.</p>
           <p>A full 16 × 4 × 4 tile loads 256 interior voxels and 288 face neighbors. That comes to about 2.1 voxel loads per update compared with seven for the direct kernel, before GPU caching.</p>
-          <div class="study-actions">
-            <a class="study-link" href="./?experiment=chamber#lab">Open the three-mineral chamber <span aria-hidden="true">↗</span></a>
-          </div>
         </div>
       </div>
       <div class="study-chamber-measurements">

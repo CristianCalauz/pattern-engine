@@ -130,6 +130,8 @@ The scheduling overview links to a guided Halite replay. The lab pairs eight-ste
 
 The shared chamber study connects the three-mineral render to the voxel stencil, matched growth trials, and Vulkan and Direct3D 12 results. It links back to the live chamber, its trial controls, and the browser benchmark. [Shared chamber study](development-log.md#showing-three-minerals-on-one-grid)
 
-**Show how the three-mineral field evolves.** Capture a repeatable progression from separate seeds to shared growth with a fixed camera and matched cutaways.
+The three-mineral gallery pairs surface and central fluorite cutaway captures at steps 0, 24, 64, and 120. Readers can switch between steps without WebGPU, see each mineral’s solid gain, and download the capture recipe and inventories. [Growth progression](development-log.md#capturing-shared-growth-at-fixed-steps)
+
+**Verify the local portfolio walkthrough.** Start from a fresh browser build and check the live chamber, captured progression, and Halite replay using the README.
 
 Deployment is deferred during local development.

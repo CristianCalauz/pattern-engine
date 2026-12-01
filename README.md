@@ -31,6 +31,14 @@ The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti a
 
 The shared chamber study shows how halite, calcite, and fluorite share voxel capacity, how their solid gains change in matched trials, and how the WGSL face exchange timed on two native backends. Open the chamber directly from the study to inspect the scene, run the 120-step trials, or benchmark the shipped kernels. [Shared chamber study](http://127.0.0.1:8080/paired-profile-study.html#shared-chamber) · [Native reports](crystal-web/shared-chamber-study-data.json)
 
+The growth gallery shows steps 0, 24, 64, and 120 from one 64³ simulation. Each step pairs a surface image with the central fluorite cutaway and lists how much solid each mineral gained. The gallery works without WebGPU. [Growth gallery](http://127.0.0.1:8080/paired-profile-study.html#chamber-progression) · [Capture recipe](crystal-web/chamber-progression-data.json)
+
+Build the browser package before reproducing the gallery. The recorder serves the package on a temporary local port and opens a disposable Chrome session. On Windows, append `--adapter-luid=HIGH,LOW` to select a specific GPU.
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=target,crystal-web/pkg --allow-write=target --allow-run="/path/to/chrome" capture-chamber-progression.js "/path/to/chrome" target/chamber-progression
+```
+
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
 
 Open **Replay this comparison in the lab** in the batch overview to inspect the first recorded Radeon pair or choose **Run both settings**. The lab restores 160³ Halite at step 96, matches the recorded canvas and GPU-resident chart sizes, and records 30 slice inputs for each setting. Select a p95 timing to open its input in the timeline. [Guided batch replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay) · [Development log](docs/development-log.md#replaying-the-batch-comparison-from-the-case-study)

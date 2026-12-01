@@ -1,0 +1,142 @@
+{
+  "format": "pattern-engine-chamber-progression",
+  "schema_version": 1,
+  "environment": {
+    "chrome": "Chrome/158.0.8127.37",
+    "adapter": {
+      "vendor": "nvidia",
+      "architecture": "blackwell",
+      "description": "",
+      "isFallbackAdapter": false
+    },
+    "chrome_flags": [
+      "--use-angle=d3d11",
+      "--use-adapter-luid=0,73731"
+    ]
+  },
+  "workload": {
+    "experiment": "chamber",
+    "grid_edge": 64,
+    "rotation_degrees": 18,
+    "initial_dissolved_levels": {
+      "halite": 0.64,
+      "calcite": 0.64,
+      "fluorite": 0.64
+    }
+  },
+  "render": {
+    "width": 960,
+    "height": 540,
+    "camera": {
+      "yaw": 0.1,
+      "pitch": 0.56,
+      "distance": 2.25
+    },
+    "cutaway": {
+      "mineral": "fluorite",
+      "slice_percent": 0
+    }
+  },
+  "stages": [
+    {
+      "step": 0,
+      "surface": "chamber-step-0-surface.jpg",
+      "cutaway": "chamber-step-0-cutaway.jpg",
+      "inventories": {
+        "halite": {
+          "dissolved": 166280.9631301649,
+          "solid": 810.1350411176682,
+          "solid_gain": 0,
+          "relative_drift": 0
+        },
+        "calcite": {
+          "dissolved": 166280.9631301649,
+          "solid": 1326.208125114441,
+          "solid_gain": 0,
+          "relative_drift": 0
+        },
+        "fluorite": {
+          "dissolved": 166280.9631301649,
+          "solid": 396.2538528442383,
+          "solid_gain": 0,
+          "relative_drift": 0
+        }
+      }
+    },
+    {
+      "step": 24,
+      "surface": "chamber-step-24-surface.jpg",
+      "cutaway": "chamber-step-24-cutaway.jpg",
+      "inventories": {
+        "halite": {
+          "dissolved": 164842.5409825258,
+          "solid": 2248.5571601958263,
+          "solid_gain": 1438.4221190781582,
+          "relative_drift": -1.7093027645384446e-10
+        },
+        "calcite": {
+          "dissolved": 165522.93261384778,
+          "solid": 2084.2385867476787,
+          "solid_gain": 758.0304616332378,
+          "relative_drift": -3.262622066080927e-10
+        },
+        "fluorite": {
+          "dissolved": 165579.6928793434,
+          "solid": 1097.524012542155,
+          "solid_gain": 701.2701596979168,
+          "relative_drift": -5.467068081678735e-10
+        }
+      }
+    },
+    {
+      "step": 64,
+      "surface": "chamber-step-64-surface.jpg",
+      "cutaway": "chamber-step-64-cutaway.jpg",
+      "inventories": {
+        "halite": {
+          "dissolved": 160924.48500215635,
+          "solid": 6166.6127280225355,
+          "solid_gain": 5356.477686904867,
+          "relative_drift": -2.639899334691019e-9
+        },
+        "calcite": {
+          "dissolved": 164121.99076892808,
+          "solid": 3485.1798999045955,
+          "solid_gain": 2158.9717747901545,
+          "relative_drift": -3.498935405334588e-9
+        },
+        "fluorite": {
+          "dissolved": 163529.53332229797,
+          "solid": 3147.6828333335543,
+          "solid_gain": 2751.428980489316,
+          "relative_drift": -4.963951395584712e-9
+        }
+      }
+    },
+    {
+      "step": 120,
+      "surface": "chamber-step-120-surface.jpg",
+      "cutaway": "chamber-step-120-cutaway.jpg",
+      "inventories": {
+        "halite": {
+          "dissolved": 149674.20156551152,
+          "solid": 17416.89547550928,
+          "solid_gain": 16606.76043439161,
+          "relative_drift": -6.764344491507301e-9
+        },
+        "calcite": {
+          "dissolved": 161856.94918960705,
+          "solid": 5750.221229655997,
+          "solid_gain": 4424.0131045415565,
+          "relative_drift": -4.987950598183668e-9
+        },
+        "fluorite": {
+          "dissolved": 157490.98635626398,
+          "solid": 9186.22962301366,
+          "solid_gain": 8789.975770169422,
+          "relative_drift": -6.022007667709371e-9
+        }
+      }
+    }
+  ]
+}
