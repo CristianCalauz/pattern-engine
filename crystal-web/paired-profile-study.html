@@ -285,7 +285,34 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             </table>
             <p class="study-chart-note">Calibration time includes pipeline preparation, preparing the starting field, and validation. The measured winner uses eleven GPU pass samples. On aligned grids, split dispatch uses the same kernel as full tiling.</p>
           </div>
-          <a class="study-link" href="./dispatch-calibration-data.json" download>Download calibration and held-out reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions">
+            <a class="study-link" href="#size-calibration">See the small-grid probe <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./dispatch-calibration-data.json" download>Download calibration and held-out reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-native-boundary" id="size-calibration" aria-labelledby="size-calibration-title">
+          <h4 id="size-calibration-title">Choosing a dispatch by grid size</h4>
+          <p>The two-probe rule uses the 33³ result below 49³ and the 65³ result at 49³ and above. Both rules chose a path before measuring the nine new grids.</p>
+          <p id="size-calibration-status" class="study-chart-note" role="status">Loading size calibration results…</p>
+          <div id="size-calibration-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="size-calibration-adapter">WebGPU adapter <select id="size-calibration-adapter"></select></label>
+              <label for="size-calibration-method">Calibration <select id="size-calibration-method"><option value="one_probe">65³ only</option><option value="two_probe" selected>65³ and 33³</option></select></label>
+            </div>
+            <p id="size-calibration-comparison" class="study-chart-note" aria-live="polite"></p>
+            <dl class="study-startup-totals" aria-live="polite">
+              <div class="study-separate"><dt>Fastest choices</dt><dd id="size-calibration-hits"></dd></div>
+              <div class="study-fused"><dt>Median calibration time</dt><dd id="size-calibration-wall"></dd></div>
+            </dl>
+            <p id="size-calibration-worst" class="study-chart-note"></p>
+            <table class="study-table">
+              <caption class="sr-only">Predicted and measured fastest paths across three Chrome sessions</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Predicted</th><th scope="col">Measured</th></tr></thead>
+              <tbody id="size-calibration-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Each probe uses three timed GPU samples per path. The measured winner uses eleven. Calibration time includes pipeline preparation, preparing the starting field, and validation.</p>
+          </div>
+          <a class="study-link" href="./size-calibration-data.json" download>Download the size calibration reports <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

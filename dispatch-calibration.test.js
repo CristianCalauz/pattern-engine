@@ -4,6 +4,9 @@ import {
   heldOutEdges,
   heldOutOrder,
   predictedDispatch,
+  sizeCalibrationCutoff,
+  sizeCalibrationEdges,
+  sizeHeldOutEdges,
   summarizeDispatchCalibration,
 } from './crystal-web/dispatch-calibration.js';
 import {
@@ -35,9 +38,14 @@ function grid(grid_edge, times) {
   };
 }
 
-function fixture() {
+function fixture(mode = 'alignment') {
+  const sizeAware = mode === 'size';
+  const edges = sizeAware ? sizeHeldOutEdges : heldOutEdges;
   const repeats = [1, 2, 3].map((repeat) => {
-    const probes = [grid(65, [2, 3, 1]), grid(64, [1, 2, 0.75])].map((
+    const probes = [
+      grid(65, [2, 3, 1]),
+      sizeAware ? grid(33, [1, 2, 3]) : grid(64, [1, 2, 0.75]),
+    ].map((
       row,
       i,
     ) => ({
@@ -45,7 +53,17 @@ function fixture() {
       probe_wall_ms: (i + 1) * 120,
       preparation_ms: { tiled: 5, boundary: 6 },
     }));
-    const held_out = heldOutOrder(repeat).map((edge) => {
+    const held_out = heldOutOrder(repeat, edges).map((edge) => {
+      if (sizeAware) {
+        const small = edge < 49;
+        return {
+          ...grid(edge, small ? [1, 2, 3] : [3, 2, 1]),
+          predictions: {
+            one_probe: 'split',
+            two_probe: small ? 'direct' : 'split',
+          },
+        };
+      }
       const isAligned = edge % 16 === 0;
       return {
         ...grid(edge, isAligned ? [1, 2, 0.9] : [3, 2, 1]),
@@ -57,7 +75,9 @@ function fixture() {
     return { repeat, probes, held_out };
   });
   return {
-    format: 'pattern-engine-chamber-dispatch-calibration',
+    format: sizeAware
+      ? 'pattern-engine-size-dispatch-calibration'
+      : 'pattern-engine-chamber-dispatch-calibration',
     schema_version: 1,
     timing: { calibration_samples: 3, held_out_samples: 11 },
     validation_limits: { field_error: 2e-4, inventory_drift: 2e-6 },
@@ -87,6 +107,36 @@ Deno.test('calibration selects from its probes and treats aligned split as tiled
   if (heldOutEdges.some((edge) => prior.has(edge))) {
     throw new Error(
       'The evaluation reuses a grid from calibration or the previous sweep.',
+    );
+  }
+});
+
+Deno.test('size calibration uses the nearer probe and counts its independent cost', () => {
+  const archive = fixture('size');
+  const choice = calibrateDispatch(archive.adapters[0].repeats[0].probes);
+  const small = predictedDispatch(choice, 48, 'size');
+  const midpoint = predictedDispatch(choice, sizeCalibrationCutoff, 'size');
+  const [{ summary, secondProbeMs }] = summarizeDispatchCalibration(archive);
+  if (
+    small.one_probe !== 'tiled' || small.two_probe !== 'direct' ||
+    midpoint.one_probe !== 'split' || midpoint.two_probe !== 'split' ||
+    summary.one_probe.hits !== 9 || summary.one_probe.worst !== 2 ||
+    summary.two_probe.hits !== 27 || summary.two_probe.worst !== 0 ||
+    secondProbeMs.median !== 240 || summary.two_probe.wallMs.median !== 360
+  ) {
+    throw new Error(
+      'The size rule, held-out score, or added probe cost was incorrect.',
+    );
+  }
+  const prior = new Set([
+    ...splitSweepTileEdges.flatMap(splitSweepGrids),
+    ...calibrationEdges,
+    ...heldOutEdges,
+    ...sizeCalibrationEdges,
+  ]);
+  if (sizeHeldOutEdges.some((edge) => prior.has(edge))) {
+    throw new Error(
+      'The size calibration evaluation overlaps previously measured grids.',
     );
   }
 });

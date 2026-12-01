@@ -3,14 +3,41 @@ import { splitGpuMedians } from './split-sweep.js';
 
 export const calibrationEdges = Object.freeze([65, 64]);
 export const heldOutEdges = Object.freeze([32, 33, 36, 55, 60, 70, 76, 87, 96]);
+export const sizeCalibrationEdges = Object.freeze([65, 33]);
+export const sizeHeldOutEdges = Object.freeze([
+  28,
+  31,
+  34,
+  37,
+  40,
+  44,
+  50,
+  62,
+  92,
+]);
 export const calibrationPolicies = Object.freeze(['one_probe', 'two_probe']);
+export const sizeCalibrationCutoff =
+  (sizeCalibrationEdges[0] + sizeCalibrationEdges[1]) / 2;
+
+const studies = {
+  'pattern-engine-chamber-dispatch-calibration': {
+    probes: calibrationEdges,
+    heldOut: heldOutEdges,
+    mode: 'alignment',
+  },
+  'pattern-engine-size-dispatch-calibration': {
+    probes: sizeCalibrationEdges,
+    heldOut: sizeHeldOutEdges,
+    mode: 'size',
+  },
+};
 
 const aligned = (edge) => splitGrowthDispatch(edge).boundaryVoxels === 0;
 const nonnegative = (value) => Number.isFinite(value) && value >= 0;
 
-export function heldOutOrder(repeat) {
+export function heldOutOrder(repeat, edges = heldOutEdges) {
   const start = (repeat - 1) * 3;
-  return heldOutEdges.slice(start).concat(heldOutEdges.slice(0, start));
+  return edges.slice(start).concat(edges.slice(0, start));
 }
 
 function fastest(grid) {
@@ -20,23 +47,23 @@ function fastest(grid) {
   );
 }
 
-export function calibrateDispatch([partial, full]) {
-  return { partial: fastest(partial).path, aligned: fastest(full).path };
+export function calibrateDispatch([first, second]) {
+  return { primary: fastest(first).path, secondary: fastest(second).path };
 }
 
-export function predictedDispatch(choice, edge) {
-  if (!aligned(edge)) {
-    return { one_probe: choice.partial, two_probe: choice.partial };
-  }
+export function predictedDispatch(choice, edge, mode = 'alignment') {
+  const isAligned = aligned(edge);
+  const useSecond = mode === 'size' ? edge < sizeCalibrationCutoff : isAligned;
+  const pathForGrid = (path) => isAligned && path === 'split' ? 'tiled' : path;
   return {
-    one_probe: choice.partial === 'split' ? 'tiled' : choice.partial,
-    two_probe: choice.aligned,
+    one_probe: pathForGrid(choice.primary),
+    two_probe: pathForGrid(useSecond ? choice.secondary : choice.primary),
   };
 }
 
-function scoreGrid({ predictions, ...grid }, choice, limits) {
+function scoreGrid({ predictions, ...grid }, choice, limits, mode) {
   splitGpuMedians(grid, splitGrowthDispatch(grid.grid_edge), limits);
-  const predicted = predictedDispatch(choice, grid.grid_edge);
+  const predicted = predictedDispatch(choice, grid.grid_edge, mode);
   const winner = fastest(grid);
   const scores = Object.fromEntries(calibrationPolicies.map((method) => {
     if (predictions?.[method] !== predicted[method]) {
@@ -53,12 +80,12 @@ function scoreGrid({ predictions, ...grid }, choice, limits) {
   return { edge: grid.grid_edge, winner: winner.path, scores };
 }
 
-function validateSession(run, limits) {
+function validateSession(run, limits, study) {
   if (
     run.probes?.map((grid) => grid.grid_edge).join() !==
-      calibrationEdges.join() ||
+      study.probes.join() ||
     run.held_out?.map((grid) => grid.grid_edge).join() !==
-      heldOutOrder(run.repeat).join()
+      heldOutOrder(run.repeat, study.heldOut).join()
   ) {
     throw new Error(
       'Expected the fixed probes followed by the held-out grids.',
@@ -74,21 +101,32 @@ function validateSession(run, limits) {
       throw new Error('Expected host calibration and pipeline timings.');
     }
   }
-  const [partial, full] = run.probes;
+  const [first, second] = run.probes;
   const choice = calibrateDispatch(run.probes);
   return {
+    secondProbeMs: second.probe_wall_ms,
     wallMs: {
-      one_probe: partial.probe_wall_ms,
-      two_probe: partial.probe_wall_ms + full.probe_wall_ms,
+      one_probe: first.probe_wall_ms,
+      two_probe: first.probe_wall_ms + second.probe_wall_ms,
     },
-    grids: run.held_out.map((grid) => scoreGrid(grid, choice, limits)),
+    grids: run.held_out.map((grid) =>
+      scoreGrid(grid, choice, limits, study.mode)
+    ),
   };
+}
+
+function wallRange(values) {
+  const [min, median, max] = values.sort((a, b) => a - b);
+  return { min, median, max };
 }
 
 export function summarizeDispatchCalibration(archive) {
   const { adapters, timing, validation_limits: limits } = archive;
+  const study = Object.hasOwn(studies, archive.format)
+    ? studies[archive.format]
+    : undefined;
   if (
-    archive.format !== 'pattern-engine-chamber-dispatch-calibration' ||
+    !study ||
     archive.schema_version !== 1 || adapters?.length !== 2 ||
     timing?.calibration_samples !== 3 || timing.held_out_samples !== 11 ||
     !nonnegative(limits?.field_error) || !nonnegative(limits?.inventory_drift)
@@ -102,9 +140,9 @@ export function summarizeDispatchCalibration(archive) {
     ) {
       throw new Error('Expected three calibration sessions per adapter.');
     }
-    const runs = repeats.map((run) => validateSession(run, limits));
+    const runs = repeats.map((run) => validateSession(run, limits, study));
     const summary = Object.fromEntries(calibrationPolicies.map((method) => {
-      const grids = heldOutEdges.map((edge) => {
+      const grids = study.heldOut.map((edge) => {
         const outcomes = runs.map((run) =>
           run.grids.find((grid) => grid.edge === edge)
         );
@@ -116,18 +154,19 @@ export function summarizeDispatchCalibration(archive) {
           worst: Math.max(...outcomes.map((row) => row.scores[method].extra)),
         };
       });
-      const [min, median, max] = runs.map((run) => run.wallMs[method]).sort((
-        a,
-        b,
-      ) => a - b);
       return [method, {
         grids,
         hits: grids.reduce((sum, grid) => sum + grid.hits, 0),
-        total: heldOutEdges.length * runs.length,
+        total: study.heldOut.length * runs.length,
         worst: Math.max(...grids.map((grid) => grid.worst)),
-        wallMs: { min, median, max },
+        wallMs: wallRange(runs.map((run) => run.wallMs[method])),
       }];
     }));
-    return { id, label, summary };
+    return {
+      id,
+      label,
+      summary,
+      secondProbeMs: wallRange(runs.map((run) => run.secondProbeMs)),
+    };
   });
 }

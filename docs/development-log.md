@@ -2018,3 +2018,20 @@ Both rules chose the same path on all 54 held-out runs. Every GeForce probe chos
 The GeForce miss was one 33³ run. Radeon’s misses concentrated at 32³, 33³, and 36³. Direct won every Radeon repeat at 33³ and 36³. Tiling won on every other held-out Radeon size above 36³. The worst Radeon miss was at 33³. All 66 probe and held-out grid runs passed coverage, field, and inventory validation, and their split fields matched full tiling byte for byte.
 
 Chrome verified the case study’s predictions, measured winners, costs, and accuracy against the raw reports for both adapters and both rules. The keyboard link, download, and 320-pixel layout passed with WebGPU disabled. The original eleven-sample split runner, all 18 Rust tests, and all 94 Deno tests passed.
+
+### Testing a size-aware dispatch calibration
+
+The new experiment starts with the 65³ probe and adds a 33³ probe, the size where the first calibration had its largest Radeon miss. Each probe measures three samples per GPU path after warm-up. The one-probe rule carries the 65³ winner to all target grids. The two-probe rule uses the nearer probe by grid edge, with the 65³ choice at the midpoint. The cutoff is 49³. [Size calibration study](../crystal-web/paired-profile-study.html#size-calibration) · [Raw reports](../crystal-web/size-calibration-data.json)
+
+Three fresh Chrome sessions per GPU score both rules on the same 28³, 31³, 34³, 37³, 40³, 44³, 50³, 62³, and 92³ grids. These nine partial sizes sit outside the earlier split sweep and held-out calibration. Each session rotates the test order and records its predictions before timing the held-out grids with eleven 24-step samples per path after warm-up. The added cost is the measured wall time of the 33³ request, including field preparation and validation.
+
+| Adapter | Fastest picks with 65³ only | Fastest picks with 33³ added | Median added wall time | Worst extra GPU time, one → two probes |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 24/27 | 12/27 | 745 ms | 3.02% → 32.82% |
+| Integrated Radeon | 12/27 | 24/27 | 703 ms | 37.59% → 3.21% |
+
+The 33³ Radeon probe consistently chose direct, which won at 28³ through 40³ on the held-out grids. Full tiling won at 44³ and the three larger sizes. The GeForce probe consistently chose full tiling at 33³, where its GPU median led direct by less than 1.1% in each session. That choice transferred to 34³. Direct won at each of the other five held-out grids below 49³.
+
+All 66 probe and held-out grid runs passed coverage, field, and inventory validation. Their split outputs matched full tiling byte for byte.
+
+Chrome matched both calibration studies to their raw reports and checked the keyboard links, downloads, and 320-pixel layouts with WebGPU disabled. The original alignment calibration runner and all 95 Deno tests passed.

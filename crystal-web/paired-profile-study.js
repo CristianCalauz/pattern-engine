@@ -363,11 +363,13 @@ async function showSplitSweep() {
   el('split-sweep-results').hidden = false;
 }
 
-async function showDispatchCalibration() {
-  const datasets = summarizeDispatchCalibration(await loadReports('dispatch-calibration-data.json'));
-  const adapter = el('dispatch-calibration-adapter');
-  const method = el('dispatch-calibration-method');
-  const rows = el('dispatch-calibration-rows');
+async function showDispatchCalibration(study) {
+  const datasets = summarizeDispatchCalibration(await loadReports(`${study}-data.json`));
+  const field = name => el(`${study}-${name}`);
+  const adapter = field('adapter');
+  const method = field('method');
+  const rows = field('rows');
+  const comparison = field('comparison');
   const names = { direct: 'Direct', tiled: 'Tiled', split: 'Split' };
   const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
   const describe = (paths) => {
@@ -377,10 +379,14 @@ async function showDispatchCalibration() {
   };
   for (const { id, label } of datasets) adapter.add(new Option(label, id));
   const update = () => {
-    const { hits, total, wallMs, worst, grids } = datasets[adapter.selectedIndex].summary[method.value];
-    el('dispatch-calibration-hits').textContent = `${hits} / ${total}`;
-    el('dispatch-calibration-wall').textContent = startupTime(wallMs.median);
-    el('dispatch-calibration-worst').textContent =
+    const { summary, secondProbeMs } = datasets[adapter.selectedIndex];
+    const { hits, total, wallMs, worst, grids } = summary[method.value];
+    if (comparison) {
+      comparison.textContent = `Adding the 33³ probe took a median of ${startupTime(secondProbeMs.median)}. Fastest picks changed from ${summary.one_probe.hits} to ${summary.two_probe.hits} of ${total}.`;
+    }
+    field('hits').textContent = `${hits} / ${total}`;
+    field('wall').textContent = startupTime(wallMs.median);
+    field('worst').textContent =
       `Probe range ${startupTime(wallMs.min)} to ${startupTime(wallMs.max)} · Worst extra GPU time ${percent.format(worst)}`;
     rows.replaceChildren();
     for (const { edge, predictions, winners } of grids) {
@@ -392,8 +398,8 @@ async function showDispatchCalibration() {
   adapter.addEventListener('change', update);
   method.addEventListener('change', update);
   update();
-  el('dispatch-calibration-status').hidden = true;
-  el('dispatch-calibration-results').hidden = false;
+  field('status').hidden = true;
+  field('results').hidden = false;
 }
 
 async function showRadeonCompilerStudy() {
@@ -1029,9 +1035,11 @@ showBrowserSplit().catch(() => {
 showSplitSweep().catch(() => {
   el('split-sweep-status').textContent = 'Could not load the split sweep.';
 });
-showDispatchCalibration().catch(() => {
-  el('dispatch-calibration-status').textContent = 'Could not load the dispatch calibration.';
-});
+for (const study of ['dispatch-calibration', 'size-calibration']) {
+  showDispatchCalibration(study).catch(() => {
+    el(`${study}-status`).textContent = 'Could not load the calibration results.';
+  });
+}
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

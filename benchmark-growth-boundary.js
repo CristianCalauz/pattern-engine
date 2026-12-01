@@ -4,6 +4,8 @@ import {
   calibrationEdges,
   heldOutOrder,
   predictedDispatch,
+  sizeCalibrationEdges,
+  sizeHeldOutEdges,
 } from './crystal-web/dispatch-calibration.js';
 import {
   createBenchmarkFile,
@@ -21,19 +23,20 @@ const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
 const splitSweep = options.includes('--split-sweep');
 const calibration = options.includes('--dispatch-calibration');
+const sizeCalibration = options.includes('--size-calibration');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
-  Number(calibration);
+  Number(calibration) + Number(sizeCalibration);
 if (
   !chrome || !adapter?.trim() || !/^[1-3]$/.test(repeat) ||
   adapterSelections.length > 1 || modeCount > 1 ||
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration]',
   );
 }
 
@@ -315,7 +318,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
-  if (calibration) {
+  if (calibration || sizeCalibration) {
     const probeSamples = 3;
     const heldOutSamples = 11;
     const run = async (edge, probe) => {
@@ -333,11 +336,24 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       return validatedSplitGrid(grid, settings.protocol);
     };
     const probes = [];
-    for (const edge of calibrationEdges) probes.push(await run(edge, true));
+    for (
+      const edge of sizeCalibration ? sizeCalibrationEdges : calibrationEdges
+    ) {
+      probes.push(await run(edge, true));
+    }
     const choice = calibrateDispatch(probes);
     const heldOut = [];
-    for (const edge of heldOutOrder(Number(repeat))) {
-      const predictions = predictedDispatch(choice, edge);
+    for (
+      const edge of heldOutOrder(
+        Number(repeat),
+        sizeCalibration ? sizeHeldOutEdges : undefined,
+      )
+    ) {
+      const predictions = predictedDispatch(
+        choice,
+        edge,
+        sizeCalibration ? 'size' : 'alignment',
+      );
       heldOut.push({ ...await run(edge, false), predictions });
     }
     return {

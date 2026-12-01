@@ -170,6 +170,8 @@ The split dispatch sweep compares 15 grids and three Chrome sessions per GPU. Ge
 
 The three-sample 65³ calibration found the fastest GPU path in 26 of 27 held-out runs on GeForce and 19 of 27 on Radeon. Adding a 64³ probe made the same choices and increased host calibration time. The case study shows the misses and measured cost. [Dispatch calibration](development-log.md#testing-dispatch-calibration-on-unseen-grids)
 
-**Test a size-aware calibration.** Compare a small-grid probe with the 65³ probe and check whether it captures the Radeon change at small sizes. Measure the cost of the extra probe.
+Adding a 33³ probe improved Radeon from 12 to 24 fastest picks out of 27 and reduced GeForce from 24 to 12 on the same held-out sizes. The added probe took a median of 703 ms on Radeon and 745 ms on GeForce. [Size-aware calibration](development-log.md#testing-a-size-aware-dispatch-calibration)
+
+**Test a margin-aware calibration.** Check whether a clear lead at 33³ transfers better than a narrow one, using a fresh set of held-out grids.
 
 Deployment is deferred during local development.

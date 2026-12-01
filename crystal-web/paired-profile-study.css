@@ -204,8 +204,8 @@
 .study-split-sweep td small { display: block; margin-top: 3px; color: var(--muted); font-size: 0.72rem; }
 .study-split-sweep td[data-direction='faster'] > strong { color: var(--mint); }
 .study-split-sweep td[data-direction='slower'] > strong { color: var(--amber); }
-#dispatch-calibration-results { max-width: 760px; }
-#dispatch-calibration-rows td { overflow-wrap: anywhere; }
+#dispatch-calibration-results, #size-calibration-results { max-width: 760px; }
+:is(#dispatch-calibration-rows, #size-calibration-rows) td { overflow-wrap: anywhere; }
 .study-boundary-comparison th[scope='rowgroup'] { color: var(--mint); }
 .study-compiler-chart #radeon-compiler-results { max-width: 760px; }
 .study-compiler-chart .study-value { white-space: nowrap; }
