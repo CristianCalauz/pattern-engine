@@ -1,4 +1,6 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
+import { batchReplayRuns } from './crystal-web/batch-replay.js';
+import { burstPlaybackSetupMatches } from './crystal-web/burst-paired-metrics.js';
 import { selectPairedProfileReplay } from './crystal-web/paired-profile-file.js';
 import { parsePlaybackCaptureFile } from './crystal-web/playback-capture.js';
 import { serveAsset } from './serve.js';
@@ -54,6 +56,10 @@ function waitForPage(send, description, probe, ...args) {
       ) throw error;
     }
   });
+}
+
+function clickControl(send, selector) {
+  return evaluate(send, (selector) => document.querySelector(selector).click(), selector);
 }
 
 async function navigate(send, url) {
@@ -133,8 +139,7 @@ async function verifyPreview(origin, send, profile) {
   const page = (probe, ...args) => evaluate(send, probe, ...args);
   const ready = (description, probe, ...args) =>
     waitForPage(send, description, probe, ...args);
-  const click = (selector) =>
-    page((selector) => document.querySelector(selector).click(), selector);
+  const click = (selector) => clickControl(send, selector);
 
   await send('Emulation.setDeviceMetricsOverride', {
     width: 320,
@@ -183,6 +188,11 @@ async function verifyPreview(origin, send, profile) {
     Array.from(document.querySelectorAll('a[download]'), (anchor) => new URL(anchor.href))
       .filter((url) => url.origin === location.origin && url.pathname.endsWith('.json'))
       .map((url) => url.pathname)
+  );
+  await click('#chamber-progression a[href="#performance"]');
+  await ready('the performance summary from the gallery', () =>
+    location.hash === '#performance' &&
+    document.querySelector('#chamber-progression').dataset.step === '0'
   );
 
   for (const chapter of chapters) {
@@ -245,7 +255,12 @@ async function verifyPreview(origin, send, profile) {
       report.slice_response.requested === 30,
     'The Halite download did not reproduce the archived eight-step run',
   );
-  await navigate(send, origin + study + '#performance');
+  await navigate(send, origin + '/#walkthrough');
+  await click('#walkthrough-performance');
+  await ready('the performance summary from the lab', () =>
+    location.hash === '#performance' &&
+    document.querySelector('#performance-compute') !== null
+  );
   await click('#performance-compute a[href*="replay=halite-profiles"]');
   await ready(
     'the saved 64³ profile replay',
@@ -276,13 +291,16 @@ async function verifyPreview(origin, send, profile) {
   return links;
 }
 
-async function verifyLive(origin, send) {
-  await navigate(send, origin + '/?experiment=chamber&walkthrough=1#lab');
+async function verifyLive(origin, send, profile) {
+  await navigate(send, origin + '/#walkthrough');
+  await clickControl(send, '#walkthrough-chamber');
   await waitForPage(send, 'the live chamber', () => {
     const error = document.querySelector('#view-error');
-    if (!error.hidden) throw new Error(error.textContent);
-    return !document.querySelector('#scene').hidden &&
-      !document.querySelector('#viewer-controls').disabled;
+    if (error && !error.hidden) throw new Error(error.textContent);
+    return location.hash === '#lab' &&
+      new URLSearchParams(location.search).get('experiment') === 'chamber' &&
+      document.querySelector('#scene')?.hidden === false &&
+      document.querySelector('#viewer-controls')?.disabled === false;
   });
   const seededCutaway = await evaluate(
     send,
@@ -321,15 +339,26 @@ async function verifyLive(origin, send) {
       '.',
   );
 
+  await clickControl(send, '#shared-chamber-study a');
+  await waitForPage(send, 'the gallery from the live chamber', () =>
+    location.hash === '#chamber-progression' &&
+    document.querySelector('#chamber-progression-steps')?.hidden === false
+  );
+  await clickControl(send, '#chamber-progression a[href="#performance"]');
+  await waitForPage(send, 'the performance summary from the gallery', () =>
+    location.hash === '#performance'
+  );
+  await clickControl(send, '#performance-compute a[href*="replay=halite-profiles"]');
   const archive = JSON.parse(
     await Deno.readTextFile(file('paired-profile-study-data.json')),
   );
   const saved = selectPairedProfileReplay(archive);
-  await navigate(send, origin + profileReplay);
   await waitForPage(
     send,
     'the live profile replay controls',
-    () => !document.querySelector('#run-profile-replay').disabled,
+    (expected) =>
+      location.href === expected && document.querySelector('#run-profile-replay')?.disabled === false,
+    origin + profileReplay,
   );
   await evaluate(send, () => {
     document.querySelector('#run-profile-replay').click();
@@ -384,6 +413,49 @@ async function verifyLive(origin, send) {
     'The live profile replay cancelled, retried, and benchmarked the 64³ field with fingerprint match ' +
       compared.match + '.',
   );
+  await verifyLiveBatchReplay(origin, send, profile);
+}
+
+async function verifyLiveBatchReplay(origin, send, profile) {
+  await navigate(send, origin + '/#walkthrough');
+  await clickControl(send, '#walkthrough-performance');
+  await waitForPage(send, 'the performance summary from the walkthrough', () =>
+    location.hash === '#performance' && document.querySelector('#performance-playback') !== null
+  );
+  await clickControl(send, '#performance-playback a[href*="replay=halite-batches"]');
+  await waitForPage(send, 'the live batch replay', () =>
+    location.hash === '#batch-replay' && document.querySelector('#run-batch-replay')?.disabled === false
+  );
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: profile });
+  await clickControl(send, '#run-batch-replay');
+  await waitForPage(send, 'the second recording window', () => {
+    const status = document.querySelector('#batch-replay-status').textContent;
+    if (status.startsWith('Comparison stopped.')) throw new Error(status);
+    return status.includes('Run 2 of 2') || !document.querySelector('#batch-replay-local').hidden;
+  });
+  await waitForPage(send, 'both local batch captures', () =>
+    !document.querySelector('#batch-replay-local').hidden &&
+    document.querySelector('#play').getAttribute('aria-pressed') === 'false'
+  );
+
+  const archive = JSON.parse(await Deno.readTextFile(file('slice-response-study-data.json')));
+  const archived = archive.adapters.find(({ id }) => id === 'radeon').captures;
+  const decoder = new TextDecoder();
+  for (const { batch, label } of batchReplayRuns) {
+    const reference = archived.find(({ repeat, report }) => repeat === 1 && report.growth_batch === batch).report;
+    await clickControl(send, `#batch-replay-local [aria-label="Download local ${label} JSON"]`);
+    const capture = parsePlaybackCaptureFile(
+      decoder.decode(await download(profile, `pattern-engine-halite-local-${batch}.json`)),
+    );
+    check(
+      capture.growth_batch === batch &&
+        burstPlaybackSetupMatches(reference, capture) &&
+        capture.slice_response.requested === 30 &&
+        capture.rates.growth_steps_per_second > 0,
+      'The local ' + label + ' capture did not match the archived playback setup',
+    );
+    console.log(label + ' replay completed ' + capture.slice_response.completed + ' of 30 slice requests.');
+  }
 }
 
 const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, serveAsset);
@@ -414,7 +486,7 @@ try {
     (send, profile) => verifyPreview(origin, send, profile),
   );
   await auditArchives(origin, links);
-  if (live) await withBenchmarkChrome(chrome, [], (send) => verifyLive(origin, send));
+  if (live) await withBenchmarkChrome(chrome, [], (send, profile) => verifyLive(origin, send, profile));
 } finally {
   await server.shutdown();
 }

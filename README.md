@@ -41,6 +41,7 @@ In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 1
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)
 2. Under the viewport, try **Standard** and either fast mode in **Chamber playback**. Compare the completed **Steps/s** while the chamber grows. You can jump back to the viewport with **Try faster playback** and keep the current field. [Guided playback](http://127.0.0.1:8080/?experiment=chamber&walkthrough=1#view)
 3. Follow **Compare playback modes** for archived growth and slice timings on both GPUs. **Compare cutaway sizes** leads to the matched-input study and its downloads. [Live playback study](http://127.0.0.1:8080/paired-profile-study.html#chamber-playback-study) · [Cutaway size study](http://127.0.0.1:8080/paired-profile-study.html#chamber-playback-sizes)
+4. Choose **Compare GPU performance** in the walkthrough or growth gallery. The summary links to the guided 64³ profile benchmark and the 160³ batch replay. [Performance summary](http://127.0.0.1:8080/paired-profile-study.html#performance)
 
 In preview mode, the guide shows the step-120 captured cutaway and links to the recorded stages and playback charts. The separate Halite scheduling comparison still offers a paired replay and request timeline from the case study. [Growth gallery](http://127.0.0.1:8080/paired-profile-study.html#chamber-progression) · [Guided Halite replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay)
 
@@ -56,7 +57,7 @@ After generating the browser package, run the check with the path to your Chrome
 deno run --allow-net=127.0.0.1 --allow-read=target,crystal-web,dist --allow-write=target --allow-run="/path/to/chrome" verify-portfolio.js "/path/to/chrome"
 ```
 
-The check starts its own loopback server on an available port and uses a temporary Chrome profile. It opens the 320 px preview with WebGPU disabled, switches the gallery to the seed stage, opens both playback charts and the archived Halite p95 timeline, and follows the link to the saved 64³ profile replay. It checks browser downloads, the Wasm response, the 2D prototype redirect, and the bytes of each linked JSON archive. Append `--live` if your Chrome setup supports WebGPU to verify **Fast · direct** growth and the guided profile restore, cancellation, retry, and fingerprint comparison.
+The check starts its own loopback server on an available port and uses a temporary Chrome profile. It follows the walkthrough at 320 px with WebGPU disabled, switches the gallery to the seed stage, and opens the charts, performance summary, and archived replays. It checks browser downloads, the Wasm response, the 2D prototype redirect, and the bytes of each linked JSON archive. Append `--live` to verify **Fast · direct** growth, the guided profile restore and fingerprint comparison, and both live batch captures against their archived settings.
 
 ## Paired-profile performance case study
 

@@ -2732,3 +2732,13 @@ The summary renders from HTML. Chrome checked its values against the profiling r
 **Reproduce the benchmark** opens the lab with the archived 64³ GeForce run selected. **Restore and benchmark** recreates the nearby-pair halite field at step 96, runs the separate and fused GPU passes, then opens the saved-run comparison. The comparison shows each path’s timings and whether the sampled voxel bytes match. The guide loads the recipe from the same archive used by the case study. [Performance summary](../crystal-web/paired-profile-study.html#performance) · [Guided benchmark](../crystal-web/index.html?replay=halite-profiles#profile-replay)
 
 Chrome followed the performance link at 320 pixels without WebGPU. The live run cancelled during restore, retried, and reproduced the saved GeForce fingerprint with all 64 counts and 65 signed-flow totals validated. A delayed archive fetch preserved a newer manual import, and a failed fetch left the manual loader available. The walkthrough checked all 79 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Connecting the lab walkthrough to both guided replays
+
+**Compare GPU performance** leads to the case-study summary from the main lab walkthrough and the growth gallery. The browser check follows those links through the shared chamber and gallery, then opens the profile and batch replays from the summary. [Lab walkthrough](../crystal-web/index.html#walkthrough) · [Performance summary](../crystal-web/paired-profile-study.html#performance)
+
+The locked offline build started in an empty Cargo target directory. The Windows GNU toolchain used its bundled linker for the host build scripts, and wasm-bindgen 0.2.127 generated the browser package. Deno served the generated JavaScript and Wasm byte for byte and returned `application/wasm` for the binary.
+
+Both GPUs completed the full live route. The 64³ profile replay cancelled, retried, and passed scalar count and flow validation on each adapter. GeForce reproduced the archived fingerprint, and Radeon correctly reported a different fingerprint. Both six-second 160³ captures on each GPU matched their archived grid, starting step, render sizes, chart settings, and slice schedule. Eight-step and Adaptive each completed 30 of 30 slice requests.
+
+The 320 px browser preview opened both archived replays with WebGPU disabled. Keyboard navigation reached the visible summary at 320 and 1280 pixels. The walkthrough checked all 79 archive links. All 18 Rust tests and 128 Deno tests passed.

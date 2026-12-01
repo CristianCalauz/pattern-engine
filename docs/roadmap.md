@@ -256,6 +256,8 @@ The case study opens with measured voxel-read sharing and Adaptive playback resu
 
 The performance summary now opens a guided 64³ profiling benchmark. One action restores the archived field and times both paths. The live replay reproduced the saved fingerprint and checked scalar counts and signed flow. [Guided 64³ benchmark](development-log.md#replaying-the-paired-profile-benchmark-from-the-case-study)
 
-Next, link the performance summary from the main lab walkthrough. Verify the full visitor path through the shared chamber, growth gallery, performance summary, and both guided replays using a fresh local browser build.
+The main lab walkthrough and growth gallery link to the performance summary. A fresh offline WebAssembly build passed the full path through both guided replays on GeForce and Radeon, including matching the archived batch settings and completing all slice requests. [Verified visitor path](development-log.md#connecting-the-lab-walkthrough-to-both-guided-replays)
+
+Next, refresh the short portfolio handoff with current desktop and mobile screenshots, the main measured results, and the steps to run and reproduce them locally.
 
 Deployment is deferred during local development.
