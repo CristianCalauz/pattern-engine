@@ -66,6 +66,8 @@ To repeat the archived measurement protocol, build the browser package and keep 
 deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-growth-boundary.js "/path/to/chrome" "Adapter name" 1
 ```
 
+Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
+
 The native dispatch-padding control keeps the 64³ field fixed and launches the workgroup counts for 65³. Each extra group covers only out-of-bounds coordinates. Direct lanes return before reading the field. Tiled lanes still stage their clamped reads and meet at the barrier before returning. Each padded output must match the normal output byte for byte, and both must pass the scalar and inventory checks. Set `WGPU_BACKEND` to `vulkan` or `dx12`. The Direct3D 12 reports used `WGPU_DX12_COMPILER=Dxc` with `dxcompiler.dll` available on the path. [Native control results](http://127.0.0.1:8080/paired-profile-study.html#dispatch-padding) · [Native reports](crystal-web/dispatch-padding-data.json)
 
 ```sh

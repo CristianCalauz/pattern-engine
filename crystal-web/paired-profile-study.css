@@ -213,8 +213,10 @@
 .study-startup-totals dt { color: var(--muted); font-size: 0.83rem; }
 .study-startup-totals dd { margin: 3px 0 0; color: var(--series); font: clamp(1rem, 3vw, 1.42rem) var(--mono); }
 .study-startup-table td { white-space: nowrap; }
-#radeon-startup-results, #radeon-direct-startup-results { max-width: 760px; }
+#radeon-startup-results, #radeon-direct-startup-results, #browser-pipeline-results { max-width: 760px; }
 .study-startup-table #radeon-direct-startup-rows tr:nth-child(2) td { color: var(--mint); }
+#browser-pipeline-results caption { text-align: left; font-weight: 600; }
+#browser-pipeline-host td:last-child { white-space: normal; }
 .study-chamber-method summary { width: fit-content; cursor: pointer; }
 .study-chamber-method pre {
   margin: 8px 0 0;

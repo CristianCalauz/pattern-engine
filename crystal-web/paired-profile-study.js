@@ -411,6 +411,70 @@ async function showRadeonDirectStartup() {
   el('radeon-direct-startup-results').hidden = false;
 }
 
+async function showBrowserPipelinePreparation() {
+  const archive = await loadReports('browser-pipeline-preparation-data.json');
+  if (archive.format !== 'pattern-engine-browser-pipeline-preparation' || archive.schema_version !== 1 ||
+      archive.adapters?.length !== 2) {
+    throw new Error('Invalid browser pipeline preparation archive.');
+  }
+  const models = [['halite', 'Halite'], ['mixed', 'Two minerals'], ['chamber', 'Three minerals']];
+  const runs = archive.adapters.map(({ id, label, repeats }) => {
+    if (repeats.length !== 3 || new Set(repeats.map(run => run.repeat)).size !== 3) {
+      throw new Error('Expected three browser sessions per adapter.');
+    }
+    const rows = models.map(([model, title]) => {
+      const pairs = repeats.map(({ cases }) => {
+        const pair = cases.find(row => row.workload.experiment === model);
+        for (const [i, request] of [pair?.first, pair?.reused].entries()) {
+          if (request?.pipeline.reused !== Boolean(i) || !Number.isFinite(request.pipeline.host_time_ms) ||
+              request.pipeline.host_time_ms < 0 || request.grid.grid_edge !== 65 || !request.grid.validation_passed) {
+            throw new Error('Expected validated first and repeated requests on a 65³ grid.');
+          }
+        }
+        return pair;
+      });
+      const host = ['first', 'reused'].map(state =>
+        timingRange(pairs.map(pair => pair[state].pipeline.host_time_ms)));
+      const gpu = benchmarkPaths.slice(1).map(path => timingRange(pairs.map(({ reused }) => {
+        const result = reused.grid.measurements.find(row => row.implementation === path.id);
+        if (!result?.validation.passed || !validTiming(result.gpu_pass_time_ms) ||
+            result.gpu_pass_time_ms.median <= 0) {
+          throw new Error('Expected validated repeat GPU pass timestamps.');
+        }
+        return result.gpu_pass_time_ms.median;
+      })));
+      return { title, host, gpu };
+    });
+    return { id, label, rows };
+  });
+  const selector = el('browser-pipeline-adapter');
+  for (const { id, label } of runs) selector.add(new Option(label, id));
+  const hostTime = ms => ms === 0 ? 'Below clock tick' : startupTime(ms);
+  const render = (body, rows, metric, format) => {
+    body.replaceChildren();
+    for (const { title, [metric]: times } of rows) {
+      const row = body.insertRow();
+      const header = element('th', title);
+      header.scope = 'row';
+      row.append(header);
+      for (const { median, min, max } of times) {
+        const cell = row.insertCell();
+        cell.textContent = format(median);
+        cell.title = `Range ${format(min)} to ${format(max)}`;
+      }
+    }
+  };
+  const update = () => {
+    const { rows } = runs[selector.selectedIndex];
+    render(el('browser-pipeline-host'), rows, 'host', hostTime);
+    render(el('browser-pipeline-gpu'), rows, 'gpu', startupTime);
+  };
+  selector.addEventListener('change', update);
+  update();
+  el('browser-pipeline-status').hidden = true;
+  el('browser-pipeline-results').hidden = false;
+}
+
 function showAdapter(adapter, { grids }) {
   chart(el('study-compute'), grids, {
     mode: 'detailed', metric: 'gpu_compute_span_us', axisMax: adapter.computeMax,
@@ -829,6 +893,9 @@ showRadeonStartup().catch(() => {
 });
 showRadeonDirectStartup().catch(() => {
   el('radeon-direct-startup-status').textContent = 'Could not load the direct-first startup measurements.';
+});
+showBrowserPipelinePreparation().catch(() => {
+  el('browser-pipeline-status').textContent = 'Could not load the browser pipeline measurements.';
 });
 showReadbackBreakdown().catch(() => {
   el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';

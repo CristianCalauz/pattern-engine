@@ -14,7 +14,7 @@ use crate::{
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
     competition,
-    gpu::{self, Field, Gpu, GrowthKernels, buffer_binding, entry},
+    gpu::{self, Field, Gpu, GrowthKernels, TiledPreparation, buffer_binding, entry},
     mixed::{self, Inventory, MixedCell, MixedModel},
     model::{DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, SeedLayout},
 };
@@ -1256,41 +1256,71 @@ impl Lab {
         mineral: String,
         grown: Option<bool>,
     ) -> Result<js_sys::Array, JsValue> {
+        let (report, _) = self.benchmark_report(size, &mineral, grown, false).await?;
+        Ok(benchmark_measurements(report))
+    }
+
+    pub async fn benchmark_with_pipeline_timing(
+        &mut self,
+        size: u32,
+        mineral: String,
+        grown: Option<bool>,
+    ) -> Result<WasmGrowthBenchmark, JsValue> {
+        let (report, preparation) = self.benchmark_report(size, &mineral, grown, true).await?;
+        let preparation = preparation.expect("pipeline timing requested");
+        Ok(WasmGrowthBenchmark {
+            tiled_preparation_ms: preparation.host_ms,
+            tiled_pipeline_reused: preparation.reused,
+            measurements: benchmark_measurements(report),
+        })
+    }
+
+    async fn benchmark_report(
+        &mut self,
+        size: u32,
+        mineral: &str,
+        grown: Option<bool>,
+        measure: bool,
+    ) -> Result<(benchmark::Benchmark, Option<TiledPreparation>), JsValue> {
         self.gpu.finish().await.map_err(js)?;
         let start = if grown.unwrap_or(false) {
             benchmark::StartingField::Grown
         } else {
             benchmark::StartingField::Fresh
         };
-        let report = match mineral.as_str() {
+        let (report, preparation) = match mineral {
             "mixed" => {
-                let kernels = self
+                let (kernels, preparation) = self
                     .gpu
-                    .prepare_growth_pair(&mut self.mixed_growth)
+                    .prepare_growth_pair(&mut self.mixed_growth, measure)
                     .await
                     .map_err(js)?;
-                benchmark::run_mixed(&self.gpu, size, kernels, start).await
+                (
+                    benchmark::run_mixed(&self.gpu, size, kernels, start).await,
+                    preparation,
+                )
             }
             "chamber" => {
-                let kernels = self
+                let (kernels, preparation) = self
                     .gpu
-                    .prepare_growth_pair(&mut self.chamber_growth)
+                    .prepare_growth_pair(&mut self.chamber_growth, measure)
                     .await
                     .map_err(js)?;
-                benchmark::run_chamber(&self.gpu, size, kernels, start).await
+                (
+                    benchmark::run_chamber(&self.gpu, size, kernels, start).await,
+                    preparation,
+                )
             }
             _ => {
-                let mineral = selected_mineral(&mineral)?;
-                self.gpu.prepare_single_tiled().await.map_err(js)?;
-                benchmark::run(&self.gpu, size, mineral, start).await
+                let mineral = selected_mineral(mineral)?;
+                let preparation = self.gpu.prepare_single_tiled(measure).await.map_err(js)?;
+                (
+                    benchmark::run(&self.gpu, size, mineral, start).await,
+                    preparation,
+                )
             }
-        }
-        .map_err(js)?;
-        let list = js_sys::Array::new();
-        for sample in [report.cpu, report.direct, report.tiled] {
-            list.push(&WasmMeasurement::from(sample).into());
-        }
-        Ok(list)
+        };
+        Ok((report.map_err(js)?, preparation))
     }
 
     pub async fn benchmark_paired_profiles(&self, rotation: f32) -> Result<js_sys::Array, JsValue> {
@@ -1529,6 +1559,28 @@ pub struct WasmCompetition {
     pub alone: f64,
     pub paired: f64,
     pub salt_drift: f64,
+}
+
+fn benchmark_measurements(report: benchmark::Benchmark) -> js_sys::Array {
+    let list = js_sys::Array::new();
+    for sample in [report.cpu, report.direct, report.tiled] {
+        list.push(&WasmMeasurement::from(sample).into());
+    }
+    list
+}
+
+#[wasm_bindgen]
+pub struct WasmGrowthBenchmark {
+    pub tiled_preparation_ms: f64,
+    pub tiled_pipeline_reused: bool,
+    measurements: js_sys::Array,
+}
+
+#[wasm_bindgen]
+impl WasmGrowthBenchmark {
+    pub fn measurements(&self) -> js_sys::Array {
+        self.measurements.clone()
+    }
 }
 
 #[wasm_bindgen]

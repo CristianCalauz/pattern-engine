@@ -280,7 +280,37 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             </table>
             <p class="study-chart-note">Startup values are medians of two fresh processes per mode. Pipeline setup uses one 65³ benchmark per mode. Both benchmarks passed coverage, CPU, and inventory checks.</p>
           </div>
-          <a class="study-link study-readback-download" href="./radeon-direct-startup-data.json" download>Download the direct-first reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions">
+            <a class="study-link" href="#browser-pipeline-preparation">Compare first and repeat browser benchmarks <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./radeon-direct-startup-data.json" download>Download the direct-first reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-native-boundary" id="browser-pipeline-preparation" aria-labelledby="browser-pipeline-title">
+          <h4 id="browser-pipeline-title">Tiled pipeline preparation in Chrome</h4>
+          <p>The first solver benchmark creates and validates its tiled WebGPU pipeline. The repeat uses the cached pipeline on the same pre-grown 65³ field.</p>
+          <p class="study-chart-note" id="browser-pipeline-status" role="status">Loading browser pipeline measurements…</p>
+          <div id="browser-pipeline-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="browser-pipeline-adapter">Graphics adapter <select id="browser-pipeline-adapter"></select></label>
+            </div>
+            <div aria-live="polite">
+              <table class="study-table study-startup-table">
+                <caption>Host pipeline preparation</caption>
+                <thead><tr><th scope="col">Growth model</th><th scope="col">First request</th><th scope="col">Reused</th></tr></thead>
+                <tbody id="browser-pipeline-host"></tbody>
+              </table>
+              <table class="study-table study-startup-table">
+                <caption>Repeat GPU pass time for 24 steps</caption>
+                <thead><tr><th scope="col">Growth model</th><th scope="col">Direct</th><th scope="col">Tiled</th></tr></thead>
+                <tbody id="browser-pipeline-gpu"></tbody>
+              </table>
+            </div>
+            <p class="study-chart-note">Values are medians across three fresh Chrome sessions. Host preparation covers creation and validation or a cache lookup. GPU pass time uses timestamps recorded during the repeat benchmark.</p>
+          </div>
+          <div class="study-actions">
+            <a class="study-link" href="./?benchmark=boundary#benchmark">Open the live chamber benchmark <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="./browser-pipeline-preparation-data.json" download>Download all browser pipeline reports <span aria-hidden="true">↓</span></a>
+          </div>
         </article>
       </section>
     </section>

@@ -7,7 +7,11 @@ async function connect(profile) {
         /\r?\n/,
       )[0];
     } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) throw error;
+      const stillWriting = Deno.build.os === 'windows' &&
+        error.message.includes('(os error 32)');
+      if (!(error instanceof Deno.errors.NotFound) && !stillWriting) {
+        throw error;
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }

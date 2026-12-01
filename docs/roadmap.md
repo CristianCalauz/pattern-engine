@@ -158,6 +158,8 @@ The native chamber benchmark starts with the direct pipeline and prepares the ti
 
 The browser keeps the three direct growth pipelines ready for live growth and trials. The first solver comparison for each model prepares and validates its tiled pipeline, then reuses it across benchmark grids. [Browser pipeline startup](development-log.md#loading-tiled-growth-when-the-browser-benchmarks)
 
-**Measure first-benchmark preparation in Chrome.** Record the host time for the first tiled pipeline request and the cost of reuse, alongside the existing GPU execution timings.
+The Chrome benchmark records host preparation and GPU execution for paired first and repeat requests on the same pre-grown 65³ workload. The case study shows the three shader models on GeForce and Radeon and links to all raw results. [Browser pipeline preparation](development-log.md#measuring-first-and-repeat-pipeline-preparation-in-chrome)
+
+**Show pipeline preparation in live benchmark results.** Report when the browser compiled or reused a tiled pipeline and keep the preparation time outside the solver timing chart.
 
 Deployment is deferred during local development.

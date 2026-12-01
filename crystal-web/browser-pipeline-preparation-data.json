@@ -1,0 +1,2790 @@
+{
+  "format": "pattern-engine-browser-pipeline-preparation",
+  "schema_version": 1,
+  "protocol": {
+    "steps": 24,
+    "grown_steps": 96,
+    "sample_count": 5,
+    "rotation_degrees": 18,
+    "field_tolerance": 0.00019999999494757503,
+    "inventory_tolerance": 0.000002,
+    "grid_edge": 65,
+    "fresh_chrome_session_per_repeat": true,
+    "host_timing_scope": "Tiled pipeline cache lookup or creation through WebGPU validation",
+    "gpu_timing_scope": "Compute pass timestamps"
+  },
+  "adapters": [
+    {
+      "id": "geforce",
+      "label": "GeForce RTX 5070 Ti",
+      "repeats": [
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "blackwell",
+              "description": "NVIDIA GeForce RTX 5070 Ti",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,73731"
+            ]
+          },
+          "repeat": 1,
+          "cases": [
+            {
+              "workload": {
+                "experiment": "halite",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 53.900000000000006,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:25.924Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 183,
+                        "min": 177.6,
+                        "max": 201.2
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 4.1000000000000005,
+                        "min": 3.1,
+                        "max": 4.6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.108608,
+                        "min": 0.108096,
+                        "max": 0.109184
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 3.7,
+                        "min": 2.7,
+                        "max": 4.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.151008,
+                        "min": 0.149376,
+                        "max": 0.153248
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:27.835Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 183.5,
+                        "min": 176.7,
+                        "max": 209.3
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 2.7,
+                        "min": 1,
+                        "max": 4.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.108128,
+                        "min": 0.107296,
+                        "max": 0.112576
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 3,
+                        "min": 0.7,
+                        "max": 4.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.15168,
+                        "min": 0.149056,
+                        "max": 0.153728
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "mixed",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 74.89999999999999,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:32.009Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 380.7,
+                        "min": 372.90000000000003,
+                        "max": 393.7
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 4.1000000000000005,
+                        "min": 3.4,
+                        "max": 8.3
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.214944,
+                        "min": 0.211424,
+                        "max": 0.217728
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4,
+                        "min": 2.8,
+                        "max": 4.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.257952,
+                        "min": 0.25664,
+                        "max": 0.456256
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:36.304Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 392.79999999999995,
+                        "min": 380.59999999999997,
+                        "max": 396.9
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.9,
+                        "min": 3,
+                        "max": 5.6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.212256,
+                        "min": 0.211392,
+                        "max": 0.217856
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4.4,
+                        "min": 4,
+                        "max": 16.1
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.262016,
+                        "min": 0.258272,
+                        "max": 0.273696
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "chamber",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853,
+                  "fluorite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 94.8,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:42.559Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 572.2,
+                        "min": 563.2,
+                        "max": 575.6
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 5,
+                        "min": 3.3,
+                        "max": 6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.275936,
+                        "min": 0.27312,
+                        "max": 0.27984
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 3.8,
+                        "min": 3.3,
+                        "max": 4.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.351008,
+                        "min": 0.34608,
+                        "max": 0.352832
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:48.602Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 570.3000000000001,
+                        "min": 530.2,
+                        "max": 591
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.5,
+                        "min": 3.2,
+                        "max": 5.3
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.277792,
+                        "min": 0.271008,
+                        "max": 0.278624
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4.8999999999999995,
+                        "min": 3.2,
+                        "max": 8.6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.34976,
+                        "min": 0.34608,
+                        "max": 0.352928
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "blackwell",
+              "description": "NVIDIA GeForce RTX 5070 Ti",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,73731"
+            ]
+          },
+          "repeat": 2,
+          "cases": [
+            {
+              "workload": {
+                "experiment": "mixed",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 71.7,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:37.158Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 559.5,
+                        "min": 540.9000000000001,
+                        "max": 565.1
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.3,
+                        "min": 1.9,
+                        "max": 8.7
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.213312,
+                        "min": 0.212416,
+                        "max": 0.216288
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 3.9,
+                        "min": 2.9,
+                        "max": 5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.2616,
+                        "min": 0.256896,
+                        "max": 0.263104
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:43.107Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 562.3000000000001,
+                        "min": 557.4,
+                        "max": 568.8
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.6,
+                        "min": 3.3,
+                        "max": 4.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.218304,
+                        "min": 0.215776,
+                        "max": 0.219584
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4,
+                        "min": 3.6,
+                        "max": 4.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.260224,
+                        "min": 0.258016,
+                        "max": 0.264064
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "chamber",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853,
+                  "fluorite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 99.7,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:49.381Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 587.2,
+                        "min": 571.5,
+                        "max": 596.6
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 4.1000000000000005,
+                        "min": 1.4,
+                        "max": 5.2
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.270272,
+                        "min": 0.2688,
+                        "max": 0.276448
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4.5,
+                        "min": 3.6,
+                        "max": 5.6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.346304,
+                        "min": 0.344288,
+                        "max": 0.352064
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:55.591Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 576.8,
+                        "min": 565.2,
+                        "max": 577.7
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 4.4,
+                        "min": 3.7,
+                        "max": 4.8999999999999995
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.278496,
+                        "min": 0.270272,
+                        "max": 0.27904
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 5.2,
+                        "min": 3.4,
+                        "max": 5.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.353184,
+                        "min": 0.34544,
+                        "max": 0.354336
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "halite",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 46,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:57.499Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 174.9,
+                        "min": 167.1,
+                        "max": 176.9
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 2.9,
+                        "min": 2.4,
+                        "max": 5.1000000000000005
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.111392,
+                        "min": 0.109056,
+                        "max": 0.113312
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4,
+                        "min": 0.7,
+                        "max": 4.8999999999999995
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.151936,
+                        "min": 0.150016,
+                        "max": 0.153792
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:59.432Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 177.6,
+                        "min": 174.2,
+                        "max": 183
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.7,
+                        "min": 3.2,
+                        "max": 5.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.113728,
+                        "min": 0.109536,
+                        "max": 0.11456
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 3.9,
+                        "min": 2.4,
+                        "max": 7
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.153344,
+                        "min": 0.150336,
+                        "max": 0.153792
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "blackwell",
+              "description": "NVIDIA GeForce RTX 5070 Ti",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,73731"
+            ]
+          },
+          "repeat": 3,
+          "cases": [
+            {
+              "workload": {
+                "experiment": "chamber",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853,
+                  "fluorite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 97.4,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:50.230Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 574.4,
+                        "min": 561,
+                        "max": 582.3000000000001
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 6.8,
+                        "min": 4.4,
+                        "max": 11.299999999999999
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.279936,
+                        "min": 0.272832,
+                        "max": 0.29104
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4.4,
+                        "min": 4.3,
+                        "max": 4.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.353728,
+                        "min": 0.352896,
+                        "max": 0.354944
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:56.411Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 577.2,
+                        "min": 565.6999999999999,
+                        "max": 585.0999999999999
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 5,
+                        "min": 4.8,
+                        "max": 12.3
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.280224,
+                        "min": 0.278592,
+                        "max": 0.281984
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 6.4,
+                        "min": 4.4,
+                        "max": 11
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.356032,
+                        "min": 0.351744,
+                        "max": 0.364096
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 7.152557373046875e-7,
+                        "max_absolute_relative_inventory_drift": 7.444276782756128e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "halite",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 47.5,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:58.415Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 193,
+                        "min": 176.4,
+                        "max": 197
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.9,
+                        "min": 3.2,
+                        "max": 11.299999999999999
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.112032,
+                        "min": 0.11152,
+                        "max": 0.1136
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 3.1,
+                        "min": 2.8,
+                        "max": 4.4
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.153824,
+                        "min": 0.152992,
+                        "max": 0.155072
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:00.383Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 186.6,
+                        "min": 179.7,
+                        "max": 187.70000000000002
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.5,
+                        "min": 2.5,
+                        "max": 5.4
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.113248,
+                        "min": 0.10944,
+                        "max": 0.114048
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 2.9,
+                        "min": 2.6,
+                        "max": 8.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.153184,
+                        "min": 0.152032,
+                        "max": 0.153728
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.2782554626464844e-7,
+                        "max_absolute_relative_inventory_drift": 9.526658351077799e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "mixed",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 74.7,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:04.668Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 376,
+                        "min": 364.5,
+                        "max": 403
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 4.4,
+                        "min": 3.9,
+                        "max": 7
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.217984,
+                        "min": 0.216064,
+                        "max": 0.218976
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4.2,
+                        "min": 3.4,
+                        "max": 9.299999999999999
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.263744,
+                        "min": 0.262592,
+                        "max": 0.265184
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:09.160Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 401.4,
+                        "min": 391,
+                        "max": 454.1
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 3.8,
+                        "min": 3.1,
+                        "max": 4.4
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.218336,
+                        "min": 0.216384,
+                        "max": 0.220224
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 4.4,
+                        "min": 3,
+                        "max": 12
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 0.263616,
+                        "min": 0.262944,
+                        "max": 0.264672
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.570077578679004e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "radeon",
+      "label": "Radeon integrated graphics",
+      "repeats": [
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "amd",
+              "architecture": "rdna-2",
+              "description": "AMD Radeon(TM) Graphics",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,79242"
+            ]
+          },
+          "repeat": 1,
+          "cases": [
+            {
+              "workload": {
+                "experiment": "halite",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 69.6,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:56.884Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 181.5,
+                        "min": 180.4,
+                        "max": 189.79999999999998
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 10.9,
+                        "min": 10,
+                        "max": 11.6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 9.32382,
+                        "min": 8.10576,
+                        "max": 9.53797
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 16,
+                        "min": 14.6,
+                        "max": 19
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 14.08328,
+                        "min": 13.44544,
+                        "max": 15.11906
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:48:58.908Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 178.29999999999998,
+                        "min": 174.8,
+                        "max": 179.7
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 10.6,
+                        "min": 9.4,
+                        "max": 12
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 9.26528,
+                        "min": 8.44584,
+                        "max": 9.9189
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 16.7,
+                        "min": 15.100000000000001,
+                        "max": 17.3
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 13.89504,
+                        "min": 13.58273,
+                        "max": 15.61191
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "mixed",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 102.5,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:03.521Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 378.09999999999997,
+                        "min": 374.09999999999997,
+                        "max": 394.3
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 28.400000000000002,
+                        "min": 25.7,
+                        "max": 30.3
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 25.80227,
+                        "min": 24.39484,
+                        "max": 27.87348
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 27.2,
+                        "min": 26.3,
+                        "max": 28.299999999999997
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 24.78814,
+                        "min": 23.82722,
+                        "max": 25.79021
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:08.014Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 374.40000000000003,
+                        "min": 369,
+                        "max": 380.59999999999997
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 27.400000000000002,
+                        "min": 26.9,
+                        "max": 30.099999999999998
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 25.67468,
+                        "min": 25.15776,
+                        "max": 27.05096
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 25.9,
+                        "min": 24.9,
+                        "max": 28.7
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 23.61194,
+                        "min": 23.08364,
+                        "max": 27.09852
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "chamber",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853,
+                  "fluorite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 137.1,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:14.858Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 580.4,
+                        "min": 573.4,
+                        "max": 592.0999999999999
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 42.2,
+                        "min": 41.2,
+                        "max": 45.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 39.55025,
+                        "min": 37.91537,
+                        "max": 42.63208
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 37.8,
+                        "min": 36.7,
+                        "max": 39
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 35.55087,
+                        "min": 34.89196,
+                        "max": 36.60539
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:49:21.654Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 577.9,
+                        "min": 575.4,
+                        "max": 643.5999999999999
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 40.5,
+                        "min": 38.800000000000004,
+                        "max": 41.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 39.30889,
+                        "min": 37.55165,
+                        "max": 39.75232
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 38.9,
+                        "min": 33.6,
+                        "max": 42.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 35.03682,
+                        "min": 30.97032,
+                        "max": 38.82659
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "amd",
+              "architecture": "rdna-2",
+              "description": "AMD Radeon(TM) Graphics",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,79242"
+            ]
+          },
+          "repeat": 2,
+          "cases": [
+            {
+              "workload": {
+                "experiment": "mixed",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 102.4,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:08.601Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 378.3,
+                        "min": 376.09999999999997,
+                        "max": 400.1
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 27.3,
+                        "min": 25.7,
+                        "max": 28.299999999999997
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 25.99204,
+                        "min": 23.59733,
+                        "max": 27.08366
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 26.3,
+                        "min": 24.5,
+                        "max": 28.6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 23.3567,
+                        "min": 22.66525,
+                        "max": 24.7059
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:13.486Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 434.59999999999997,
+                        "min": 384.79999999999995,
+                        "max": 500.70000000000005
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 27.900000000000002,
+                        "min": 26.8,
+                        "max": 30.8
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 26.12232,
+                        "min": 24.8168,
+                        "max": 28.04888
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 26.700000000000003,
+                        "min": 25.9,
+                        "max": 29.1
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 24.29696,
+                        "min": 24.06605,
+                        "max": 24.76954
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "chamber",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853,
+                  "fluorite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 161.89999999999998,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:22.898Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 879.1999999999999,
+                        "min": 669.5,
+                        "max": 1478.1
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 38.3,
+                        "min": 27.799999999999997,
+                        "max": 43.1
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 36.66983,
+                        "min": 25.88352,
+                        "max": 41.33584
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 33,
+                        "min": 25.2,
+                        "max": 36.6
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 31.47692,
+                        "min": 23.2306,
+                        "max": 33.73836
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:32.162Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 767.9,
+                        "min": 720.8,
+                        "max": 830.0999999999999
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 41.5,
+                        "min": 33.9,
+                        "max": 43
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 38.97816,
+                        "min": 31.36989,
+                        "max": 41.62783
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 37.199999999999996,
+                        "min": 33.5,
+                        "max": 39.300000000000004
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 34.34125,
+                        "min": 31.21012,
+                        "max": 37.93157
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "halite",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 66.19999999999999,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:35.053Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 249,
+                        "min": 174.1,
+                        "max": 387.79999999999995
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 10.5,
+                        "min": 8.4,
+                        "max": 11
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 8.46648,
+                        "min": 7.88468,
+                        "max": 9.43937
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 15.6,
+                        "min": 12.200000000000001,
+                        "max": 16.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 14.26084,
+                        "min": 11.40447,
+                        "max": 14.84479
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:50:37.946Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 282.4,
+                        "min": 194.3,
+                        "max": 333.7
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 11.1,
+                        "min": 9.6,
+                        "max": 12
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 9.11945,
+                        "min": 8.17978,
+                        "max": 10.44856
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 17.3,
+                        "min": 13.6,
+                        "max": 20.400000000000002
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 15.32111,
+                        "min": 11.31199,
+                        "max": 15.96013
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "amd",
+              "architecture": "rdna-2",
+              "description": "AMD Radeon(TM) Graphics",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,79242"
+            ]
+          },
+          "repeat": 3,
+          "cases": [
+            {
+              "workload": {
+                "experiment": "chamber",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853,
+                  "fluorite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 142.7,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:22.886Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 982.6,
+                        "min": 583.2,
+                        "max": 1156.4
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 42.2,
+                        "min": 38,
+                        "max": 44
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 39.48991,
+                        "min": 36.9684,
+                        "max": 40.92546
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 36.5,
+                        "min": 33,
+                        "max": 40.7
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 33.90876,
+                        "min": 31.43274,
+                        "max": 38.97205
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:29.598Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 581.3000000000001,
+                        "min": 549.1,
+                        "max": 609.6
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 7.424917121899278e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 42.4,
+                        "min": 42.3,
+                        "max": 44.1
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 40.91196,
+                        "min": 39.25752,
+                        "max": 41.87115
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 36.5,
+                        "min": 34.5,
+                        "max": 40.800000000000004
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 34.33539,
+                        "min": 32.83048,
+                        "max": 37.83292
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 5.960464477539062e-7,
+                        "max_absolute_relative_inventory_drift": 7.4495692967534804e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "halite",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 70.7,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:31.866Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 186.9,
+                        "min": 176.2,
+                        "max": 208
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 11.299999999999999,
+                        "min": 9,
+                        "max": 12.4
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 9.4648,
+                        "min": 7.96833,
+                        "max": 10.3984
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 16.2,
+                        "min": 15.8,
+                        "max": 19.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 14.83607,
+                        "min": 14.01998,
+                        "max": 15.92524
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:34.021Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 186.29999999999998,
+                        "min": 182.5,
+                        "max": 201.2
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 9.58164259046157e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 10.5,
+                        "min": 9.9,
+                        "max": 12
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 8.71632,
+                        "min": 8.37813,
+                        "max": 9.1158
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 16.1,
+                        "min": 15.100000000000001,
+                        "max": 17.4
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 14.51625,
+                        "min": 13.46692,
+                        "max": 15.0545
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 3.5762786865234375e-7,
+                        "max_absolute_relative_inventory_drift": 9.56279033736962e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "workload": {
+                "experiment": "mixed",
+                "starting_field": "grown",
+                "starting_step": 96,
+                "rotation_degrees": 18,
+                "initial_dissolved_levels": {
+                  "halite": 0.6399999856948853,
+                  "calcite": 0.6399999856948853
+                },
+                "seed_layout": "one-per-mineral"
+              },
+              "first": {
+                "pipeline": {
+                  "host_time_ms": 103.9,
+                  "reused": false
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:38.804Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 386.29999999999995,
+                        "min": 380.2,
+                        "max": 404
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 26.8,
+                        "min": 26.700000000000003,
+                        "max": 29.4
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 25.65889,
+                        "min": 24.26384,
+                        "max": 25.8578
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 26.200000000000003,
+                        "min": 25.2,
+                        "max": 27.2
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 24.42096,
+                        "min": 23.29064,
+                        "max": 24.84208
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    }
+                  ]
+                }
+              },
+              "reused": {
+                "pipeline": {
+                  "host_time_ms": 0,
+                  "reused": true
+                },
+                "grid": {
+                  "grid_edge": 65,
+                  "voxel_updates_per_sample": 6591000,
+                  "measured_at": "2026-12-01T04:51:43.414Z",
+                  "validation_passed": true,
+                  "measurements": [
+                    {
+                      "implementation": "cpu-scalar",
+                      "workgroup": null,
+                      "wall_time_ms": {
+                        "median": 392,
+                        "min": 377.3,
+                        "max": 404.2
+                      },
+                      "gpu_pass_time_ms": null,
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 0,
+                        "max_absolute_relative_inventory_drift": 3.808880061768453e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-direct",
+                      "workgroup": "32×2×2",
+                      "wall_time_ms": {
+                        "median": 27,
+                        "min": 25.4,
+                        "max": 29.5
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 25.88352,
+                        "min": 23.10327,
+                        "max": 26.406
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    },
+                    {
+                      "implementation": "gpu-tiled",
+                      "workgroup": "16×4×4",
+                      "wall_time_ms": {
+                        "median": 27.2,
+                        "min": 23.900000000000002,
+                        "max": 31.099999999999998
+                      },
+                      "gpu_pass_time_ms": {
+                        "median": 24.56141,
+                        "min": 22.44222,
+                        "max": 25.6298
+                      },
+                      "validation": {
+                        "passed": true,
+                        "max_absolute_field_error": 2.980232238769531e-7,
+                        "max_absolute_relative_inventory_drift": 3.710736251979966e-9
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

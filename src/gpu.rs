@@ -234,6 +234,12 @@ pub(crate) struct GrowthKernels {
     module: wgpu::ShaderModule,
 }
 
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct TiledPreparation {
+    pub host_ms: f64,
+    pub reused: bool,
+}
+
 impl GrowthKernels {
     fn into_pair(self) -> [ComputeKernel; 2] {
         [self.direct, self.tiled.expect("tiled pipeline requested")]
@@ -263,6 +269,22 @@ impl GrowthKernels {
         timing.record("chamber-tiled-validation", start);
         self.tiled = Some(tiled);
         Ok(())
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    async fn prepare_tiled_for_lab(
+        &mut self,
+        device: &wgpu::Device,
+        layout: &wgpu::PipelineLayout,
+        measure: bool,
+    ) -> Result<Option<TiledPreparation>, String> {
+        let started = measure.then(|| (web_time::Instant::now(), self.tiled.is_some()));
+        self.prepare_tiled(device, layout, &mut StartupTiming(None))
+            .await?;
+        Ok(started.map(|(at, reused)| TiledPreparation {
+            host_ms: at.elapsed().as_secs_f64() * 1000.0,
+            reused,
+        }))
     }
 }
 
@@ -599,15 +621,14 @@ impl Gpu {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(crate) async fn prepare_single_tiled(&mut self) -> Result<(), String> {
+    pub(crate) async fn prepare_single_tiled(
+        &mut self,
+        measure: bool,
+    ) -> Result<Option<TiledPreparation>, String> {
         self.single
             .as_mut()
             .expect("single-mineral pipelines requested at startup")
-            .prepare_tiled(
-                &self.device,
-                &self.pipeline_layout,
-                &mut StartupTiming(None),
-            )
+            .prepare_tiled_for_lab(&self.device, &self.pipeline_layout, measure)
             .await
     }
 
@@ -615,15 +636,12 @@ impl Gpu {
     pub(crate) async fn prepare_growth_pair<'a>(
         &self,
         growth: &'a mut GrowthKernels,
-    ) -> Result<[&'a ComputeKernel; 2], String> {
-        growth
-            .prepare_tiled(
-                &self.device,
-                &self.pipeline_layout,
-                &mut StartupTiming(None),
-            )
+        measure: bool,
+    ) -> Result<([&'a ComputeKernel; 2], Option<TiledPreparation>), String> {
+        let preparation = growth
+            .prepare_tiled_for_lab(&self.device, &self.pipeline_layout, measure)
             .await?;
-        Ok([&growth.direct, growth.tiled()])
+        Ok(([&growth.direct, growth.tiled()], preparation))
     }
 
     pub async fn mixed_kernels(&self) -> Result<[ComputeKernel; 2], String> {

@@ -1931,3 +1931,19 @@ A Chrome 158 check counted the WebGPU growth pipeline creations while opening a 
 | Deferred | 3 | 0 | 2.583, 2.628, 2.572 |
 
 Checks on the Radeon and RTX 5070 Ti ran live growth for all five experiment choices and matched chamber trials with zero tiled pipeline creations. The first benchmark for each model created one tiled pipeline. Calcite and fluorite reused halite’s pipeline, and a second chamber benchmark reused its first. Injecting an invalid mixed pipeline entry point caused the benchmark to reject, after which direct growth continued and the next benchmark successfully rebuilt the tiled pipeline. All five experiment choices passed benchmark validation on both GPUs. The live 63³, 64³, and 65³ chamber sweep on the RTX 5070 Ti created one tiled pipeline and validated all three grids. Native Vulkan mixed, chamber, and split benchmarks passed, along with all 18 Rust and 87 Deno tests.
+
+### Measuring first and repeat pipeline preparation in Chrome
+
+The benchmark measures host elapsed time around tiled pipeline preparation after the existing queue drain. On a miss, the interval covers pipeline creation and WebGPU validation. A hit measures the cache lookup. CPU field preparation, the warm-up, and the timed solver passes follow this interval. The benchmark records whether the pipeline was reused independently of the clock reading. [Case study](../crystal-web/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](../crystal-web/browser-pipeline-preparation-data.json)
+
+Chrome 158 ran three fresh sessions per adapter with detailed GPU timestamps enabled. Each session ran first and repeat requests for halite, the two-mineral chamber, and the three-mineral chamber. The three sessions rotated model order. The benchmark rebuilds the same seeded 65³ field to step 96 for each request and times five samples of 24 growth steps per path after one warm-up. GPU pass durations come from WebGPU timestamps.
+
+| Growth model | RTX 5070 Ti first request | Radeon first request |
+| --- | ---: | ---: |
+| Halite | 47.5 ms | 69.6 ms |
+| Two minerals | 74.7 ms | 102.5 ms |
+| Three minerals | 97.4 ms | 142.7 ms |
+
+First-request cells show the median of three sessions. All 18 repeat lookups reused the tiled pipeline and registered below the browser clock resolution. For the three-mineral repeat, the median tiled GPU pass for 24 steps took 0.353 ms on GeForce and 34.34 ms on Radeon. All 36 benchmark requests passed scalar and inventory validation. The archive records first and repeat GPU results and the raw host timings for both adapters.
+
+Chrome matched both adapter tables to the archive and verified the keyboard link, report download, and 320-pixel layout with WebGPU disabled. The original boundary runner and live 63³–65³ sweep passed with the rebuilt WebAssembly package. All 18 Rust and 87 Deno tests passed.
