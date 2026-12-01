@@ -1,7 +1,8 @@
 struct View {
     viewport: vec4f, // width, height, orbit distance, yaw
     angle: vec4f,    // pitch, cutaway channel (0 for surface), grid size, slice position
-    material: vec4f, // mode and scale, or probe diffusion and saturation. Last pair holds pixel or transport data.
+    material: vec4f, // Field mode and difference scale (or beryl palette in mode 0).
+                    // Probes use diffusion, saturation, and pixel coordinates.
 }
 
 @group(0) @binding(0) var<uniform> view: View;

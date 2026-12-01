@@ -132,6 +132,14 @@ Deno.test('benchmark files preserve timing precision and distinguish missing sam
   );
 });
 
+Deno.test('beryl benchmarks round-trip with one dissolved level', () => {
+  const text = JSON.stringify(createBenchmarkFile({ ...input, experiment: 'beryl', values: [0.64] }));
+  const saved = parseBenchmarkFile(text);
+  const levels = saved.workload.initial_dissolved_levels;
+  assert(saved.workload.experiment === 'beryl' && saved.workload.starting_step === 96, 'Wrong beryl workload');
+  assert(Object.keys(levels).join() === 'beryl' && levels.beryl === 0.64, 'Wrong beryl seed levels');
+});
+
 Deno.test('optional tiled pipeline timings round-trip without changing solver comparisons', () => {
   const existing = benchmark();
   const grid = input.grids[1];

@@ -55,6 +55,7 @@ fn selected_mineral(name: &str) -> Result<Mineral, JsValue> {
         "halite" => Ok(Mineral::Halite),
         "calcite" => Ok(Mineral::Calcite),
         "fluorite" => Ok(Mineral::Fluorite),
+        "beryl" => Ok(Mineral::Beryl),
         _ => Err(js("Unknown mineral.")),
     }
 }
@@ -918,6 +919,7 @@ impl Lab {
                     self.gpu.direct(),
                     Mineral::Halite as u32,
                 ),
+                Experiment::Single(Mineral::Beryl) => (&mut self.single, self.gpu.direct(), 0),
                 Experiment::Single(mineral) => {
                     (&mut self.single, self.gpu.direct(), mineral as u32)
                 }
@@ -937,7 +939,7 @@ impl Lab {
             (mode, scene.active_group(), None, bindings)
         };
         let attachment = attachment.unwrap_or(false)
-            && mode == Mineral::Halite as u32
+            && matches!(self.experiment, Experiment::Single(Mineral::Halite))
             && trial.is_none()
             && reference.is_none()
             && cut_mode != 0;
@@ -947,6 +949,11 @@ impl Lab {
         } else {
             [0.0; 2]
         };
+        let beryl_palette = if matches!(self.experiment, Experiment::Single(Mineral::Beryl)) {
+            1.0
+        } else {
+            0.0
+        };
         let uniforms = view_uniforms(
             [self.config.width, self.config.height],
             size,
@@ -955,7 +962,7 @@ impl Lab {
             slice,
             [
                 mode as f32,
-                difference_scale.unwrap_or(0.0),
+                difference_scale.unwrap_or(beryl_palette),
                 diffusion,
                 saturation,
             ],

@@ -260,6 +260,8 @@ The main lab walkthrough and growth gallery link to the performance summary. A f
 
 The two-page portfolio handoff now includes current desktop and mobile captures, the measured compute and playback results, and instructions to reproduce both guided replays. [Project brief](pattern-engine-project-brief.pdf)
 
-Next, choose a fourth mineral with a distinct growth habit. Define the qualitative model and validate isolated-seed growth and material balance against the Rust reference before measuring it in a shared chamber.
+Beryl adds an elongated hexagonal prism to the isolated growth models. The live lab, native benchmark, and CPU reference agree on the validated single-seed workload, including closed-bath inventory and seeded growth through step 120. [Isolated beryl validation](development-log.md#validating-isolated-beryl-growth)
+
+Next, design a matched halite and beryl trial with separate dissolved inventories. Validate the fields against isolated controls, then measure growth and GPU cost at the same grid size.
 
 Deployment is deferred during local development.

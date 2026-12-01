@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -31,12 +31,16 @@ async fn run() -> Result<(), String> {
     let (mineral, args) = match arguments.first().map(String::as_str) {
         Some("--calcite") => (model::Mineral::Calcite, &arguments[1..]),
         Some("--fluorite") => (model::Mineral::Fluorite, &arguments[1..]),
+        Some("--beryl") => (model::Mineral::Beryl, &arguments[1..]),
         _ if shared || three => (model::Mineral::Halite, &arguments[1..]),
         _ => (model::Mineral::Halite, arguments.as_slice()),
     };
     let check = args == ["--check"];
     let trace = shared && args == ["--trace"];
     let competition = args == ["--competition"];
+    if competition && mineral == model::Mineral::Beryl {
+        return Err("Beryl uses a single seed.".into());
+    }
     let dispatch_padding = three && args == ["--dispatch-padding"];
     let direct_boundary = three && args.first().is_some_and(|arg| arg == "--direct-boundary");
     let direct_startup = three && args.first().is_some_and(|arg| arg == "--startup-direct");
@@ -248,7 +252,9 @@ async fn run() -> Result<(), String> {
             }
             return Ok(());
         }
-        for (size, angle, steps) in [(12, 0.0, 1), (17, 33.0, 13), (32, 45.0, 50), (33, 18.0, 81)] {
+        let cases = [(12, 0.0, 1), (17, 33.0, 13), (32, 45.0, 50), (33, 18.0, 81)];
+        let live_beryl = (mineral == model::Mineral::Beryl).then_some((64, 18.0, 120));
+        for (size, angle, steps) in cases.into_iter().chain(live_beryl) {
             let (direct, tiled, drift) =
                 benchmark::verify(&gpu, size, angle, steps, mineral).await?;
             println!(

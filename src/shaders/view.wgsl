@@ -45,8 +45,10 @@ fn proportions(data: vec4f) -> vec3f {
     return data.xyz / max(solid(data), 1e-6);
 }
 
-fn phase_color(parts: vec3f, halite: vec3f, calcite: vec3f, fluorite: vec3f) -> vec3f {
-    return parts.x * halite + parts.y * calcite + parts.z * fluorite;
+fn phase_color(parts: vec3f, halite: vec3f, calcite: vec3f, fluorite: vec3f, beryl: vec3f) -> vec3f {
+    // Beryl shares the first channel for reads and has its own palette.
+    let first = select(halite, beryl, view.material.x == 0.0 && view.material.y == 1.0);
+    return parts.x * first + parts.y * calcite + parts.z * fluorite;
 }
 
 fn grid_point(p: vec3f) -> vec3f {
@@ -135,9 +137,9 @@ fn shade(p: vec3f, direction: vec3f) -> vec3f {
     let rim = pow(1.0 - clamp(dot(normal, -direction), 0.0, 1.0), 3.0);
     let bands = 0.5 + 0.5 * sin(45.0 * (abs(p.y) + 0.17 * p.x - 0.1 * p.z));
     let parts = proportions(sample_field(p));
-    let deep = phase_color(parts, vec3f(0.51, 0.30, 0.16), vec3f(0.31, 0.49, 0.66), vec3f(0.36, 0.17, 0.52));
-    let pale = phase_color(parts, vec3f(0.87, 0.69, 0.47), vec3f(0.71, 0.86, 0.98), vec3f(0.77, 0.56, 0.96));
-    let highlight = phase_color(parts, vec3f(0.95, 0.79, 0.55), vec3f(0.81, 0.94, 1.0), vec3f(0.92, 0.76, 1.0));
+    let deep = phase_color(parts, vec3f(0.51, 0.30, 0.16), vec3f(0.31, 0.49, 0.66), vec3f(0.36, 0.17, 0.52), vec3f(0.12, 0.43, 0.36));
+    let pale = phase_color(parts, vec3f(0.87, 0.69, 0.47), vec3f(0.71, 0.86, 0.98), vec3f(0.77, 0.56, 0.96), vec3f(0.53, 0.91, 0.78));
+    let highlight = phase_color(parts, vec3f(0.95, 0.79, 0.55), vec3f(0.81, 0.94, 1.0), vec3f(0.92, 0.76, 1.0), vec3f(0.76, 1.0, 0.92));
     let stone = mix(deep, pale, diffuse);
     return stone * (0.50 + 0.38 * diffuse + 0.05 * bands) +
         vec3f(0.20, 0.34, 0.36) * bounce + highlight * pow(reflection, 14.0) * 0.38 +
@@ -224,8 +226,8 @@ fn background(pixel: vec2f, uv: vec2f) -> vec3f {
         color = mix(low, high, amount) * 0.79 + contour;
         if (solid(data) >= 0.38) {
             let parts = proportions(data);
-            let inside = phase_color(parts, vec3f(0.59, 0.34, 0.17), vec3f(0.28, 0.52, 0.67), vec3f(0.43, 0.23, 0.62));
-            let edge = phase_color(parts, vec3f(0.98, 0.84, 0.57), vec3f(0.78, 0.92, 1.0), vec3f(0.89, 0.64, 1.0));
+            let inside = phase_color(parts, vec3f(0.59, 0.34, 0.17), vec3f(0.28, 0.52, 0.67), vec3f(0.43, 0.23, 0.62), vec3f(0.14, 0.49, 0.39));
+            let edge = phase_color(parts, vec3f(0.98, 0.84, 0.57), vec3f(0.78, 0.92, 1.0), vec3f(0.89, 0.64, 1.0), vec3f(0.71, 0.96, 0.80));
             return vec4f(mix(inside, edge, solid(data)), 1);
         }
     }

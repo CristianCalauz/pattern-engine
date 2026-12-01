@@ -1,6 +1,6 @@
 # Pattern Engine
 
-Pattern Engine grows halite, calcite, and fluorite in 3D, alone or in a shared chamber. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
+Pattern Engine grows halite, calcite, and fluorite in 3D, alone or in a shared chamber, and grows beryl from an isolated seed. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
 
 See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
@@ -37,6 +37,16 @@ deno test --allow-read=crystal-web
 ```
 
 In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 128³, or 160³ field with the current seed layout, dissolved level, and rotation. The viewport shows the active grid.
+
+### Grow an isolated beryl prism
+
+Select **Beryl** under **Experiment**, or open the beryl lab paused at its seed. Use **Play** to grow the prism and **Cutaway** to inspect the dissolved field. Select **Run benchmark** to compare the Rust reference with direct and tiled GPU growth, then **Download benchmark JSON** to save the validated workload. [Open isolated beryl](http://127.0.0.1:8080/?experiment=beryl#lab) · [Beryl model and validation](docs/development-log.md#validating-isolated-beryl-growth)
+
+Run the native CPU–GPU and inventory checks from the repository root.
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --beryl --check
+```
 
 ### Try the portfolio walkthrough
 

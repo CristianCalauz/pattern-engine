@@ -11,7 +11,7 @@ pub const MIN_SIZE: u32 = 12;
 pub const MAX_SIZE: u32 = 160;
 pub const DEFAULT_SALT: f32 = 0.64;
 pub const DEFAULT_TURN: f32 = 18.0;
-pub(crate) const FLUORITE_MIN_GRADIENT: f32 = 1.25;
+pub(crate) const FACET_MIN_GRADIENT: f32 = 1.25;
 const ATTACHMENT_MIN_SUPPORT: f32 = 0.08;
 
 #[repr(u32)]
@@ -20,6 +20,7 @@ pub enum Mineral {
     Halite = 0,
     Calcite = 1,
     Fluorite = 2,
+    Beryl = 3,
 }
 
 impl Mineral {
@@ -28,6 +29,7 @@ impl Mineral {
             Self::Halite => "Halite",
             Self::Calcite => "Calcite",
             Self::Fluorite => "Fluorite",
+            Self::Beryl => "Beryl",
         }
     }
 
@@ -62,6 +64,17 @@ impl Mineral {
                             (sin * x + cos * z) * scale,
                         ]
                     })
+                    .collect()
+            }
+            Self::Beryl => {
+                // Six prism faces spaced 60° apart, plus two basal planes.
+                (0..3)
+                    .map(|i| {
+                        let (sin, cos) =
+                            (radians + i as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+                        [cos, 0.0, sin]
+                    })
+                    .chain([[0.0, 1.0, 0.0]])
                     .collect()
             }
         }
@@ -119,6 +132,7 @@ impl Model {
             Mineral::Halite => [0.15, 0.13, 0.30, 2.7],
             Mineral::Calcite => [0.15, 0.13, 0.24, 1.3],
             Mineral::Fluorite => [0.15, 0.13, 0.27, 1.75],
+            Mineral::Beryl => [0.15, 0.13, 0.09, 2.4],
         };
         let mut facets = [[0.0; 4]; 4];
         for (plane, [x, y, z]) in facets.iter_mut().zip(mineral.facet_normals(degrees)) {
@@ -135,6 +149,7 @@ impl Model {
         match self.grid[1] {
             1 => Mineral::Calcite,
             2 => Mineral::Fluorite,
+            3 => Mineral::Beryl,
             _ => Mineral::Halite,
         }
     }
@@ -152,6 +167,7 @@ impl Model {
             Mineral::Halite => 0.16,
             Mineral::Calcite => 0.13,
             Mineral::Fluorite => 0.12,
+            Mineral::Beryl => 0.105,
         };
         self.seed_at(dissolved, &[[0.0, 0.0]], self.size() as f32 * fraction)
     }
@@ -161,7 +177,7 @@ impl Model {
             Some(offset) => self.seed_at(
                 dissolved,
                 &[[-offset, 0.0], [offset, 0.0]],
-                self.pair_half_width(),
+                self.pair_half_width()?,
             ),
             None => self.seed(dissolved),
         }
@@ -175,16 +191,17 @@ impl Model {
         let offset = layout
             .pair_offset(self.size())
             .ok_or("Select a pair layout for comparison.")?;
-        self.seed_at(dissolved, &[[-offset, 0.0]], self.pair_half_width())
+        self.seed_at(dissolved, &[[-offset, 0.0]], self.pair_half_width()?)
     }
 
-    fn pair_half_width(self) -> f32 {
+    fn pair_half_width(self) -> Result<f32, String> {
         let fraction = match self.mineral() {
             Mineral::Halite => 0.09,
             Mineral::Calcite => 0.065,
             Mineral::Fluorite => 0.058,
+            Mineral::Beryl => return Err("Beryl uses a single seed.".into()),
         };
-        self.size() as f32 * fraction
+        Ok(self.size() as f32 * fraction)
     }
 
     fn projections(&self, [x, y, z]: [f32; 3]) -> [f32; 4] {
@@ -209,6 +226,11 @@ impl Model {
         let center = (n as f32 - 1.0) * 0.5;
         let bevel = (half * 0.16).max(0.65);
         let is_halite = self.mineral() == Mineral::Halite;
+        let basal_scale = if self.mineral() == Mineral::Beryl {
+            1.0 / 1.8
+        } else {
+            1.0
+        };
         let mut field = Vec::with_capacity(self.cell_count());
         for z in 0..n {
             for y in 0..n {
@@ -227,7 +249,7 @@ impl Model {
                             let inside = qx.max(qy).max(qz).min(0.0);
                             0.5 + bevel - (inside + outside)
                         } else {
-                            0.5 + half - x_plane.max(y_plane).max(z_plane).max(fourth)
+                            0.5 + half - x_plane.max(y_plane).max(z_plane).max(fourth * basal_scale)
                         };
                         solid = solid.max(fill.clamp(0.0, 1.0));
                     }
@@ -287,8 +309,8 @@ impl Model {
         }
         let dissolved = center.dissolved + self.diffusion() * flux;
         let available = (dissolved - self.saturation()).max(0.0);
-        let min_gradient = if self.mineral() == Mineral::Fluorite {
-            FLUORITE_MIN_GRADIENT
+        let min_gradient = if matches!(self.mineral(), Mineral::Fluorite | Mineral::Beryl) {
+            FACET_MIN_GRADIENT
         } else {
             0.0
         };
@@ -374,7 +396,13 @@ impl Model {
         } else {
             1.0 - peak / magnitude
         };
-        1.0 + self.kinetics[3] * misalignment.max(0.0)
+        let factor = 1.0 + self.kinetics[3] * misalignment.max(0.0);
+        if self.mineral() == Mineral::Beryl {
+            // Basal faces advance faster than prism walls in this qualitative model.
+            factor * (1.0 + 0.45 * (normal[1].abs() / magnitude))
+        } else {
+            factor
+        }
     }
 }
 
@@ -633,6 +661,76 @@ mod tests {
         let sample = |x, y, z| field[((z * edge + y) * edge + x) as usize].solid;
         assert!(sample(32, 24, 24) > 0.9);
         assert_eq!(sample(32, 32, 24), 0.0);
+    }
+
+    #[test]
+    fn beryl_seed_has_six_side_faces_and_two_flat_ends() {
+        let normals = Mineral::Beryl.facet_normals(23.0);
+        assert_eq!(normals.len(), 4);
+        assert_eq!(normals[3], [0.0, 1.0, 0.0]);
+        for (index, normal) in normals[..3].iter().enumerate() {
+            assert!((length(*normal) - 1.0).abs() < 1e-6);
+            assert_eq!(normal[1], 0.0);
+            for other in &normals[..index] {
+                let dot: f32 = normal.iter().zip(other).map(|(a, b)| a * b).sum();
+                assert!((dot.abs() - 0.5).abs() < 1e-6);
+            }
+        }
+        let model = Model::for_mineral(49, 0.0, Mineral::Beryl).unwrap();
+        let field = model.seed(DEFAULT_SALT).unwrap();
+        let solid = |x, y, z| field[(((z + 24) * 49 + y + 24) * 49 + x + 24) as usize].solid;
+        assert!(solid(5, 0, 0) > 0.6);
+        assert_eq!(solid(5, 0, 4), 0.0);
+        assert!(solid(0, 8, 0) > 0.9);
+        assert_eq!(solid(0, 11, 0), 0.0);
+        assert!(
+            model
+                .seed_layout(DEFAULT_SALT, SeedLayout::ClosePair)
+                .is_err()
+        );
+        assert!(
+            model.attachment_factor([0.0, 1.0, 0.0], FACET_MIN_GRADIENT)
+                > model.attachment_factor([1.0, 0.0, 0.0], FACET_MIN_GRADIENT)
+        );
+    }
+
+    #[test]
+    fn isolated_beryl_grows_axially_and_conserves_inventory() {
+        let edge = 64;
+        let model = Model::for_mineral(edge, 18.0, Mineral::Beryl).unwrap();
+        let mut field = model.seed(DEFAULT_SALT).unwrap();
+        let start = inventory(&field);
+        let initial_solid: f32 = field.iter().map(|cell| cell.solid).sum();
+        let mut scratch = vec![Cell::default(); field.len()];
+        advance_cpu(model, &mut field, &mut scratch, 120);
+        let solid: f32 = field.iter().map(|cell| cell.solid).sum();
+        assert!(solid > initial_solid * 1.3);
+        assert!((inventory(&field) / start - 1.0).abs() < 1e-6);
+        assert!(
+            field
+                .iter()
+                .all(|cell| (0.0..=1.0).contains(&cell.solid)
+                    && (0.0..=1.0).contains(&cell.dissolved))
+        );
+        let mut lo = [edge as usize; 3];
+        let mut hi = [0; 3];
+        let edge = edge as usize;
+        for (index, _) in field
+            .iter()
+            .enumerate()
+            .filter(|(_, cell)| cell.solid >= 0.38)
+        {
+            let position = [index % edge, (index / edge) % edge, index / (edge * edge)];
+            for axis in 0..3 {
+                lo[axis] = lo[axis].min(position[axis]);
+                hi[axis] = hi[axis].max(position[axis]);
+            }
+        }
+        let [x, y, z] = std::array::from_fn(|axis| hi[axis] - lo[axis] + 1);
+        assert!(
+            lo[1] > 0 && hi[1] < edge - 1 && y as f32 > 1.3 * x.max(z) as f32,
+            "grown extents {x} × {y} × {z}"
+        );
     }
 
     #[test]

@@ -26,6 +26,7 @@ const seedMinerals = new Map([
   ['halite', ['halite']],
   ['calcite', ['calcite']],
   ['fluorite', ['fluorite']],
+  ['beryl', ['beryl']],
   ['mixed', ['halite', 'calcite']],
   ['chamber', ['halite', 'calcite', 'fluorite']],
 ]);

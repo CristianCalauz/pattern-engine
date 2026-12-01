@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a18">
-  <meta name="description" content="Grow halite, calcite, and fluorite from solution and benchmark the 3D solver on your GPU.">
+  <meta name="description" content="Grow halite, calcite, fluorite, and beryl from solution and benchmark the 3D solver on your GPU.">
   <title>Crystal Growth Lab · Pattern Engine</title>
   <link rel="icon" href="./specimen.jpg" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
@@ -24,7 +24,7 @@
       <div class="intro-copy">
         <p class="eyebrow"><span id="mineral-tag" class="mineral-tag">Halite</span> <span aria-hidden="true">·</span> <b id="formula">NaCl</b></p>
         <h1 id="title">Crystal <em>growth</em></h1>
-        <p class="intro-description">Grow halite, calcite, and fluorite together in 3D. The live lab and native benchmark run the same WGSL growth kernels.</p>
+        <p class="intro-description">Grow halite, calcite, and fluorite together in 3D, or try an isolated beryl prism. The live lab and native benchmark run the same WGSL growth kernels.</p>
         <div class="intro-actions">
           <a class="intro-chamber" id="intro-chamber" href="./?experiment=chamber&amp;walkthrough=1#lab">Open the shared chamber <span aria-hidden="true">↓</span></a>
           <a class="intro-study" href="#walkthrough">Follow the walkthrough <span aria-hidden="true">↓</span></a>
@@ -700,6 +700,7 @@
               <option value="halite" selected>Halite · NaCl</option>
               <option value="calcite">Calcite · CaCO₃</option>
               <option value="fluorite">Fluorite · CaF₂</option>
+              <option value="beryl">Beryl · Be₃Al₂Si₆O₁₈</option>
               <option value="mixed">Halite + calcite</option>
               <option value="chamber">Three-mineral chamber</option>
             </select>
@@ -1020,6 +1021,7 @@
             <span id="halite-key"><span><i class="sodium"></i> Sodium ion</span><span><i class="chloride"></i> Chloride ion</span></span>
             <span id="calcite-key" hidden><span><i class="facet"></i> {104} faces</span><span><i class="axis"></i> Threefold axis</span></span>
             <span id="fluorite-key" hidden><span><i class="octahedral"></i> {111} faces</span></span>
+            <span id="beryl-key" hidden><span><i class="prism-side"></i> Prism faces</span><span><i class="prism-end"></i> End faces</span></span>
             <span id="mixed-key" hidden><span><i class="sodium"></i> Halite lattice</span><span><i class="facet"></i> Calcite habit</span><span id="fluorite-mixed-key" hidden><i class="octahedral"></i> Fluorite habit</span></span>
           </figcaption>
         </figure>

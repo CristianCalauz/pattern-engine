@@ -14,7 +14,7 @@ fn next_cell(center: Cell, west: Cell, east: Cell, down: Cell, up: Cell, back: C
     let dissolved = transport.x;
     let available = max(dissolved - model.kinetics.y, 0.0);
     let nearby = array(west.solid, east.solid, down.solid, up.solid, back.solid, front.solid);
-    let min_gradient = select(0.0, 1.25, model.grid.y == 2u);
+    let min_gradient = select(0.0, 1.25, model.grid.y >= 2u);
     let attached = min(requested(model, center.solid, nearby, available, transport.y, min_gradient), 1.0 - center.solid);
     return Cell(dissolved - attached, center.solid + attached);
 }

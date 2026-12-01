@@ -18,7 +18,7 @@ fn into_crystal(model: Model, normal: vec3f, min_gradient: f32) -> f32 {
     }
     let local = abs(projections);
     var peak = max(max(local.x, local.y), local.z);
-    if (model.grid.y == 2u) {
+    if (model.grid.y >= 2u) {
         peak = max(peak, abs(dot(model.facets[3].xyz, normal)));
     }
     var misalignment: f32;
@@ -27,7 +27,11 @@ fn into_crystal(model: Model, normal: vec3f, min_gradient: f32) -> f32 {
     } else {
         misalignment = 1.0 - peak / magnitude;
     }
-    return 1.0 + model.kinetics.w * max(0.0, misalignment);
+    let factor = 1.0 + model.kinetics.w * max(0.0, misalignment);
+    if (model.grid.y == 3u) {
+        return factor * (1.0 + 0.45 * (abs(normal.y) / magnitude));
+    }
+    return factor;
 }
 
 const ATTACHMENT_MIN_SUPPORT = 0.08;

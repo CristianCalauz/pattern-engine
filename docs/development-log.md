@@ -2748,3 +2748,20 @@ The 320 px browser preview opened both archived replays with WebGPU disabled. Ke
 The two-page brief now shows the live desktop three-mineral cutaway at step 120 and the 390 px performance summary with WebGPU disabled. It records the paired GPU profiling result and the Adaptive playback trade-off, gives the PowerShell commands for a local build, and links to the two guided replays. It cites the verified site revision `1ac9001`. [Project brief](pattern-engine-project-brief.pdf)
 
 Both rendered pages fit with their captions and footers visible. The tagged PDF contains both screenshots and six embedded links. The five local destinations returned successfully, and the workspace brief and Git copy had matching SHA-256 fingerprints.
+
+### Validating isolated beryl growth
+
+Beryl adds a hexagonal prism to the isolated-growth experiments. Three unit normals in the XZ plane are spaced 60° apart and represent six opposite prism walls. A Y-axis normal represents the two basal faces. The seed half-length is 1.8 times its apothem. The CPU and WGSL apply the same attachment rule, with a multiplier that rises from 1.0 at a side-facing normal to 1.45 at a basal normal. The rates are qualitative. [USGS observations of beryl prisms](https://pubs.usgs.gov/bul/1011/report.pdf#page=51) · [Beryl diffraction study](https://msaweb.org/AmMin/AM78/AM78_762.pdf)
+
+An initial attachment coefficient of 0.25 filled the axial extent of the 64³ test by step 120. At 0.09 the seed gained solid, both ends stayed inside the volume, and the occupied axial span remained more than 1.3 times the longer transverse span. The browser uses the existing single-mineral field layout, with a separate beryl palette for surface and cutaway shading. [Isolated beryl](../crystal-web/index.html?experiment=beryl#lab)
+
+Direct and tiled Vulkan output passed the Rust reference and inventory checks on both GPUs, across five grid and rotation cases from 12³ to 64³. The 64³ test ran 120 steps at 18° and initial dissolved level 0.64. The table gives the maximum absolute field error and relative inventory drift across the checked paths.
+
+| GPU | Direct field error | Tiled field error | Inventory drift |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 5.960 × 10⁻⁷ | 5.960 × 10⁻⁷ | 4.171 × 10⁻⁸ |
+| Integrated Radeon | 7.153 × 10⁻⁷ | 7.153 × 10⁻⁷ | 4.168 × 10⁻⁸ |
+
+Chrome restored the seed, grew the 3D view and cutaway, and exported and reloaded the 64³ pre-grown benchmark on both GPUs. The GPU fields differed from the CPU reference by at most 1.192 × 10⁻⁷ in that benchmark. A screenshot of the grown simulation provides the 320 px preview without WebGPU. [Captured beryl](../crystal-web/beryl.jpg)
+
+The native fluorite and three-mineral checks passed. Chrome reproduced all eight existing gallery images byte for byte and passed both guided replays. All 20 Rust tests and 129 Deno tests passed.

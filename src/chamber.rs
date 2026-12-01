@@ -4,7 +4,7 @@ use crate::{
     benchmark::{FIELD_TOLERANCE, MASS_TOLERANCE},
     gpu::{ComputeKernel, Field, Gpu},
     mixed::{HALITE_MIN_GRADIENT, Inventory, attachment_scale, liquid_fraction},
-    model::{Cell, FLUORITE_MIN_GRADIENT, Mineral, Model, step_cells},
+    model::{Cell, FACET_MIN_GRADIENT, Mineral, Model, step_cells},
 };
 
 pub type ChamberCell = [Cell; 3];
@@ -27,7 +27,7 @@ impl ChamberModel {
                 Model::for_mineral(edge, rotation, Mineral::Fluorite)?,
             ]
             .map(|phase| phase.with_attachment_scale(ATTACHMENT_RATE_SCALE)),
-            min_gradients: [HALITE_MIN_GRADIENT, 0.0, FLUORITE_MIN_GRADIENT, 0.0],
+            min_gradients: [HALITE_MIN_GRADIENT, 0.0, FACET_MIN_GRADIENT, 0.0],
         })
     }
 

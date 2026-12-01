@@ -155,7 +155,7 @@ const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 const warmSteps = 64;
 const restoreBatchSteps = 24;
-const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', mixed: 'mixed', chamber: 'mixed' };
+const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', beryl: 'single', mixed: 'mixed', chamber: 'mixed' };
 const benchmarkGridSets = {
   scaling: { edges: [33, 64, 96], sweepLabel: 'Run scaling sweep', chartTitle: 'Scaling by grid size' },
   boundary: { edges: growthBoundaryEdges, sweepLabel: 'Run boundary sweep', chartTitle: 'Timing at the tile boundary' },
@@ -170,6 +170,9 @@ if (boundaryPreset) {
 if (boundaryPreset || pageOptions.get('experiment') === 'chamber') {
   mineral.value = 'chamber';
   layout.value = layouts.chamber;
+} else if (pageOptions.get('experiment') === 'beryl') {
+  mineral.value = 'beryl';
+  layout.value = layouts.beryl;
 }
 if (splitPreset) benchmarkDispatch.value = 'split';
 const minerals = {
@@ -191,6 +194,13 @@ const minerals = {
     study: 'https://www.sciencedirect.com/science/article/abs/pii/S0022024898011488', studyLabel: 'Read the fluorite growth study',
     poster: './fluorite.jpg', alt: 'A violet simulated fluorite crystal with triangular facets',
     camera: { yaw: 0.27, pitch: 0.39, distance: 2.09 },
+  },
+  beryl: {
+    name: 'Beryl', formula: 'Be₃Al₂Si₆O₁₈', title: 'Beryl’s hexagonal prism',
+    habit: 'Six prism walls surround the seed, and two flat end faces cap it. The end faces advance faster than the walls in this qualitative model.',
+    study: 'https://pubs.usgs.gov/bul/1011/report.pdf#page=51', studyLabel: 'Read the USGS observations of beryl',
+    poster: './beryl.jpg', alt: 'An elongated green beryl crystal grown from a hexagonal seed',
+    camera: { yaw: 0.38, pitch: 0.34, distance: 2.05 },
   },
   mixed: {
     name: 'Halite + calcite', formula: 'NaCl · CaCO₃', title: 'Two habits, one chamber',
@@ -237,14 +247,15 @@ let benchmarkProtocol;
 let benchmarkSeedLevels;
 let savedBenchmark;
 let trialSettings;
-let growing = !guidedChamber && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const startFromSeed = guidedChamber || mineral.value === 'beryl';
+let growing = !startFromSeed && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let cut = false;
 let attachmentView = false;
 let attachmentProfile;
 let attachmentChartMode = liveProfileRenderer.value;
 let attachmentReference;
 let stepCount = 0;
-let warmStart = !guidedChamber;
+let warmStart = !startFromSeed;
 let lastAdvance = -Infinity;
 let chamberPlaybackMode = 'standard';
 let tiledChamberReady = false;
@@ -1947,10 +1958,38 @@ function drawFluoriteHabit(ctx) {
   }
 }
 
+function drawBerylHabit(ctx) {
+  const rings = [-1.55, 1.55].map(height => Array.from({ length: 6 }, (_, i) => {
+    const angle = (i + 0.33) * Math.PI / 3;
+    const depth = Math.sin(angle);
+    return [235 + 59 * Math.cos(angle), 125 - 51 * (0.91 * height - 0.42 * depth), 0.42 * height + 0.91 * depth];
+  }));
+  const faces = [
+    { points: rings[0], color: '#285a50' },
+    { points: rings[1], color: '#a2e7d1' },
+    ...rings[0].map((point, i) => {
+      const next = (i + 1) % 6;
+      return { points: [point, rings[0][next], rings[1][next], rings[1][i]], color: `hsl(161 43% ${47 + 16 * Math.cos(i * Math.PI / 3)}%)` };
+    }),
+  ];
+  const depth = ({ points }) => points.reduce((sum, p) => sum + p[2], 0) / points.length;
+  for (const { points, color } of faces.sort((a, b) => depth(a) - depth(b))) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#c9f1e2';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+}
+
 function updateMaterial() {
   const specimen = minerals[mineral.value];
   const isCalcite = mineral.value === 'calcite';
   const isFluorite = mineral.value === 'fluorite';
+  const isBeryl = mineral.value === 'beryl';
   const shared = sharedChamber();
   const three = threeMinerals();
   document.documentElement.dataset.mineral = mineral.value;
@@ -1973,6 +2012,7 @@ function updateMaterial() {
     halite: 'A rock-salt unit cell with alternating sodium and chloride ions.',
     calcite: 'A calcite rhombohedron with six equivalent facets and a marked threefold axis.',
     fluorite: 'A fluorite octahedron with eight triangular faces.',
+    beryl: 'An elongated beryl prism with six rectangular side faces and two hexagonal end faces.',
     mixed: 'A halite unit cell and a calcite rhombohedron.',
     chamber: 'A halite unit cell, a calcite rhombohedron, and a fluorite octahedron.',
   };
@@ -1980,6 +2020,7 @@ function updateMaterial() {
   el('halite-key').hidden = mineral.value !== 'halite';
   el('calcite-key').hidden = !isCalcite;
   el('fluorite-key').hidden = !isFluorite;
+  el('beryl-key').hidden = !isBeryl;
   el('mixed-key').hidden = !shared;
   el('fluorite-mixed-key').hidden = !three;
   const ctx = el('lattice').getContext('2d');
@@ -2005,10 +2046,13 @@ function updateMaterial() {
     if (calciteNormals) drawCalciteHabit(ctx);
   } else if (isFluorite) {
     drawFluoriteHabit(ctx);
+  } else if (isBeryl) {
+    drawBerylHabit(ctx);
   } else {
     drawLattice(ctx);
   }
-  layout.disabled = shared;
+  layout.disabled = shared || isBeryl;
+  el('competition').hidden = el('growth-link').hidden = isBeryl;
   el('calcite-control').hidden = calciteLevel.disabled = !shared;
   el('fluorite-control').hidden = fluoriteLevel.disabled = !three;
   el('fluorite-channel').hidden = el('fluorite-channel').disabled = !three;

@@ -49,6 +49,7 @@ nav a:hover, nav a:focus-visible { color: var(--ink); }
 .eyebrow b { font-weight: inherit; text-transform: none; }
 [data-mineral='calcite'] { --amber: #acd9fb; }
 [data-mineral='fluorite'] { --amber: #d2b2f7; }
+[data-mineral='beryl'] { --amber: #9be4cb; }
 h1, .section-heading h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; letter-spacing: -0.068em; }
 h1 { margin: 8px 0 1px -0.042em; font-size: clamp(3.9rem, 7.4vw, 7.7rem); line-height: 0.96; }
 h1 em { color: var(--amber); }
@@ -795,6 +796,8 @@ details p { max-width: 76ch; margin-top: 7px; }
 .chloride { background: #79cfae; }
 .facet { background: #9ac7e6; }
 .octahedral { background: #cc9cf1; }
+.prism-side { background: #58a68f; }
+.prism-end { background: #a2e7d1; }
 .lattice-panel .axis { border-radius: 0; width: 13px; height: 0; border-top: 2px dashed #f2c495; vertical-align: middle; }
 .model-notes h3:not(:first-child) { margin-top: 14px; }
 .model-notes p { margin-top: 5px; max-width: 62ch; }
