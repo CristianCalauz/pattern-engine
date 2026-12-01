@@ -10,13 +10,14 @@ import {
 import { refinementCacheModes, viewReadModes } from './view-reads-study.js';
 
 const liveViewReadModes = [...viewReadModes, ...refinementCacheModes];
+export const refinementReplayStep = 240;
 
 export const isViewReadModeFlag = (option) =>
   liveViewReadModes.some((mode) => option === `--view-reads=${mode}`);
 
-export const viewReadReplayWorkload = (mode) => ({
+export const viewReadReplayWorkload = (mode, startStep = 0) => ({
   ...liveDispatchWorkload,
-  start_step: 0,
+  start_step: startStep,
   minimum_growth_interval_ms: 0,
   warmup_frames: emptySpaceLiveWarmupFrames,
   viewport_px: chamberPlaybackSizes.at(-1).viewport_px,
@@ -28,10 +29,13 @@ export function viewReadReplayOrder(repeat, mode) {
   return repeat % 2 ? ['original', mode] : [mode, 'original'];
 }
 
-export function scoreViewReadReplay(run) {
+export function scoreViewReadReplay(run, startStep = 0) {
   const mode = run.workload?.view_reads;
   if (
     !liveViewReadModes.includes(mode) ||
+    (startStep !== 0 &&
+      (startStep !== refinementReplayStep ||
+        !refinementCacheModes.includes(mode))) ||
     !liveDispatchRepeats.includes(run.repeat) ||
     !run.environment?.adapter?.vendor ||
     run.environment.adapter.isFallbackAdapter
@@ -39,7 +43,7 @@ export function scoreViewReadReplay(run) {
     throw new Error('Invalid field-read replay protocol.');
   }
   const order = viewReadReplayOrder(run.repeat, mode);
-  const workload = viewReadReplayWorkload(mode);
+  const workload = viewReadReplayWorkload(mode, startStep);
   const timings = scoreDispatchPair(run, workload, order);
   const original = run.measurements.find((row) => row.path === 'original');
   const candidate = run.measurements.find((row) => row.path === mode);
@@ -106,6 +110,38 @@ export function summarizeViewReadReplay(archive) {
         }
         return scored;
       }),
+    };
+  });
+}
+
+export function summarizeMatureRefinementReplay(archive) {
+  const mode = archive?.mode;
+  if (
+    archive?.format !== 'pattern-engine-mature-refinement-replay' ||
+    archive.schema_version !== 1 ||
+    archive.start_step !== refinementReplayStep ||
+    !refinementCacheModes.includes(mode) || !archive.adapters?.length
+  ) throw new Error('Invalid mature refinement replay archive.');
+  return archive.adapters.map(({ id, label, start_sha256, repeats }) => {
+    if (
+      repeats?.length !== liveDispatchRepeats.length ||
+      repeats.some((run, index) =>
+        run.repeat !== liveDispatchRepeats[index] || run.adapter !== label ||
+        run.workload?.view_reads !== mode ||
+        run.measurements?.some((row) => row.start_sha256 !== start_sha256)
+      )
+    ) {
+      throw new Error(
+        'A mature replay used a different starting field or protocol.',
+      );
+    }
+    return {
+      id,
+      label,
+      mode,
+      sessions: repeats.map((run) =>
+        scoreViewReadReplay(run, refinementReplayStep)
+      ),
     };
   });
 }

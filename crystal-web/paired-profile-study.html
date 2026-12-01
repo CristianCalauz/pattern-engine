@@ -1005,6 +1005,28 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">The startup pairs match their first cutaway images. Each replay’s ending field matches the direct solver at its final growth step.</p>
           </div>
           <a class="study-link" href="./refinement-cache-live-data.json" download>Download the startup and replay traces <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#refinement-cache-mature">Compare replay from step 240 <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="refinement-cache-mature" aria-labelledby="refinement-cache-mature-title">
+          <h4 id="refinement-cache-mature-title">Refinement cache in a mature chamber</h4>
+          <p>Both renderers begin the 120 Hz replay from the same step-240 field. The six-second run continues growth and issues the same 72 slice requests.</p>
+          <p id="refinement-cache-mature-status" class="study-chart-note" role="status">Loading the step-240 replay results…</p>
+          <div id="refinement-cache-mature-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="refinement-cache-mature-adapter">WebGPU adapter <select id="refinement-cache-mature-adapter"></select></label>
+              <label for="refinement-cache-mature-metric">Metric <select id="refinement-cache-mature-metric">
+                <option value="throughput">Completed growth per second</option>
+                <option value="frameP95">Frame completion p95</option>
+                <option value="matchedSliceP95" selected>Matched slice response p95</option>
+                <option value="inputs">Completed slice requests</option>
+              </select></label>
+            </div>
+            <div id="refinement-cache-mature-chart" role="group" aria-label="Paired refinement-cache playback from step 240"></div>
+            <p id="refinement-cache-mature-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="refinement-cache-mature-matches" class="study-chart-note"></p>
+            <p class="study-chart-note">The starting field matches the offscreen benchmark. Every ending field matches direct growth at its final step.</p>
+          </div>
+          <a class="study-link" href="./refinement-cache-mature-data.json" download>Download the step-240 replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

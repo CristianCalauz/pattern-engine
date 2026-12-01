@@ -7,6 +7,7 @@ import {
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
   isViewReadModeFlag,
+  refinementReplayStep,
   scoreViewReadReplay,
   viewReadReplayOrder,
   viewReadReplayWorkload,
@@ -31,16 +32,20 @@ const sweep = options.includes('--sweep');
 const early = options.includes('--empty-space-120');
 const readOptions = options.filter(isViewReadModeFlag);
 const viewReads = readOptions[0]?.split('=')[1];
+const mature = options.includes(`--start-step=${refinementReplayStep}`);
+const viewReadStart = mature ? refinementReplayStep : 0;
 const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (
   !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
   Number(sweep) + Number(early) + readOptions.length > 1 ||
+  (mature && viewReads !== 'refinement-cache') ||
   selections.length > 1 ||
   options.length !==
-    selections.length + Number(sweep) + Number(early) + readOptions.length
+    selections.length + Number(sweep) + Number(early) + readOptions.length +
+      Number(mature)
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240]]',
   );
 }
 
@@ -323,7 +328,10 @@ async function measure(workload, plan, order) {
         await lab.wait_for_frame();
         drawn++;
       }
-      if (cutoff || viewReads) reset(lab);
+      if (cutoff || viewReads) {
+        reset(lab);
+        await advance(lab, startStep);
+      }
       const start = await lab.chamber_calibration_state();
       let start_sha256;
       try {
@@ -392,7 +400,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   }
   const conditions = viewReads
     ? [{
-      workload: viewReadReplayWorkload(viewReads),
+      workload: viewReadReplayWorkload(viewReads, viewReadStart),
       order: viewReadReplayOrder(repeat, viewReads),
     }]
     : early
@@ -449,7 +457,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     ...(sweep ? { cases } : cases[0]),
   };
   if (viewReads) {
-    const { timings, jointInputs } = scoreViewReadReplay(run);
+    const { timings, jointInputs } = scoreViewReadReplay(run, viewReadStart);
     for (
       const [path, { throughput, frameP95, matchedSliceP95 }] of Object.entries(
         timings,

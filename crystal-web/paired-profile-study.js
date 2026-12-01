@@ -16,7 +16,7 @@ import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
 import { fixedShadingModes, indexedViewReadModes, refinementCacheModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
-import { summarizeViewReadReplay } from './view-reads-live.js';
+import { summarizeMatureRefinementReplay, summarizeViewReadReplay } from './view-reads-live.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
@@ -1259,8 +1259,8 @@ async function showViewReads() {
   field('results').hidden = false;
 }
 
-async function showViewReadsLive(id, cacheLabel) {
-  const adapters = summarizeViewReadReplay(await loadReports(`${id}-data.json`));
+async function showViewReadsLive(id, cacheLabel, summarize = summarizeViewReadReplay) {
+  const adapters = summarize(await loadReports(`${id}-data.json`));
   const field = name => el(`${id}-${name}`);
   const adapter = field('adapter');
   const metric = field('metric');
@@ -1271,7 +1271,7 @@ async function showViewReadsLive(id, cacheLabel) {
     const key = metric.value;
     const pairs = sessions.map(({ timings }) => [timings.original[key], timings[mode][key]])
       .filter(row => row.every(Number.isFinite));
-    const unit = key === 'throughput' ? 'steps/s' : 'ms';
+    const unit = { throughput: 'steps/s', inputs: 'requests' }[key] ?? 'ms';
     if (pairs.length) {
       const axisMax = Math.max(4, Math.ceil(Math.max(...pairs.flat()) / 4) * 4);
       timingBars(field('chart'), ['Original', cacheLabel].map((label, index) => ({
@@ -2347,6 +2347,7 @@ loadLinkedStudy('ray-march', showRayMarch, 'Could not load the ray-march diagnos
 loadLinkedStudy('shading-corners', showShadingCorners, 'Could not load the shading corner comparison.');
 loadLinkedStudy('refinement-cache', showRefinementCache, 'Could not load the hit-refinement comparison.');
 loadLinkedStudy('refinement-cache-live', () => showViewReadsLive('refinement-cache-live', 'Refinement cache'), 'Could not load the refinement startup and playback results.');
+loadLinkedStudy('refinement-cache-mature', () => showViewReadsLive('refinement-cache-mature', 'Refinement cache', summarizeMatureRefinementReplay), 'Could not load the step-240 replay results.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

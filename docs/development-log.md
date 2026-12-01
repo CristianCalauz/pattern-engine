@@ -2636,3 +2636,18 @@ The table shows medians of paired cache-minus-original changes. GeForce ran near
 Startup changes ranged from −110.0 to +147.1 ms on GeForce and −270.8 to +215.8 ms on Radeon. All eight startup image pairs matched across 5,160,960 pixels. All 16 replay endings matched direct growth byte for byte at their own final steps. The cache remains a benchmark selection given the increase in Radeon slice p95 across the full replay.
 
 Chrome verified all 20 nearest-cache and refinement-cache chart selections and keyboard navigation at 320 pixels. The archive validator rejected a changed startup image and a changed ending field. The existing nearest-cache startup mode passed, and the live walkthrough checked 74 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Replaying the refinement cache from step 240
+
+Both renderers grew the 63³ chamber to step 240, warmed up for 32 frames, then reset and grew back to step 240 before timing. Each adapter's starting fingerprint matched the offscreen refinement study in all four pairs. At 960 × 672, each six-second replay continued direct growth at a 120 Hz schedule and issued the same 72 slice requests. Renderer order alternated across pairs. All 16 ending fields matched direct growth byte for byte at their own ending steps. [Step-240 replay comparison](../crystal-web/paired-profile-study.html#refinement-cache-mature) · [Raw replay traces](../crystal-web/refinement-cache-mature-data.json)
+
+| Adapter | Completed growth | Frame p95 | Matched slice p95 | Completed slice requests |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | −0.67 steps/s | +0.05 ms | +0.35 ms | −1.5 |
+| Integrated Radeon | −7.67 steps/s | +0.15 ms | +0.90 ms | +3.5 |
+
+The table shows medians of paired cache-minus-original changes. GeForce stayed near the 240 steps/s schedule ceiling and had 283 jointly completed slice requests. On Radeon, the second renderer completed more growth in every pair. The cache gained 12.67 and 0.67 steps/s when it ran second, and lost 16.00 and 20.33 steps/s when it ran first. It completed more slice requests in all four Radeon pairs, and its p95 for the 164 jointly completed requests rose in three of those pairs.
+
+The cache remains a benchmark selection. The Radeon throughput pattern makes run order a useful control for the next replay.
+
+Chrome verified all 28 seed and mature replay chart selections and keyboard navigation at 320 pixels. The mature archive validator rejected an incorrect start step, a changed starting fingerprint, and a changed ending field. A seed-start regression matched its archived field, and the live walkthrough checked 75 archive links. All 18 Rust tests and 128 Deno tests passed.
