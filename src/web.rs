@@ -1323,6 +1323,27 @@ impl Lab {
             .await
     }
 
+    pub async fn calibrate_chamber_order(
+        &mut self,
+        warmup_rounds: usize,
+        previous_growth: bool,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        if !matches!(warmup_rounds, 1 | 4) {
+            return Err(js(
+                "Use one or four warm-up rounds for the probe order study.",
+            ));
+        }
+        self.measure_chamber_split(
+            33,
+            benchmark::CALIBRATION_SAMPLES,
+            benchmark::BoundaryPreparation::ProbeOrder {
+                warmup_rounds,
+                previous_growth,
+            },
+        )
+        .await
+    }
+
     async fn measure_chamber_split(
         &mut self,
         size: u32,
@@ -1725,6 +1746,16 @@ impl WasmChamberSplitBenchmark {
             chamber::max_difference(&first.initial, &second.initial),
             chamber::max_difference(&first.reference, &second.reference),
         ])
+    }
+
+    pub async fn calibration_field_sha256(&self) -> Result<String, JsValue> {
+        let fixture = self
+            .fixture
+            .as_ref()
+            .ok_or_else(|| js("Calibration field fingerprint requires a fixture probe."))?;
+        attachment_profile::browser::field_sha256(bytemuck::cast_slice(&fixture.initial))
+            .await
+            .ok_or_else(|| js("Could not fingerprint the calibration field."))
     }
 
     pub fn measurements(&self) -> js_sys::Array {

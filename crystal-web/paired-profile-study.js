@@ -1,6 +1,7 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
 import { summarizeCalibrationFixtures } from './calibration-fixture.js';
+import { summarizeProbeOrder } from './calibration-order.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -475,6 +476,38 @@ async function showCalibrationFixtures() {
       const title = element('th', label);
       title.scope = 'row';
       row.append(title, element('td', value('scalar')), element('td', value('gpu')));
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showProbeOrder() {
+  const { adapters: datasets } = summarizeProbeOrder(await loadReports('calibration-order-data.json'));
+  const field = name => el(`calibration-order-${name}`);
+  const adapter = field('adapter');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
+  const update = () => {
+    const { conditions, sessions } = datasets[adapter.selectedIndex];
+    const disagreements = conditions.reduce((total, condition) => total + condition.disagreement, 0);
+    field('summary').textContent = `The first and second probes chose different paths in ${disagreements} of ${conditions.length * sessions} pairs.`;
+    field('rows').replaceChildren(...conditions.map(({ label, warmup, positions }) => {
+      const row = element('tr');
+      const condition = element('th', label);
+      condition.scope = 'row';
+      condition.append(element('small', `${warmup} warm-up ${warmup === 1 ? 'round' : 'rounds'}`));
+      row.append(condition, ...positions.map(({ min, median, max, switches }) => {
+        const cell = element('td');
+        if (switches === sessions) cell.dataset.direction = 'faster';
+        cell.append(element('strong', percent.format(median)),
+          element('small', `${switches} / ${sessions} switches`),
+          element('small', `${percent.format(min)} to ${percent.format(max)}`));
+        return cell;
+      }));
       return row;
     }));
   };
@@ -1127,6 +1160,9 @@ showCalibrationSetup().catch(() => {
 });
 showCalibrationFixtures().catch(() => {
   el('calibration-fixture-status').textContent = 'Could not load the paired field preparation timings.';
+});
+showProbeOrder().catch(() => {
+  el('calibration-order-status').textContent = 'Could not load the probe-order measurements.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

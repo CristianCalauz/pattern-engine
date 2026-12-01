@@ -280,7 +280,7 @@ pub async fn measure_chamber_dispatch_padding(
         Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
         |_| &initial,
         &dispatches,
-        TUNING_SAMPLES,
+        Sampling::standard(TUNING_SAMPLES),
         |i, output| {
             let (kernel, coverage_edge) = paths[i];
             if coverage_edge == PADDING_GRID {
@@ -336,6 +336,11 @@ pub(crate) enum BoundaryPreparation {
     CompareScalar,
     #[cfg(target_arch = "wasm32")]
     CompareGpu,
+    #[cfg(target_arch = "wasm32")]
+    ProbeOrder {
+        warmup_rounds: usize,
+        previous_growth: bool,
+    },
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -498,15 +503,29 @@ pub(crate) async fn measure_boundary_field(
         }
         Ok((error, drift))
     };
-    let dispatch_timings = measure_dispatches(
-        gpu,
-        field,
-        |_| &initial,
-        &dispatches,
-        sample_count,
-        validate,
-    )
-    .await?;
+    let sampling = match preparation {
+        #[cfg(target_arch = "wasm32")]
+        BoundaryPreparation::ProbeOrder {
+            warmup_rounds,
+            previous_growth,
+        } => {
+            if previous_growth {
+                field.upload(gpu, &initial);
+                let mut encoder = gpu.encoder("Run growth before the calibration probe");
+                field.encode(&mut encoder, direct, GROWN_STEPS, None);
+                gpu.queue.submit([encoder.finish()]);
+            }
+            // Sample uploads restore the same starting bytes after this queue control.
+            gpu.finish().await?;
+            Sampling {
+                warmup: warmup_rounds,
+                samples: sample_count,
+            }
+        }
+        _ => Sampling::standard(sample_count),
+    };
+    let dispatch_timings =
+        measure_dispatches(gpu, field, |_| &initial, &dispatches, sampling, validate).await?;
     Ok(BoundaryBenchmark {
         interior_groups: partition.interior_groups,
         boundary_groups: partition.boundary_groups(),
@@ -758,9 +777,14 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
             coverage_edge: field.size,
         })
         .collect();
-    let timings = measure_dispatches(gpu, field, input, &dispatches, sample_count, |i, output| {
-        validate(kernels[i], output)
-    })
+    let timings = measure_dispatches(
+        gpu,
+        field,
+        input,
+        &dispatches,
+        Sampling::standard(sample_count),
+        |i, output| validate(kernels[i], output),
+    )
     .await?;
     Ok(timings.measurements)
 }
@@ -812,23 +836,34 @@ struct DispatchMeasurements {
     validation: Duration,
 }
 
+struct Sampling {
+    warmup: usize,
+    samples: usize,
+}
+
+impl Sampling {
+    fn standard(samples: usize) -> Self {
+        Self { warmup: 1, samples }
+    }
+}
+
 async fn measure_dispatches<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
     mut field: Field,
     input: impl Fn(&ComputeKernel) -> &'a [C],
     dispatches: &[GrowthDispatch<'_>],
-    sample_count: usize,
+    Sampling { warmup, samples }: Sampling,
     mut validate: impl FnMut(usize, &[C]) -> Result<(f32, f64), String>,
 ) -> Result<DispatchMeasurements, String> {
     let started = Instant::now();
     let timer = Timer::new(gpu);
     let count = dispatches.len();
-    let mut timings = vec![Vec::with_capacity(sample_count); count];
-    let mut gpu_timings = vec![Vec::with_capacity(sample_count); count];
-    for sample in 0..=sample_count {
+    let mut timings = vec![Vec::with_capacity(samples); count];
+    let mut gpu_timings = vec![Vec::with_capacity(samples); count];
+    for sample in 0..warmup + samples {
         // Rotate the first kernel so each path runs at different points in the round.
-        let offset = if count > sample_count {
-            sample * count / (sample_count + 1)
+        let offset = if count > samples {
+            sample * count / (samples + 1)
         } else {
             sample
         };
@@ -845,7 +880,7 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
             gpu.queue.submit([commands]);
             gpu.finish().await?;
             let elapsed = start.elapsed().as_secs_f64() * 1000.0;
-            if sample > 0 {
+            if sample >= warmup {
                 timings[i].push(elapsed);
                 if let Some(timer) = &timer
                     && let Some(ms) = timer.read_ms(gpu).await?

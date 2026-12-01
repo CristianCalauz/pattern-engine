@@ -381,6 +381,25 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Bars show medians and ranges from four fresh Chrome sessions per adapter, with pipelines cached and probe order alternated. Both methods use the same 5% rule and score against the same six held-out sizes per session.</p>
           </div>
           <a class="study-link" href="./calibration-fixture-data.json" download>Download the paired field preparation reports <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-order">Test probe order with identical fields <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-order" aria-labelledby="calibration-order-title">
+          <h4 id="calibration-order-title">Does probe order change the dispatch choice?</h4>
+          <p>Every 33³ probe uses the same field bytes. Each pair keeps its warm-up and preceding queue work fixed. The four Chrome sessions rotate the conditions and use one 65³ baseline each.</p>
+          <p id="calibration-order-status" class="study-chart-note" role="status">Loading probe-order measurements…</p>
+          <div id="calibration-order-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-order-adapter">WebGPU adapter <select id="calibration-order-adapter"></select></label>
+            </div>
+            <p id="calibration-order-summary" class="study-chart-note" aria-live="polite"></p>
+            <table class="study-table study-split-sweep">
+              <caption class="sr-only">Median GPU timing lead and switches in four sessions</caption>
+              <thead><tr><th scope="col">Before sampling</th><th scope="col">First probe</th><th scope="col">Second probe</th></tr></thead>
+              <tbody id="calibration-order-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Each percentage is the median lead of the fastest 33³ path over the 65³ choice. A lead of at least 5% switches dispatch. All probes time three 24-step samples per path.</p>
+          </div>
+          <a class="study-link" href="./calibration-order-data.json" download>Download the probe timings and field fingerprint <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

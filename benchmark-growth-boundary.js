@@ -24,6 +24,10 @@ import {
   validateFixturePair,
 } from './crystal-web/calibration-fixture.js';
 import {
+  probeOrderSequence,
+  scoreProbeOrderRun,
+} from './crystal-web/calibration-order.js';
+import {
   growthBoundaryEdges,
   splitGrowthDispatch,
   splitSweepOrder,
@@ -38,21 +42,25 @@ const sizeCalibration = options.includes('--size-calibration');
 const marginCalibration = options.includes('--margin-calibration');
 const calibrationSetup = options.includes('--calibration-setup');
 const calibrationFixture = options.includes('--calibration-fixture');
+const calibrationOrder = options.includes('--calibration-order');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
-  Number(calibrationSetup) + Number(calibrationFixture);
+  Number(calibrationSetup) + Number(calibrationFixture) +
+  Number(calibrationOrder);
 if (
   !chrome || !adapter?.trim() ||
-  !(calibrationFixture ? /^[1-4]$/ : /^[1-3]$/).test(repeat) ||
+  !(calibrationFixture || calibrationOrder ? /^[1-4]$/ : /^[1-3]$/).test(
+    repeat,
+  ) ||
   adapterSelections.length > 1 || modeCount > 1 ||
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order]',
   );
 }
 
@@ -180,13 +188,17 @@ async function setup() {
         timed?.free();
       }
     };
-    const measureSplit = async (size, probe, profile, fixture) => {
+    const measureSplit = async (
+      size,
+      probe,
+      profile,
+      benchmark = () =>
+        probe
+          ? lab.calibrate_chamber_dispatch(size)
+          : lab.benchmark_chamber_split(size),
+    ) => {
       const started = probe ? performance.now() : undefined;
-      const report = fixture
-        ? await lab.calibrate_chamber_fixture(size, fixture === 'gpu')
-        : probe
-        ? await lab.calibrate_chamber_dispatch(size)
-        : await lab.benchmark_chamber_split(size);
+      const report = await benchmark();
       const probeWall = probe ? performance.now() - started : undefined;
       const results = report.measurements();
       try {
@@ -241,8 +253,15 @@ async function setup() {
       let first;
       let second;
       try {
-        first = await measureSplit(size, true, true, order[0]);
-        second = await measureSplit(size, true, true, order[1]);
+        const probe = (method) =>
+          measureSplit(
+            size,
+            true,
+            true,
+            () => lab.calibrate_chamber_fixture(size, method === 'gpu'),
+          );
+        first = await probe(order[0]);
+        second = await probe(order[1]);
         const [starting, reference] = first.report.compare_calibration_fields(
           second.report,
         );
@@ -255,6 +274,22 @@ async function setup() {
       } finally {
         first?.report.free();
         second?.report.free();
+      }
+    };
+    globalThis.measureOrderProbe = async (size, warmup, previousGrowth) => {
+      const { report, data } = await measureSplit(
+        size,
+        true,
+        true,
+        () => lab.calibrate_chamber_order(warmup, previousGrowth),
+      );
+      try {
+        return {
+          ...data,
+          field_sha256: await report.calibration_field_sha256(),
+        };
+      } finally {
+        report.free();
       }
     };
     return {
@@ -378,6 +413,43 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (calibrationOrder) {
+    const [baselineEdge, probeEdge] = sizeCalibrationEdges;
+    console.error(`Repeat ${repeat} · baseline at ${baselineEdge}³`);
+    const baseline = validatedSplitGrid(
+      await evaluate(`measureSplit(${baselineEdge}, true, true)`),
+      settings.protocol,
+    );
+    const blocks = [];
+    for (
+      const { id, warmup, previousGrowth } of probeOrderSequence(Number(repeat))
+    ) {
+      const probes = [];
+      for (const position of [1, 2]) {
+        console.error(`Repeat ${repeat} · 33³ · ${id} · request ${position}`);
+        const grid = await evaluate(
+          `measureOrderProbe(${probeEdge}, ${warmup}, ${previousGrowth})`,
+        );
+        probes.push(validatedSplitGrid(grid, settings.protocol));
+      }
+      blocks.push({ condition: id, probes });
+    }
+    const run = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      ...splitRecipe(settings),
+      timing: {
+        steps_per_sample: settings.protocol.steps,
+        samples: 3,
+        previous_growth_steps: settings.protocol.grown_steps,
+      },
+      baseline,
+      blocks,
+    };
+    scoreProbeOrderRun(run);
+    return run;
+  }
   if (calibrationFixture) {
     const order = calibrationFixtureOrder(Number(repeat));
     const recipe = splitRecipe(settings);

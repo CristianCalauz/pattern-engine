@@ -2090,3 +2090,22 @@ The largest difference at step 96 was 2.21e-6. The bound on final output error w
 Both methods picked the fastest dispatch in 16 of 24 runs on each GPU. Radeon agreed on every pick, with a worst GPU-time penalty of 17.36%. GeForce agreed on 8 of 24. On every GeForce repeat, the second 33³ request switched to tiled and the first kept direct, in both preparation orders. The disagreement covered all 16 cases below 49³. GeForce’s worst penalty was 38.15% with scalar preparation and 30.60% with GPU preparation. The next experiment will hold the field bytes fixed while testing the timing effect of running first or second.
 
 Chrome matched both case-study views to the raw measurements and checked keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The original scalar setup runner kept its report format, and the 65³ native Vulkan split benchmark passed. All 18 Rust tests and 101 Deno tests passed.
+
+### Controlling probe order with identical fields
+
+Each of four fresh Chrome sessions per GPU first runs a scalar-grown 65³ calibration, which warms the pipelines and supplies the baseline path for every 33³ probe in that session. Four conditions pair one or four warm-up rounds with a queue drain after either the coverage check alone or 96 additional direct-kernel growth steps. The conditions rotate so each occupies every position once and follows each other condition once. Each condition runs two matching requests back to back. [Probe-order study](../crystal-web/paired-profile-study.html#calibration-order) · [Raw timings and fingerprint](../crystal-web/calibration-order-data.json)
+
+Every 33³ request rebuilds the step-96 scalar field. Each warm-up and timed sample reuploads those bytes, including after the extra growth pass. Each warm-up round runs all three paths. Adding three warm-up rounds preserves the path rotation for the three timed 24-step samples. The SHA-256 fingerprint is computed after timing, and all 64 probes matched across adapters and sessions. All 72 grid requests passed the coverage, scalar reference, and inventory checks. The split outputs matched full tiling byte for byte.
+
+The table gives switches at the 5% threshold from four requests at each position. The baseline was direct on GeForce and tiled on Radeon in all sessions.
+
+| Preceding work | Warm-up rounds | GeForce first / second | Radeon first / second |
+| --- | ---: | ---: | ---: |
+| Queue drain | 1 | 1 / 0 | 3 / 3 |
+| 96 growth steps, then drain | 1 | 1 / 1 | 3 / 3 |
+| Queue drain | 4 | 0 / 1 | 4 / 3 |
+| 96 growth steps, then drain | 4 | 1 / 1 | 4 / 3 |
+
+The first and second requests chose different paths in 6 of 16 pairs on each adapter. GeForce switched three times in each position and three times at each warm-up length. Its median lead stayed below 5% in every condition and position. Radeon switched 14 times on the first request and 12 times on the second. It switched 13 times each with and without the additional GPU work. The identical fields show that timing variation alone can move the decision across the threshold. The next experiment will compare three and eleven samples on the same probes and measure what steadier choices cost.
+
+Chrome matched both adapter tables to the raw switch counts and timing ranges and verified keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The paired fixture runner retained its report format. The native 33³ Vulkan split benchmark, all 18 Rust tests, and all 103 Deno tests passed.

@@ -178,6 +178,8 @@ Across both GPUs, building the starting field and scalar reference accounted for
 
 The 65³ GPU-prepared probe showed a median paired speedup of 3.68× on GeForce and 2.28× on Radeon. The field outputs stayed within the scalar tolerance. The second 33³ request triggered the GeForce switch to tiled in every session, regardless of which preparation ran second. [Paired preparation study](development-log.md#growing-the-calibration-field-on-the-gpu)
 
-**Isolate the 33³ probe-order effect.** Run paired measurements from byte-identical fields with controlled warm-up and queue history to find which conditions move the 5% dispatch decision.
+With byte-identical 33³ fields, first and second requests chose different paths in 6 of 16 pairs on each adapter. GeForce switched three times in each position. One and four warm-up rounds produced the same overall switch count on GeForce. [Probe-order study](development-log.md#controlling-probe-order-with-identical-fields)
+
+**Measure the cost of steadier probe decisions.** Compare three and eleven timed samples on byte-identical fields. Record how often the decisions agree within a session, their accuracy on held-out sizes, and the extra wall time.
 
 Deployment is deferred during local development.
