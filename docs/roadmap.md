@@ -220,6 +220,8 @@ The fixed-field Radeon study balanced draw order at steps 0, 96, and 240. Buildi
 
 The checkpoint sweep found consistent build-and-draw gains for seven of eight tested views through step 72 on Radeon. Live playback at about 60 callbacks/s showed a 0.75 ms paired median improvement in warmed early growth-frame p95. Time to step 72 followed run order, and preparation took about 1.1 s. [Early skipping window](development-log.md#testing-an-early-skipping-window-in-the-live-cutaway)
 
-Next, replay the early window on a fixed 120 Hz schedule and measure startup through the first completed cutaway. Use the measured preparation cost and frame savings to decide whether the live lab benefits from preparing the extra pipeline.
+The fixed 120 Hz replay reached step 72 a paired median 9.4 ms sooner with skipping. Preparing the extra pipeline before the first cutaway added 1.14 s to startup. The benchmark retains the skipping path for comparison. [Replay and first-cutaway startup](development-log.md#timing-the-120-hz-replay-and-first-cutaway)
+
+Next, profile the nearest-voxel and trilinear reads in the original shader. Test a pixel-identical reduction in field reads using the same pipeline and measure its effect on startup and slice response.
 
 Deployment is deferred during local development.

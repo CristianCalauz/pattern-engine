@@ -131,7 +131,7 @@ export function scoreLiveDispatchRun(run) {
   );
 }
 
-function scoreDispatchPair(
+export function scoreDispatchPair(
   run,
   expectedWorkload,
   order,

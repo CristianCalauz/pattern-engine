@@ -2437,3 +2437,26 @@ After warm-up, early growth-frame p95 improved in all six pairs. Both modes were
 The full replays completed 229 joint slice requests with a seed reset and 247 with the warm-up. All 24 final fields matched direct growth at their ending steps. All 48 presented canvas pairs matched across 30,965,760 pixels, and the frame traces confirmed the cutoff.
 
 Chrome verified all eight checkpoint views and eight live chart selections at 320 pixels with WebGPU disabled. The archive validator rejected a trace with skipping after the cutoff. The live walkthrough checked all 62 archive files, and the earlier fixed-field and live size-sweep runners passed. All 18 Rust tests and 128 Deno tests passed.
+
+### Timing the 120 Hz replay and first cutaway
+
+Six integrated Radeon sessions replayed the 960 × 672 cutaway on a fixed 120 Hz schedule. Both paths used direct growth, 32 original warm-up frames followed by a seed reset, and the same 72 slice requests over six seconds. Each completed growth frame advanced two steps. The candidate built an occupied-block map through step 72 and used the original draw later. Sessions alternated which path went first. The trace distinguishes occupied and missed slots, and counts unfilled early slots between the first growth submission and the submission that reached step 72. [120 Hz and startup comparison](../crystal-web/paired-profile-study.html#empty-space-fixed) · [Raw traces](../crystal-web/empty-space-fixed-data.json)
+
+The startup runner opened 12 fresh Chrome profiles in the same alternating order. A local fixture loaded the production WebAssembly module and created the same 63³ chamber at the seeds. It recorded navigation through module initialization, lab creation, optional pipeline preparation, submission and GPU completion of the first cutaway. A second seed draw supplied the pixel hash after the timed completion. The comparison includes browser navigation and device setup within each fresh profile.
+
+| Metric | Original median | Early skipping median | Paired change |
+| --- | ---: | ---: | ---: |
+| Navigation to first completed cutaway | 2,328.7 ms | 3,436.1 ms | +1,140.0 ms |
+| Optional pipeline preparation | 0.0 ms | 1,113.7 ms | +1,113.7 ms |
+| First cutaway submission to completion | 16.80 ms | 10.95 ms | −5.90 ms |
+| Warmed replay to step 72 | 600.3 ms | 585.9 ms | −9.4 ms |
+| Early growth-frame p95 | 13.90 ms | 12.85 ms | −1.05 ms |
+| Unfilled early slots | 35.5 | 34.0 | −1.0 |
+| Completed growth per second | 138.17 steps/s | 141.33 steps/s | +3.17 steps/s |
+| p95 on matched slice completions | 21.75 ms | 21.15 ms | −0.55 ms |
+
+Skipping reached step 72 sooner in five of six warmed replay pairs. Its paired change ranged from −26.4 to +5.8 ms. Both renderers missed zero scheduled callbacks in every replay. The early growth frames often occupied two slots because their completion interval exceeded 8.33 ms. All pairs reached startup completion sooner with the original pipeline. Upfront preparation cost about 1.1 seconds, roughly 120 times the median warmed saving to step 72. The skipping pipeline is available through the benchmark commands.
+
+All 12 ending fields matched direct replay at their own ending steps. The replays completed 260 joint slice requests. The six startup image pairs matched across 3,870,720 pixels.
+
+Chrome verified all seven chart metrics and keyboard navigation at 320 pixels with WebGPU disabled. The archive validator rejected a changed startup image and a frame that skipped beyond the cutoff. The portfolio walkthrough checked 63 archive links, and both the original dispatch runner and the 120 Hz protocol passed. All 18 Rust tests and 128 Deno tests passed.

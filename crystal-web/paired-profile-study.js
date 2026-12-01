@@ -14,6 +14,7 @@ import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } 
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
+import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
@@ -1183,6 +1184,37 @@ async function showEmptySpaceLive() {
   field('results').hidden = false;
 }
 
+async function showEmptySpaceFixed() {
+  const sessions = summarizeEmptySpaceFixed(await loadReports('empty-space-fixed-data.json'));
+  const field = name => el(`empty-space-fixed-${name}`);
+  const metric = field('metric');
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
+  const pairs = key => sessions.map(({ timings }) => [timings.original[key], timings['skip-early'][key]])
+    .filter(row => row.every(Number.isFinite));
+  const pairedChange = rows => signed.format(timingRange(rows.map(([before, after]) => after - before)).median);
+  const update = () => {
+    const key = metric.value;
+    const rows = pairs(key);
+    const unit = key === 'throughput' ? 'steps/s' : key === 'earlyUnfilledSlots' ? 'slots' : 'ms';
+    if (rows.length) {
+      const axisMax = Math.max(4, Math.ceil(Math.max(...rows.flat()) / 4) * 4);
+      timingBars(field('chart'), ['Original draw', 'Early skipping'].map((label, index) => ({
+        label, series: index ? 'study-fused' : 'study-control',
+        timing: timingRange(rows.map(row => row[index])),
+      })), { axisMax, unit, digits: unit === 'slots' ? 1 : 2 });
+      field('change').textContent = `The median paired change with early skipping was ${pairedChange(rows)} ${unit}.`;
+    } else {
+      field('chart').replaceChildren();
+      field('change').textContent = 'Slice response uses requests completed in both runs.';
+    }
+  };
+  metric.addEventListener('change', update);
+  update();
+  field('context').textContent = `The first cutaway changed by ${pairedChange(pairs('startupMs'))} ms. Warmed replay time to step 72 changed by ${pairedChange(pairs('throughMs'))} ms.`;
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1904,6 +1936,7 @@ loadLinkedStudy('empty-space-reuse', showEmptySpaceReuse, 'Could not load the pa
 loadLinkedStudy('empty-space-stages', showEmptySpaceStages, 'Could not load the fixed-field timings.');
 loadLinkedStudy('empty-space-early', showEarlyEmptySpace, 'Could not load the early growth sweep.');
 loadLinkedStudy('empty-space-live', showEmptySpaceLive, 'Could not load the playback comparison.');
+loadLinkedStudy('empty-space-fixed', showEmptySpaceFixed, 'Could not load the startup and 120 Hz comparison.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

@@ -1,6 +1,12 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
+import {
+  emptySpaceFixedOrder,
+  emptySpaceFixedWorkload,
+  scoreEmptySpaceFixed,
+} from './crystal-web/empty-space-fixed.js';
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
+  chamberPlaybackRepeats,
   liveDispatchOrder,
   liveDispatchRepeats,
   liveDispatchSweepPlan,
@@ -16,12 +22,15 @@ const selections = options.filter((option) =>
 );
 const [selection] = selections;
 const sweep = options.includes('--sweep');
+const early = options.includes('--empty-space-120');
+const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (
-  !chrome || !adapter?.trim() || !liveDispatchRepeats.includes(repeat) ||
-  selections.length > 1 || options.length !== selections.length + Number(sweep)
+  !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
+  (sweep && early) || selections.length > 1 ||
+  options.length !== selections.length + Number(sweep) + Number(early)
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120]',
   );
 }
 
@@ -72,9 +81,10 @@ async function measure(workload, plan, order) {
     camera: { yaw, pitch, distance },
     cut_mode: cut,
     start_slice_percent: startSlice,
+    empty_space_until_step: cutoff,
   } = workload;
   const animation = () => new Promise(requestAnimationFrame);
-  const draw = (lab, steps, percent, tiled) =>
+  const draw = (lab, steps, percent, tiled, skipEmpty = false) =>
     lab.frame(
       steps,
       yaw,
@@ -93,6 +103,7 @@ async function measure(workload, plan, order) {
       true,
       false,
       tiled,
+      skipEmpty,
     );
   const reset = (lab) =>
     lab.reset(halite, rotation, 'mixed', 'chamber', calcite, fluorite);
@@ -104,7 +115,7 @@ async function measure(workload, plan, order) {
     }
   };
 
-  function record(lab, tiled) {
+  function record(lab, path) {
     const frames = [];
     const inputs = [];
     const tickPeriod = renderRate ? 1000 / renderRate : 0;
@@ -115,6 +126,7 @@ async function measure(workload, plan, order) {
     let pending = null;
     let slice = startSlice;
     let lastAdvance = -Infinity;
+    let fieldStep = startStep;
     let work;
     let raf;
     let timer;
@@ -163,8 +175,7 @@ async function measure(workload, plan, order) {
                 busy_ticks,
                 missed_ticks: scheduledTicks - render_ticks,
               }),
-            step: startStep +
-              frames.reduce((count, sample) => count + sample.steps, 0),
+            step: fieldStep,
           }), reject);
       }
 
@@ -176,7 +187,10 @@ async function measure(workload, plan, order) {
         const steps = now - lastAdvance >= interval ? batch : 0;
         if (!steps && pending === null) return;
         try {
-          if (!draw(lab, steps, slice, tiled)) return;
+          const skipEmpty = path === 'skip-early' &&
+            fieldStep + steps <= cutoff;
+          if (!draw(lab, steps, slice, path === 'tiled', skipEmpty)) return;
+          fieldStep += steps;
           const started_ms = at - startedAt;
           const submitted_ms = lab.frame_submitted_ms() - startedAt;
           const input = pending;
@@ -190,6 +204,7 @@ async function measure(workload, plan, order) {
               steps,
               input,
               ...(renderRate && { tick }),
+              ...(cutoff && { skip_empty_space: skipEmpty }),
             });
             work = undefined;
           });
@@ -239,7 +254,8 @@ async function measure(workload, plan, order) {
     await init();
     document.body.replaceChildren();
     document.body.style.margin = '0';
-    let tiled_preparation_ms;
+    let tiled_preparation_ms = cutoff ? 0 : undefined;
+    let empty_space_preparation_ms;
     for (const path of order) {
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -275,13 +291,24 @@ async function measure(workload, plan, order) {
         await lab.prepare_chamber_frame_tiling();
         tiled_preparation_ms = performance.now() - at;
       }
-      await advance(lab, startStep - warmup * batch);
+      if (path === 'skip-early') {
+        if (typeof lab.prepare_live_empty_space !== 'function') {
+          throw new Error(
+            'Build the current browser package for the early-skipping replay.',
+          );
+        }
+        const at = performance.now();
+        await lab.prepare_live_empty_space();
+        empty_space_preparation_ms = performance.now() - at;
+      }
+      await advance(lab, cutoff ? startStep : startStep - warmup * batch);
       for (let drawn = 0; drawn < warmup;) {
         await animation();
         if (!draw(lab, batch, startSlice, tiled)) continue;
         await lab.wait_for_frame();
         drawn++;
       }
+      if (cutoff) reset(lab);
       const start = await lab.chamber_calibration_state();
       let start_sha256;
       try {
@@ -289,7 +316,7 @@ async function measure(workload, plan, order) {
       } finally {
         start.free();
       }
-      const trace = await record(lab, tiled);
+      const trace = await record(lab, path);
       const final = await lab.chamber_calibration_state();
       captures.push({ path, start_sha256, ...trace, final });
       canvas.hidden = true;
@@ -318,7 +345,12 @@ async function measure(workload, plan, order) {
         reference.free();
       }
     }
-    return { adapterInfo, tiled_preparation_ms, measurements };
+    return {
+      adapterInfo,
+      tiled_preparation_ms,
+      measurements,
+      ...(cutoff && { empty_space_preparation_ms }),
+    };
   } finally {
     for (const { final } of captures) final.free();
     for (const { canvas, lab } of scenes) {
@@ -343,10 +375,17 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (errorText) {
     throw new Error('Start the local lab server first. ' + errorText);
   }
-  const conditions = sweep ? liveDispatchSweepPlan(repeat) : [{
-    workload: liveDispatchWorkload,
-    order: liveDispatchOrder(repeat),
-  }];
+  const conditions = early
+    ? [{
+      workload: emptySpaceFixedWorkload,
+      order: emptySpaceFixedOrder(repeat),
+    }]
+    : sweep
+    ? liveDispatchSweepPlan(repeat)
+    : [{
+      workload: liveDispatchWorkload,
+      order: liveDispatchOrder(repeat),
+    }];
   const cases = [];
   let actualAdapter;
   const inputs = JSON.stringify(playbackSlicePlan('burst'));
@@ -389,6 +428,22 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     repeat,
     ...(sweep ? { cases } : cases[0]),
   };
+  if (early) {
+    const { timings } = scoreEmptySpaceFixed(run);
+    for (
+      const [path, { throughMs, earlyUnfilledSlots, throughput }] of Object
+        .entries(timings)
+    ) {
+      console.error(
+        `${path} · step 72 in ${
+          throughMs.toFixed(1)
+        } ms · ${earlyUnfilledSlots} open or missed early slots · ${
+          throughput.toFixed(1)
+        } steps/s`,
+      );
+    }
+    return run;
+  }
   const summaries = sweep
     ? scoreLiveDispatchSweepRun(run)
     : { paced: scoreLiveDispatchRun(run) };

@@ -811,7 +811,31 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="empty-space-live-preparation" class="study-chart-note"></p>
             <p class="study-chart-note">Bars show session medians and ranges. The two slice p95 values use the same completed requests within each session.</p>
           </div>
+          <a class="study-link" href="#empty-space-fixed">Compare 120 Hz replay and first-cutaway startup <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./empty-space-live-data.json" download>Download the live traces and pixel checks <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="empty-space-fixed" aria-labelledby="empty-space-fixed-title">
+          <h4 id="empty-space-fixed-title">How much of the early savings reach playback?</h4>
+          <p>On integrated Radeon, a warmed replay offers 120 frame slots per second and skips through step 72. Separate fresh Chrome profiles time navigation through the first completed seed cutaway.</p>
+          <p id="empty-space-fixed-status" class="study-chart-note" role="status">Loading the 120 Hz and startup measurements…</p>
+          <div id="empty-space-fixed-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="empty-space-fixed-metric">Metric <select id="empty-space-fixed-metric">
+                <option value="startupMs">Time to first completed cutaway</option>
+                <option value="preparationMs">Extra pipeline preparation</option>
+                <option value="throughMs">Time to step 72 in the replay</option>
+                <option value="earlyFrameP95">Early growth-frame p95</option>
+                <option value="earlyUnfilledSlots">Unused slots through step 72</option>
+                <option value="throughput">Completed growth per second</option>
+                <option value="matchedSliceP95">Matched slice response p95</option>
+              </select></label>
+            </div>
+            <div id="empty-space-fixed-chart" role="group" aria-label="Paired startup and 120 Hz replay timings"></div>
+            <p id="empty-space-fixed-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="empty-space-fixed-context" class="study-chart-note"></p>
+            <p class="study-chart-note">Bars show medians from six paired repeats. Whiskers show their range. Startup ends at GPU completion of the first cutaway.</p>
+          </div>
+          <a class="study-link" href="./empty-space-fixed-data.json" download>Download the startup timings and replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>
