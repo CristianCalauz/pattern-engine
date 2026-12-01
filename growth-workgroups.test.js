@@ -88,6 +88,21 @@ Deno.test('split dispatch counts match the recorded native workgroups and load m
   }
 });
 
+Deno.test('reserving an X tile band moves sixteen layers into the direct slab on the same grid', () => {
+  const standard = splitGrowthDispatch(104);
+  const wider = splitGrowthDispatch(104, 1);
+  const [interior, z, y, x] = wider.regions;
+  if (
+    standard.interiorGroups.join() !== '6,26,26' || wider.interiorGroups.join() !== '5,26,26' ||
+    x.origin.join() !== '80,0,0' || x.size.join() !== '24,104,104' ||
+    y.voxels !== 0 || z.voxels !== 0 || interior.voxels + x.voxels !== 104 ** 3 ||
+    wider.boundaryGroups !== 2028 || wider.boundaryVoxels !== 259584 ||
+    wider.lanes !== standard.lanes || wider.loads !== 3655808 ||
+    splitGrowthSlice(wider.regions, 0, 79).regions[0].id !== 'interior' ||
+    splitGrowthSlice(wider.regions, 0, 80).regions[0].id !== 'x'
+  ) throw new Error('The fixed-grid X partitions must cover the same voxels with different slab widths.');
+});
+
 Deno.test('each axis projects the disjoint slabs in shader packing order', () => {
   for (const edge of [33, 63, 64, 65]) {
     const { regions } = splitGrowthDispatch(edge);

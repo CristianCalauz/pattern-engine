@@ -40,8 +40,9 @@ export function growthDispatch(grid) {
   };
 }
 
-export function splitGrowthDispatch(grid) {
+export function splitGrowthDispatch(grid, reservedXTiles = 0) {
   const interiorGroups = tiledShape.map((span) => Math.floor(grid / span));
+  interiorGroups[0] -= reservedXTiles;
   const [x, y, z] = interiorGroups.map((count, axis) =>
     count * tiledShape[axis]
   );

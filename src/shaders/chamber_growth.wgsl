@@ -25,6 +25,7 @@ const INLINE_STATE = 6u;
 override CHAMBER_VARIANT = 0u;
 
 fn edge() -> u32 { return model.halite.grid.x; }
+fn reserved_x_tiles() -> u32 { return 0u; }
 
 fn pair_indices(i: u32) -> vec3u {
     if (CHAMBER_VARIANT == SPECIES_PLANES) {

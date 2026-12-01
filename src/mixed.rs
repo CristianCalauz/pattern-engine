@@ -89,6 +89,11 @@ impl MixedModel {
         self.halite.size()
     }
 
+    pub(crate) fn with_reserved_x_tiles(mut self, count: u32) -> Self {
+        self.halite = self.halite.with_reserved_x_tiles(count);
+        self
+    }
+
     pub fn seed(self, [halite, second]: [f32; 2]) -> Result<Vec<MixedCell>, String> {
         let edge = self.size() as f32;
         let offset = (edge * 0.17).round();

@@ -773,9 +773,14 @@ impl Lab {
             .ok_or_else(|| js("Calibrate the chamber to prepare the split boundary pipeline."))?;
         let partition = gpu::ChamberPartition::new(self.chamber.field.size);
         submit_playback_steps(&self.gpu, steps, |encoder| {
-            self.chamber
-                .field
-                .encode_chamber_partition(encoder, tiled, boundary, partition, steps, None);
+            self.chamber.field.encode_chamber_partition(
+                encoder,
+                [tiled, boundary],
+                partition,
+                None,
+                steps,
+                None,
+            );
         })
     }
 
@@ -1637,6 +1642,7 @@ impl Lab {
     pub async fn benchmark_halite_beryl_split(
         &mut self,
         size: u32,
+        compare_x_slab: Option<bool>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let started = web_time::Instant::now();
         self.gpu.finish().await.map_err(js)?;
@@ -1656,10 +1662,14 @@ impl Lab {
             .mixed_boundary
             .as_ref()
             .expect("validated boundary pipeline");
-        let report =
-            benchmark::measure_mixed_boundary_field(&self.gpu, [direct, tiled, boundary], size)
-                .await
-                .map_err(js)?;
+        let report = benchmark::measure_mixed_boundary_field(
+            &self.gpu,
+            [direct, tiled, boundary],
+            size,
+            compare_x_slab.unwrap_or(false),
+        )
+        .await
+        .map_err(js)?;
         Ok(WasmChamberSplitBenchmark::from_report(
             report,
             benchmark::TUNING_SAMPLES,
@@ -2361,6 +2371,7 @@ pub struct WasmChamberSplitBenchmark {
     interior_groups: [u32; 3],
     boundary_workgroup: String,
     measurements: js_sys::Array,
+    wider_x: Option<WasmWiderXBoundary>,
     fixture: Option<benchmark::BoundaryFixtureFields>,
     confirmation: Option<benchmark::BoundaryConfirmation>,
 }
@@ -2408,6 +2419,10 @@ impl WasmChamberSplitBenchmark {
         self.measurements.clone()
     }
 
+    pub fn take_wider_x(&mut self) -> Option<WasmWiderXBoundary> {
+        self.wider_x.take()
+    }
+
     pub fn confirmation_wall_ms(&self) -> Option<f64> {
         self.confirmation
             .as_ref()
@@ -2449,9 +2464,38 @@ impl WasmChamberSplitBenchmark {
             interior_groups: report.interior_groups,
             boundary_workgroup: report.boundary_workgroup,
             measurements: benchmark_measurements(report.comparisons),
+            wider_x: report.wider_x.map(|report| WasmWiderXBoundary {
+                interior_groups: report.interior_groups,
+                boundary_groups: report.boundary_groups,
+                boundary_voxels: report.boundary_voxels,
+                split_to_tiled_error: report.split_to_tiled_error,
+                split_matches_tiled: report.split_matches_tiled,
+                sample: report.measurement.into(),
+            }),
             fixture: report.fixture,
             confirmation: report.confirmation,
         }
+    }
+}
+
+#[wasm_bindgen]
+pub struct WasmWiderXBoundary {
+    interior_groups: [u32; 3],
+    pub boundary_groups: u32,
+    pub boundary_voxels: u32,
+    pub split_to_tiled_error: f32,
+    pub split_matches_tiled: bool,
+    sample: WasmMeasurement,
+}
+
+#[wasm_bindgen]
+impl WasmWiderXBoundary {
+    pub fn interior_groups(&self) -> Vec<u32> {
+        self.interior_groups.to_vec()
+    }
+
+    pub fn timing(&self) -> WasmMeasurement {
+        self.sample
     }
 }
 

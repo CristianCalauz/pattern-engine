@@ -284,6 +284,8 @@ The split case study and voxel-slice explorer now cover 96³ and 97³. Visitors 
 
 The 100³ and 104³ runs measure an X slab four and eight voxels wide on both adapters in Vulkan and Chrome. The measured timings, exploded view, and cross-sections are now in the case study and explorer. [X-slab benchmark](development-log.md#measuring-the-x-slab-at-100-and-104-voxels-per-axis)
 
-Next, hold the 104³ field fixed and move one 16-voxel tile band from the tiled interior into the direct X slab. Compare the standard eight-layer slab with the 24-layer slab, using the same starting voxels and timing scopes. Check both partitions for complete coverage and byte equality.
+The fixed-field control moves one 16-voxel band into the direct X slab on the same 104³ field. It measures the eight- and 24-layer partitions with the same pipelines and compares both outputs against full tiling byte for byte. [Fixed-field comparison](development-log.md#moving-the-x-partition-on-a-fixed-field)
+
+Next, add the fixed-field results to the case study alongside the 100³ and 104³ sweep. Show both partitions of the 104³ field and let visitors inspect the split at X = 80 and X = 96 in the voxel-slice explorer.
 
 Deployment is deferred during local development.

@@ -2990,3 +2990,31 @@ Every repeat at both grids kept the direction of its adapter and runtime's 97³ 
 All 32 split fields matched full tiling byte for byte. Across the 96 timing rows, the largest difference from Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 6.189 × 10⁻⁹. The case study and voxel-slice explorer show both X-slab widths and preserve the grid when moving between views. [104³ timings and geometry](http://127.0.0.1:8080/paired-profile-study.html?split-grid=104#halite-beryl-split)
 
 Chrome verified the two drawn regions, keyboard selection, and timing table layout at 320, 768, and 1365 pixels. The portfolio walkthrough checked the 104³ X slice, the archive download, all 85 archive links, and the live WebGPU replays and sweep. All 141 Deno tests passed.
+
+### Moving the X partition on a fixed field
+
+Both partitions use the same 104³ halite–beryl chamber. The standard split tiles X = 0–95. Reserving one 16-voxel tile band moves the split to X = 80. Along Y and Z, the tiled extent still covers the full grid. The two paths use the same compiled tiled and boundary pipelines. A second set of bind groups for the same field buffers supplies an immutable uniform with the reserved-band count. Both dispatches read the previous field and the buffers swap after they finish.
+
+| Partition | Direct X layers | Tiled groups | Direct groups | Direct voxels | Modeled loads per step |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 8 | 4,056 | 676 | 86,528 | 2,812,160 |
+| Wider X | 24 | 3,380 | 2,028 | 259,584 | 3,655,808 |
+
+The wider split assigns 173,056 more voxels to direct reads. It uses 30.00% more modeled loads before caching and launches 676 more workgroups. Both partitions launch 1,124,864 lanes in two dispatches per step.
+
+One scalar step-96 field is restored before every sample. The benchmark rotates whole-grid direct, full tiling, the eight-layer split, and the 24-layer split through one warm-up and eleven timed rounds of 24 steps. Timing covers the GPU pass and wall clock separately. Each adapter and runtime ran four repeats, with the order of the four conditions balanced. Both partitions fill a destination initialized with NaNs in a one-step coverage check and compare their 24-step outputs with the Rust reference and full tiling. [Fixed-field benchmark reports](../crystal-web/halite-beryl-fixed-x-slab-data.json)
+
+GPU times in the table are medians of the four repeat medians, in milliseconds per 24 steps. The percentage columns take the median of the 24-layer split's change relative to the eight-layer split within each repeat.
+
+| Adapter and runtime | Direct GPU | Full tiled GPU | 8-layer split GPU | 24-layer split GPU | Paired GPU change | Paired wall change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Radeon Vulkan | 103.940 | 435.666 | 400.394 | 349.173 | −12.41% | −12.15% |
+| Radeon Chrome | 94.658 | 89.374 | 90.731 | 87.167 | −3.77% | −4.52% |
+| RTX 5070 Ti Vulkan | 0.7209 | 0.7981 | 0.8576 | 0.8390 | −2.16% | −11.74% |
+| RTX 5070 Ti Chrome | 0.6591 | 0.8311 | 0.8091 | 0.7855 | −2.87% | −3.13% |
+
+The wider split used less GPU time in every repeat. Radeon Vulkan's sample ranges were disjoint for both timing scopes in all four repeats. The other conditions had overlapping sample ranges in every repeat. On Radeon Chrome, the 24-layer partition also had a lower GPU median than full tiling. Whole-grid direct reads led on both Vulkan adapters and on GeForce Chrome.
+
+All 32 split outputs matched full tiling byte for byte. Among the 64 timing rows, the maximum absolute difference from the Rust reference was 3.576 × 10⁻⁷ and the largest relative inventory drift was 5.991 × 10⁻⁹. The archive records each repeat's sample ranges and the native and Wasm build fingerprints.
+
+The original halite–beryl and three-mineral split modes passed their Vulkan and Chrome regressions. The local server returned the new archive byte for byte. All 21 Rust tests, 142 Deno tests, and the live portfolio walkthrough passed.

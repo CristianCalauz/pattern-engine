@@ -21,6 +21,7 @@ const FACE_RATIO = 2u;
 override MIXED_TRANSPORT = ORIGINAL;
 
 fn edge() -> u32 { return model.halite.grid.x; }
+fn reserved_x_tiles() -> u32 { return model.halite.grid.z; }
 
 fn read_cell(i: u32) -> Cell { return source[i]; }
 

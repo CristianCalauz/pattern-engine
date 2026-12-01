@@ -109,7 +109,7 @@ pub struct Cell {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Model {
-    // Grid edge, material index, and padding for the WGSL uniform.
+    // Grid edge, material index, reserved X tile bands, and uniform padding.
     grid: [u32; 4],
     // Diffusion, equilibrium, attachment and orientation sensitivity.
     kinetics: [f32; 4],
@@ -156,6 +156,11 @@ impl Model {
 
     pub fn size(self) -> u32 {
         self.grid[0]
+    }
+
+    pub(crate) fn with_reserved_x_tiles(mut self, count: u32) -> Self {
+        self.grid[2] = count;
+        self
     }
 
     pub fn cell_count(self) -> usize {

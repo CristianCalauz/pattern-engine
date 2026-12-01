@@ -6,7 +6,8 @@ override INTERIOR_TILE_Z: u32;
 fn direct_boundary(@builtin(global_invocation_id) id: vec3u) {
     let n = edge();
     let shape = vec3u(INTERIOR_TILE_X, INTERIOR_TILE_Y, INTERIOR_TILE_Z);
-    let inside = (vec3u(n) / shape) * shape;
+    let tiled_groups = vec3u(n) / shape;
+    let inside = (tiled_groups - vec3u(reserved_x_tiles(), 0u, 0u)) * shape;
     let outside = vec3u(n) - inside;
 
     // Pack the three disjoint slabs, starting with the complete Z slices.

@@ -12,6 +12,7 @@ use crate::model::{
 pub const STEPS: u32 = 24;
 pub const SAMPLES: usize = 5;
 pub const GROWN_STEPS: u32 = 96;
+pub const X_SLAB_EDGE: u32 = 104;
 pub const FIELD_TOLERANCE: f32 = 2e-4;
 pub const MASS_TOLERANCE: f64 = 2e-6;
 
@@ -379,11 +380,21 @@ pub struct BoundaryBenchmark {
     pub comparisons: [Measurement; 3],
     pub split_to_tiled_error: f32,
     pub split_matches_tiled: bool,
+    pub wider_x: Option<WiderXBoundary>,
     pub timings: BoundaryTimings,
     #[cfg(target_arch = "wasm32")]
     pub(crate) fixture: Option<BoundaryFixtureFields>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) confirmation: Option<BoundaryConfirmation>,
+}
+
+pub struct WiderXBoundary {
+    pub interior_groups: [u32; 3],
+    pub boundary_groups: u32,
+    pub boundary_voxels: u32,
+    pub split_to_tiled_error: f32,
+    pub split_matches_tiled: bool,
+    pub measurement: Measurement,
 }
 
 pub(crate) enum BoundaryPreparation {
@@ -444,16 +455,29 @@ pub async fn measure_mixed_boundary(
     let kernels = [&direct, &tiled, &boundary];
     let mut reports = Vec::with_capacity(grids.len());
     for &size in grids {
-        reports.push(measure_mixed_boundary_field(gpu, kernels, size).await?);
+        reports.push(measure_mixed_boundary_field(gpu, kernels, size, false).await?);
     }
     Ok(reports)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn measure_mixed_x_slab(gpu: &Gpu) -> Result<BoundaryBenchmark, String> {
+    let [direct, tiled] = gpu.mixed_kernels().await?;
+    let boundary = gpu.mixed_boundary_kernel().await?;
+    measure_mixed_boundary_field(gpu, [&direct, &tiled, &boundary], X_SLAB_EDGE, true).await
 }
 
 pub(crate) async fn measure_mixed_boundary_field(
     gpu: &Gpu,
     kernels: [&ComputeKernel; 3],
     size: u32,
+    compare_x_slab: bool,
 ) -> Result<BoundaryBenchmark, String> {
+    if compare_x_slab && size != X_SLAB_EDGE {
+        return Err(format!(
+            "The fixed X-slab benchmark uses the {X_SLAB_EDGE}³ field."
+        ));
+    }
     let started = Instant::now();
     let model = MixedModel::for_pair(size, DEFAULT_TURN, MixedPair::HaliteBeryl)?;
     let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
@@ -471,33 +495,49 @@ pub(crate) async fn measure_mixed_boundary_field(
     let reference_ready = Instant::now();
 
     let partition = ChamberPartition::new(size);
-    let dispatches = GrowthDispatch::boundary_paths(size, kernels, partition);
     let mut field = Field::from_model::<MixedCell>(gpu, size, &model);
-    scratch.fill(bytemuck::cast([f32::NAN; 4]));
-    let covered = check_split_coverage(
-        gpu,
-        &mut field,
-        SampleSource::Host(&initial),
-        &dispatches[2],
-        &scratch,
-    )
-    .await?;
+    let mut dispatches = Vec::from(GrowthDispatch::boundary_paths(size, kernels, partition));
+    let wider_partition = compare_x_slab.then(|| ChamberPartition::with_reserved_x_tiles(size, 1));
+    let wider_groups = wider_partition
+        .map(|_| field.growth_groups_with_model(gpu, &model.with_reserved_x_tiles(1)));
+    if let Some(wider) = wider_partition {
+        dispatches.push(GrowthDispatch::ChamberPartition {
+            tiled: kernels[1],
+            boundary: kernels[2],
+            partition: wider,
+            groups: wider_groups.as_ref(),
+        });
+    }
     let mut one_step = initial.clone();
     model.advance(&mut one_step, &mut scratch, 1);
-    let (coverage_error, _) = validate_mixed(totals, &one_step, &covered)
-        .map_err(|error| format!("{size}³ boundary coverage failed: {error}"))?;
-    if coverage_error > FIELD_TOLERANCE {
-        return Err(format!(
-            "{size}³ boundary coverage disagrees with Rust by {coverage_error:.3e}."
-        ));
+    scratch.fill(bytemuck::cast([f32::NAN; 4]));
+    for dispatch in &dispatches[2..] {
+        let covered = check_split_coverage(
+            gpu,
+            &mut field,
+            SampleSource::Host(&initial),
+            dispatch,
+            &scratch,
+        )
+        .await?;
+        let (coverage_error, _) = validate_mixed(totals, &one_step, &covered)
+            .map_err(|error| format!("{size}³ boundary coverage failed: {error}"))?;
+        if coverage_error > FIELD_TOLERANCE {
+            return Err(format!(
+                "{size}³ boundary coverage disagrees with Rust by {coverage_error:.3e}."
+            ));
+        }
     }
-    drop((covered, one_step, scratch));
+    drop((one_step, scratch));
     let coverage_checked = Instant::now();
 
     let mut tiled_field = Vec::new();
-    let mut split_to_tiled_error = 0.0;
-    let mut split_matches_tiled = false;
-    let timings = measure_dispatches(
+    let mut split_checks = [(0.0, false); 2];
+    let DispatchMeasurements {
+        mut measurements,
+        sampling,
+        validation,
+    } = measure_dispatches(
         gpu,
         &mut field,
         |_| SampleSource::Host(&initial),
@@ -512,38 +552,55 @@ pub(crate) async fn measure_mixed_boundary_field(
             }
             if index == 1 {
                 tiled_field.extend_from_slice(output);
-            } else if index == 2 {
-                split_to_tiled_error = mixed::max_difference(&tiled_field, output);
-                split_matches_tiled = compare_split_output(
-                    size,
-                    partition,
-                    &tiled_field,
-                    output,
-                    split_to_tiled_error,
-                )?;
+            } else if index >= 2 {
+                let partition = if index == 2 {
+                    partition
+                } else {
+                    wider_partition.expect("extra split uses the wider partition")
+                };
+                let error = mixed::max_difference(&tiled_field, output);
+                let matches = compare_split_output(size, partition, &tiled_field, output, error)?;
+                if compare_x_slab && !matches {
+                    return Err(format!(
+                        "Fixed X-slab path {index} differs from full tiling."
+                    ));
+                }
+                split_checks[index - 2] = (error, matches);
             }
             Ok((error, drift))
         },
     )
     .await?;
 
+    let [
+        (split_to_tiled_error, split_matches_tiled),
+        (wide_error, wide_matches),
+    ] = split_checks;
+    let wider_x = wider_partition.map(|wider| WiderXBoundary {
+        interior_groups: wider.interior_groups,
+        boundary_groups: wider.boundary_groups(),
+        boundary_voxels: wider.boundary_voxels,
+        split_to_tiled_error: wide_error,
+        split_matches_tiled: wide_matches,
+        measurement: measurements
+            .pop()
+            .expect("one measurement for the wider split"),
+    });
     Ok(BoundaryBenchmark {
         interior_groups: partition.interior_groups,
         boundary_groups: partition.boundary_groups(),
         boundary_voxels: partition.boundary_voxels,
         boundary_workgroup: kernels[2].workgroup_label(),
-        comparisons: timings
-            .measurements
-            .try_into()
-            .expect("one measurement per path"),
+        comparisons: measurements.try_into().expect("one measurement per path"),
         split_to_tiled_error,
         split_matches_tiled,
+        wider_x,
         timings: BoundaryTimings {
             field_preparation: field_prepared - started,
             scalar_reference: reference_ready - field_prepared,
             coverage: coverage_checked - reference_ready,
-            sampling: timings.sampling,
-            validation: timings.validation,
+            sampling,
+            validation,
         },
         #[cfg(target_arch = "wasm32")]
         fixture: None,
@@ -745,6 +802,7 @@ pub(crate) async fn measure_boundary_field(
         None
     };
     Ok(BoundaryBenchmark {
+        wider_x: None,
         interior_groups: partition.interior_groups,
         boundary_groups: partition.boundary_groups(),
         boundary_voxels: partition.boundary_voxels,
@@ -1019,6 +1077,7 @@ enum GrowthDispatch<'a> {
         tiled: &'a ComputeKernel,
         boundary: &'a ComputeKernel,
         partition: ChamberPartition,
+        groups: Option<&'a [wgpu::BindGroup; 2]>,
     },
 }
 
@@ -1041,6 +1100,7 @@ impl<'a> GrowthDispatch<'a> {
                 tiled,
                 boundary,
                 partition,
+                groups: None,
             },
         ]
     }
@@ -1068,8 +1128,15 @@ impl<'a> GrowthDispatch<'a> {
                 tiled,
                 boundary,
                 partition,
-            } => field
-                .encode_chamber_partition(encoder, tiled, boundary, partition, steps, timestamps),
+                groups,
+            } => field.encode_chamber_partition(
+                encoder,
+                [tiled, boundary],
+                partition,
+                groups,
+                steps,
+                timestamps,
+            ),
         }
     }
 }

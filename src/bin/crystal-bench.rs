@@ -21,6 +21,7 @@ async fn run() -> Result<(), String> {
             model::MIN_SIZE,
             model::MAX_SIZE
         );
+        println!("       crystal-bench --halite-beryl --fixed-x-slab (104³)");
         return Ok(());
     }
     let mixed_pair = match arguments.first().map(String::as_str) {
@@ -47,6 +48,7 @@ async fn run() -> Result<(), String> {
         return Err("Beryl uses a single seed.".into());
     }
     let halite_beryl = mixed_pair == Some(mixed::MixedPair::HaliteBeryl);
+    let fixed_x_slab = halite_beryl && args == ["--fixed-x-slab"];
     let dispatch_padding = (three || halite_beryl) && args == ["--dispatch-padding"];
     let direct_boundary =
         (three || halite_beryl) && args.first().is_some_and(|arg| arg == "--direct-boundary");
@@ -74,6 +76,7 @@ async fn run() -> Result<(), String> {
             || fused
             || profile
             || dispatch_padding
+            || fixed_x_slab
             || direct_boundary
             || mixed_boundary
             || direct_startup,
@@ -153,6 +156,14 @@ async fn run() -> Result<(), String> {
     }
     if mixed_boundary {
         return run_mixed_boundary(&gpu, &grids).await;
+    }
+    if fixed_x_slab {
+        let report = benchmark::measure_mixed_x_slab(&gpu).await?;
+        return print_boundary_reports(
+            &[benchmark::X_SLAB_EDGE],
+            &[report],
+            &mixed::DEFAULT_LEVELS,
+        );
     }
     if direct_boundary {
         let reports = benchmark::measure_mixed_boundary(&gpu, &grids).await?;
@@ -883,23 +894,40 @@ fn print_boundary_reports(
             "Path | Wall ms [min, max] | GPU pass ms [min, max] | CPU error | Inventory drift"
         );
         for (sample, name) in report.comparisons.iter().zip(["Direct", "Tiled", "Split"]) {
-            let Some((median, (min, max))) = sample.gpu_ms.zip(sample.gpu_span_ms) else {
-                return Err("The direct boundary benchmark requires GPU pass timestamps.".into());
-            };
-            println!(
-                "{name} | {:.6} [{:.6}, {:.6}] | {median:.6} [{min:.6}, {max:.6}] | {:.3e} | {:.3e}",
-                sample.median_ms,
-                sample.span_ms.0,
-                sample.span_ms.1,
-                sample.max_error,
-                sample.mass_drift,
-            );
+            print_boundary_measurement(name, sample)?;
         }
         println!(
             "Coverage, CPU and inventory validation passed | split vs tiled error {:.3e} | byte match {}",
             report.split_to_tiled_error, report.split_matches_tiled,
         );
+        if let Some(wider) = &report.wider_x {
+            let [x, y, z] = wider.interior_groups;
+            println!(
+                "{grid}³ wider X | interior {x}×{y}×{z} groups | boundary {} voxels | {} groups at {}",
+                wider.boundary_voxels, wider.boundary_groups, report.boundary_workgroup,
+            );
+            print_boundary_measurement("Wider split", &wider.measurement)?;
+            println!(
+                "Coverage, CPU and inventory validation passed | split vs tiled error {:.3e} | byte match {}",
+                wider.split_to_tiled_error, wider.split_matches_tiled,
+            );
+        }
     }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn print_boundary_measurement(
+    name: &str,
+    sample: &pattern_engine::benchmark::Measurement,
+) -> Result<(), String> {
+    let Some((median, (min, max))) = sample.gpu_ms.zip(sample.gpu_span_ms) else {
+        return Err("The direct boundary benchmark requires GPU pass timestamps.".into());
+    };
+    println!(
+        "{name} | {:.6} [{:.6}, {:.6}] | {median:.6} [{min:.6}, {max:.6}] | {:.3e} | {:.3e}",
+        sample.median_ms, sample.span_ms.0, sample.span_ms.1, sample.max_error, sample.mass_drift,
+    );
     Ok(())
 }
 

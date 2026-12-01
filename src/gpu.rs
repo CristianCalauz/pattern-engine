@@ -1111,7 +1111,12 @@ pub(crate) struct ChamberPartition {
 
 impl ChamberPartition {
     pub(crate) fn new(edge: u32) -> Self {
-        let interior_groups = TILED_WORKGROUP.map(|span| edge / span);
+        Self::with_reserved_x_tiles(edge, 0)
+    }
+
+    pub(crate) fn with_reserved_x_tiles(edge: u32, count: u32) -> Self {
+        let mut interior_groups = TILED_WORKGROUP.map(|span| edge / span);
+        interior_groups[0] -= count;
         let [x, y, z] = TILED_WORKGROUP;
         let interior_voxels = interior_groups.iter().product::<u32>() * x * y * z;
         Self {
@@ -1148,17 +1153,7 @@ impl Field {
             contents: bytemuck::bytes_of(model),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
-        let groups = std::array::from_fn(|i| {
-            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Growth buffer swap"),
-                layout: &gpu.layout,
-                entries: &[
-                    entry(0, &uniform),
-                    entry(1, &buffers[i]),
-                    entry(2, &buffers[1 - i]),
-                ],
-            })
-        });
+        let groups = Self::growth_groups(gpu, &uniform, &buffers);
         Self {
             buffers,
             index: 0,
@@ -1168,6 +1163,38 @@ impl Field {
             model: uniform,
             bytes,
         }
+    }
+
+    fn growth_groups(
+        gpu: &Gpu,
+        uniform: &wgpu::Buffer,
+        buffers: &[wgpu::Buffer; 2],
+    ) -> [wgpu::BindGroup; 2] {
+        std::array::from_fn(|i| {
+            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("Growth buffer swap"),
+                layout: &gpu.layout,
+                entries: &[
+                    entry(0, uniform),
+                    entry(1, &buffers[i]),
+                    entry(2, &buffers[1 - i]),
+                ],
+            })
+        })
+    }
+
+    pub(crate) fn growth_groups_with_model(
+        &self,
+        gpu: &Gpu,
+        model: &impl bytemuck::Pod,
+    ) -> [wgpu::BindGroup; 2] {
+        assert_eq!(self.model.size(), size_of_val(model) as u64);
+        let uniform = gpu.device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("Alternate growth parameters"),
+            contents: bytemuck::bytes_of(model),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        Self::growth_groups(gpu, &uniform, &self.buffers)
     }
 
     pub fn reset(&mut self, gpu: &Gpu, model: Model, initial: &[Cell]) {
@@ -1245,9 +1272,9 @@ impl Field {
     pub(crate) fn encode_chamber_partition(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
-        tiled: &ComputeKernel,
-        boundary: &ComputeKernel,
+        [tiled, boundary]: [&ComputeKernel; 2],
         partition: ChamberPartition,
+        groups: Option<&[wgpu::BindGroup; 2]>,
         steps: u32,
         timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
     ) {
@@ -1260,13 +1287,14 @@ impl Field {
             self.encode(encoder, tiled, steps, timestamps);
             return;
         }
+        let groups = groups.unwrap_or(&self.groups);
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("Grow chamber interior and boundary"),
             timestamp_writes: timestamps,
         });
         for _ in 0..steps {
             // Both dispatches read the previous field and write disjoint regions.
-            pass.set_bind_group(0, &self.groups[self.index], &[]);
+            pass.set_bind_group(0, &groups[self.index], &[]);
             if x != 0 && y != 0 && z != 0 {
                 pass.set_pipeline(&tiled.pipeline);
                 pass.dispatch_workgroups(x, y, z);
