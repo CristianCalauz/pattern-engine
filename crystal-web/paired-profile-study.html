@@ -179,7 +179,59 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
             <tbody id="halite-beryl-browser-padding-rows"></tbody>
           </table>
           <p class="study-chart-note study-beryl-footnote">GPU time in milliseconds per 24 steps. The timing columns show separate medians. The change is calculated within each repeat before taking its median. All 12 padded Chrome runs matched their normal fields byte for byte.</p>
-          <a class="study-link study-readback-download" href="./halite-beryl-browser-padding-data.json" download>Download six fixed-field reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="#halite-beryl-split">Compare split dispatch on the actual grids <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./halite-beryl-browser-padding-data.json" download>Download six fixed-field reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+      </section>
+      <section class="study-growth-boundary" id="halite-beryl-split" aria-labelledby="halite-beryl-split-title">
+        <div class="study-section-heading">
+          <h3 id="halite-beryl-split-title">Split dispatch on the actual grid</h3>
+          <p>Tiled workgroups update the aligned interior. One direct dispatch updates the remaining voxels in three slabs. Both read from the same source field.</p>
+        </div>
+        <div class="study-chart-controls" id="halite-beryl-split-grid-control" hidden>
+          <label for="halite-beryl-split-grid">Grid
+            <select id="halite-beryl-split-grid" aria-controls="halite-beryl-split-diagram halite-beryl-split-table">
+              <option value="63">63³</option><option value="64">64³</option><option value="65" selected>65³</option>
+            </select>
+          </label>
+        </div>
+        <div class="study-charts">
+          <figure class="study-chart study-split-geometry">
+            <figcaption>
+              <h4>Interior and boundary slabs</h4>
+              <p id="halite-beryl-split-groups"></p>
+            </figcaption>
+            <canvas id="halite-beryl-split-diagram" width="720" height="442" role="img" aria-label="Exploded view of the aligned interior and direct boundary slabs"></canvas>
+            <div class="study-split-regions" aria-label="Highlight a region" role="group">
+              <button type="button" data-region="interior" aria-pressed="false">Tiled interior <small></small></button>
+              <button type="button" data-region="z" aria-pressed="false">Z slab <small></small></button>
+              <button type="button" data-region="y" aria-pressed="false">Y slab <small></small></button>
+              <button type="button" data-region="x" aria-pressed="false">X slab <small></small></button>
+            </div>
+            <p class="study-chart-note study-split-region-detail" id="halite-beryl-split-region" role="status"></p>
+            <a class="study-link" id="halite-beryl-split-explorer" href="./?workgroups=split&amp;workgroup-grid=65#workgroups">Inspect the voxel slices <span aria-hidden="true">↗</span></a>
+          </figure>
+          <article class="study-chart study-split-results" aria-labelledby="halite-beryl-split-results-title">
+            <h4 id="halite-beryl-split-results-title">Direct, tiled, and split timings</h4>
+            <div class="study-chart-controls" id="halite-beryl-split-timing-controls" hidden>
+              <label for="halite-beryl-split-adapter">Adapter
+                <select id="halite-beryl-split-adapter" aria-controls="halite-beryl-split-table"></select>
+              </label>
+              <label for="halite-beryl-split-metric">Timing
+                <select id="halite-beryl-split-metric" aria-controls="halite-beryl-split-table"><option value="gpu">GPU pass</option><option value="wall">Wall clock</option></select>
+              </label>
+            </div>
+            <p class="study-chart-note" id="halite-beryl-split-status" role="status">Loading validated split timings…</p>
+            <table class="study-table study-beryl-times study-split-times" id="halite-beryl-split-table" hidden>
+              <caption class="sr-only">Median time in milliseconds for 24 steps using each dispatch path</caption>
+              <thead><tr><th scope="col">Dispatch</th><th scope="col">Vulkan</th><th scope="col">Chrome</th></tr></thead>
+              <tbody id="halite-beryl-split-rows"></tbody>
+            </table>
+            <p class="study-chart-note study-beryl-footnote">Times are medians of three repeats in milliseconds per 24 steps from step 96. Bold marks the fastest path in each runtime. All 36 split fields matched full tiling byte for byte.</p>
+            <a class="study-link study-readback-download" href="./halite-beryl-split-data.json" download>Download 12 split reports <span aria-hidden="true">↓</span></a>
+          </article>
         </div>
       </section>
     </section>

@@ -2915,3 +2915,11 @@ Radeon Vulkan’s split GPU time fell 21.92–23.09% across the three 65³ repea
 All 36 recorded split fields matched full tiling byte for byte. Across the 108 timing rows, the maximum absolute CPU–GPU field error was 4.172 × 10⁻⁷ and the largest relative inventory drift was 4.931 × 10⁻⁹.
 
 The native smoke checks also passed at 12³, 66³, and 68³. The 12³ field uses only the direct boundary dispatch. The original three-mineral split passed on native Vulkan and in Chrome, and the live walkthrough passed with the rebuilt Wasm package. The server returned the 12-run split archive byte for byte. All 21 Rust tests and 137 Deno tests passed.
+
+### Showing the split partition and measured trade-offs
+
+The case study links the fixed-field control to the split benchmark on the actual grids. One grid selector redraws the exploded interior and slabs and selects the corresponding measurements. Region buttons expose voxel counts and coordinate bounds. At 64³, the figure shows the aligned tiled box and the timing table identifies the shared dispatch. The voxel-slice explorer opens at the same selected grid. [Split comparison](../crystal-web/paired-profile-study.html#halite-beryl-split)
+
+The timing table switches between Radeon and GeForce and between GPU pass and wall-clock time. It marks the fastest path in each runtime and derives the split change from paired repeats. The archive reader requires the expected grid order, partition geometry, validated coverage, and byte equality across all 36 split fields. The diagram uses the same partition calculations as the workgroup explorer.
+
+Chrome verified the drawn regions, keyboard selection, and table layout at 320, 768, and 1365 pixels. The diagram stayed interactive with the timing archive blocked. The walkthrough downloaded the split reports byte for byte, checked all 83 archive links, opened the matching voxel slices, and passed the live replays and sweep. All 139 Deno tests passed.

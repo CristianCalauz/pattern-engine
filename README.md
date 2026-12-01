@@ -76,7 +76,7 @@ The browser comparison matches the shipped direct and tiled kernels on the same 
 
 The fixed-field Chrome control keeps the field at 64³, launches the group counts for 65³, and checks each padded result against the normal dispatch byte for byte. The case study compares its paired changes with Radeon Vulkan and Direct3D 12. [Fixed-field comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-browser-padding)
 
-The split benchmark grows the actual 63³, 64³, and 65³ fields from step 96. It compares direct reads, full tiling, and a tiled interior with direct reads on three disjoint boundary slabs. Each path is checked against Rust, and the split field is also compared byte for byte with full tiling. Pass grid edges after the flag to change the default sweep. [Split results](docs/development-log.md#splitting-the-boundary-for-halite-and-beryl) · [Recorded runs](crystal-web/halite-beryl-split-data.json)
+The split benchmark grows the actual 63³, 64³, and 65³ fields from step 96. It compares direct reads, full tiling, and a tiled interior with direct reads on three disjoint boundary slabs. Each path is checked against Rust, and the split field is also compared byte for byte with full tiling. The case study pairs an exploded view of the partition with GPU pass and wall-clock timings on both adapters. Pass grid edges after the flag to change the default sweep. [Interactive split comparison](http://127.0.0.1:8080/paired-profile-study.html#halite-beryl-split) · [Recorded runs](crystal-web/halite-beryl-split-data.json)
 
 ```sh
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --direct-boundary

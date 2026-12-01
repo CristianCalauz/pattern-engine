@@ -1,5 +1,6 @@
 import {
   summarizeHaliteBerylBrowser, summarizeHaliteBerylBrowserPadding, summarizeHaliteBerylPerformance,
+  summarizeHaliteBerylSplit,
 } from './crystal-web/halite-beryl-study.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -10,6 +11,9 @@ const browserArchive = JSON.parse(await Deno.readTextFile(
 ));
 const paddingArchive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-browser-padding-data.json', import.meta.url),
+));
+const splitArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-split-data.json', import.meta.url),
 ));
 
 Deno.test('halite–beryl compares changed grids and paired dispatches separately by backend', () => {
@@ -100,5 +104,34 @@ Deno.test('halite–beryl padding rejects altered coverage and missing byte comp
       continue;
     }
     throw new Error('An unmatched browser padding report was accepted.');
+  }
+});
+
+Deno.test('halite–beryl split charts preserve paired changes and separate timing scopes', () => {
+  const devices = summarizeHaliteBerylSplit(splitArchive);
+  const atBoundary = devices.flatMap(({ runtimes }) => runtimes.map(grids => grids.find(grid => grid.edge === 65)));
+  const changes = atBoundary.map(({ gpu }) => gpu.change.toFixed(2)).join();
+  if (
+    changes !== '-21.95,4.91,12.93,-3.40' ||
+    atBoundary[0].gpu.ms.map(ms => ms.toFixed(3)).join() !== '25.271,130.561,101.868' ||
+    atBoundary[3].wall.ms.map(ms => ms.toFixed(1)).join() !== '3.9,3.9,4.0'
+  ) throw new Error('The split comparison mixed adapters, dispatches, or timing scopes.');
+});
+
+Deno.test('halite–beryl split archive requires coverage and matching final fields', () => {
+  for (const change of [
+    archive => { archive.runs[0].report.grids[2].boundary_voxels += 1; },
+    archive => { archive.runs[0].report.grids[2].split_matches_tiled_bytes = false; },
+    archive => { archive.runs.find(run => run.runtime === 'chrome').report.workload.starting_step = 120; },
+    archive => { archive.runs[1].repeat = 2; },
+  ]) {
+    const altered = structuredClone(splitArchive);
+    change(altered);
+    try {
+      summarizeHaliteBerylSplit(altered);
+    } catch {
+      continue;
+    }
+    throw new Error('A split report with altered validation or workload was accepted.');
   }
 });

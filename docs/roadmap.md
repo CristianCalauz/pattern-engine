@@ -276,6 +276,8 @@ The same fixed-field padding control runs in Chrome. Radeon’s normal and padde
 
 The split benchmark reuses the three-slab boundary kernel for halite and beryl. Radeon Vulkan’s 65³ split pass took 21.95% less GPU time than full tiling, and Radeon’s whole-grid direct path remained faster. Across Chrome and Vulkan on both adapters, all 36 split fields matched full tiling byte for byte. [Split benchmark](development-log.md#splitting-the-boundary-for-halite-and-beryl)
 
-Next, add the split results to the case study alongside the fixed-field padding control. Show the aligned interior and the three boundary slabs, then let visitors compare direct, tiled, and split timings on both adapters.
+The case study links the padding control to an exploded view of the split interior and slabs. The shared grid selector drives the geometry and the validated direct, tiled, and split timings on both adapters. [Interactive split comparison](development-log.md#showing-the-split-partition-and-measured-trade-offs)
+
+Next, compare direct, tiled, and split dispatch on pre-grown 96³ and 97³ halite–beryl fields. Test whether the 65³ timing differences carry across the next aligned boundary on both adapters.
 
 Deployment is deferred during local development.

@@ -19,6 +19,8 @@ const berylBrowserStudy = '#halite-beryl-browser';
 const berylBrowserArchive = 'halite-beryl-browser-data.json';
 const berylPaddingStudy = '#halite-beryl-browser-padding';
 const berylPaddingArchive = 'halite-beryl-browser-padding-data.json';
+const berylSplitStudy = '#halite-beryl-split';
+const berylSplitArchive = 'halite-beryl-split-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -109,6 +111,7 @@ async function auditArchives(origin, links) {
   check(unique.has('/' + berylArchive), 'The halite–beryl archive link is missing');
   check(unique.has('/' + berylBrowserArchive), 'The halite–beryl browser archive link is missing');
   check(unique.has('/' + berylPaddingArchive), 'The halite–beryl browser padding archive link is missing');
+  check(unique.has('/' + berylSplitArchive), 'The halite–beryl split archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -364,13 +367,53 @@ async function verifyPreview(origin, send, profile) {
   ), 'The padding comparison mixed kernels or overflowed');
   await click(berylPaddingStudy + ' a[download]');
   await sameBytes(await download(profile, berylPaddingArchive), await Deno.readFile(file(berylPaddingArchive)), berylPaddingArchive);
+  await click(berylPaddingStudy + ' a[href="' + berylSplitStudy + '"]');
+  await ready('the split diagram and Radeon timing table', () =>
+    location.hash === '#halite-beryl-split' &&
+    document.querySelector('#halite-beryl-split-table')?.hidden === false &&
+    document.querySelector('#halite-beryl-split-groups').textContent.includes('98 direct boundary workgroups') &&
+    document.querySelector('#halite-beryl-split-rows tr:first-child td[data-fastest] meter')?.value === 25.27106
+  );
+  await click(berylSplitStudy + ' button[data-region="x"]');
+  check(await page(() =>
+    document.querySelector('#halite-beryl-split-region').textContent.includes('X 64 · Y 0–63 · Z 0–63')
+  ), 'The exploded diagram highlighted a different slab');
+  await page(() => {
+    const grid = document.querySelector('#halite-beryl-split-grid');
+    grid.value = '64';
+    grid.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  check(await page(() =>
+    document.querySelector('#halite-beryl-split button[data-region="x"]').disabled &&
+    document.querySelector('#halite-beryl-split-status').textContent.includes('same tiled dispatch')
+  ), 'The aligned grid used boundary geometry or timings');
+  await page(() => {
+    for (const [id, value] of [['grid', '65'], ['adapter', 'geforce'], ['metric', 'wall']]) {
+      const select = document.getElementById('halite-beryl-split-' + id);
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  });
+  check(await page(() =>
+    document.querySelector('#halite-beryl-split-rows tr:last-child td:last-child meter').value === 4 &&
+    document.querySelector('#halite-beryl-split-status').textContent.includes('wall-clock time') &&
+    document.documentElement.scrollWidth === innerWidth
+  ), 'The alternate adapter or timing scope showed different results');
+  await click(berylSplitStudy + ' a[download]');
+  await sameBytes(await download(profile, berylSplitArchive), await Deno.readFile(file(berylSplitArchive)), berylSplitArchive);
+  await click('#halite-beryl-split-explorer');
+  await ready('the 65³ split workgroup explorer', () =>
+    location.hash === '#workgroups' && document.querySelector('#workgroup-grid')?.value === '65' &&
+    document.querySelector('#workgroup-view-split').getAttribute('aria-pressed') === 'true'
+  );
+  await navigate(send, origin + study + berylSplitStudy);
   await click(berylStudy + ' a[href*="#lab"]');
   await ready('the halite–beryl preview from the study', () => {
     const poster = document.querySelector('#poster');
     return location.hash === '#lab' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
       !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
   });
-  console.log('The halite–beryl timing controls, three archives, and chamber link passed at 320 px.');
+  console.log('The halite–beryl timings, four archives, split diagram, and both lab links passed at 320 px.');
   return links;
 }
 

@@ -22,7 +22,8 @@ import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
-import { summarizeHaliteBerylBrowser, summarizeHaliteBerylBrowserPadding, summarizeHaliteBerylPerformance } from './halite-beryl-study.js';
+import { summarizeHaliteBerylBrowser, summarizeHaliteBerylBrowserPadding, summarizeHaliteBerylPerformance, summarizeHaliteBerylSplit } from './halite-beryl-study.js';
+import { drawSplitField } from './split-field-diagram.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { decodeRayMarchBreakdown, rayMarchMetrics, summarizeRayMarchCounts, trilinearEncoding, validateRayMarchRun } from './ray-march-study.js';
@@ -285,6 +286,87 @@ async function showHaliteBerylBrowserPadding() {
   kernel.addEventListener('change', update);
   update();
   el('halite-beryl-browser-padding-controls').hidden = el('halite-beryl-browser-padding-table').hidden = false;
+}
+
+function mountHaliteBerylSplitDiagram(grid) {
+  const canvas = el('halite-beryl-split-diagram');
+  const buttons = Array.from(canvas.parentElement.querySelectorAll('button[data-region]'));
+  const axes = ['X', 'Y', 'Z'];
+  let selected;
+  const label = id => id === 'interior' ? 'Tiled interior' : id.toUpperCase() + ' slab';
+  function update() {
+    const edge = Number(grid.value);
+    const { interiorGroups, boundaryGroups, regions } = splitGrowthDispatch(edge);
+    const region = regions.find(region => region.id === selected && region.voxels > 0);
+    if (!region) selected = undefined;
+    drawSplitField(canvas, regions, selected);
+    canvas.setAttribute('aria-label', `Exploded view of the ${edge}³ dispatch partition${region ? '. Highlighted region ' + label(region.id) : ''}`);
+    for (const button of buttons) {
+      const { id, voxels } = regions.find(region => region.id === button.dataset.region);
+      const count = voxels.toLocaleString('en') + ' voxels';
+      button.disabled = voxels === 0;
+      button.setAttribute('aria-pressed', String(id === selected));
+      button.querySelector('small').textContent = count;
+    }
+    const tiledGroups = interiorGroups.reduce((total, count) => total * count, 1).toLocaleString('en');
+    el('halite-beryl-split-groups').textContent = boundaryGroups
+      ? `${tiledGroups} tiled workgroups · ${boundaryGroups.toLocaleString('en')} direct boundary workgroups`
+      : `${tiledGroups} tiled workgroups in one dispatch`;
+    const bounds = region?.origin.map((start, axis) => {
+      const end = start + region.size[axis] - 1;
+      return axes[axis] + ' ' + (start === end ? start : `${start}–${end}`);
+    });
+    el('halite-beryl-split-region').textContent = region
+      ? `${label(region.id)} covers ${bounds.join(' · ')}.`
+      : boundaryGroups
+        ? 'Select a region to inspect its voxel bounds.'
+        : 'The entire 64³ field is the tiled interior.';
+    el('halite-beryl-split-explorer').href = `./?workgroups=split&workgroup-grid=${edge}#workgroups`;
+  }
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      selected = selected === button.dataset.region ? undefined : button.dataset.region;
+      update();
+    });
+  }
+  grid.addEventListener('change', update);
+  update();
+  el('halite-beryl-split-grid-control').hidden = false;
+}
+
+async function showHaliteBerylSplit() {
+  const grid = el('halite-beryl-split-grid');
+  mountHaliteBerylSplitDiagram(grid);
+  const devices = summarizeHaliteBerylSplit(await loadReports('halite-beryl-split-data.json'));
+  const adapter = el('halite-beryl-split-adapter');
+  const metric = el('halite-beryl-split-metric');
+  adapter.replaceChildren(...devices.map(({ id, label }) => new Option(label, id)));
+  function update() {
+    const edge = Number(grid.value);
+    const { id, runtimes } = devices.find(device => device.id === adapter.value) ?? devices[0];
+    const measure = metric.value === 'wall' ? 'wall' : 'gpu';
+    const timings = runtimes.map(grids => grids.find(grid => grid.edge === edge)[measure]);
+    const digits = id === 'geforce' && measure === 'gpu' ? 3 : 2;
+    const max = Math.max(...timings.flatMap(timing => timing.ms));
+    el('halite-beryl-split-rows').replaceChildren(...['Direct', 'Tiled', 'Split'].map((label, index) => {
+      const row = haliteBerylKernelRow({ label }, timings.map(timing => timing.ms[index]), max, digits);
+      for (const [column, { ms }] of timings.entries()) {
+        if (ms[index] === Math.min(...ms)) {
+          const cell = row.cells[column + 1];
+          cell.dataset.fastest = '';
+          cell.append(element('span', ' fastest median', 'sr-only'));
+        }
+      }
+      return row;
+    }));
+    const [vulkan, chrome] = timings.map(timing => haliteBerylChange(timing.change));
+    el('halite-beryl-split-status').textContent = edge === 64
+      ? 'At 64³, the tiled and split paths use the same tiled dispatch.'
+      : `The split’s median paired change in ${measure === 'gpu' ? 'GPU time' : 'wall-clock time'} was ${vulkan} on Vulkan and ${chrome} in Chrome relative to full tiling.`;
+  }
+  for (const select of [grid, adapter, metric]) select.addEventListener('change', update);
+  update();
+  el('halite-beryl-split-timing-controls').hidden = el('halite-beryl-split-table').hidden = false;
 }
 
 async function showGrowthBoundary() {
@@ -2560,6 +2642,7 @@ loadLinkedStudy('live-dispatch-sweep', showLiveDispatchSweep, 'Could not load th
 loadLinkedStudy('halite-beryl-performance', showHaliteBerylPerformance, 'Could not load the halite–beryl benchmark reports.');
 loadLinkedStudy('halite-beryl-browser', showHaliteBerylBrowser, 'Could not load the browser and native comparison.');
 loadLinkedStudy('halite-beryl-browser-padding', showHaliteBerylBrowserPadding, 'Could not load the browser padding results.');
+loadLinkedStudy('halite-beryl-split', showHaliteBerylSplit, 'Could not load the halite–beryl split reports.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');
