@@ -690,7 +690,27 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             </dl>
             <p class="study-chart-note">The outcome counts combine four sessions. Chrome’s animation callback rate varied across runs. Growth completions per callback show the share of callbacks that produced a completed two-step batch.</p>
           </div>
+          <a class="study-link" href="#chamber-pass-timing">Compare growth and rendering time <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./chamber-playback-sizes-data.json" download>Download the cutaway size traces <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="chamber-pass-timing" aria-labelledby="chamber-pass-timing-title">
+          <h4 id="chamber-pass-timing-title">How much GPU time goes to growth and rendering?</h4>
+          <p>Both framebuffer sizes advance the same 63³ chamber two steps per frame and draw the same 72 cutaway slices. GPU timestamps measure the growth and cutaway passes separately.</p>
+          <p id="chamber-pass-timing-status" class="study-chart-note" role="status">Loading chamber pass timings…</p>
+          <div id="chamber-pass-timing-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="chamber-pass-timing-adapter">WebGPU adapter <select id="chamber-pass-timing-adapter"></select></label>
+              <label for="chamber-pass-timing-path">Growth kernel <select id="chamber-pass-timing-path"></select></label>
+              <div class="study-legend" aria-hidden="true">
+                <span class="study-separate">720 × 504</span>
+                <span class="study-fused">960 × 672</span>
+              </div>
+            </div>
+            <div id="chamber-pass-timing-chart" role="group" aria-label="GPU pass time by framebuffer size" aria-live="polite"></div>
+            <p id="chamber-pass-timing-change" class="study-chart-note" aria-live="polite"></p>
+            <p class="study-chart-note">Bars show the median of four session medians. Whiskers show their range. The paired change matches frames by growth step and slice. The runner waits for each frame to complete before submitting the next.</p>
+          </div>
+          <a class="study-link" href="./chamber-pass-timing-data.json" download>Download the per-frame timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

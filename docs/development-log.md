@@ -2347,3 +2347,20 @@ Chrome completed the guided live chamber and the captured-frame route at desktop
 `verify-portfolio.js` runs the walkthrough checks against the regular static request handler on a temporary loopback port. It uses the same disposable Chrome launcher as the browser benchmarks. The default run checks the Wasm response, 2D prototype redirect, 320-pixel captured preview, and seed-stage gallery. It opens the two chamber timing charts, forces a 1,200-pixel layout shift, and checks that manual scrolling releases the fragment. It verifies the gallery download, opens the archived Halite p95 timeline, and parses the downloaded eight-step capture. It also compares each linked JSON archive with its source bytes. The optional live run checks that WebGPU opens on the paused seeds with the fluorite cutaway and completes growth in Fast direct mode. [Local verification command](../README.md#verify-the-local-walkthrough)
 
 The script reported the missing build and exited with an error in the unbuilt checkout. The locked offline build and matching `wasm-bindgen` then generated a fresh package in about 89 seconds. Chrome passed the default check and the run with `--live`. Each verified 56 unique archive files, and the regular local server kept running on port 8080. Temporarily disabling chart realignment for the forced shift made the check fail at the expected step. All 128 Deno tests passed.
+
+### Timing chamber growth and drawing separately
+
+The 720 × 504 and 960 × 672 cutaways now have a matched GPU pass comparison. The runner recreates the earlier 63³ step-96 field, draws six untimed warm-up cutaways, then advances two steps and draws one slice for each of 72 frames. Each size and kernel visits the same steps and slice heights. It waits for each frame to complete before submitting the next. Separate timestamp pairs bracket growth and the cutaway render, with one timestamp readback after the run. Browser completion time is recorded separately. [GPU pass study](../crystal-web/paired-profile-study.html#chamber-pass-timing) · [Raw frame timings](../crystal-web/chamber-pass-timing-data.json)
+
+Chrome 158.0.8127.37 ran four balanced sessions per adapter. The first trials used standard timestamps and returned many zero-length GeForce growth passes at the 65.536 µs timer granularity. The archive uses Chrome’s detailed timer. The table reports medians across session medians. Within each session the changes pair individual frames at the same growth step and slice.
+
+| Adapter | Kernel | Paired GPU growth change | GPU render, small / large | Paired GPU render change | Paired browser completion change |
+| --- | --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | Direct | −0.000024 ms | 0.057 / 0.078 ms | +0.021 ms | −0.025 ms |
+| RTX 5070 Ti | Tiled | +0.000016 ms | 0.057 / 0.077 ms | +0.021 ms | 0.000 ms |
+| Integrated Radeon | Direct | +0.069 ms | 1.71 / 2.79 ms | +1.00 ms | +1.23 ms |
+| Integrated Radeon | Tiled | −0.050 ms | 1.69 / 2.70 ms | +1.01 ms | +1.15 ms |
+
+Radeon render time increased on both kernels in all four sessions, and browser completion took longer by a median of 1.0–1.75 ms in each session. GeForce also spent more GPU time on the larger render, while the paired browser completion changes varied in sign. The controlled frame sequence identifies the render cost associated with the larger cutaway. The earlier live playback study measures throughput and request latency under browser scheduling. All 2,304 frames returned both timestamp spans, and all 32 final fields matched direct growth at step 240 byte for byte. Maximum relative inventory drift was 1.88 × 10⁻⁸.
+
+Chrome verified all four adapter and kernel combinations in the archived chart at 320 pixels with WebGPU disabled. The portfolio walkthrough passed with live growth and 57 checked archive files. The existing Halite whole-frame timestamp runner completed its archived eight-step replay with all 30 slice requests. All 18 Rust tests passed on the Windows LLVM target, and all 128 Deno tests passed.

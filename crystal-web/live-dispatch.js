@@ -46,6 +46,20 @@ export const chamberPlaybackSizeWorkload = {
   ),
 };
 
+export const chamberPassWorkload = {
+  grid_edge: liveDispatchWorkload.grid_edge,
+  start_step: liveDispatchWorkload.start_step,
+  rotation_degrees: liveDispatchWorkload.rotation_degrees,
+  dissolved_levels: liveDispatchWorkload.dissolved_levels,
+  steps_per_growth_frame: liveDispatchWorkload.steps_per_growth_frame,
+  warmup_render_frames: liveDispatchWorkload.warmup_frames,
+  camera: liveDispatchWorkload.camera,
+  cut_mode: liveDispatchWorkload.cut_mode,
+  start_slice_percent: liveDispatchWorkload.start_slice_percent,
+};
+export const chamberPassSlices = playbackSlicePlan('burst').map(({ slice_percent }) => slice_percent);
+export const chamberPassMetrics = ['growth_ms', 'render_ms', 'completion_ms'];
+
 export function chamberPlaybackOrder(repeat) {
   const modes = Object.keys(chamberPlaybackModes);
   const first = (repeat - 1) % modes.length;
@@ -347,6 +361,77 @@ export function scoreChamberPlaybackSizeRun(run) {
       ),
     ];
   }));
+}
+
+export function scoreChamberPassRun(run) {
+  const expectedStep = chamberPassWorkload.start_step +
+    chamberPassSlices.length * chamberPassWorkload.steps_per_growth_frame;
+  if (
+    !liveDispatchRepeats.includes(run.repeat) ||
+    JSON.stringify(run.workload) !== JSON.stringify(chamberPassWorkload) ||
+    run.slices_percent?.join() !== chamberPassSlices.join() ||
+    !run.environment?.adapter?.vendor || run.environment.adapter.isFallbackAdapter ||
+    !digest(run.direct_reference_sha256) || run.measurements?.length !== 4
+  ) {
+    throw new Error('Invalid chamber pass timing protocol.');
+  }
+
+  const order = chamberPlaybackSizeOrder(run.repeat);
+  const start = run.measurements[0]?.start_sha256;
+  if (!digest(start) || start === run.direct_reference_sha256) {
+    throw new Error('Missing chamber pass starting field.');
+  }
+  const conditions = new Map(run.measurements.map((measurement, index) => {
+    const { condition, path, viewport_px, start_sha256, final_field, frames } = measurement;
+    const expected = order[index];
+    if (
+      condition !== expected.condition || path !== expected.path ||
+      viewport_px?.join() !== expected.viewport_px.join() || start_sha256 !== start ||
+      final_field?.step !== expectedStep || final_field.field_sha256 !== run.direct_reference_sha256 ||
+      !finiteTime(final_field.max_relative_inventory_drift) ||
+      final_field.max_relative_inventory_drift > 2e-6 || frames?.length !== chamberPassSlices.length ||
+      frames.some(frame => chamberPassMetrics.some(key => !finiteTime(frame[key])) ||
+        frame.growth_ms === 0 || frame.render_ms === 0)
+    ) {
+      throw new Error('Invalid paired timings or field comparison for ' + condition + '.');
+    }
+    return [condition, frames];
+  }));
+
+  return Object.fromEntries(chamberFastModes.map(path => {
+    const small = conditions.get('small/' + path);
+    const large = conditions.get('large/' + path);
+    return [path, Object.fromEntries(chamberPassMetrics.map(key => [key, {
+      small: median(small.map(frame => frame[key])),
+      large: median(large.map(frame => frame[key])),
+      paired: median(small.map((frame, index) => large[index][key] - frame[key])),
+    }]))];
+  }));
+}
+
+export function summarizeChamberPasses(archive) {
+  if (
+    archive?.format !== 'pattern-engine-chamber-passes' || archive.schema_version !== 1 ||
+    !archive.adapters?.length
+  ) {
+    throw new Error('Invalid chamber pass timing archive.');
+  }
+  return archive.adapters.map(({ id, label, repeats }) => {
+    if (
+      repeats?.length !== liveDispatchRepeats.length ||
+      repeats.some((run, index) => run.repeat !== liveDispatchRepeats[index] || run.adapter !== label)
+    ) {
+      throw new Error('Incomplete chamber pass timing repeats.');
+    }
+    const sessions = repeats.map(scoreChamberPassRun);
+    if (
+      new Set(repeats.map(run => run.measurements[0].start_sha256)).size !== 1 ||
+      new Set(repeats.map(run => run.direct_reference_sha256)).size !== 1
+    ) {
+      throw new Error('The chamber pass repeats used different fields.');
+    }
+    return { id, label, sessions };
+  });
 }
 
 export function scoreLiveDispatchSweepRun({ repeat, cases }) {

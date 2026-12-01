@@ -210,4 +210,8 @@ The clean-checkout rehearsal rebuilt WebAssembly, completed the live and capture
 
 One local command repeats the captured walkthrough, chart navigation, archive and download checks, with an optional live WebGPU check. [Repeatable walkthrough](development-log.md#making-the-walkthrough-check-repeatable)
 
+The matched-frame GPU comparison measures growth and cutaway rendering separately. The 960 × 672 cutaway added about 1.0 ms of render time on Radeon with either kernel, while the median paired growth-time changes stayed below 0.07 ms in magnitude. [GPU pass comparison](development-log.md#timing-chamber-growth-and-drawing-separately)
+
+Next, measure whether the cutaway shader can skip empty regions during ray marching. Use the same matched-frame runner and compare the rendered pixels against the existing shader before changing the live renderer.
+
 Deployment is deferred during local development.

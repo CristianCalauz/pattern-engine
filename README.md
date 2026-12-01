@@ -134,6 +134,12 @@ deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-
 
 Append `--size-sweep` and use repeats `1` through `4` to compare both fast modes at 720 × 504 and 960 × 672. The report preserves which slice requests each frame completes. The case study matches those requests by index and computes p95 on the shared completions. [Live cutaway size comparison](http://127.0.0.1:8080/paired-profile-study.html#chamber-playback-sizes) · [Raw size traces](crystal-web/chamber-playback-sizes-data.json)
 
+The chamber pass runner measures growth and rendering separately with WebGPU timestamps. It runs the same 72 slices and two-step growth batches at both framebuffer sizes, from step 96 to step 240, and checks every final field against direct growth. Use repeats `1` through `4` to balance condition order. The runner uses a temporary local server and Chrome’s detailed timestamps. On Windows, append `--adapter-luid=HIGH,LOW` to select an adapter. [GPU pass comparison](http://127.0.0.1:8080/paired-profile-study.html#chamber-pass-timing) · [Raw pass timings](crystal-web/chamber-pass-timing-data.json)
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=target,crystal-web/pkg --allow-write=target --allow-run="/path/to/chrome" benchmark-chamber-passes.js "/path/to/chrome" "Adapter name" 1
+```
+
 Select the three-mineral chamber and choose **Split dispatch** under **Benchmark paths** to run the three GPU paths in the lab. This mode starts at step 96 and times eleven samples per path. The bench shows the tiled and boundary pipeline preparation, the number of boundary voxels, and whether the split field matched full tiling byte for byte. [Open the live split benchmark](http://127.0.0.1:8080/?benchmark=split#benchmark)
 
 The native dispatch-padding control keeps the 64³ field fixed and launches the workgroup counts for 65³. Each extra group covers only out-of-bounds coordinates. Direct lanes return before reading the field. Tiled lanes still stage their clamped reads and meet at the barrier before returning. Each padded output must match the normal output byte for byte, and both must pass the scalar and inventory checks. Set `WGPU_BACKEND` to `vulkan` or `dx12`. The Direct3D 12 reports used `WGPU_DX12_COMPILER=Dxc` with `dxcompiler.dll` available on the path. [Native control results](http://127.0.0.1:8080/paired-profile-study.html#dispatch-padding) · [Native reports](crystal-web/dispatch-padding-data.json)

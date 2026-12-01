@@ -854,10 +854,12 @@ impl Lab {
         };
         let target = texture.texture.create_view(&Default::default());
         let mut encoder = self.gpu.encoder("Simulate and present minerals");
-        let timer = self
-            .frame_timestamps
-            .as_ref()
-            .filter(|timer| timestamp_frame.unwrap_or(false) && timer.available());
+        let timer = self.frame_timestamps.as_ref().filter(|timer| {
+            timestamp_frame.unwrap_or(false)
+                && timer.available()
+                && (!timer.separate_passes
+                    || (starts_with_growth && matches!(self.experiment, Experiment::Chamber)))
+        });
         let size = self.grid_edge();
         let (mode, group, reference) = if let Some(scale) = difference_scale {
             if !scale.is_finite() || scale <= 0.0 {
@@ -892,7 +894,7 @@ impl Lab {
                 &mut encoder,
                 kernel,
                 steps.min(MAX_STEPS_PER_SUBMISSION),
-                timer.and_then(|timer| timer.compute_writes(true, false)),
+                timer.and_then(|timer| timer.compute_writes(true, timer.separate_passes)),
             );
             (mode, scene.active_group(), None)
         };
@@ -936,8 +938,12 @@ impl Lab {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Draw the crystal and solution"),
                 color_attachments: &attachments,
-                timestamp_writes: timer
-                    .and_then(|timer| timer.render_writes(!starts_with_growth, !samples_profiles)),
+                timestamp_writes: timer.and_then(|timer| {
+                    timer.render_writes(
+                        timer.separate_passes || !starts_with_growth,
+                        !samples_profiles,
+                    )
+                }),
                 ..Default::default()
             });
             let pipeline = if reference.is_some() {
@@ -1019,7 +1025,16 @@ impl Lab {
     }
 
     pub fn begin_frame_timestamps(&mut self, capacity: u32) -> bool {
-        self.frame_timestamps = FrameTimestamps::new(&self.gpu, capacity);
+        self.frame_timestamps = FrameTimestamps::new(&self.gpu, capacity, false);
+        self.frame_timestamps.is_some()
+    }
+
+    /// Read two elapsed times per slot, in growth then render order, for chamber growth frames.
+    pub fn begin_chamber_pass_timestamps(&mut self, capacity: u32) -> bool {
+        if !matches!(self.experiment, Experiment::Chamber) {
+            return false;
+        }
+        self.frame_timestamps = FrameTimestamps::new(&self.gpu, capacity, true);
         self.frame_timestamps.is_some()
     }
 

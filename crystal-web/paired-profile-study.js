@@ -13,7 +13,7 @@ import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
-import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
+import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
@@ -960,6 +960,42 @@ async function showChamberPlaybackSizes() {
   field('results').hidden = false;
 }
 
+async function showChamberPassTiming() {
+  const datasets = summarizeChamberPasses(await loadReports('chamber-pass-timing-data.json'));
+  const field = name => el(`chamber-pass-timing-${name}`);
+  const adapter = field('adapter');
+  const path = field('path');
+  const sizes = chamberPlaybackSizes.map(({ id, viewport_px }) => ({ id, label: viewport_px.join(' × ') }));
+  const metrics = [['growth_ms', 'Growth pass'], ['render_ms', 'Cutaway render']];
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  path.add(new Option('Direct', chamberFastModes[0]));
+  path.add(new Option('Tiled', chamberFastModes[1]));
+  const update = () => {
+    const { sessions } = datasets[adapter.selectedIndex];
+    const rows = metrics.map(([key, label]) => ({
+      label,
+      measurements: sizes.map(({ id, label: size }) => ({
+        label: `${label} at ${size}`,
+        ...timingRange(sessions.map(run => run[path.value][key][id])),
+      })),
+    }));
+    const maximum = Math.max(...sessions.flatMap(run => chamberFastModes.flatMap(mode =>
+      metrics.flatMap(([key]) => sizes.map(({ id }) => run[mode][key][id]))
+    )));
+    const axisMax = maximum <= 0.25 ? 0.25 : Math.ceil(maximum);
+    chartRows(field('chart'), rows, { axisMax, unit: 'ms', digits: axisMax < 1 ? 3 : 2 });
+    const [growth, render] = metrics.map(([key]) =>
+      signed.format(timingRange(sessions.map(run => run[path.value][key].paired)).median)
+    );
+    field('change').textContent = `From 720 × 504 to 960 × 672, the median paired change was ${growth} ms for growth and ${render} ms for rendering.`;
+  };
+  for (const select of [adapter, path]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1675,6 +1711,7 @@ function loadLinkedStudy(id, load, message) {
 loadLinkedStudy('live-dispatch-sweep', showLiveDispatchSweep, 'Could not load the cadence and framebuffer measurements.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
+loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

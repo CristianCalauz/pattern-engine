@@ -4,13 +4,14 @@ use wasm_bindgen_futures::future_to_promise;
 use crate::gpu::{self, Gpu};
 
 const STRIDE: u64 = wgpu::QUERY_RESOLVE_BUFFER_ALIGNMENT;
-const QUERY_BYTES: u64 = 16;
+const TIMESTAMP_PAIR_BYTES: usize = 16;
 
 pub(super) struct FrameTimestamps {
     queries: wgpu::QuerySet,
     resolved: wgpu::Buffer,
     capacity: u32,
     used: u32,
+    pub(super) separate_passes: bool,
 }
 
 impl FrameTimestamps {
@@ -20,7 +21,7 @@ impl FrameTimestamps {
             .contains(wgpu::Features::TIMESTAMP_QUERY)
     }
 
-    pub(super) fn new(gpu: &Gpu, capacity: u32) -> Option<Self> {
+    pub(super) fn new(gpu: &Gpu, capacity: u32, separate_passes: bool) -> Option<Self> {
         let bytes = u64::from(capacity) * STRIDE;
         if !Self::supported(gpu) || capacity == 0 || bytes > gpu.device.limits().max_buffer_size {
             return None;
@@ -29,7 +30,7 @@ impl FrameTimestamps {
             queries: gpu.device.create_query_set(&wgpu::QuerySetDescriptor {
                 label: Some("Traced slice frame timestamps"),
                 ty: wgpu::QueryType::Timestamp,
-                count: 2,
+                count: if separate_passes { 4 } else { 2 },
             }),
             resolved: gpu::buffer(
                 &gpu.device,
@@ -39,6 +40,7 @@ impl FrameTimestamps {
             ),
             capacity,
             used: 0,
+            separate_passes,
         })
     }
 
@@ -63,10 +65,11 @@ impl FrameTimestamps {
         begin: bool,
         end: bool,
     ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        let start = if self.separate_passes { 2 } else { 0 };
         (begin || end).then_some(wgpu::RenderPassTimestampWrites {
             query_set: &self.queries,
-            beginning_of_pass_write_index: begin.then_some(0),
-            end_of_pass_write_index: end.then_some(1),
+            beginning_of_pass_write_index: begin.then_some(start),
+            end_of_pass_write_index: end.then_some(start + 1),
         })
     }
 
@@ -74,7 +77,7 @@ impl FrameTimestamps {
         let slot = self.used;
         encoder.resolve_query_set(
             &self.queries,
-            0..2,
+            0..self.queries.count(),
             &self.resolved,
             u64::from(slot) * STRIDE,
         );
@@ -88,7 +91,9 @@ impl FrameTimestamps {
                 js_sys::Float64Array::new_with_length(0),
             ));
         }
-        let bytes = u64::from(self.used - 1) * STRIDE + QUERY_BYTES;
+        let query_bytes = self.queries.count() as usize * size_of::<u64>();
+        let bytes = u64::from(self.used - 1) * STRIDE + query_bytes as u64;
+        let separate_passes = self.separate_passes;
         let readback = gpu::buffer(
             &gpu.device,
             "Traced slice frame timestamp readback",
@@ -105,11 +110,12 @@ impl FrameTimestamps {
                 .map_err(|error| JsValue::from_str(&error))?;
             let durations: Vec<_> = bytes
                 .chunks(STRIDE as usize)
+                .flat_map(|slot| slot[..query_bytes].chunks_exact(TIMESTAMP_PAIR_BYTES))
                 .map(|slot| {
                     let start = u64::from_le_bytes(slot[..8].try_into().unwrap());
                     let end = u64::from_le_bytes(slot[8..16].try_into().unwrap());
                     end.checked_sub(start)
-                        .filter(|ticks| start != 0 && *ticks > 0)
+                        .filter(|ticks| start != 0 && (*ticks > 0 || separate_passes))
                         .map_or(f64::NAN, |ticks| ticks as f64 * period / 1e6)
                 })
                 .collect();
