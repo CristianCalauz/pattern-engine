@@ -58,9 +58,13 @@ import {
   scoreEndToEndRun,
 } from './crystal-web/calibration-end-to-end.js';
 import {
+  fixedReuseSchedule,
+  recipeReuseEdge,
+  recipeReuseRecipes,
+  recipeReuseSchedule,
   reuseCycleCount,
   reuseGridOrder,
-  reusePolicyOrder,
+  scoreRecipeReuseRun,
   scoreReuseRun,
 } from './crystal-web/calibration-reuse.js';
 import {
@@ -90,6 +94,7 @@ const snapshotCalibration = options.includes('--calibration-snapshot');
 const playbackCalibration = options.includes('--calibration-playback');
 const endToEndCalibration = options.includes('--calibration-end-to-end');
 const reuseCalibration = options.includes('--calibration-reuse');
+const recipeReuse = options.includes('--calibration-recipe-reuse');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -100,12 +105,12 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibrationOrder) + Number(sampleComparison) +
   Number(confirmationComparison) + Number(targetCalibration) +
   Number(snapshotCalibration) + Number(playbackCalibration) +
-  Number(endToEndCalibration) + Number(reuseCalibration);
+  Number(endToEndCalibration) + Number(reuseCalibration) + Number(recipeReuse);
 const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
-        snapshotCalibration || reuseCalibration
+        snapshotCalibration || reuseCalibration || recipeReuse
     ? /^[1-4]$/
     : /^[1-3]$/;
 if (
@@ -115,7 +120,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -542,14 +547,33 @@ async function setup(labSize = 64) {
     };
     globalThis.measureResetSeries = async (
       size,
-      orders,
+      schedule,
       checkpoints,
       batchSize,
+      recipes,
     ) => {
       const { fastestDispatch } = await import('/dispatch-calibration.js');
+      const baseline = {
+        rotation_degrees: protocol.rotation_degrees,
+        initial_dissolved_levels: values,
+      };
+      const resetRecipe = (
+        active,
+        { rotation_degrees, initial_dissolved_levels },
+      ) => {
+        const [salt, calcium, fluoride] = initial_dissolved_levels;
+        active.reset(
+          salt,
+          rotation_degrees,
+          'mixed',
+          experiment,
+          calcium,
+          fluoride,
+        );
+      };
       const labs = {};
       try {
-        for (const policy of orders[0]) {
+        for (const policy of schedule[0].order) {
           labs[policy] = await openLab(size);
           if (labs[policy].lab.adapter() !== lab.adapter()) {
             throw new Error('Playback adapter changed between policies.');
@@ -570,7 +594,7 @@ async function setup(labSize = 64) {
         );
         const calibration_wall_ms = performance.now() - probeStarted;
         const cycles = [];
-        for (const [index, order] of orders.entries()) {
+        for (const [index, { order, recipe }] of schedule.entries()) {
           const timings = {};
           const states = {};
           try {
@@ -578,14 +602,7 @@ async function setup(labSize = 64) {
               const { lab: active } = labs[policy];
               const dispatch = policy === 'direct' ? 'direct' : path;
               const started = performance.now();
-              active.reset(
-                halite,
-                protocol.rotation_degrees,
-                'mixed',
-                experiment,
-                calcite,
-                fluorite,
-              );
+              resetRecipe(active, recipe ?? baseline);
               const reset_host_ms = performance.now() - started;
               for (let i = 1; i < checkpoints.length; i++) {
                 await advanceChamberInterval(
@@ -611,6 +628,7 @@ async function setup(labSize = 64) {
             cycles.push({
               cycle: index + 1,
               first: order[0],
+              ...(recipe && { recipe_id: recipe.id }),
               direct: { ...timings.direct, ...finalField(states.direct) },
               cached: {
                 ...timings.cached,
@@ -624,7 +642,26 @@ async function setup(labSize = 64) {
             for (const state of Object.values(states)) state.free();
           }
         }
-        return { seed_sha256, probe, path, calibration_wall_ms, cycles };
+        const result = {
+          seed_sha256,
+          probe,
+          path,
+          calibration_wall_ms,
+          cycles,
+        };
+        if (recipes.length) {
+          // Read both seeds after timing so recipe audits do not warm up playback.
+          result.recipe_seed_sha256 = {};
+          for (const recipe of recipes) {
+            resetRecipe(labs.direct.lab, recipe);
+            resetRecipe(labs.cached.lab, recipe);
+            result.recipe_seed_sha256[recipe.id] = {
+              direct: await seedDigest(labs.direct.lab),
+              cached: await seedDigest(labs.cached.lab),
+            };
+          }
+        }
+        return result;
       } finally {
         for (const { lab: active, canvas } of Object.values(labs)) {
           active.free();
@@ -768,23 +805,26 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
-  if (reuseCalibration) {
+  if (reuseCalibration || recipeReuse) {
     const batchSize = 64;
     const grids = [];
-    for (const edge of reuseGridOrder(Number(repeat))) {
-      const orders = Array.from(
-        { length: reuseCycleCount },
-        (_, index) => reusePolicyOrder(Number(repeat), edge, index + 1),
-      );
+    const edges = recipeReuse
+      ? [recipeReuseEdge]
+      : reuseGridOrder(Number(repeat));
+    const recipes = recipeReuse ? recipeReuseRecipes : [];
+    for (const edge of edges) {
+      const schedule = recipeReuse
+        ? recipeReuseSchedule(Number(repeat))
+        : fixedReuseSchedule(Number(repeat), edge);
       console.error(
         `Repeat ${repeat} · ${edge}³ · ${
-          orders[0].join(' then ')
+          schedule[0].order.join(' then ')
         } · ${reuseCycleCount} resets`,
       );
       const raw = await evaluate(
-        `measureResetSeries(${edge}, ${JSON.stringify(orders)}, ${
+        `measureResetSeries(${edge}, ${JSON.stringify(schedule)}, ${
           JSON.stringify(playbackCalibrationSteps)
-        }, ${batchSize})`,
+        }, ${batchSize}, ${JSON.stringify(recipes)})`,
       );
       grids.push({
         grid_edge: edge,
@@ -802,6 +842,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
         ...workload,
         starting_step: 0,
         ending_step: playbackCalibrationSteps.at(-1),
+        ...(recipeReuse && { reset_recipes: recipes }),
       },
       validation_limits,
       timing: {
@@ -812,7 +853,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       },
       grids,
     };
-    scoreReuseRun(run);
+    (recipeReuse ? scoreRecipeReuseRun : scoreReuseRun)(run);
     return run;
   }
   if (endToEndCalibration) {

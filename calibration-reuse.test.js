@@ -1,10 +1,14 @@
 import {
   accumulateReuse,
+  recipeReuseRecipes,
+  recipeReuseSchedule,
   reuseCycleCount,
   reuseGridOrder,
   reusePolicyOrder,
+  scoreRecipeReuseRun,
   scoreReuseRun,
   summarizeCalibrationReuse,
+  summarizeRecipeReuse,
 } from './crystal-web/calibration-reuse.js';
 
 Deno.test('reset payback includes the probe once and accounts for later reversals', () => {
@@ -32,6 +36,77 @@ Deno.test('reset payback includes the probe once and accounts for later reversal
   ]);
   if (fellBehind.firstPayback !== 1 || fellBehind.sustainedPayback !== null) {
     throw new Error('Expected a temporary tie without sustained payback.');
+  }
+});
+
+Deno.test('varied resets balance recipe position and first policy', () => {
+  const schedules = [1, 2, 3, 4].map(recipeReuseSchedule);
+  for (let index = 0; index < reuseCycleCount; index++) {
+    const recipes = new Set(
+      schedules.map((schedule) => schedule[index].recipe.id),
+    );
+    if (recipes.size !== recipeReuseRecipes.length) {
+      throw new Error(
+        'Each reset position must see all four recipes across sessions.',
+      );
+    }
+  }
+  for (const schedule of schedules) {
+    for (const { id } of recipeReuseRecipes) {
+      const resets = schedule.filter(({ recipe }) => recipe.id === id);
+      if (
+        resets.length !== 10 ||
+        resets.filter(({ order }) => order[0] === 'direct').length !== 5
+      ) {
+        throw new Error(
+          'Each recipe must start equally often with both policies.',
+        );
+      }
+    }
+  }
+});
+
+Deno.test('varied reset archive verifies recipe identity and distinct seeded fields', async () => {
+  const archive = JSON.parse(
+    await Deno.readTextFile(
+      new URL(
+        './crystal-web/calibration-recipe-reuse-data.json',
+        import.meta.url,
+      ),
+    ),
+  );
+  const datasets = summarizeRecipeReuse(archive);
+  if (
+    datasets.some(({ recipes, comparisons }) =>
+      comparisons !== 160 || recipes.some((recipe) => recipe.comparisons !== 40)
+    )
+  ) throw new Error('Expected 40 pairs per recipe and adapter.');
+
+  const run = archive.adapters[0].repeats[0];
+  const [grid] = run.grids;
+  const substitutions = [
+    [
+      'unexpected recipe',
+      (copy) => copy.grids[0].cycles[0].recipe_id = 'unplanned',
+    ],
+    [
+      'distinct seeds',
+      (copy) =>
+        copy.grids[0].recipe_seed_sha256['36-high'] =
+          grid.recipe_seed_sha256['0-low'],
+    ],
+  ];
+  for (const [message, change] of substitutions) {
+    const copy = structuredClone(run);
+    change(copy);
+    try {
+      scoreRecipeReuseRun(copy);
+    } catch (error) {
+      const text = error instanceof Error ? error.message.toLowerCase() : '';
+      if (text.includes(message)) continue;
+      throw error;
+    }
+    throw new Error(`Expected the archive to reject ${message}.`);
   }
 });
 

@@ -8,7 +8,7 @@ import { summarizeTargetCalibration, targetTransferMethods } from './calibration
 import { summarizeSnapshots } from './calibration-snapshot.js';
 import { summarizePlaybackCalibration } from './calibration-playback.js';
 import { endToEndPolicies, summarizeEndToEndPlayback } from './calibration-end-to-end.js';
-import { reuseCycleCount, summarizeCalibrationReuse } from './calibration-reuse.js';
+import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from './calibration-reuse.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -765,15 +765,8 @@ async function showCalibrationReuse() {
   };
   const update = () => {
     const { calibration, paths, sustainedPayback, identical, comparisons, maxError } = selected();
-    const paid = sustainedPayback.filter(cycle => cycle !== null);
-    const first = Math.min(...paid);
-    const last = Math.max(...paid);
-    const when = first === last ? `reset ${first}` : `resets ${first}–${last}`;
-    const payback = paid.length
-      ? `Sustained payback at ${when} in ${paid.length} of ${paths.length} sessions.`
-      : `No observed payback by reset ${reuseCycleCount}.`;
     const picks = [...new Set(paths)].map(path => `${path} × ${paths.filter(pick => pick === path).length}`);
-    field('payback').textContent = `The seed probe took a median of ${duration(calibration)} and picked ${picks.join(', ')}. ${payback}`;
+    field('payback').textContent = `The seed probe took a median of ${duration(calibration)} and picked ${picks.join(', ')}. ${reusePaybackNote(sustainedPayback)}`;
     const error = maxError > 0 ? ` Largest field difference ${maxError.toExponential(2)}.` : '';
     field('fields').textContent = `${identical} of ${comparisons} final fields matched direct byte for byte.${error}`;
     updateTotals();
@@ -781,6 +774,50 @@ async function showCalibrationReuse() {
   adapter.addEventListener('change', update);
   grid.addEventListener('change', update);
   slider.addEventListener('input', updateTotals);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+function reusePaybackNote(sustainedPayback) {
+  const paid = sustainedPayback.filter(cycle => cycle !== null);
+  if (!paid.length) return `No observed payback by reset ${reuseCycleCount}.`;
+  const first = Math.min(...paid);
+  const last = Math.max(...paid);
+  const when = first === last ? `reset ${first}` : `resets ${first}–${last}`;
+  return `Sustained payback at ${when} in ${paid.length} of ${sustainedPayback.length} sessions.`;
+}
+
+async function showRecipeReuse() {
+  const datasets = summarizeRecipeReuse(await loadReports('calibration-recipe-reuse-data.json'));
+  const field = name => el(`calibration-recipe-reuse-${name}`);
+  const adapter = field('adapter');
+  const change = ms => ms === 0 ? '0 ms' : `${ms < 0 ? '−' : '+'}${startupTime(Math.abs(ms))}`;
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const update = () => {
+    const { totals, calibration, paths, sustainedPayback, recipes, identical, comparisons, maxError } = datasets[adapter.selectedIndex];
+    const { direct, cached, extra } = totals.at(-1);
+    field('direct').textContent = startupTime(direct);
+    field('cached').textContent = startupTime(cached);
+    const dispatch = paths.every(path => path === paths[0]) ? ` picked ${paths[0]} in every session and` : '';
+    field('payback').textContent = `The probe${dispatch} took a median of ${startupTime(calibration)}. The median paired change across 40 resets was ${change(extra)}. ${reusePaybackNote(sustainedPayback)}`;
+    field('rows').replaceChildren(...recipes.map(recipe => {
+      const row = element('tr');
+      const label = element('th');
+      label.scope = 'row';
+      const supply = recipe.id.endsWith('-low') ? 'Lower supply' : 'Higher supply';
+      label.append(element('strong', `${recipe.rotation_degrees}° · ${supply}`),
+        element('small', recipe.initial_dissolved_levels.map(level => level.toFixed(2)).join(' / ')));
+      const timing = element('td');
+      if (recipe.extra !== 0) timing.dataset.direction = recipe.extra < 0 ? 'faster' : 'slower';
+      timing.append(element('strong', change(recipe.extra)));
+      row.append(label, timing, element('td', `${recipe.faster} of ${recipe.comparisons}`));
+      return row;
+    }));
+    const error = maxError > 0 ? ` Largest field difference ${maxError.toExponential(2)}.` : '';
+    field('fields').textContent = `${identical} of ${comparisons} final fields matched direct byte for byte.${error}`;
+  };
+  adapter.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;
@@ -1453,6 +1490,9 @@ showEndToEndPlayback().catch(() => {
 });
 showCalibrationReuse().catch(() => {
   el('calibration-reuse-status').textContent = 'Could not load the chamber reset timings.';
+});
+showRecipeReuse().catch(() => {
+  el('calibration-recipe-reuse-status').textContent = 'Could not load the varied-recipe timings.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

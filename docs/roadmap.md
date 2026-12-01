@@ -194,6 +194,8 @@ Direct finished first in all 36 matched 241-step groups. Radeon’s seed-only ch
 
 Reusing a seed pick paid back by reset 21–27 in all four Radeon 63³ sessions and by reset 24–39 in three of four 48³ sessions. GeForce picked direct in every session and had no observed payback by reset 40. All 640 cached final fields matched direct byte for byte. [Reset reuse study](development-log.md#reusing-calibration-across-chamber-resets)
 
-**Test reuse across chamber recipes.** Use the 63³ chamber to measure how well a cached pick holds up when resets vary the seed rotation and dissolved supply.
+At 63³, Radeon reused the tiled pick across four recipes and recovered the probe cost after 23–28 resets in all four sessions. Cached playback finished faster in 159 of 160 paired resets on Radeon. GeForce picked direct in every session and had no observed payback. All 320 paired final fields matched byte for byte. [Varied-recipe study](development-log.md#reusing-a-dispatch-pick-across-chamber-recipes)
+
+**Compare dispatch during live interaction.** Run direct and tiled 63³ growth under the same rendered slice workload. Measure completed growth throughput and slow frames before using the dispatch result in the live lab.
 
 Deployment is deferred during local development.

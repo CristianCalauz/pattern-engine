@@ -2236,3 +2236,18 @@ The cumulative cached clock starts with the full probe cost, including pipeline 
 Radeon chose full tiling at both grids in every session. At 48³, the remaining session ended 83 ms behind direct at reset 40. GeForce chose direct every time. All 640 paired final fields matched byte for byte with zero maximum cell error. The largest relative inventory drift across the final fields was 2.49 × 10⁻⁸.
 
 Chrome verified the case study’s cumulative totals, paired differences, and payback ranges against the archive for both adapters and grids. The download and keyboard controls worked at widths down to 320 pixels with WebGPU disabled. The previous end-to-end runner retained its three-policy report on GeForce. All 18 Rust and 118 Deno tests passed.
+
+### Reusing a dispatch pick across chamber recipes
+
+One snapshot probe on the original 63³ seed at 18° with dissolved levels of 0.64 per mineral selects a dispatch. The next 40 resets cross lattice rotations of 0° and 36° with two supply profiles. The lower profile uses 0.54, 0.57, and 0.60 for halite, calcite, and fluorite. The higher profile uses 0.75, 0.72, and 0.69. Both policies receive the same recipe at each reset and follow the 0→25→96→241 schedule with the renderer idle. [Varied-recipe study](../crystal-web/paired-profile-study.html#calibration-recipe-reuse) · [Raw recipe timings and field checks](../crystal-web/calibration-recipe-reuse-data.json)
+
+Each of four fresh Chrome sessions per adapter visits every recipe ten times. Both policies run first five times per recipe in each session. Each reset position sees all four recipes across sessions. The first two runs used an imbalanced schedule and were rerun with the corrected order. The series total includes the single probe and all 40 reset-and-growth intervals. Field audits happen after each timed pair, and seed fingerprints are collected after the series.
+
+| Adapter | Median probe | Median direct total | Median cached total | Median paired change | Sustained payback |
+| --- | ---: | ---: | ---: | ---: | --- |
+| RTX 5070 Ti | 759 ms | 1.37 s | 2.14 s | +747 ms | 0 of 4 sessions |
+| Integrated Radeon | 1.42 s | 14.43 s | 13.70 s | −724 ms | Resets 23–28 in 4 of 4 sessions |
+
+Radeon chose full tiling in every session. Across the four recipes, the median of session medians ranged from 52 to 57 ms saved per reset. The tiled pick finished faster in 159 of 160 matched resets. GeForce chose direct in every session. All 320 final-field pairs matched byte for byte with zero maximum cell error. The recipe audits confirmed four distinct starting fields and four distinct final fields per session. Maximum relative inventory drift was 2.33 × 10⁻⁸.
+
+Chrome checked both adapter views against the raw totals and all eight recipe rows. The recipe and fixed-reset panels both worked with keyboard navigation at 320 pixels and with WebGPU disabled. A fresh GeForce run also verified the existing fixed-recipe command and report. All 18 Rust and 120 Deno tests passed.

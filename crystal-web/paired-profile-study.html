@@ -568,6 +568,30 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Payback is sustained when the cached total stays at or below direct through reset 40. Timed runs include the reset and completed GPU growth. The renderer stays idle. Lab creation and final field audits are outside the clock.</p>
           </div>
           <a class="study-link" href="./calibration-reuse-data.json" download>Download paired reset timings and field checks <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-recipe-reuse">Change the chamber recipe between resets <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-recipe-reuse" aria-labelledby="calibration-recipe-reuse-title">
+          <h4 id="calibration-recipe-reuse-title">Does a cached pick hold up when the recipe changes?</h4>
+          <p>One probe at 18° and 0.64 dissolved supply per mineral chooses the dispatch. Each 63³ series then cycles through four new recipes for 40 resets of 241 growth steps each.</p>
+          <p id="calibration-recipe-reuse-status" class="study-chart-note" role="status">Loading varied-recipe timings…</p>
+          <div id="calibration-recipe-reuse-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-recipe-reuse-adapter">WebGPU adapter <select id="calibration-recipe-reuse-adapter"></select></label>
+            </div>
+            <dl class="study-startup-totals" aria-label="Median wall time for 40 resets">
+              <div class="study-separate"><dt>Direct</dt><dd id="calibration-recipe-reuse-direct"></dd></div>
+              <div class="study-fused"><dt>Cached pick</dt><dd id="calibration-recipe-reuse-cached"></dd></div>
+            </dl>
+            <p id="calibration-recipe-reuse-payback" class="study-chart-note" aria-live="polite"></p>
+            <table class="study-table study-split-sweep study-recipe-table">
+              <caption class="sr-only">Matched reset timings by rotation and dissolved supply</caption>
+              <thead><tr><th scope="col">Recipe</th><th scope="col">Cached vs. direct</th><th scope="col">Cached faster</th></tr></thead>
+              <tbody id="calibration-recipe-reuse-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Supply values are listed in halite, calcite, fluorite order. Each table value takes the median of four session medians. The one-time probe counts toward the series total.</p>
+            <p id="calibration-recipe-reuse-fields" class="study-chart-note"></p>
+          </div>
+          <a class="study-link" href="./calibration-recipe-reuse-data.json" download>Download the recipe sequence, timings, and field checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>
