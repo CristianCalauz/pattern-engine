@@ -2219,3 +2219,20 @@ Direct finished first in all 36 matched groups. The median paired overheads for 
 All 72 calibrated runs finished with the same field fingerprint and zero maximum cell error against their matched direct controls. All 108 final fields passed their inventory checks. All 144 calibration probes passed coverage and field validation, with split and full tiled outputs agreeing byte for byte.
 
 Chrome verified all six timing views and final-field counts against the archive, including keyboard navigation, downloads, and the 320-pixel layout with WebGPU disabled. Direct, tiled, and split advancement also matched in a separate 26³ smoke test. Invalid dispatches, unprepared pipelines, and mismatched field sizes were rejected. The preceding checkpoint runner retained its format, and all 18 Rust tests and 115 Deno tests passed.
+
+### Reusing calibration across chamber resets
+
+The reset study keeps a direct lab and a calibrated lab alive at each grid size. The two start with identical seeded-field fingerprints. The calibrated lab runs one three-sample snapshot probe at step zero and keeps the winner and its prepared pipelines through all 40 resets. Every reset uses the same 18° rotation, 0.64 dissolved levels, and 0→25→96→241 growth schedule. The grid order rotates across four fresh Chrome sessions per adapter. Policy order alternates on every reset and is balanced across sessions. [Dispatch reuse study](../crystal-web/paired-profile-study.html#calibration-reuse) · [Raw reset timings and field checks](../crystal-web/calibration-reuse-data.json)
+
+The cumulative cached clock starts with the full probe cost, including pipeline preparation and validation. Each measured cycle starts before the reset and stops after the final growth submission completes. Final-field readbacks follow both timed runs. Lab creation and rendering are outside the timed workload. Sustained payback is the first reset after which the cached cumulative total stays at or below direct through reset 40.
+
+| Adapter | Grid | Median probe | Median direct total | Median cached total | Median paired change | Sustained payback |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| RTX 5070 Ti | 48³ | 368 ms | 0.97 s | 1.34 s | +372 ms | 0 of 4 sessions |
+| RTX 5070 Ti | 63³ | 674 ms | 1.36 s | 2.05 s | +664 ms | 0 of 4 sessions |
+| Integrated Radeon | 48³ | 666 ms | 6.17 s | 6.05 s | −138 ms | Resets 24–39 in 3 of 4 sessions |
+| Integrated Radeon | 63³ | 1.23 s | 14.05 s | 13.24 s | −823 ms | Resets 21–27 in 4 of 4 sessions |
+
+Radeon chose full tiling at both grids in every session. At 48³, the remaining session ended 83 ms behind direct at reset 40. GeForce chose direct every time. All 640 paired final fields matched byte for byte with zero maximum cell error. The largest relative inventory drift across the final fields was 2.49 × 10⁻⁸.
+
+Chrome verified the case study’s cumulative totals, paired differences, and payback ranges against the archive for both adapters and grids. The download and keyboard controls worked at widths down to 320 pixels with WebGPU disabled. The previous end-to-end runner retained its three-policy report on GeForce. All 18 Rust and 118 Deno tests passed.

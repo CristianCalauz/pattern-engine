@@ -58,6 +58,12 @@ import {
   scoreEndToEndRun,
 } from './crystal-web/calibration-end-to-end.js';
 import {
+  reuseCycleCount,
+  reuseGridOrder,
+  reusePolicyOrder,
+  scoreReuseRun,
+} from './crystal-web/calibration-reuse.js';
+import {
   confirmationPicks,
   scoreConfirmationRun,
 } from './crystal-web/calibration-confirmation.js';
@@ -83,6 +89,7 @@ const targetCalibration = options.includes('--calibration-target');
 const snapshotCalibration = options.includes('--calibration-snapshot');
 const playbackCalibration = options.includes('--calibration-playback');
 const endToEndCalibration = options.includes('--calibration-end-to-end');
+const reuseCalibration = options.includes('--calibration-reuse');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -93,12 +100,12 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibrationOrder) + Number(sampleComparison) +
   Number(confirmationComparison) + Number(targetCalibration) +
   Number(snapshotCalibration) + Number(playbackCalibration) +
-  Number(endToEndCalibration);
+  Number(endToEndCalibration) + Number(reuseCalibration);
 const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
-        snapshotCalibration
+        snapshotCalibration || reuseCalibration
     ? /^[1-4]$/
     : /^[1-3]$/;
 if (
@@ -108,7 +115,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse]',
   );
 }
 
@@ -424,6 +431,42 @@ async function setup(labSize = 64) {
         state.free();
       }
     };
+    const paths = ['direct', 'tiled', 'split'];
+    const measurePlaybackPick = async (active, size, fastestDispatch) => {
+      const { report, data: probe } = await measureSplit(
+        size,
+        true,
+        true,
+        () => active.calibrate_paused_chamber(3),
+      );
+      report.free();
+      if (
+        probe.results.length !== paths.length ||
+        probe.results.some((row) =>
+          !row.valid || !Number.isFinite(row.pass_ms) || row.pass_ms <= 0
+        )
+      ) throw new Error('Cannot apply a dispatch from an invalid probe.');
+      const rows = probe.results.map((row, index) => ({
+        path: paths[index],
+        gpu_pass_ms: { median: row.pass_ms },
+      }));
+      return { probe, path: fastestDispatch({ ...probe, rows }).path };
+    };
+    const advanceChamberInterval = async (active, steps, batchSize, path) => {
+      for (let remaining = steps; remaining > 0;) {
+        const batch = Math.min(remaining, batchSize);
+        await active.advance_chamber_with_dispatch(batch, path);
+        remaining -= batch;
+      }
+    };
+    const seedDigest = async (active) => {
+      const state = await active.chamber_calibration_state();
+      try {
+        return state.field_sha256();
+      } finally {
+        state.free();
+      }
+    };
     globalThis.measureDispatchPlayback = async (
       size,
       order,
@@ -431,7 +474,6 @@ async function setup(labSize = 64) {
       batchSize,
     ) => {
       const { fastestDispatch } = await import('/dispatch-calibration.js');
-      const paths = ['direct', 'tiled', 'split'];
       const adapterLabel = lab.adapter();
       const captures = [];
       try {
@@ -441,13 +483,7 @@ async function setup(labSize = 64) {
             if (active.adapter() !== adapterLabel) {
               throw new Error('Playback adapter changed between policies.');
             }
-            const seed = await active.chamber_calibration_state();
-            let seed_sha256;
-            try {
-              seed_sha256 = seed.field_sha256();
-            } finally {
-              seed.free();
-            }
+            const seed_sha256 = await seedDigest(active);
             const segments = [];
             let path = 'direct';
             const started = performance.now();
@@ -456,37 +492,19 @@ async function setup(labSize = 64) {
               const to_step = checkpoints[index + 1];
               let probe = null;
               if (policy === 'retune' || (policy === 'seed' && index === 0)) {
-                const { report, data } = await measureSplit(
+                ({ probe, path } = await measurePlaybackPick(
+                  active,
                   size,
-                  true,
-                  true,
-                  () => active.calibrate_paused_chamber(3),
-                );
-                report.free();
-                if (
-                  data.results.length !== paths.length ||
-                  data.results.some((row) =>
-                    !row.valid || !Number.isFinite(row.pass_ms) ||
-                    row.pass_ms <= 0
-                  )
-                ) {
-                  throw new Error(
-                    'Cannot apply a dispatch from an invalid probe.',
-                  );
-                }
-                probe = data;
-                const rows = data.results.map((row, index) => ({
-                  path: paths[index],
-                  gpu_pass_ms: { median: row.pass_ms },
-                }));
-                path = fastestDispatch({ ...data, rows }).path;
+                  fastestDispatch,
+                ));
               }
               const growthStarted = performance.now();
-              for (let remaining = to_step - from_step; remaining > 0;) {
-                const batch = Math.min(remaining, batchSize);
-                await active.advance_chamber_with_dispatch(batch, path);
-                remaining -= batch;
-              }
+              await advanceChamberInterval(
+                active,
+                to_step - from_step,
+                batchSize,
+                path,
+              );
               const growth_wall_ms = performance.now() - growthStarted;
               segments.push({
                 from_step,
@@ -520,6 +538,98 @@ async function setup(labSize = 64) {
         }));
       } finally {
         for (const { final } of captures) final.free();
+      }
+    };
+    globalThis.measureResetSeries = async (
+      size,
+      orders,
+      checkpoints,
+      batchSize,
+    ) => {
+      const { fastestDispatch } = await import('/dispatch-calibration.js');
+      const labs = {};
+      try {
+        for (const policy of orders[0]) {
+          labs[policy] = await openLab(size);
+          if (labs[policy].lab.adapter() !== lab.adapter()) {
+            throw new Error('Playback adapter changed between policies.');
+          }
+        }
+        const seed_sha256 = {
+          direct: await seedDigest(labs.direct.lab),
+          cached: await seedDigest(labs.cached.lab),
+        };
+        if (seed_sha256.direct !== seed_sha256.cached) {
+          throw new Error('Reset series must start with matched seeds.');
+        }
+        const probeStarted = performance.now();
+        const { probe, path } = await measurePlaybackPick(
+          labs.cached.lab,
+          size,
+          fastestDispatch,
+        );
+        const calibration_wall_ms = performance.now() - probeStarted;
+        const cycles = [];
+        for (const [index, order] of orders.entries()) {
+          const timings = {};
+          const states = {};
+          try {
+            for (const policy of order) {
+              const { lab: active } = labs[policy];
+              const dispatch = policy === 'direct' ? 'direct' : path;
+              const started = performance.now();
+              active.reset(
+                halite,
+                protocol.rotation_degrees,
+                'mixed',
+                experiment,
+                calcite,
+                fluorite,
+              );
+              const reset_host_ms = performance.now() - started;
+              for (let i = 1; i < checkpoints.length; i++) {
+                await advanceChamberInterval(
+                  active,
+                  checkpoints[i] - checkpoints[i - 1],
+                  batchSize,
+                  dispatch,
+                );
+              }
+              timings[policy] = {
+                wall_ms: performance.now() - started,
+                reset_host_ms,
+              };
+            }
+            for (const policy of order) {
+              states[policy] = await labs[policy].lab
+                .chamber_calibration_state();
+            }
+            const finalField = (state) => ({
+              field_sha256: state.field_sha256(),
+              max_relative_inventory_drift: state.max_inventory_drift,
+            });
+            cycles.push({
+              cycle: index + 1,
+              first: order[0],
+              direct: { ...timings.direct, ...finalField(states.direct) },
+              cached: {
+                ...timings.cached,
+                ...finalField(states.cached),
+                max_error_vs_direct: states.cached.max_difference(
+                  states.direct,
+                ),
+              },
+            });
+          } finally {
+            for (const state of Object.values(states)) state.free();
+          }
+        }
+        return { seed_sha256, probe, path, calibration_wall_ms, cycles };
+      } finally {
+        for (const { lab: active, canvas } of Object.values(labs)) {
+          active.free();
+          canvas.remove();
+        }
       }
     };
     return {
@@ -658,6 +768,53 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (reuseCalibration) {
+    const batchSize = 64;
+    const grids = [];
+    for (const edge of reuseGridOrder(Number(repeat))) {
+      const orders = Array.from(
+        { length: reuseCycleCount },
+        (_, index) => reusePolicyOrder(Number(repeat), edge, index + 1),
+      );
+      console.error(
+        `Repeat ${repeat} · ${edge}³ · ${
+          orders[0].join(' then ')
+        } · ${reuseCycleCount} resets`,
+      );
+      const raw = await evaluate(
+        `measureResetSeries(${edge}, ${JSON.stringify(orders)}, ${
+          JSON.stringify(playbackCalibrationSteps)
+        }, ${batchSize})`,
+      );
+      grids.push({
+        grid_edge: edge,
+        ...raw,
+        probe: validatedSplitGrid(raw.probe, settings.protocol),
+      });
+    }
+    await evaluate('releaseBenchmarkLab()');
+    const { workload, validation_limits } = splitRecipe(settings);
+    const run = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      workload: {
+        ...workload,
+        starting_step: 0,
+        ending_step: playbackCalibrationSteps.at(-1),
+      },
+      validation_limits,
+      timing: {
+        checkpoints: playbackCalibrationSteps,
+        advance_batch_steps: batchSize,
+        probe_samples: 3,
+        reset_cycles: reuseCycleCount,
+      },
+      grids,
+    };
+    scoreReuseRun(run);
+    return run;
+  }
   if (endToEndCalibration) {
     const batchSize = 64;
     const grids = [];

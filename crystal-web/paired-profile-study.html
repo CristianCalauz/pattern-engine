@@ -542,6 +542,32 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Lab creation and the final field readback occur outside the clock. Calibration times include the probe’s own validation. Each run uses the same growth batches with the renderer idle.</p>
           </div>
           <a class="study-link" href="./calibration-end-to-end-data.json" download>Download matched playback timings and field checks <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-reuse">Spread calibration across resets <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-reuse" aria-labelledby="calibration-reuse-title">
+          <h4 id="calibration-reuse-title">When does a cached dispatch pick pay back?</h4>
+          <p>One seed probe chooses a dispatch for 40 resets. Each reset regrows the same chamber for 241 steps. The cached total starts with the full probe cost.</p>
+          <p id="calibration-reuse-status" class="study-chart-note" role="status">Loading chamber reset timings…</p>
+          <div id="calibration-reuse-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-reuse-adapter">WebGPU adapter <select id="calibration-reuse-adapter"></select></label>
+              <label for="calibration-reuse-grid">Grid edge <select id="calibration-reuse-grid"></select></label>
+            </div>
+            <div class="study-reuse-control">
+              <label for="calibration-reuse-cycle">Completed resets</label>
+              <output id="calibration-reuse-count" for="calibration-reuse-cycle"></output>
+              <input id="calibration-reuse-cycle" type="range" min="0" step="1">
+            </div>
+            <dl class="study-startup-totals study-reuse-totals" aria-label="Median cumulative wall time">
+              <div class="study-separate"><dt>Direct</dt><dd id="calibration-reuse-direct"></dd><meter id="calibration-reuse-direct-meter" aria-hidden="true"></meter></div>
+              <div class="study-fused"><dt>Cached pick</dt><dd id="calibration-reuse-cached"></dd><meter id="calibration-reuse-cached-meter" aria-hidden="true"></meter></div>
+            </dl>
+            <p id="calibration-reuse-difference" class="study-chart-note" aria-live="polite"></p>
+            <p id="calibration-reuse-payback" class="study-chart-note"></p>
+            <p id="calibration-reuse-fields" class="study-chart-note"></p>
+            <p class="study-chart-note">Payback is sustained when the cached total stays at or below direct through reset 40. Timed runs include the reset and completed GPU growth. The renderer stays idle. Lab creation and final field audits are outside the clock.</p>
+          </div>
+          <a class="study-link" href="./calibration-reuse-data.json" download>Download paired reset timings and field checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

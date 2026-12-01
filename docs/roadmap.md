@@ -192,6 +192,8 @@ On three GPU-grown grids, reusing the seed pick scored 26 of 27 later GeForce ch
 
 Direct finished first in all 36 matched 241-step groups. Radeon’s seed-only choice shortened median 63³ growth submission time from 333 ms to 288 ms, with the full calibrated run taking 1.37 s. All calibrated final fields matched the direct controls. [End-to-end study](development-log.md#including-calibration-in-playback-wall-time)
 
-**Measure reuse across chamber resets.** Calibrate once per adapter and grid, reuse the pick across matched reseeds, and measure how many runs recover the initial probe cost.
+Reusing a seed pick paid back by reset 21–27 in all four Radeon 63³ sessions and by reset 24–39 in three of four 48³ sessions. GeForce picked direct in every session and had no observed payback by reset 40. All 640 cached final fields matched direct byte for byte. [Reset reuse study](development-log.md#reusing-calibration-across-chamber-resets)
+
+**Test reuse across chamber recipes.** Use the 63³ chamber to measure how well a cached pick holds up when resets vary the seed rotation and dissolved supply.
 
 Deployment is deferred during local development.

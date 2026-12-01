@@ -8,6 +8,7 @@ import { summarizeTargetCalibration, targetTransferMethods } from './calibration
 import { summarizeSnapshots } from './calibration-snapshot.js';
 import { summarizePlaybackCalibration } from './calibration-playback.js';
 import { endToEndPolicies, summarizeEndToEndPlayback } from './calibration-end-to-end.js';
+import { reuseCycleCount, summarizeCalibrationReuse } from './calibration-reuse.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -736,6 +737,55 @@ async function showEndToEndPlayback() {
   field('results').hidden = false;
 }
 
+async function showCalibrationReuse() {
+  const datasets = summarizeCalibrationReuse(await loadReports('calibration-reuse-data.json'));
+  const field = name => el(`calibration-reuse-${name}`);
+  const adapter = field('adapter');
+  const grid = field('grid');
+  const slider = field('cycle');
+  const duration = ms => ms === 0 ? '0 ms' : startupTime(ms);
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  for (const { edge } of datasets[0].grids) grid.add(new Option(`${edge}³`, edge));
+  slider.max = reuseCycleCount;
+  slider.value = reuseCycleCount;
+  const selected = () => datasets[adapter.selectedIndex].grids[grid.selectedIndex];
+  const updateTotals = () => {
+    const { totals } = selected();
+    const { cycle, direct, cached, extra } = totals[slider.valueAsNumber];
+    const final = totals.at(-1);
+    field('count').textContent = `${cycle} / ${reuseCycleCount}`;
+    for (const [policy, wall] of [['direct', direct], ['cached', cached]]) {
+      field(policy).textContent = duration(wall);
+      const meter = field(`${policy}-meter`);
+      meter.max = Math.max(final.direct, final.cached);
+      meter.value = wall;
+    }
+    const difference = extra === 0 ? 'equal to direct' : `${duration(Math.abs(extra))} ${extra < 0 ? 'ahead of' : 'behind'} direct`;
+    field('difference').textContent = `Cached playback is ${difference} by median paired wall time.`;
+  };
+  const update = () => {
+    const { calibration, paths, sustainedPayback, identical, comparisons, maxError } = selected();
+    const paid = sustainedPayback.filter(cycle => cycle !== null);
+    const first = Math.min(...paid);
+    const last = Math.max(...paid);
+    const when = first === last ? `reset ${first}` : `resets ${first}–${last}`;
+    const payback = paid.length
+      ? `Sustained payback at ${when} in ${paid.length} of ${paths.length} sessions.`
+      : `No observed payback by reset ${reuseCycleCount}.`;
+    const picks = [...new Set(paths)].map(path => `${path} × ${paths.filter(pick => pick === path).length}`);
+    field('payback').textContent = `The seed probe took a median of ${duration(calibration)} and picked ${picks.join(', ')}. ${payback}`;
+    const error = maxError > 0 ? ` Largest field difference ${maxError.toExponential(2)}.` : '';
+    field('fields').textContent = `${identical} of ${comparisons} final fields matched direct byte for byte.${error}`;
+    updateTotals();
+  };
+  adapter.addEventListener('change', update);
+  grid.addEventListener('change', update);
+  slider.addEventListener('input', updateTotals);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1400,6 +1450,9 @@ showPlaybackCalibration().catch(() => {
 });
 showEndToEndPlayback().catch(() => {
   el('calibration-end-to-end-status').textContent = 'Could not load the matched playback timings.';
+});
+showCalibrationReuse().catch(() => {
+  el('calibration-reuse-status').textContent = 'Could not load the chamber reset timings.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

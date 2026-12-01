@@ -237,6 +237,19 @@
 .study-startup-totals > div { padding: 10px 12px; border: 1px solid var(--line); }
 .study-startup-totals dt { color: var(--muted); font-size: 0.83rem; }
 .study-startup-totals dd { margin: 3px 0 0; color: var(--series); font: clamp(1rem, 3vw, 1.42rem) var(--mono); }
+.study-reuse-control {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.study-reuse-control output { color: var(--ink); font-family: var(--mono); }
+.study-reuse-control input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--mint); }
+.study-reuse-totals meter { width: 100%; height: 0.5em; }
+.study-reuse-totals meter::-webkit-meter-bar { border: 0; border-radius: 0; background: var(--line); }
+.study-reuse-totals meter::-webkit-meter-optimum-value { background: var(--series); }
+.study-reuse-totals meter::-moz-meter-bar { background: var(--series); }
 .study-startup-table td { white-space: nowrap; }
 #radeon-startup-results, #radeon-direct-startup-results, #browser-pipeline-results { max-width: 760px; }
 .study-startup-table #radeon-direct-startup-rows tr:nth-child(2) td { color: var(--mint); }
