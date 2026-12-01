@@ -24,6 +24,9 @@ async fn run() -> Result<(), String> {
         println!(
             "       crystal-bench --halite-beryl --fixed-x-slab [--start-step=0|96|120] (104³, default step 96)"
         );
+        println!(
+            "       crystal-bench --halite-beryl --fixed-x-slab-widths [--start-step=0|96|120] (adds the 40-layer slab)"
+        );
         return Ok(());
     }
     let mixed_pair = match arguments.first().map(String::as_str) {
@@ -50,9 +53,13 @@ async fn run() -> Result<(), String> {
         return Err("Beryl uses a single seed.".into());
     }
     let halite_beryl = mixed_pair == Some(mixed::MixedPair::HaliteBeryl);
-    let fixed_x_slab_step =
-        if halite_beryl && args.first().is_some_and(|arg| arg == "--fixed-x-slab") {
-            let starting_step = match &args[1..] {
+    let x_slab_mode = args.first().map(String::as_str);
+    let fixed_x_slab = if halite_beryl
+        && matches!(
+            x_slab_mode,
+            Some("--fixed-x-slab" | "--fixed-x-slab-widths")
+        ) {
+        let starting_step = match &args[1..] {
                 [] => Some(benchmark::GROWN_STEPS),
                 [arg] => arg
                     .strip_prefix("--start-step=")
@@ -60,11 +67,11 @@ async fn run() -> Result<(), String> {
                 _ => None,
             }
             .filter(|step| benchmark::X_SLAB_START_STEPS.contains(step))
-            .ok_or("Use --fixed-x-slab with an optional --start-step=0, 96, or 120.")?;
-            Some(starting_step)
-        } else {
-            None
-        };
+            .ok_or("Use --fixed-x-slab or --fixed-x-slab-widths with an optional --start-step=0, 96, or 120.")?;
+        Some((starting_step, x_slab_mode == Some("--fixed-x-slab-widths")))
+    } else {
+        None
+    };
     let dispatch_padding = (three || halite_beryl) && args == ["--dispatch-padding"];
     let direct_boundary =
         (three || halite_beryl) && args.first().is_some_and(|arg| arg == "--direct-boundary");
@@ -96,7 +103,7 @@ async fn run() -> Result<(), String> {
             || mixed_boundary
             || direct_startup,
     );
-    let grid_args = if fixed_x_slab_step.is_some() {
+    let grid_args = if fixed_x_slab.is_some() {
         &[]
     } else {
         &args[prefix + usize::from(grown || nearby_pair)..]
@@ -176,8 +183,8 @@ async fn run() -> Result<(), String> {
     if mixed_boundary {
         return run_mixed_boundary(&gpu, &grids).await;
     }
-    if let Some(starting_step) = fixed_x_slab_step {
-        let report = benchmark::measure_mixed_x_slab(&gpu, starting_step).await?;
+    if let Some((starting_step, include_40)) = fixed_x_slab {
+        let report = benchmark::measure_mixed_x_slab(&gpu, starting_step, include_40).await?;
         return print_boundary_reports(
             &[benchmark::X_SLAB_EDGE],
             &[report],
@@ -898,7 +905,7 @@ fn print_boundary_reports(
 
     let starting_step = reports
         .first()
-        .and_then(|report| report.wider_x.as_ref())
+        .and_then(|report| report.wider_x.first())
         .map_or(benchmark::GROWN_STEPS, |wider| wider.starting_step);
     println!(
         "Step {} start · {}° rotation · dissolved levels {levels:?}\n{} steps · {} samples and one warm-up per path",
@@ -923,13 +930,18 @@ fn print_boundary_reports(
             "Coverage, CPU and inventory validation passed | split vs tiled error {:.3e} | byte match {}",
             report.split_to_tiled_error, report.split_matches_tiled,
         );
-        if let Some(wider) = &report.wider_x {
+        for wider in &report.wider_x {
             let [x, y, z] = wider.interior_groups;
+            let (region, path) = if wider.reserved_x_tiles == 1 {
+                ("wider X", "Wider split")
+            } else {
+                ("40-layer X", "40-layer split")
+            };
             println!(
-                "{grid}³ wider X | interior {x}×{y}×{z} groups | boundary {} voxels | {} groups at {}",
+                "{grid}³ {region} | interior {x}×{y}×{z} groups | boundary {} voxels | {} groups at {}",
                 wider.boundary_voxels, wider.boundary_groups, report.boundary_workgroup,
             );
-            print_boundary_measurement("Wider split", &wider.measurement)?;
+            print_boundary_measurement(path, &wider.measurement)?;
             println!(
                 "Coverage, CPU and inventory validation passed | split vs tiled error {:.3e} | byte match {}",
                 wider.split_to_tiled_error, wider.split_matches_tiled,

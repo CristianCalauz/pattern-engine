@@ -214,6 +214,28 @@ Deno.test('fixed X-slab reports keep the recorded seed and step-120 workloads se
   }
 });
 
+Deno.test('the width sweep keeps the third split paired with both earlier widths', async () => {
+  const archive = JSON.parse(await Deno.readTextFile(new URL(
+    './crystal-web/halite-beryl-fixed-x-slab-widths-data.json', import.meta.url,
+  )));
+  const { devices, fields, startingStep, widths } = summarizeHaliteBerylFixedXSlab(archive);
+  const gpu = devices[0].runtimes[0].gpu;
+  const { wider, widest } = gpu.ranges[0];
+  if (
+    fields !== 48 || startingStep !== 120 || widths.join() !== '8,24,40' ||
+    gpu.ms.length !== 5 || wider.median !== 349.24462 || widest.median !== 328.0311 ||
+    !Number.isFinite(gpu.widestAgainstWider.change)
+  ) throw new Error('The width sweep mixed its partitions or timing scope.');
+
+  archive.runs[0].report.widest_x.split_matches_tiled_bytes = false;
+  try {
+    summarizeHaliteBerylFixedXSlab(archive);
+  } catch {
+    return;
+  }
+  throw new Error('The width sweep accepted a third partition without a byte match.');
+});
+
 Deno.test('fixed X-slab timings require both partitions of the validated 104³ field', () => {
   for (const change of [
     archive => { archive.workload.field_edge = 100; },

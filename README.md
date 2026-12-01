@@ -94,6 +94,12 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-sla
 
 Add `--start-step=0` for the seed field or `--start-step=120` for the later field. The default is step 96. Each run restores the same starting voxels before every sample and checks both split outputs byte for byte against full tiling. [Growth-stage results](docs/development-log.md#measuring-the-x-slab-at-two-growth-stages) · [Seed runs](crystal-web/halite-beryl-fixed-x-slab-step-0-data.json) · [Step-96 runs](crystal-web/halite-beryl-fixed-x-slab-data.json) · [Step-120 runs](crystal-web/halite-beryl-fixed-x-slab-step-120-data.json)
 
+The width sweep times the 8-, 24-, and 40-layer splits on the same 104³ field at step 120. It includes whole-grid direct and full tiled controls and validates all three split outputs. [Width sweep results](docs/development-log.md#measuring-a-40-layer-x-slab) · [Recorded runs](crystal-web/halite-beryl-fixed-x-slab-widths-data.json)
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --fixed-x-slab-widths --start-step=120
+```
+
 ### Try the portfolio walkthrough
 
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)
@@ -156,6 +162,8 @@ Add `--split-grid=96 --split-grid=97` to the halite–beryl split command for th
 Use `--split-grid=100 --split-grid=104` for the X-slab study, also with four repeats per adapter. Odd repeats start at 100³ and even repeats start at 104³.
 
 Use `--halite-beryl-x-slab` as the mode flag for the fixed 104³ comparison. Add `--start-step=0` or `--start-step=120` for the growth-stage study. Run repeats `1` through `4` separately for each stage and adapter. Each repeat reports both slab widths and the whole-grid direct and tiled controls.
+
+Use `--halite-beryl-x-slab-widths --start-step=120` for the three-width sweep. Run repeats `1` through `4` on each adapter.
 
 Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
 

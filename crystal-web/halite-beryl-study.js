@@ -1,6 +1,7 @@
 import { parseBenchmarkFile, validTiming } from './benchmark-file.js';
 import {
-  fixedXSlabEdge, fixedXSlabStartSteps, fixedXSlabWidths, growthBoundaryEdges, growthDispatch, splitGrowthDispatch,
+  fixedXSlabEdge, fixedXSlabStartSteps, fixedXSlabSweepWidths, fixedXSlabWidths,
+  growthBoundaryEdges, growthDispatch, splitGrowthDispatch,
 } from './growth-workgroups.js';
 
 const platforms = [
@@ -360,13 +361,15 @@ export function summarizeHaliteBerylFixedXSlab(archive) {
   const { campaign, environment, workload, timing, runs } = archive ?? {};
   const repeats = campaign?.repeats_per_condition;
   const startingStep = workload?.starting_step;
+  const include40 = archive?.schema_version === 2;
+  const widths = include40 ? fixedXSlabSweepWidths : fixedXSlabWidths;
   if (
-    archive?.format !== 'pattern-engine-halite-beryl-fixed-x-slab' || archive.schema_version !== 1 ||
+    archive?.format !== 'pattern-engine-halite-beryl-fixed-x-slab' || (archive.schema_version !== 1 && !include40) ||
     !fixedXSlabStartSteps.includes(startingStep) ||
     !isSplitRecipe(workload, timing, startingStep) || workload.field_edge !== fixedXSlabEdge ||
     !Array.isArray(campaign?.compared_x_slab_widths) ||
-    campaign.compared_x_slab_widths.length !== fixedXSlabWidths.length ||
-    !fixedXSlabWidths.every((width, index) => width === campaign.compared_x_slab_widths[index]) ||
+    campaign.compared_x_slab_widths.length !== widths.length ||
+    !widths.every((width, index) => width === campaign.compared_x_slab_widths[index]) ||
     repeats !== 4 || !Array.isArray(runs) || runs.length !== 4 * repeats ||
     ![environment?.native_sha256, environment?.wasm_sha256].every(hash => /^[a-f0-9]{64}$/.test(hash))
   ) throw new Error('Unexpected halite–beryl fixed X-slab archive.');
@@ -376,20 +379,31 @@ export function summarizeHaliteBerylFixedXSlab(archive) {
     const rows = ordered.map(({ report }) => [
       ...checkedSplitRows(report.standard, fixedXSlabEdge),
       ...checkedSplitRows(report.wider_x, fixedXSlabEdge, 1, ['split_wider_x']),
+      ...(include40 ? checkedSplitRows(report.widest_x, fixedXSlabEdge, 2, ['split_40_x']) : []),
     ]);
     const summarize = metric => {
-      const ranges = rows.map(([, , standard, wider], index) => ({
+      const ranges = rows.map(([, , standard, wider, widest], index) => ({
         repeat: ordered[index].repeat,
         standard: standard[metric],
         wider: wider[metric],
+        ...(widest && { widest: widest[metric] }),
       }));
+      const overlap = (from, to) => ranges.filter(range =>
+        range[from].min <= range[to].max && range[to].min <= range[from].max
+      ).length;
       return {
         ...splitTiming(rows, metric, 2, 3),
         ranges,
-        overlap: ranges.filter(({ standard, wider }) => standard.min <= wider.max && wider.min <= standard.max).length,
+        overlap: overlap('standard', 'wider'),
+        ...(include40 && {
+          widestAgainstWider: {
+            change: median(ranges.map(({ wider, widest }) => 100 * (widest.median / wider.median - 1))),
+            overlap: overlap('wider', 'widest'),
+          },
+        }),
       };
     };
     return { gpu: summarize('gpu_pass_ms'), wall: summarize('wall_ms') };
   }, startingStep);
-  return { devices, repeats, startingStep, fields: runs.length * fixedXSlabWidths.length };
+  return { devices, repeats, startingStep, widths, fields: runs.length * widths.length };
 }

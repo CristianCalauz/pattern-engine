@@ -74,6 +74,8 @@ import {
 import {
   fixedXSlabEdge,
   fixedXSlabStartSteps,
+  fixedXSlabSweepWidths,
+  fixedXSlabWidths,
   growthBoundaryEdges,
   splitGrowthDispatch,
   splitSweepOrder,
@@ -84,7 +86,8 @@ const [chrome, adapter, repeat, ...options] = Deno.args;
 const haliteBeryl = options.includes('--halite-beryl');
 const haliteBerylPadding = options.includes('--halite-beryl-padding');
 const haliteBerylSplit = options.includes('--halite-beryl-split');
-const haliteBerylXSlab = options.includes('--halite-beryl-x-slab');
+const haliteBerylXSlabWidths = options.includes('--halite-beryl-x-slab-widths');
+const haliteBerylXSlab = options.includes('--halite-beryl-x-slab') || haliteBerylXSlabWidths;
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
 const splitSweep = options.includes('--split-sweep');
@@ -137,7 +140,7 @@ if (
   splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -370,36 +373,42 @@ async function setup(labSize = 64, experiment = 'chamber') {
         results.forEach((result) => result.free());
       }
     };
-    globalThis.measureSplit = async (size, probe = false, profile = false, compareXSlab = false, startingStep) => {
+    globalThis.measureSplit = async (
+      size, probe = false, profile = false, compareXSlab = false, startingStep, include40 = false,
+    ) => {
       const benchmark = experiment === 'halite-beryl'
-        ? () => lab.benchmark_halite_beryl_split(size, compareXSlab, startingStep)
+        ? () => lab.benchmark_halite_beryl_split(size, compareXSlab, startingStep, include40)
         : undefined;
       const { report, data } = await measureSplit(size, probe, profile, benchmark);
-      try {
-        if (!compareXSlab) return data;
-        const wider = report.take_wider_x();
+      function readPartition(reserved) {
+        const wider = report.take_wider_x(reserved);
         if (!wider) throw new Error('Missing the wider X partition.');
         const sample = wider.timing();
         try {
+          if (wider.starting_step !== startingStep) throw new Error('The wider partition used a different starting step.');
           return {
-            ...data,
-            starting_step: wider.starting_step,
-            wider_x: {
-              grid_edge: size,
-              interior_groups: Array.from(wider.interior_groups()),
-              boundary_groups: wider.boundary_groups,
-              boundary_voxels: wider.boundary_voxels,
-              boundary_workgroup: data.boundary_workgroup,
-              coverage_validated: true,
-              split_to_tiled_error: wider.split_to_tiled_error,
-              split_matches_tiled_bytes: wider.split_matches_tiled,
-              results: measurementRows([sample]),
-            },
+            grid_edge: size,
+            interior_groups: Array.from(wider.interior_groups()),
+            boundary_groups: wider.boundary_groups,
+            boundary_voxels: wider.boundary_voxels,
+            boundary_workgroup: data.boundary_workgroup,
+            coverage_validated: true,
+            split_to_tiled_error: wider.split_to_tiled_error,
+            split_matches_tiled_bytes: wider.split_matches_tiled,
+            results: measurementRows([sample]),
           };
         } finally {
           sample.free();
           wider.free();
         }
+      }
+      try {
+        return compareXSlab ? {
+          ...data,
+          starting_step: startingStep,
+          wider_x: readPartition(1),
+          ...(include40 && { widest_x: readPartition(2) }),
+        } : data;
       } finally {
         report.free();
       }
@@ -1408,17 +1417,23 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   }
   if (haliteBerylXSlab) {
     const edge = fixedXSlabEdge;
-    console.error(`Repeat ${repeat} · 8 and 24 X layers on the same ${edge}³ halite–beryl field at step ${xSlabStartingStep}`);
-    const { sample_count, starting_step, wider_x, ...standard } = await evaluate(
-      `measureSplit(${edge}, false, false, true, ${xSlabStartingStep})`,
+    const widths = haliteBerylXSlabWidths ? fixedXSlabSweepWidths : fixedXSlabWidths;
+    console.error(`Repeat ${repeat} · ${widths.join('/')} X layers on the same ${edge}³ halite–beryl field at step ${xSlabStartingStep}`);
+    const { sample_count, starting_step, wider_x, widest_x, ...standard } = await evaluate(
+      `measureSplit(${edge}, false, false, true, ${xSlabStartingStep}, ${haliteBerylXSlabWidths})`,
     );
     if (starting_step !== xSlabStartingStep) throw new Error('The fixed-field benchmark used a different starting step.');
     const baseline = validatedSplitGrid(standard, settings.protocol);
     const wide = validatedSplitGrid(wider_x, settings.protocol, { reservedXTiles: 1, paths: ['split_wider_x'] });
+    const widest = haliteBerylXSlabWidths
+      ? validatedSplitGrid(widest_x, settings.protocol, { reservedXTiles: 2, paths: ['split_40_x'] })
+      : null;
     if (
-      sample_count !== 11 || baseline.grid_edge !== edge || wide.grid_edge !== edge ||
-      [baseline, wide].some(partition => !partition.split_matches_tiled_bytes || partition.split_to_tiled_error !== 0)
-    ) throw new Error('Both fixed-field partitions must match full tiling byte for byte.');
+      sample_count !== 11 ||
+      [baseline, wide, ...(widest ? [widest] : [])].some(partition =>
+        partition.grid_edge !== edge || !partition.split_matches_tiled_bytes || partition.split_to_tiled_error !== 0
+      )
+    ) throw new Error('All fixed-field partitions must match full tiling byte for byte.');
     await evaluate('releaseBenchmarkLab()');
     const { workload, validation_limits } = splitRecipe(settings);
     return {
@@ -1434,6 +1449,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       },
       standard: baseline,
       wider_x: wide,
+      ...(widest && { widest_x: widest }),
     };
   }
   if (split || splitSweep || haliteBerylSplit) {

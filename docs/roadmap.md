@@ -292,6 +292,8 @@ The fixed 104³ benchmark now measures both slab widths at the seed stage and st
 
 The fixed-field case study presents all three starting stages with their own timings, repeat ranges, and archive downloads. The selected stage follows both links between the timing table and the 104³ slice explorer. [Growth-stage comparison](development-log.md#comparing-growth-stages-in-the-case-study)
 
-Next, measure a 40-layer X slab on the same step-120 field by reserving a second tile band. Check whether the GPU benefit continues across the 8-, 24-, and 40-layer partitions and compare them with the whole-grid controls.
+The step-120 width sweep compares 8-, 24-, and 40-layer X slabs on one 104³ field, with whole-grid direct and tiled controls. Each split passed the coverage and byte equality checks. [Width sweep](development-log.md#measuring-a-40-layer-x-slab)
+
+Next, show the five-path width sweep in the case study with its own timing ranges and archive. Link the 40-layer geometry to X = 64 in the slice explorer so visitors can compare all three boundaries at the same coordinate.
 
 Deployment is deferred during local development.

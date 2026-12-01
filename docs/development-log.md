@@ -3061,3 +3061,32 @@ The fixed-field section offers seed, step-96, and step-120 timings with the same
 The selected stage is shareable in the URL and persists when following either X-slice link and returning from the explorer. Each archive is checked against the stage it serves before its timings enter the table.
 
 Chrome verified keyboard selection and expanded ranges at 320, 768, and 1365 pixels. With the seed archive blocked, both diagrams and the step-96 timings remained accessible. The live walkthrough checked all three downloads byte for byte, both slice links, all 88 archive links, and the WebGPU replays and sweep. All 145 Deno tests passed.
+
+### Measuring a 40-layer X slab
+
+Reserving a second 16-voxel band moves the tiled boundary to X = 64. The 40-layer slab covers X = 64–103 and sends 432,640 voxels through the direct boundary kernel. Within each repeat, the three splits use the same compiled tiled and boundary pipelines. The alternate bind groups share the same field buffers and supply the width to WGSL through the uniform.
+
+| Direct X layers | Tiled groups | Direct groups | Direct voxels | Modeled loads per step |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 4,056 | 676 | 86,528 | 2,812,160 |
+| 24 | 3,380 | 2,028 | 259,584 | 3,655,808 |
+| 40 | 2,704 | 3,380 | 432,640 | 4,499,456 |
+
+From 24 to 40 layers, the load model counts 23.08% more voxel requests before caching. All three splits launch 1,124,864 lanes in two dispatches per step. The wider slab increases the number of 128-lane direct groups and reduces the number of 256-lane tiled groups.
+
+The benchmark restores one scalar step-120 field before each sample and rotates the five paths through one warm-up and eleven timed rounds of 24 steps. Every adapter and runtime runs four repeats, starting first once each. Each split must cover a destination initialized with NaNs in one step and match the 24-step full tiled output byte for byte. [Recorded width sweep](../crystal-web/halite-beryl-fixed-x-slab-widths-data.json)
+
+GPU times are medians of the four repeat medians, in milliseconds per 24 steps. The percentage columns take the median of the indicated change within each repeat.
+
+| Adapter and runtime | Direct GPU | Full tiled GPU | 8-layer GPU | 24-layer GPU | 40-layer GPU | GPU 8 to 24 | GPU 24 to 40 | Wall 24 to 40 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Radeon Vulkan | 103.184 | 434.270 | 399.537 | 348.263 | 329.135 | −12.92% | −5.17% | −4.82% |
+| Radeon Chrome | 94.786 | 89.534 | 90.911 | 87.313 | 97.860 | −3.21% | +11.74% | +12.00% |
+| RTX 5070 Ti Vulkan | 0.7236 | 0.7977 | 0.8594 | 0.8400 | 0.8180 | −1.85% | −2.63% | −4.11% |
+| RTX 5070 Ti Chrome | 0.6569 | 0.8322 | 0.8106 | 0.7894 | 0.7552 | −2.61% | −4.42% | +1.75% |
+
+The 24-to-40-layer GPU change kept the same direction in every repeat on each adapter and runtime. The sample ranges overlapped in one of four repeats on Radeon Vulkan, two on Radeon Chrome, four on GeForce Vulkan, and three on GeForce Chrome. GeForce Chrome's wall-clock ranges overlapped in all four repeats. The 24-layer split had the lowest GPU median on Radeon Chrome. Whole-grid direct led in the other three conditions.
+
+All 48 split outputs matched full tiling byte for byte. Across the 80 timing rows, the largest absolute error against Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹. The width archive keeps all five paths together in each repeat for the paired comparison.
+
+The original fixed-field and grid-sweep modes passed in Vulkan and Chrome. The local server returned all 69,760 archive bytes. All 21 Rust tests, 146 Deno tests, and the live Chrome walkthrough passed.

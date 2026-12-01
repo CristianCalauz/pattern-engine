@@ -387,7 +387,7 @@ pub struct BoundaryBenchmark {
     pub comparisons: [Measurement; 3],
     pub split_to_tiled_error: f32,
     pub split_matches_tiled: bool,
-    pub wider_x: Option<WiderXBoundary>,
+    pub wider_x: Vec<WiderXBoundary>,
     pub timings: BoundaryTimings,
     #[cfg(target_arch = "wasm32")]
     pub(crate) fixture: Option<BoundaryFixtureFields>,
@@ -397,12 +397,18 @@ pub struct BoundaryBenchmark {
 
 pub struct WiderXBoundary {
     pub starting_step: u32,
+    pub reserved_x_tiles: u32,
     pub interior_groups: [u32; 3],
     pub boundary_groups: u32,
     pub boundary_voxels: u32,
     pub split_to_tiled_error: f32,
     pub split_matches_tiled: bool,
     pub measurement: Measurement,
+}
+
+pub(crate) struct XSlabComparison {
+    pub starting_step: u32,
+    pub include_40: bool,
 }
 
 pub(crate) enum BoundaryPreparation {
@@ -472,6 +478,7 @@ pub async fn measure_mixed_boundary(
 pub async fn measure_mixed_x_slab(
     gpu: &Gpu,
     starting_step: u32,
+    include_40: bool,
 ) -> Result<BoundaryBenchmark, String> {
     let [direct, tiled] = gpu.mixed_kernels().await?;
     let boundary = gpu.mixed_boundary_kernel().await?;
@@ -479,7 +486,10 @@ pub async fn measure_mixed_x_slab(
         gpu,
         [&direct, &tiled, &boundary],
         X_SLAB_EDGE,
-        Some(starting_step),
+        Some(XSlabComparison {
+            starting_step,
+            include_40,
+        }),
     )
     .await
 }
@@ -488,10 +498,12 @@ pub(crate) async fn measure_mixed_boundary_field(
     gpu: &Gpu,
     kernels: [&ComputeKernel; 3],
     size: u32,
-    x_slab_starting_step: Option<u32>,
+    x_slab: Option<XSlabComparison>,
 ) -> Result<BoundaryBenchmark, String> {
-    let compare_x_slab = x_slab_starting_step.is_some();
-    let starting_step = x_slab_starting_step.unwrap_or(GROWN_STEPS);
+    let compare_x_slab = x_slab.is_some();
+    let starting_step = x_slab
+        .as_ref()
+        .map_or(GROWN_STEPS, |options| options.starting_step);
     if compare_x_slab && (size != X_SLAB_EDGE || !X_SLAB_START_STEPS.contains(&starting_step)) {
         return Err(format!(
             "The fixed X-slab benchmark uses the {X_SLAB_EDGE}³ field at step 0, 96, or 120."
@@ -521,17 +533,24 @@ pub(crate) async fn measure_mixed_boundary_field(
     let partition = ChamberPartition::new(size);
     let mut field = Field::from_model::<MixedCell>(gpu, size, &model);
     let mut dispatches = Vec::from(GrowthDispatch::boundary_paths(size, kernels, partition));
-    let wider_partition = compare_x_slab.then(|| ChamberPartition::with_reserved_x_tiles(size, 1));
-    let wider_groups = wider_partition
-        .map(|_| field.growth_groups_with_model(gpu, &model.with_reserved_x_tiles(1)));
-    if let Some(wider) = wider_partition {
-        dispatches.push(GrowthDispatch::ChamberPartition {
+    let reserved_bands = x_slab.map_or(0, |options| 1 + u32::from(options.include_40));
+    let wider_partitions = (1..=reserved_bands)
+        .map(|reserved| {
+            (
+                reserved,
+                ChamberPartition::with_reserved_x_tiles(size, reserved),
+                field.growth_groups_with_model(gpu, &model.with_reserved_x_tiles(reserved)),
+            )
+        })
+        .collect::<Vec<_>>();
+    dispatches.extend(wider_partitions.iter().map(|(_, partition, groups)| {
+        GrowthDispatch::ChamberPartition {
             tiled: kernels[1],
             boundary: kernels[2],
-            partition: wider,
-            groups: wider_groups.as_ref(),
-        });
-    }
+            partition: *partition,
+            groups: Some(groups),
+        }
+    }));
     let mut one_step = initial.clone();
     model.advance(&mut one_step, &mut scratch, 1);
     scratch.fill(bytemuck::cast([f32::NAN; 4]));
@@ -556,7 +575,7 @@ pub(crate) async fn measure_mixed_boundary_field(
     let coverage_checked = Instant::now();
 
     let mut tiled_field = Vec::new();
-    let mut split_checks = [(0.0, false); 2];
+    let mut split_checks = vec![(0.0, false); dispatches.len() - 2];
     let DispatchMeasurements {
         mut measurements,
         sampling,
@@ -580,7 +599,7 @@ pub(crate) async fn measure_mixed_boundary_field(
                 let partition = if index == 2 {
                     partition
                 } else {
-                    wider_partition.expect("extra split uses the wider partition")
+                    wider_partitions[index - 3].1
                 };
                 let error = mixed::max_difference(&tiled_field, output);
                 let matches = compare_split_output(size, partition, &tiled_field, output, error)?;
@@ -596,21 +615,24 @@ pub(crate) async fn measure_mixed_boundary_field(
     )
     .await?;
 
-    let [
-        (split_to_tiled_error, split_matches_tiled),
-        (wide_error, wide_matches),
-    ] = split_checks;
-    let wider_x = wider_partition.map(|wider| WiderXBoundary {
-        starting_step,
-        interior_groups: wider.interior_groups,
-        boundary_groups: wider.boundary_groups(),
-        boundary_voxels: wider.boundary_voxels,
-        split_to_tiled_error: wide_error,
-        split_matches_tiled: wide_matches,
-        measurement: measurements
-            .pop()
-            .expect("one measurement for the wider split"),
-    });
+    let (split_to_tiled_error, split_matches_tiled) = split_checks[0];
+    let wider_x = wider_partitions
+        .iter()
+        .zip(split_checks.into_iter().skip(1))
+        .zip(measurements.drain(3..))
+        .map(
+            |(((reserved, wider, _), (error, matches)), measurement)| WiderXBoundary {
+                starting_step,
+                reserved_x_tiles: *reserved,
+                interior_groups: wider.interior_groups,
+                boundary_groups: wider.boundary_groups(),
+                boundary_voxels: wider.boundary_voxels,
+                split_to_tiled_error: error,
+                split_matches_tiled: matches,
+                measurement,
+            },
+        )
+        .collect();
     Ok(BoundaryBenchmark {
         interior_groups: partition.interior_groups,
         boundary_groups: partition.boundary_groups(),
@@ -832,7 +854,7 @@ pub(crate) async fn measure_boundary_field(
         None
     };
     Ok(BoundaryBenchmark {
-        wider_x: None,
+        wider_x: Vec::new(),
         interior_groups: partition.interior_groups,
         boundary_groups: partition.boundary_groups(),
         boundary_voxels: partition.boundary_voxels,
