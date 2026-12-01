@@ -2266,3 +2266,22 @@ Throughput counts steps in frames whose queue completion callbacks arrive within
 The median interval between growth frames was 50 ms in all four adapter and dispatch combinations, which accounts for the similar throughput at this pacing. The slice p95 change went in both directions across sessions on each adapter. Each timed field matched direct replay byte for byte at its own ending step, including the work of a final frame that finished after the timing window. The largest relative inventory drift was 2.75 × 10⁻⁸.
 
 Chrome checked the five case-study metrics on both adapters against the frame traces. The chart, keyboard link, and data download worked at 320 pixels with WebGPU disabled. The rebuilt browser package also passed live growth and slice checks in the three-mineral and halite cutaways. All 18 Rust and 122 Deno tests passed.
+
+### Measuring dispatch at higher growth rates
+
+The sweep keeps the 63³ chamber at step 96 for each start and replays the same 72 slice requests in six seconds. Three conditions vary the minimum growth gap at 720 × 504. The fourth repeats the 0 ms gap at 1080 × 756, which draws 2.25 times as many pixels. Growth advances by two steps per submission, with one frame in flight. Each condition receives six rendered warm-up frames. All runs on an adapter start from the same field fingerprint. Four fresh Chrome sessions per adapter balance condition position and alternate the first dispatch on each condition. [Cadence and framebuffer study](../crystal-web/paired-profile-study.html#live-dispatch-sweep) · [Raw sweep traces](../crystal-web/live-dispatch-sweep-data.json)
+
+Preliminary headless Chrome runs delivered very different numbers of animation callbacks across paired runs. The sweep was rerun on a fixed 120 Hz schedule using the same WebGPU renderer and queue-completion fence. When a timer arrives after a newer slot is due, expired slots count as missed and the current slot is serviced. Delivered slots that find a frame still in flight count as busy. Growth throughput includes only work that completes within the six-second window.
+
+The 40 and 24 ms gaps reached medians of 48 and 80 steps/s with both dispatches on both adapters. At the 0 ms gap, two steps per scheduled tick set a ceiling of 240 steps/s. The fastest-cadence results use the same four paired sessions for the two framebuffer sizes.
+
+| Adapter | Cutaway pixels | Steps/s, direct / tiled | Median paired change | P95 growth frame, direct / tiled |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 720 × 504 | 238.7 / 238.8 | −0.2 steps/s | 4.35 / 4.30 ms |
+| RTX 5070 Ti | 1080 × 756 | 238.3 / 237.7 | −0.3 steps/s | 4.40 / 4.40 ms |
+| Integrated Radeon | 720 × 504 | 166.5 / 175.7 | +9.3 steps/s | 9.90 / 9.35 ms |
+| Integrated Radeon | 1080 × 756 | 135.2 / 138.2 | +4.0 steps/s | 12.70 / 11.55 ms |
+
+Tiled throughput led in all four Radeon sessions at 720 × 504 and in three at 1080 × 756. On Radeon, enlarging the framebuffer cost a median paired 32.2 steps/s with direct dispatch and 37.5 with tiling. It also increased the share of busy ticks by 13.4 and 15.7 percentage points, respectively. GeForce stayed within 3 steps/s of the scheduled ceiling in the four fastest-cadence medians. Median missed ticks were zero in every condition and dispatch. All 64 final fields matched direct replay byte for byte at their ending steps. Maximum relative inventory drift was 2.97 × 10⁻⁸.
+
+The case study loads the sweep archive when its section comes into view. Chrome verified all 48 combinations of adapter, metric, and condition against the raw records. Keyboard navigation, the download, and the 320-pixel layout passed with WebGPU disabled. A fresh GeForce run also passed the original animation-frame benchmark and its field checks. All 18 Rust tests and 124 Deno tests passed.

@@ -1,6 +1,9 @@
 import {
+  liveDispatchRepeats,
+  liveDispatchSweepPlan,
   liveDispatchWorkload,
   scoreLiveDispatchRun,
+  scoreLiveDispatchSweepRun,
 } from './crystal-web/live-dispatch.js';
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 
@@ -60,6 +63,85 @@ Deno.test('rendered dispatch counts only in-window completion and verifies all s
     throw new Error(
       'Expected completed growth and slice timings from the window.',
     );
+  }
+});
+
+Deno.test('dispatch sweep balances condition and dispatch order', () => {
+  const plans = liveDispatchRepeats.map(liveDispatchSweepPlan);
+  const precedences = new Set(
+    plans.flatMap((plan) =>
+      plan.slice(1).map((condition, index) =>
+        plan[index].id + ' then ' + condition.id
+      )
+    ),
+  );
+  if (precedences.size !== 12) {
+    throw new Error('Each ordered pair of conditions must occur once.');
+  }
+  for (const [index, { id }] of plans[0].entries()) {
+    if (
+      new Set(plans.map((plan) => plan[index].id)).size !== plans.length ||
+      plans.filter((plan) =>
+          plan.find((entry) => entry.id === id).order[0] === 'direct'
+        ).length !== 2
+    ) {
+      throw new Error(
+        'Expected every position and both dispatch orders to balance.',
+      );
+    }
+  }
+});
+
+Deno.test('dispatch sweep requires a shared starting field and valid busy ticks', () => {
+  const cases = liveDispatchSweepPlan(1).map(({ id, workload, order }) => {
+    const { measurements, tiled_preparation_ms } = fixture();
+    return {
+      condition: id,
+      workload,
+      tiled_preparation_ms,
+      measurements: order.map((path) => {
+        const sample = measurements.find((measurement) =>
+          measurement.path === path
+        );
+        return {
+          ...sample,
+          frames: sample.frames.map((frame) => ({
+            ...frame,
+            tick: Math.floor(frame.started_ms * 120 / 1000),
+          })),
+          render_ticks: 700,
+          busy_ticks: 140,
+          missed_ticks: 20,
+        };
+      }),
+    };
+  });
+  const data = { repeat: 1, cases };
+  const scores = scoreLiveDispatchSweepRun(data);
+  if (
+    scores.larger.tiled.busyPercent !== 20 ||
+    scores.larger.tiled.missedPercent !== 100 * 20 / 720
+  ) {
+    throw new Error(
+      'Expected the busy and missed percentages to use their respective counts.',
+    );
+  }
+  for (
+    const [change, message] of [
+      [{ start_sha256: 'dd'.repeat(32) }, 'same starting field'],
+      [{ busy_ticks: 698 }, 'render tick counts'],
+      [{ missed_ticks: 21 }, 'render tick counts'],
+    ]
+  ) {
+    const invalid = structuredClone(data);
+    Object.assign(invalid.cases[0].measurements[0], change);
+    try {
+      scoreLiveDispatchSweepRun(invalid);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes(message)) continue;
+      throw error;
+    }
+    throw new Error('Expected malformed sweep evidence to fail.');
   }
 });
 

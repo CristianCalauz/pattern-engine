@@ -3,18 +3,25 @@ import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
   liveDispatchOrder,
   liveDispatchRepeats,
+  liveDispatchSweepPlan,
   liveDispatchWorkload,
   scoreLiveDispatchRun,
+  scoreLiveDispatchSweepRun,
 } from './crystal-web/live-dispatch.js';
 
-const [chrome, adapter, repeatArg, selection, ...extra] = Deno.args;
+const [chrome, adapter, repeatArg, ...options] = Deno.args;
 const repeat = Number(repeatArg);
+const selections = options.filter((option) =>
+  /^--adapter-luid=-?\d+,\d+$/.test(option)
+);
+const [selection] = selections;
+const sweep = options.includes('--sweep');
 if (
   !chrome || !adapter?.trim() || !liveDispatchRepeats.includes(repeat) ||
-  (selection && !/^--adapter-luid=-?\d+,\d+$/.test(selection)) || extra.length
+  selections.length > 1 || options.length !== selections.length + Number(sweep)
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep]',
   );
 }
 
@@ -59,6 +66,7 @@ async function measure(workload, plan, order) {
     steps_per_growth_frame: batch,
     minimum_growth_interval_ms: interval,
     window_ms: windowMs,
+    render_rate_hz: renderRate,
     warmup_frames: warmup,
     viewport_px: [width, height],
     camera: { yaw, pitch, distance },
@@ -99,12 +107,18 @@ async function measure(workload, plan, order) {
   function record(lab, tiled) {
     const frames = [];
     const inputs = [];
+    const tickPeriod = renderRate ? 1000 / renderRate : 0;
+    const scheduledTicks = windowMs * (renderRate ?? 0) / 1000;
+    let render_ticks = 0;
+    let busy_ticks = 0;
+    let nextTick = 0;
     let pending = null;
     let slice = startSlice;
     let lastAdvance = -Infinity;
     let work;
     let raf;
     let timer;
+    let frameTimer;
     const startedAt = performance.now();
     const endsAt = startedAt + windowMs;
 
@@ -112,6 +126,7 @@ async function measure(workload, plan, order) {
       const stop = () => {
         cancelAnimationFrame(raf);
         clearTimeout(timer);
+        clearTimeout(frameTimer);
       };
       const fail = (error) => {
         stop();
@@ -136,21 +151,28 @@ async function measure(workload, plan, order) {
         }, Math.ceil(Math.max(0, before)));
       }
 
-      function frame(now) {
-        const at = performance.now();
-        if (at >= endsAt) {
-          stop();
-          Promise.resolve(work).then(() =>
-            resolve({
-              frames,
-              inputs,
-              step: startStep +
-                frames.reduce((count, sample) => count + sample.steps, 0),
-            }), reject);
+      function finish() {
+        stop();
+        Promise.resolve(work).then(() =>
+          resolve({
+            frames,
+            inputs,
+            ...(renderRate &&
+              {
+                render_ticks,
+                busy_ticks,
+                missed_ticks: scheduledTicks - render_ticks,
+              }),
+            step: startStep +
+              frames.reduce((count, sample) => count + sample.steps, 0),
+          }), reject);
+      }
+
+      function maybeDraw(now, at, tick) {
+        if (work) {
+          if (renderRate) busy_ticks++;
           return;
         }
-        raf = requestAnimationFrame(frame);
-        if (work) return;
         const steps = now - lastAdvance >= interval ? batch : 0;
         if (!steps && pending === null) return;
         try {
@@ -167,6 +189,7 @@ async function measure(workload, plan, order) {
               ready_ms: performance.now() - startedAt,
               steps,
               input,
+              ...(renderRate && { tick }),
             });
             work = undefined;
           });
@@ -176,8 +199,36 @@ async function measure(workload, plan, order) {
         }
       }
 
+      function animationFrame(now) {
+        const at = performance.now();
+        if (at >= endsAt) return finish();
+        raf = requestAnimationFrame(animationFrame);
+        maybeDraw(now, at);
+      }
+
+      function scheduleFixedFrame() {
+        const delay = startedAt + nextTick * tickPeriod - performance.now();
+        frameTimer = setTimeout(fixedFrame, Math.ceil(Math.max(0, delay)));
+      }
+
+      function fixedFrame() {
+        const at = performance.now();
+        if (at >= endsAt) return finish();
+        const tick = Math.min(
+          scheduledTicks - 1,
+          Math.floor((at - startedAt) / tickPeriod),
+        );
+        if (tick < nextTick) return scheduleFixedFrame();
+        // A late callback consumes the most recent slot and leaves the expired slots missed.
+        nextTick = tick + 1;
+        scheduleFixedFrame();
+        render_ticks++;
+        maybeDraw(startedAt + tick * tickPeriod, at, tick);
+      }
+
       schedule(0);
-      raf = requestAnimationFrame(frame);
+      if (renderRate) scheduleFixedFrame();
+      else raf = requestAnimationFrame(animationFrame);
     });
   }
 
@@ -238,9 +289,9 @@ async function measure(workload, plan, order) {
       } finally {
         start.free();
       }
-      const { frames, inputs, step } = await record(lab, tiled);
+      const trace = await record(lab, tiled);
       const final = await lab.chamber_calibration_state();
-      captures.push({ path, start_sha256, frames, inputs, step, final });
+      captures.push({ path, start_sha256, ...trace, final });
       canvas.hidden = true;
       canvas.style.display = 'none';
     }
@@ -281,7 +332,7 @@ async function measure(workload, plan, order) {
 const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', {
-    width: 1024,
+    width: sweep ? 1280 : 1024,
     height: 900,
     deviceScaleFactor: 1,
     mobile: false,
@@ -292,38 +343,67 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (errorText) {
     throw new Error('Start the local lab server first. ' + errorText);
   }
-  const order = liveDispatchOrder(repeat);
-  console.error(`Repeat ${repeat} · ${adapter} · ${order.join(' then ')}`);
-  const { result, exceptionDetails } = await send('Runtime.evaluate', {
-    expression: `(${measure})(${JSON.stringify(liveDispatchWorkload)}, ${
-      JSON.stringify(playbackSlicePlan('burst'))
-    }, ${JSON.stringify(order)})`,
-    returnByValue: true,
-    awaitPromise: true,
-  });
-  if (exceptionDetails) {
-    throw new Error(
-      exceptionDetails.exception?.description ?? exceptionDetails.text,
+  const conditions = sweep ? liveDispatchSweepPlan(repeat) : [{
+    workload: liveDispatchWorkload,
+    order: liveDispatchOrder(repeat),
+  }];
+  const cases = [];
+  let actualAdapter;
+  const inputs = JSON.stringify(playbackSlicePlan('burst'));
+  for (const { id, workload, order } of conditions) {
+    const label = id ? `${id} · ` : '';
+    console.error(
+      `Repeat ${repeat} · ${adapter} · ${label}${order.join(' then ')}`,
     );
+    const { result, exceptionDetails } = await send('Runtime.evaluate', {
+      expression: `(${measure})(${JSON.stringify(workload)}, ${inputs}, ${
+        JSON.stringify(order)
+      })`,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (exceptionDetails) {
+      throw new Error(
+        exceptionDetails.exception?.description ?? exceptionDetails.text,
+      );
+    }
+    const { adapterInfo, ...data } = result.value;
+    if (
+      actualAdapter &&
+      JSON.stringify(actualAdapter) !== JSON.stringify(adapterInfo)
+    ) {
+      throw new Error('WebGPU changed adapters between sweep conditions.');
+    }
+    actualAdapter = adapterInfo;
+    cases.push({ ...(id && { condition: id }), workload, ...data });
   }
-
   const { product } = await send('Browser.getVersion');
-  const { adapterInfo, ...data } = result.value;
+  const environment = {
+    chrome: product,
+    adapter: actualAdapter,
+    chrome_flags: flags,
+  };
   const run = {
-    environment: { chrome: product, adapter: adapterInfo, chrome_flags: flags },
+    environment,
     adapter,
     repeat,
-    workload: liveDispatchWorkload,
-    ...data,
+    ...(sweep ? { cases } : cases[0]),
   };
-  const summary = scoreLiveDispatchRun(run);
-  for (const path of order) {
-    const { throughput, frameP95, inputs } = summary[path];
-    console.error(
-      `${path} · ${throughput.toFixed(1)} steps/s · ${
-        frameP95.toFixed(1)
-      } ms p95 frame · ${inputs} inputs`,
-    );
+  const summaries = sweep
+    ? scoreLiveDispatchSweepRun(run)
+    : { paced: scoreLiveDispatchRun(run) };
+  for (const [id, summary] of Object.entries(summaries)) {
+    for (
+      const [path, { throughput, frameP95, inputs, busyPercent }] of Object
+        .entries(summary)
+    ) {
+      const busy = sweep ? ` · ${busyPercent.toFixed(1)}% ticks busy` : '';
+      console.error(
+        `${id} · ${path} · ${throughput.toFixed(1)} steps/s · ${
+          frameP95.toFixed(1)
+        } ms p95 frame · ${inputs} inputs${busy}`,
+      );
+    }
   }
   return run;
 });

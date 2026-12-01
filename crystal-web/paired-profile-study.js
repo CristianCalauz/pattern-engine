@@ -12,7 +12,7 @@ import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
-import { liveDispatchPaths, summarizeLiveDispatch } from './live-dispatch.js';
+import { liveDispatchPaths, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
@@ -855,6 +855,42 @@ async function showLiveDispatch() {
   field('results').hidden = false;
 }
 
+async function showLiveDispatchSweep() {
+  const datasets = summarizeLiveDispatchSweep(await loadReports('live-dispatch-sweep-data.json'));
+  const field = name => el(`live-dispatch-sweep-${name}`);
+  const adapter = field('adapter');
+  const metric = field('metric');
+  const conditions = { paced: '40 ms gap', faster: '24 ms gap', 'every-frame': '0 ms gap', larger: 'Larger canvas' };
+  const paths = { direct: 'Direct', tiled: 'Tiled' };
+  const units = { throughput: 'steps/s', growthFrameP95: 'ms', sliceP95: 'ms', inputs: 'inputs', busyPercent: '%', missedPercent: '%' };
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const update = () => {
+    const { conditions: selected } = datasets[adapter.selectedIndex];
+    const key = metric.value;
+    const unit = units[key];
+    const maximum = Math.max(...datasets.flatMap(({ conditions }) =>
+      conditions.flatMap(({ cases }) => cases.flatMap(run => liveDispatchPaths.map(path => run[path][key])))
+    ));
+    const axisMax = key === 'inputs' ? 72 : key === 'busyPercent' ? 100 : Math.max(4, Math.ceil(maximum / 4) * 4);
+    chartRows(field('chart'), selected.map(({ id, cases }) => ({
+      label: conditions[id],
+      measurements: liveDispatchPaths.map(path => ({ label: paths[path], ...timingRange(cases.map(run => run[path][key])) })),
+    })), { axisMax, unit, digits: 1 });
+    const changeAt = id => {
+      const delta = selected.find(condition => condition.id === id).metrics[key].delta;
+      const sign = delta === 0 ? '' : delta < 0 ? '−' : '+';
+      const deltaUnit = unit === '%' ? 'percentage points' : unit;
+      return `${sign}${Math.abs(delta).toFixed(1)} ${deltaUnit}`;
+    };
+    field('delta').textContent = `At the fastest cadence, the median paired change with tiling was ${changeAt('every-frame')} at 720 × 504 and ${changeAt('larger')} at 1080 × 756.`;
+  };
+  adapter.addEventListener('change', update);
+  metric.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1529,6 +1565,14 @@ showRecipeReuse().catch(() => {
 showLiveDispatch().catch(() => {
   el('live-dispatch-status').textContent = 'Could not load the rendered dispatch measurements.';
 });
+const liveDispatchSweepObserver = new IntersectionObserver(([entry], observer) => {
+  if (!entry.isIntersecting) return;
+  observer.disconnect();
+  showLiveDispatchSweep().catch(() => {
+    el('live-dispatch-sweep-status').textContent = 'Could not load the cadence and framebuffer measurements.';
+  });
+}, { rootMargin: '200px' });
+liveDispatchSweepObserver.observe(el('live-dispatch-sweep'));
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

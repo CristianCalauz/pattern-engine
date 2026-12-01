@@ -613,6 +613,30 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Frame completion starts at submission. Slice response starts when the input arrives. Both end at the queue completion callback. The timed window follows pipeline preparation and warm-up.</p>
           </div>
           <a class="study-link" href="./live-dispatch-data.json" download>Download frame traces and field checks <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#live-dispatch-sweep">Try faster growth and a larger cutaway <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="live-dispatch-sweep" aria-labelledby="live-dispatch-sweep-title">
+          <h4 id="live-dispatch-sweep-title">What limits growth at a faster pace?</h4>
+          <p>The 120 Hz replay tests three minimum gaps between two-step growth batches at 720 × 504. The fourth condition repeats the fastest cadence on a 1080 × 756 cutaway.</p>
+          <p id="live-dispatch-sweep-status" class="study-chart-note" role="status">Loading the cadence and framebuffer measurements…</p>
+          <div id="live-dispatch-sweep-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="live-dispatch-sweep-adapter">WebGPU adapter <select id="live-dispatch-sweep-adapter"></select></label>
+              <label for="live-dispatch-sweep-metric">Metric <select id="live-dispatch-sweep-metric">
+                <option value="throughput">Completed growth per second</option>
+                <option value="growthFrameP95">P95 growth frame completion</option>
+                <option value="sliceP95">P95 slice response</option>
+                <option value="inputs">Completed slice requests</option>
+                <option value="busyPercent">Busy render ticks</option>
+                <option value="missedPercent">Missed render ticks</option>
+              </select></label>
+            </div>
+            <div class="study-legend"><span class="study-separate">Direct</span><span class="study-fused">Tiled</span></div>
+            <div id="live-dispatch-sweep-chart" role="group" aria-label="Median and range over four sessions" aria-live="polite"></div>
+            <p id="live-dispatch-sweep-delta" class="study-chart-note"></p>
+            <p class="study-chart-note">Busy ticks are the share of delivered callbacks that found a frame still in flight. Missed ticks are the share of scheduled callbacks that expired before delivery. Both dispatch paths replay the same 72 slice requests.</p>
+          </div>
+          <a class="study-link" href="./live-dispatch-sweep-data.json" download>Download sweep timings and field checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

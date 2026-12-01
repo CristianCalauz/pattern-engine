@@ -198,6 +198,8 @@ At 63³, Radeon reused the tiled pick across four recipes and recovered the prob
 
 With the 63³ cutaway rendering and 72 slice requests, both paths delivered a median 40.3 growth steps/s on both adapters. The median paired p95 growth-frame change from tiling was −0.15 ms on Radeon and +0.20 ms on GeForce. All 16 final fields matched direct replay at their ending steps. [Rendered dispatch study](development-log.md#comparing-dispatch-during-live-slice-interaction)
 
-**Measure dispatch at higher growth rates.** Compare matched 63³ slice runs at faster growth cadences. Vary the framebuffer size independently to see where growth and rendering constrain throughput.
+The fixed 120 Hz sweep reached 48 and 80 steps/s at the paced settings. At the 0 ms growth gap on Radeon, tiling added a median paired 9.3 steps/s at 720 × 504 and 4.0 at 1080 × 756. The larger canvas cost 32–38 steps/s on Radeon. GeForce stayed near the 240 steps/s schedule ceiling at both sizes. [Cadence and framebuffer study](development-log.md#measuring-dispatch-at-higher-growth-rates)
+
+**Prototype faster chamber playback in the lab.** Compare the interactive animation loop with the fixed-clock replay and expose the throughput and slice-response tradeoff at the faster cadence.
 
 Deployment is deferred during local development.

@@ -194,6 +194,11 @@
 .study-growth-boundary h4 { margin: 0; font-size: 1.16rem; font-weight: 575; }
 .study-growth-chart { --chart-value: 10ch; }
 #live-dispatch-chart { --chart-label: 7ch; --chart-value: 13ch; }
+#live-dispatch-sweep-chart {
+  --chart-label: 10ch;
+  --chart-value: 13ch;
+  margin-top: 10px;
+}
 .study-growth-chart .study-value { white-space: nowrap; }
 .study-growth-loads .study-table th, .study-growth-loads .study-table td { padding-inline: clamp(4px, 1vw, 12px); }
 .study-growth-loads .study-table tbody tr:last-child { color: var(--amber); }
@@ -944,6 +949,7 @@
 @media (max-width: 420px) {
   .study-chamber-result .study-table { font-size: 0.72rem; }
   .study-burst-chart .study-ticks span:nth-child(even) { visibility: hidden; }
+  #live-dispatch-sweep-chart .study-ticks span:nth-child(even) { visibility: hidden; }
   .study-tail-overlap { table-layout: fixed; }
   .study-tail-overlap thead th:first-child { width: 58%; }
   :is(#burst-paired-timestamp-coverage, #burst-paired-fixed-coverage) thead th:first-child { width: 50%; }
