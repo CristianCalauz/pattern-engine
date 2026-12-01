@@ -34,6 +34,7 @@ import { pairedProfilePaths } from './paired-profile-file.js';
 import { decodeRayMarchBreakdown, rayMarchMetrics, summarizeRayMarchCounts, trilinearEncoding, validateRayMarchRun } from './ray-march-study.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
+import { compareXSlabTimings, parseXSlabReport, xSlabFileLimit } from './x-slab-benchmark.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -532,14 +533,93 @@ async function showHaliteBerylFixedXSlab() {
 async function showHaliteBerylXSlabWidths() {
   const id = 'halite-beryl-x-slab-widths';
   drawHaliteBerylXSlabs(el(id));
-  const report = summarizeHaliteBerylFixedXSlab(await loadReports('halite-beryl-fixed-x-slab-widths-data.json'));
-  if (report.startingStep !== 120 || report.widths.length !== fixedXSlabSweepWidths.length) {
-    throw new Error('Expected all three widths on the step-120 field.');
+  let report;
+  try {
+    report = summarizeHaliteBerylFixedXSlab(await loadReports('halite-beryl-fixed-x-slab-widths-data.json'));
+    if (report.startingStep !== 120 || report.widths.length !== fixedXSlabSweepWidths.length) {
+      throw new Error('Expected all three widths on the step-120 field.');
+    }
+  } catch (error) {
+    el('x-slab-comparison-status').textContent = 'Could not load the recorded baselines for comparison.';
+    throw error;
   }
   const update = () => renderHaliteBerylXSlabTimings(id, report);
   for (const suffix of ['adapter', 'metric']) el(`${id}-${suffix}`).addEventListener('change', update);
   update();
   for (const suffix of ['controls', 'table', 'method', 'ranges']) el(`${id}-${suffix}`).hidden = false;
+  mountXSlabComparison(report);
+}
+
+function mountXSlabComparison({ devices, repeats }) {
+  const load = el('load-x-slab-result');
+  const clear = el('clear-x-slab-result');
+  const input = el('x-slab-result-file');
+  const status = el('x-slab-comparison-status');
+  const baseline = el('x-slab-comparison-baseline');
+  const metric = el('x-slab-comparison-metric');
+  const results = el('x-slab-comparison-results');
+  const body = results.querySelector('tbody');
+  const chooseFile = 'Choose a result JSON downloaded from the live X slab benchmark.';
+  let local;
+  const baselines = devices.flatMap(({ label, runtimes: [vulkan, chrome] }) => [
+    { label: `${label} · Chrome`, run: chrome },
+    { label: `${label} · Vulkan`, run: vulkan },
+  ]);
+  baseline.replaceChildren(...baselines.map(({ label }) => new Option(label)));
+
+  function render() {
+    const selected = baselines[baseline.selectedIndex];
+    const timingLabel = metric.selectedOptions[0].textContent;
+    const rows = compareXSlabTimings(local, selected.run, metric.value);
+    body.replaceChildren(...rows.map(({ id, label, local, recorded, change }) => {
+      const row = element('tr');
+      row.dataset.path = id;
+      const heading = element('th', label);
+      heading.scope = 'row';
+      const live = element('td', local ? local.median.toFixed(3) : 'Unavailable');
+      if (local) live.append(element('small', `${local.min.toFixed(3)}–${local.max.toFixed(3)}`));
+      const delta = element('td', change === null ? '—' : haliteBerylChange(change));
+      if (change) delta.dataset.direction = change < 0 ? 'faster' : 'slower';
+      row.append(heading, element('td', recorded.toFixed(3)), live, delta);
+      return row;
+    }));
+    el('x-slab-comparison-adapter').textContent = `Your adapter · ${local.runtime.adapter}`;
+    el('x-slab-comparison-caption').textContent = `${timingLabel} in milliseconds per 24 steps against ${selected.label}`;
+    el('x-slab-comparison-method').textContent = `${timingLabel} in ms per 24 steps. Your run shows its median and range. The recorded baseline is the median of ${repeats} run medians. Negative change means your run took less time.` +
+      (rows.some(row => !row.local) ? ' Missing GPU timestamps have no comparison.' : '');
+  }
+
+  for (const select of [baseline, metric]) select.addEventListener('change', render);
+  load.addEventListener('click', () => input.click());
+  clear.addEventListener('click', () => {
+    local = undefined;
+    clear.hidden = results.hidden = true;
+    body.replaceChildren();
+    status.textContent = chooseFile;
+    load.focus();
+  });
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = '';
+    load.disabled = clear.disabled = true;
+    try {
+      if (file.size > xSlabFileLimit) throw new Error('Choose a result JSON of 64 KiB or smaller.');
+      local = parseXSlabReport(await file.text());
+      const gpuAvailable = local.measurements.some(row => row.gpu_pass_time_ms !== null);
+      metric.options[0].disabled = !gpuAvailable;
+      if (!gpuAvailable) metric.value = 'wall';
+      render();
+      clear.hidden = results.hidden = false;
+      status.textContent = gpuAvailable ? 'Loaded five validated paths.' : 'Loaded five validated paths with wall-clock timings.';
+    } catch (error) {
+      status.textContent = error.message + (local ? ' The previous run is still displayed.' : '');
+    } finally {
+      load.disabled = clear.disabled = false;
+    }
+  });
+  status.textContent = chooseFile;
+  load.disabled = false;
 }
 
 async function showGrowthBoundary() {
@@ -2774,18 +2854,18 @@ showLiveDispatch().catch(() => {
   el('live-dispatch-status').textContent = 'Could not load the rendered dispatch measurements.';
 });
 
-function loadLinkedStudy(id, load, message) {
+function loadLinkedStudy(id, load, message, linkedId) {
   const article = el(id);
-  const hash = `#${id}`;
+  const fragments = new Map([id, ...(linkedId ? [linkedId] : [])].map(id => [`#${id}`, el(id)]));
   const userEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
   let opened = false;
   const observer = new IntersectionObserver(([entry]) => {
     if (entry.isIntersecting) open();
   }, { rootMargin: '200px' });
   const layoutObserver = new ResizeObserver(() => {
-    const { top } = article.getBoundingClientRect();
-    if (location.hash === hash && Math.abs(top) > 16) {
-      article.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const target = fragments.get(location.hash);
+    if (target && Math.abs(target.getBoundingClientRect().top) > 16) {
+      target.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
   });
   function releaseFragment() {
@@ -2794,7 +2874,7 @@ function loadLinkedStudy(id, load, message) {
   }
   function followFragment() {
     releaseFragment();
-    if (location.hash !== hash) return;
+    if (!fragments.has(location.hash)) return;
     open();
     // Earlier archives can expand after the browser has followed the fragment.
     layoutObserver.observe(document.body);
@@ -2817,7 +2897,7 @@ loadLinkedStudy('halite-beryl-browser', showHaliteBerylBrowser, 'Could not load 
 loadLinkedStudy('halite-beryl-browser-padding', showHaliteBerylBrowserPadding, 'Could not load the browser padding results.');
 loadLinkedStudy('halite-beryl-split', showHaliteBerylSplit, 'Could not load the halite–beryl split reports.');
 loadLinkedStudy('halite-beryl-fixed-x-slab', showHaliteBerylFixedXSlab, 'Could not load the fixed-field X-slab reports.');
-loadLinkedStudy('halite-beryl-x-slab-widths', showHaliteBerylXSlabWidths, 'Could not load the X slab width sweep.');
+loadLinkedStudy('halite-beryl-x-slab-widths', showHaliteBerylXSlabWidths, 'Could not load the X slab width sweep.', 'x-slab-comparison');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

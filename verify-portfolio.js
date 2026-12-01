@@ -2,6 +2,7 @@ import { withBenchmarkChrome } from './benchmark-chrome.js';
 import { parseBenchmarkFile } from './crystal-web/benchmark-file.js';
 import { batchReplayRuns } from './crystal-web/batch-replay.js';
 import { burstPlaybackSetupMatches } from './crystal-web/burst-paired-metrics.js';
+import { summarizeHaliteBerylFixedXSlab } from './crystal-web/halite-beryl-study.js';
 import { selectPairedProfileReplay } from './crystal-web/paired-profile-file.js';
 import { parsePlaybackCaptureFile } from './crystal-web/playback-capture.js';
 import { xSlabReportName } from './crystal-web/x-slab-benchmark.js';
@@ -896,11 +897,88 @@ async function verifyLiveXSlab(origin, send, profile) {
   );
   await send('Emulation.clearDeviceMetricsOverride');
   await clickControl(send, '#x-slab-benchmark .bench-study a');
-  await waitForPage(send, 'the return to the recorded width sweep', () =>
-    location.hash === '#halite-beryl-x-slab-widths' &&
-    document.querySelector('#halite-beryl-x-slab-widths-table')?.hidden === false
+  await waitForPage(send, 'the return to the recorded width comparison', () =>
+    location.hash === '#x-slab-comparison' &&
+    document.querySelector('#load-x-slab-result')?.disabled === false &&
+    Math.abs(document.querySelector('#x-slab-comparison').getBoundingClientRect().top) < 20
   );
   console.log('The five-path live benchmark validated and exported step 120 on ' + report.runtime.adapter + '.');
+  await verifyXSlabComparison(send, profile, report);
+}
+
+async function verifyXSlabComparison(send, profile, report) {
+  const { root } = await send('DOM.getDocument');
+  const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#x-slab-result-file' });
+  const choose = name => send('DOM.setFileInputFiles', { nodeId, files: [profile + '/' + name] });
+  const select = (id, index) => evaluate(send, (id, index) => {
+    const input = document.getElementById('x-slab-comparison-' + id);
+    input.selectedIndex = index;
+    input.dispatchEvent(new Event('change'));
+  }, id, index);
+  const displayedRows = () => evaluate(send, () =>
+    [...document.querySelectorAll('#x-slab-comparison-table tbody tr')].map(row => ({
+      id: row.dataset.path,
+      recorded: row.cells[1].textContent,
+      delta: row.cells[3].textContent,
+    }))
+  );
+  await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: true });
+  await choose(xSlabReportName);
+  await waitForPage(send, 'the local report compared with the archive', () => {
+    const message = document.querySelector('#x-slab-comparison-status').textContent;
+    if (!document.querySelector('#load-x-slab-result').disabled && !message.startsWith('Loaded') &&
+        !message.startsWith('Choose a result JSON downloaded')) throw new Error(message);
+    return !document.querySelector('#x-slab-comparison-results').hidden;
+  });
+  const archive = summarizeHaliteBerylFixedXSlab(JSON.parse(await Deno.readTextFile(file(berylWidthArchive))));
+  const expected = [
+    [0, 'chrome', archive.devices[0].runtimes[1]],
+    [1, 'vulkan', archive.devices[0].runtimes[0]],
+    [2, 'chrome', archive.devices[1].runtimes[1]],
+    [3, 'vulkan', archive.devices[1].runtimes[0]],
+  ];
+  for (const [index, runtime, baseline] of expected) {
+    await select('baseline', index);
+    for (const [i, metric, scope] of [[0, 'gpu', 'gpu_pass_time_ms'], [1, 'wall', 'wall_time_ms']]) {
+      if (metric === 'gpu' && report.measurements.every(row => row[scope] === null)) continue;
+      await select('metric', i);
+      const rows = await displayedRows();
+      check(rows.length === 5 && rows.every(({ id, recorded, delta }, j) => {
+        const path = report.measurements[j];
+        const archived = baseline[metric].ms[j];
+        const local = path[scope];
+        const change = local && 100 * (local.median / archived - 1);
+        const signed = change === null ? '—' : (change < 0 ? '−' : '+') + Math.abs(change).toFixed(1) + '%';
+        return id === path.implementation && recorded === archived.toFixed(3) && delta === signed;
+      }), 'Incorrect five-path comparison for ' + runtime + ' ' + metric);
+    }
+  }
+  check(await evaluate(send, () => document.documentElement.scrollWidth === innerWidth),
+    'The 320 px comparison overflows horizontally');
+  const mismatch = structuredClone(report);
+  mismatch.timing.gpu_wall_scope = 'includes readback';
+  await Deno.writeTextFile(profile + '/different-timing.json', JSON.stringify(mismatch));
+  const preserved = await displayedRows();
+  await choose('different-timing.json');
+  await waitForPage(send, 'the mismatched timing scope rejection', () =>
+    document.querySelector('#x-slab-comparison-status').textContent.includes('timing scopes differ')
+  );
+  check(JSON.stringify(await displayedRows()) === JSON.stringify(preserved),
+    'An incompatible file displaced the valid comparison');
+  const wallOnly = structuredClone(report);
+  for (const row of wallOnly.measurements) row.gpu_pass_time_ms = null;
+  await Deno.writeTextFile(profile + '/wall-only.json', JSON.stringify(wallOnly));
+  await choose('wall-only.json');
+  await waitForPage(send, 'the wall-clock report with no GPU timestamps', () => {
+    const metric = document.querySelector('#x-slab-comparison-metric');
+    return metric.value === 'wall' && metric.options[0].disabled &&
+      document.querySelector('#x-slab-comparison-status').textContent.includes('wall-clock timings');
+  });
+  await clickControl(send, '#clear-x-slab-result');
+  check(await evaluate(send, () => document.querySelector('#x-slab-comparison-results').hidden &&
+    document.activeElement.id === 'load-x-slab-result'), 'Clear did not reset the comparison and return focus');
+  await send('Emulation.clearDeviceMetricsOverride');
+  console.log('The case study reloaded the live download, compared Vulkan and Chrome, and preserved results when timing scopes differed.');
 }
 
 async function verifyLiveBatchReplay(origin, send, profile) {

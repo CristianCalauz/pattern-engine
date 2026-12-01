@@ -3108,3 +3108,11 @@ The lab displays wall time and GPU timestamp ranges in separate columns. A valid
 Chrome followed the study link, validated all five paths, and downloaded the report while the rendered scene stayed at step zero. It checked the timing table at 320 pixels and disabled both actions in the preview without WebGPU. Chrome reported a generic WebGPU adapter label for the live run. The full walkthrough, all 89 archive links, and all 146 Deno tests passed.
 
 In the captured preview run, whole-grid direct had the lowest GPU pass median at 0.655 ms. Full tiled had the lowest wall-clock median at 4.600 ms. Each median covers 24 growth steps.
+
+### Comparing a live width sweep with recorded runs
+
+The width study now opens the JSON exported by the lab. Each of the five rows shows the local median and sample range beside the median of four recorded repeats. The baseline picker covers Radeon and RTX 5070 Ti in Chrome and Vulkan. The change uses the unrounded times for the selected timing scope, with the archived median as the denominator. [Compare a live run](http://127.0.0.1:8080/paired-profile-study.html#x-slab-comparison)
+
+The importer checks the field recipe, sample protocol, timing scopes, workgroups, and per-path validation. It also checks coverage and the exact tiled comparison for each split. A report without GPU timestamps opens in wall-clock mode. A rejected file preserves the last successful comparison.
+
+Chrome followed the lab link to the comparison panel and imported a freshly downloaded run. It verified the five rows against all four recorded baselines, changed timing scopes, and checked the table at 320 pixels. A changed timing scope was rejected and a wall-clock-only file loaded successfully. The full browser walkthrough, 89 archive links, and all 148 Deno tests passed.

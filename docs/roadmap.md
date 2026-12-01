@@ -298,6 +298,8 @@ The case study presents all five paths in the step-120 sweep, with three partiti
 
 The lab runs all five paths on the visitor's WebGPU adapter and exports the timings and validation for the fixed step-120 field. The case study and live run link to each other. [Live width benchmark](development-log.md#reproducing-the-step-120-width-sweep-in-the-lab)
 
-Next, let visitors compare a downloaded width sweep with the recorded runs in the case study. Check that the workload and timing scopes match before calculating changes.
+The width study compares a downloaded run with any of the four recorded adapter and runtime baselines. It checks workload, timing scopes, dispatch geometry, and field validation before calculating per-path changes. [Saved width sweep comparison](development-log.md#comparing-a-live-width-sweep-with-recorded-runs)
+
+Next, test whether a short WebGPU calibration can pick the fastest dispatch on the fixed step-120 field. Compare its choices against separate full-length runs and measure the calibration cost.
 
 Deployment is deferred during local development.

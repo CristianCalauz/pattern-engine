@@ -376,6 +376,36 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
             <a class="study-link" href="./?experiment=halite-beryl#x-slab-benchmark">Run all five paths on your GPU <span aria-hidden="true">↗</span></a>
             <a class="study-link" href="./halite-beryl-fixed-x-slab-widths-data.json" download>Download width sweep reports <span aria-hidden="true">↓</span></a>
           </div>
+          <section class="study-x-slab-comparison" id="x-slab-comparison" aria-labelledby="x-slab-comparison-title">
+            <div class="study-x-slab-comparison-heading">
+              <h5 id="x-slab-comparison-title">Compare your run</h5>
+              <div class="study-actions">
+                <button type="button" id="load-x-slab-result" disabled>Load result JSON</button>
+                <button type="button" id="clear-x-slab-result" hidden>Clear result</button>
+                <input type="file" id="x-slab-result-file" accept=".json,application/json" hidden>
+              </div>
+            </div>
+            <p class="study-chart-note" id="x-slab-comparison-status" role="status">Loading recorded baselines…</p>
+            <div id="x-slab-comparison-results" hidden>
+              <div class="study-chart-controls">
+                <label for="x-slab-comparison-baseline">Recorded baseline
+                  <select id="x-slab-comparison-baseline" aria-controls="x-slab-comparison-table"></select>
+                </label>
+                <label for="x-slab-comparison-metric">Timing
+                  <select id="x-slab-comparison-metric" aria-controls="x-slab-comparison-table">
+                    <option value="gpu">GPU pass</option><option value="wall">Wall clock</option>
+                  </select>
+                </label>
+              </div>
+              <p class="study-chart-note" id="x-slab-comparison-adapter"></p>
+              <table class="study-table study-x-slab-comparison-table" id="x-slab-comparison-table">
+                <caption class="sr-only" id="x-slab-comparison-caption"></caption>
+                <thead><tr><th scope="col">Dispatch</th><th scope="col">Recorded</th><th scope="col">Your run</th><th scope="col">Change</th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <p class="study-chart-note" id="x-slab-comparison-method"></p>
+            </div>
+          </section>
         </article>
       </section>
     </section>
