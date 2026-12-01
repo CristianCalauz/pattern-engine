@@ -13,6 +13,8 @@ import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
+import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
+import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -1111,6 +1113,76 @@ async function showEmptySpaceStages() {
   field('results').hidden = false;
 }
 
+async function showEarlyEmptySpace() {
+  const rows = summarizeEarlyEmptySpace(await loadReports('empty-space-early-data.json'));
+  const field = name => el(`empty-space-early-${name}`);
+  const view = field('view');
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
+  for (const { slice, camera } of earlyEmptySpaceWorkload.views) {
+    const angle = camera === earlyEmptySpaceWorkload.camera
+      ? 'Fixed camera'
+      : `${Math.round(camera.yaw * 180 / Math.PI)}° yaw`;
+    view.add(new Option(`${slice}% slice · ${angle}`));
+  }
+  view.selectedIndex = 3;
+  const update = () => {
+    field('table').replaceChildren(...rows.map(({ step, views }) => {
+      const { median, min, max } = views[view.selectedIndex];
+      const row = element('tr');
+      const title = element('th', String(step));
+      title.scope = 'row';
+      const value = element('td');
+      value.dataset.direction = median < 0 ? 'faster' : 'slower';
+      value.append(element('strong', signed.format(median)));
+      row.append(title, value, element('td', `${signed.format(min)} to ${signed.format(max)}`));
+      return row;
+    }));
+  };
+  view.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showEmptySpaceLive() {
+  const cohorts = summarizeEmptySpaceLive(await loadReports('empty-space-live-data.json'));
+  const field = name => el(`empty-space-live-${name}`);
+  const metric = field('metric');
+  const warmup = field('warmup');
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
+  const update = () => {
+    const { sessions } = cohorts[warmup.selectedIndex];
+    const key = metric.value;
+    const rows = sessions.map(({ timings }) => [timings.original[key], timings['skip-early'][key]])
+      .filter(pair => pair.every(Number.isFinite));
+    const unit = key === 'throughput' ? 'steps/s' : 'ms';
+    if (rows.length) {
+      const axisMax = Math.max(4, Math.ceil(Math.max(...rows.flat()) / 4) * 4);
+      timingBars(field('chart'), ['Original draw', 'Early skipping'].map((label, index) => ({
+        label, series: index ? 'study-fused' : 'study-control',
+        timing: timingRange(rows.map(pair => pair[index])),
+      })), { axisMax, unit, digits: 2 });
+      const change = signed.format(timingRange(rows.map(([before, after]) => after - before)).median);
+      field('change').textContent = `The median paired change with early skipping was ${change} ${unit}.`;
+    } else {
+      field('chart').replaceChildren();
+      field('change').textContent = 'Both runs must complete the same request to compare slice response.';
+    }
+    const wins = first => sessions.filter(({ timings, skippingFirst }) =>
+      first === skippingFirst && timings['skip-early'].throughMs < timings.original.throughMs
+    ).length;
+    field('order').textContent = `Skipping reached step 72 sooner in ${wins(true)} sessions when it ran first and ${wins(false)} when it ran second, out of three sessions in each order.`;
+    const matched = sessions.reduce((count, run) => count + run.jointInputs, 0);
+    field('matches').textContent = `${matched} slice requests completed in both runs across ${sessions.length} sessions.`;
+    const preparation = timingRange(sessions.map(run => run.preparationMs)).median;
+    field('preparation').textContent = `Preparing the skipping pipeline took a median of ${preparation.toFixed(0)} ms before measured playback.`;
+  };
+  for (const select of [metric, warmup]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1830,6 +1902,8 @@ loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load th
 loadLinkedStudy('empty-space-comparison', showEmptySpaceComparison, 'Could not load the empty-space comparison.');
 loadLinkedStudy('empty-space-reuse', showEmptySpaceReuse, 'Could not load the paused redraw comparison.');
 loadLinkedStudy('empty-space-stages', showEmptySpaceStages, 'Could not load the fixed-field timings.');
+loadLinkedStudy('empty-space-early', showEarlyEmptySpace, 'Could not load the early growth sweep.');
+loadLinkedStudy('empty-space-live', showEmptySpaceLive, 'Could not load the playback comparison.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

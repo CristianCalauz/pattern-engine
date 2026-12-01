@@ -6,7 +6,7 @@ use web_sys::{HtmlCanvasElement, Performance};
 
 mod empty_space;
 mod frame_timestamps;
-use empty_space::{EmptySpaceComparison, WasmEmptySpaceSample};
+use empty_space::{EmptySpaceComparison, EmptySpaceRenderer, WasmEmptySpaceSample};
 use frame_timestamps::FrameTimestamps;
 
 use crate::{
@@ -159,6 +159,7 @@ pub struct Lab {
     frame_timestamps: Option<FrameTimestamps>,
     frame_timestamp_slot: Option<u32>,
     empty_space_comparison: Option<EmptySpaceComparison>,
+    live_empty_space: Option<EmptySpaceRenderer>,
 }
 
 struct Scene {
@@ -538,6 +539,7 @@ pub async fn create_lab(
         frame_timestamps: None,
         frame_timestamp_slot: None,
         empty_space_comparison: None,
+        live_empty_space: None,
     };
     lab.reset(
         salt,
@@ -782,9 +784,28 @@ impl Lab {
         track_submission: Option<bool>,
         timestamp_frame: Option<bool>,
         tiled_chamber: Option<bool>,
+        skip_empty_blocks: Option<bool>,
     ) -> Result<bool, JsValue> {
         self.frame_submitted_ms = None;
         self.frame_timestamp_slot = None;
+        let skip = if skip_empty_blocks.unwrap_or(false) {
+            if !matches!(self.experiment, Experiment::Chamber)
+                || !(1..=3).contains(&cut_mode)
+                || trial.is_some()
+                || difference_scale.is_some()
+            {
+                return Err(js(
+                    "Empty-space skipping requires the live three-mineral cutaway.",
+                ));
+            }
+            Some(
+                self.live_empty_space
+                    .as_ref()
+                    .ok_or_else(|| js("Prepare the live empty-space renderer first."))?,
+            )
+        } else {
+            None
+        };
         let starts_with_growth = steps > 0 && difference_scale.is_none() && trial.is_none();
         let chamber_kernel = if tiled_chamber.unwrap_or(false) && starts_with_growth {
             if !matches!(self.experiment, Experiment::Chamber) {
@@ -865,12 +886,12 @@ impl Lab {
                     || (starts_with_growth && matches!(self.experiment, Experiment::Chamber)))
         });
         let size = self.grid_edge();
-        let (mode, group, reference) = if let Some(scale) = difference_scale {
+        let (mode, group, reference, skip_bindings) = if let Some(scale) = difference_scale {
             if !scale.is_finite() || scale <= 0.0 {
                 return Err(js("The concentration difference scale must be positive."));
             }
             let (mode, group, reference) = self.difference_fields(cut_mode)?;
-            (mode, group, Some(reference))
+            (mode, group, Some(reference), None)
         } else if let Some(index) = trial {
             self.trials
                 .as_ref()
@@ -878,7 +899,7 @@ impl Lab {
                     trials
                         .groups
                         .get(index as usize)
-                        .map(|group| (trials.mode, group, None))
+                        .map(|group| (trials.mode, group, None, None))
                 })
                 .ok_or_else(|| js("This growth trial is unavailable."))?
         } else {
@@ -900,7 +921,11 @@ impl Lab {
                 steps.min(MAX_STEPS_PER_SUBMISSION),
                 timer.and_then(|timer| timer.compute_writes(true, timer.separate_passes)),
             );
-            (mode, scene.active_group(), None)
+            let bindings = skip.map(|renderer| {
+                renderer.encode_blocks(&mut encoder, &scene.field, None);
+                renderer.bindings(&scene.field)
+            });
+            (mode, scene.active_group(), None, bindings)
         };
         let attachment = attachment.unwrap_or(false)
             && mode == Mineral::Halite as u32
@@ -950,13 +975,16 @@ impl Lab {
                 }),
                 ..Default::default()
             });
-            let pipeline = if reference.is_some() {
-                &self.difference_pipeline
-            } else {
-                &self.pipeline
-            };
+            let (pipeline, draw_group) = skip_bindings.unwrap_or((
+                if reference.is_some() {
+                    &self.difference_pipeline
+                } else {
+                    &self.pipeline
+                },
+                group,
+            ));
             pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, group, &[]);
+            pass.set_bind_group(0, draw_group, &[]);
             if let Some(reference) = reference {
                 pass.set_bind_group(1, reference, &[]);
             }
@@ -1026,6 +1054,33 @@ impl Lab {
 
     pub fn frame_timestamps_supported(&self) -> bool {
         FrameTimestamps::supported(&self.gpu)
+    }
+
+    /// Prepare the alternative cutaway used by the live playback benchmark.
+    pub async fn prepare_live_empty_space(&mut self) -> Result<(), JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber) {
+            return Err(js(
+                "Select the three-mineral chamber before preparing empty-space skipping.",
+            ));
+        }
+        if self.live_empty_space.is_some() {
+            return Ok(());
+        }
+        let scope = self
+            .gpu
+            .device
+            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let renderer = EmptySpaceRenderer::new(
+            &self.gpu,
+            &self.view,
+            &self.chamber.field,
+            self.config.format,
+        );
+        if let Some(error) = scope.pop().await {
+            return Err(js(error));
+        }
+        self.live_empty_space = Some(renderer?);
+        Ok(())
     }
 
     pub async fn prepare_empty_space_comparison(

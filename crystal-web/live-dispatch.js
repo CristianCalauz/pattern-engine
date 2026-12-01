@@ -306,7 +306,7 @@ export function scoreChamberPlaybackRun(run) {
   );
 }
 
-function scoreChamberPlaybackCaptures(run, workload, order) {
+export function scoreChamberPlaybackCaptures(run, workload, order) {
   const scores = scoreDispatchPair(run, workload, order);
   for (const { path, animation_callbacks } of run.measurements) {
     if (

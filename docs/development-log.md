@@ -2418,3 +2418,22 @@ At the seed stage, the paired fresh-minus-reused draw difference was +0.008 ms w
 All 576 matched timing sets retained their field fingerprints. The step-96 and step-240 fields reproduced the earlier direct references on Radeon. All 1,152 offscreen image pairs matched, comprising 743,178,240 RGBA pixel comparisons.
 
 Chrome verified the keyboard stage selector and all nine chart states at 320 pixels with WebGPU disabled. The archive validator rejected a changed draw order and a pixel mismatch. The live walkthrough checked 60 archive links, and all three earlier benchmark modes reproduced the direct field. All 18 Rust tests and 128 Deno tests passed.
+
+### Testing an early skipping window in the live cutaway
+
+Four Chrome sessions on integrated Radeon tested steps 0, 8, 16, 24, 40, 56, 72, and 96 in the 63³ chamber at 960 × 672. Each checkpoint paired the full build-and-draw path with the original across five slice heights and three additional camera angles. Each view ran twice in each order per session. Seven of eight views favored skipping in all four session medians at every sampled checkpoint through step 72. All eight favored it at step 40, and four did at step 96. The field reached 5.93% total solid at step 72 and 9.08% at step 96. All 1,024 image pairs matched, covering 660,602,880 offscreen pixel comparisons. [Checkpoint sweep](../crystal-web/paired-profile-study.html#empty-space-early) · [Raw checkpoint timings](../crystal-web/empty-space-early-data.json)
+
+The live runner prepared the same skipping shader for the canvas. It used the lab’s Fast direct animation loop and replayed 72 slice requests over six seconds from the seeds. The candidate used a fresh map on frames displaying steps 0–72. Later frames used the original draw. The runner recorded the time to the first completed step-72 frame, the early growth-frame p95, completed growth per second, and p95 on the requests that completed in both runs. The canvas checks compared the actual displayed RGBA bytes at the seeds and step 72, each at −50% and +50% slice height. [Live playback](../crystal-web/paired-profile-study.html#empty-space-live) · [Raw live traces](../crystal-web/empty-space-live-data.json)
+
+The first six pairs alternated which renderer went first. The second run reached step 72 sooner in all six. Six fresh sessions then gave both runs 32 original growth frames followed by a seed reset. In those sessions the first run reached step 72 sooner in all six. In each set, three runs started with the original draw and three started with skipping. The table gives medians of paired changes for skipping minus original.
+
+| Before each run | Time to step 72 | Early growth-frame p95 | Completed growth | Matched slice p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Seed reset | −9.60 ms | −1.75 ms | +0.17 steps/s | +1.65 ms |
+| 32 original frames, then reset | −2.15 ms | −0.75 ms | 0.00 steps/s | +0.40 ms |
+
+After warm-up, early growth-frame p95 improved in all six pairs. Both modes were near the 120 steps/s ceiling set by roughly 60 callbacks/s and two steps per frame. Time to step 72 continued to follow run position. The original pipeline was already available at launch. Preparing the skipping pipeline took a median of 1.14 s in the reset-only sessions and 1.12 s in the warm-up sessions, before either timed run. This yields a benchmark candidate for checking tighter render cadences and startup cost.
+
+The full replays completed 229 joint slice requests with a seed reset and 247 with the warm-up. All 24 final fields matched direct growth at their ending steps. All 48 presented canvas pairs matched across 30,965,760 pixels, and the frame traces confirmed the cutoff.
+
+Chrome verified all eight checkpoint views and eight live chart selections at 320 pixels with WebGPU disabled. The archive validator rejected a trace with skipping after the cutoff. The live walkthrough checked all 62 archive files, and the earlier fixed-field and live size-sweep runners passed. All 18 Rust tests and 128 Deno tests passed.

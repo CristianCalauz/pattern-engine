@@ -1,5 +1,11 @@
 import { withBenchmarkChrome } from './benchmark-chrome.js';
 import {
+  earlyEmptySpaceCases,
+  earlyEmptySpaceWorkload,
+  measureEarlyEmptySpace,
+  scoreEarlyEmptySpace,
+} from './crystal-web/empty-space-early.js';
+import {
   compareEmptySpaceFrame,
   emptySpaceCases,
   measureEmptySpace,
@@ -50,6 +56,12 @@ const comparisonModes = {
     measure: measureEmptySpaceStages,
     score: scoreEmptySpaceStages,
   },
+  '--empty-space-early': {
+    order: earlyEmptySpaceCases,
+    workload: earlyEmptySpaceWorkload,
+    measure: measureEarlyEmptySpace,
+    score: scoreEarlyEmptySpace,
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -63,7 +75,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early]',
   );
 }
 const flags = [

@@ -32,15 +32,19 @@ pub(super) struct EmptySpaceComparison {
     readback: wgpu::Buffer,
     differences: wgpu::Buffer,
     baseline: wgpu::RenderPipeline,
-    skip: wgpu::RenderPipeline,
+    skip: EmptySpaceRenderer,
     targets: [wgpu::TextureView; 2],
     baseline_groups: [wgpu::BindGroup; 2],
-    skip_groups: [wgpu::BindGroup; 2],
-    build_blocks: wgpu::ComputePipeline,
-    block_groups: [wgpu::BindGroup; 2],
     compare: wgpu::ComputePipeline,
     compare_group: wgpu::BindGroup,
     cached_revision: Option<u64>,
+}
+
+pub(super) struct EmptySpaceRenderer {
+    pipeline: wgpu::RenderPipeline,
+    groups: [wgpu::BindGroup; 2],
+    build_blocks: wgpu::ComputePipeline,
+    block_groups: [wgpu::BindGroup; 2],
 }
 
 fn shader(device: &wgpu::Device, label: &str, source: Cow<'_, str>) -> wgpu::ShaderModule {
@@ -61,12 +65,12 @@ fn compute(device: &wgpu::Device, label: &str, source: Cow<'_, str>) -> wgpu::Co
     })
 }
 
-impl EmptySpaceComparison {
+impl EmptySpaceRenderer {
     pub(super) fn new(
         gpu: &Gpu,
-        layout: &wgpu::BindGroupLayout,
+        view: &wgpu::Buffer,
         field: &Field,
-        size: [u32; 2],
+        format: wgpu::TextureFormat,
     ) -> Result<Self, JsValue> {
         if VIEW_SHADER.matches(STATE_MARKER).count() != 1
             || VIEW_SHADER.matches(GUARD_MARKER).count() != 1
@@ -76,26 +80,11 @@ impl EmptySpaceComparison {
             ));
         }
         let device = &gpu.device;
-        let storage = wgpu::BufferUsages::STORAGE;
-        let view = gpu::buffer(
-            device,
-            "Comparison view",
-            48,
-            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        );
         let blocks = gpu::buffer(
             device,
             "Occupied chamber blocks",
             u64::from(field.size.div_ceil(BLOCK_EDGE)).pow(3) * 4,
-            storage,
-        );
-        let view_source = format!("{VIEW_FIELD_SHADER}\n{VIEW_SHADER}");
-        let baseline = view_pipeline(
-            device,
-            &[Some(layout)],
-            &shader(device, "Original cutaway", Cow::Borrowed(&view_source)),
-            FORMAT,
-            "crystal",
+            wgpu::BufferUsages::STORAGE,
         );
         let skip_source = VIEW_SHADER
             .replace(STATE_MARKER, "var empty_until = -1.0;")
@@ -132,11 +121,11 @@ impl EmptySpaceComparison {
                 include_str!("../shaders/view_empty_space.wgsl")
             )),
         );
-        let skip = view_pipeline(
+        let pipeline = view_pipeline(
             device,
             &[Some(&skip_layout)],
             &skip_shader,
-            FORMAT,
+            format,
             "crystal",
         );
         let build_blocks = compute(
@@ -147,23 +136,75 @@ impl EmptySpaceComparison {
                 include_str!("../shaders/empty_space_blocks.wgsl")
             )),
         );
-        let baseline_groups =
-            std::array::from_fn(|i| volume_binding(device, layout, &view, &field.buffers[i]));
         let scene_groups = |layout| {
             std::array::from_fn(|i| {
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("Field and occupied blocks"),
                     layout,
                     entries: &[
-                        entry(0, &view),
+                        entry(0, view),
                         entry(1, &field.buffers[i]),
                         entry(2, &blocks),
                     ],
                 })
             })
         };
-        let skip_groups = scene_groups(&skip_layout);
+        let groups = scene_groups(&skip_layout);
         let block_groups = scene_groups(&build_blocks.get_bind_group_layout(0));
+        Ok(Self {
+            pipeline,
+            groups,
+            build_blocks,
+            block_groups,
+        })
+    }
+
+    pub(super) fn encode_blocks(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        field: &Field,
+        timestamp_writes: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("Mark occupied chamber blocks"),
+            timestamp_writes,
+        });
+        pass.set_pipeline(&self.build_blocks);
+        pass.set_bind_group(0, &self.block_groups[field.index], &[]);
+        let blocks = field.size.div_ceil(BLOCK_EDGE);
+        pass.dispatch_workgroups(blocks, blocks, blocks);
+    }
+
+    pub(super) fn bindings(&self, field: &Field) -> (&wgpu::RenderPipeline, &wgpu::BindGroup) {
+        (&self.pipeline, &self.groups[field.index])
+    }
+}
+
+impl EmptySpaceComparison {
+    pub(super) fn new(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        field: &Field,
+        size: [u32; 2],
+    ) -> Result<Self, JsValue> {
+        let device = &gpu.device;
+        let view = gpu::buffer(
+            device,
+            "Comparison view",
+            48,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        );
+        let skip = EmptySpaceRenderer::new(gpu, &view, field, FORMAT)?;
+        let view_source = format!("{VIEW_FIELD_SHADER}\n{VIEW_SHADER}");
+        let baseline = view_pipeline(
+            device,
+            &[Some(layout)],
+            &shader(device, "Original cutaway", Cow::Borrowed(&view_source)),
+            FORMAT,
+            "crystal",
+        );
+        let baseline_groups =
+            std::array::from_fn(|i| volume_binding(device, layout, &view, &field.buffers[i]));
         let targets = std::array::from_fn(|_| {
             device
                 .create_texture(&wgpu::TextureDescriptor {
@@ -187,7 +228,9 @@ impl EmptySpaceComparison {
             device,
             "Pixel difference counts",
             DIFFERENCE_BYTES,
-            storage | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+            wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
         );
         let compare = compute(
             device,
@@ -217,9 +260,6 @@ impl EmptySpaceComparison {
             skip,
             targets,
             baseline_groups,
-            skip_groups,
-            build_blocks,
-            block_groups,
             compare,
             compare_group,
             differences,
@@ -245,10 +285,10 @@ impl EmptySpaceComparison {
     }
 
     fn draw(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, skip: bool, start: u32) {
-        let (pipeline, groups, target) = if skip {
-            (&self.skip, &self.skip_groups, &self.targets[1])
+        let (pipeline, group) = if skip {
+            self.skip.bindings(field)
         } else {
-            (&self.baseline, &self.baseline_groups, &self.targets[0])
+            (&self.baseline, &self.baseline_groups[field.index])
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(if skip {
@@ -257,7 +297,7 @@ impl EmptySpaceComparison {
                 "Draw original cutaway"
             }),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
+                view: &self.targets[usize::from(skip)],
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -273,24 +313,21 @@ impl EmptySpaceComparison {
             ..Default::default()
         });
         pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, &groups[field.index], &[]);
+        pass.set_bind_group(0, group, &[]);
         pass.draw(0..3, 0..1);
     }
 
     fn draw_skipping(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, rebuild: bool) {
         if rebuild {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("Mark occupied chamber blocks"),
-                timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
+            self.skip.encode_blocks(
+                encoder,
+                field,
+                Some(wgpu::ComputePassTimestampWrites {
                     query_set: &self.query,
                     beginning_of_pass_write_index: Some(2),
                     end_of_pass_write_index: Some(3),
                 }),
-            });
-            pass.set_pipeline(&self.build_blocks);
-            pass.set_bind_group(0, &self.block_groups[field.index], &[]);
-            let blocks = field.size.div_ceil(BLOCK_EDGE);
-            pass.dispatch_workgroups(blocks, blocks, blocks);
+            );
         }
         self.draw(encoder, field, true, if rebuild { 4 } else { 2 });
     }

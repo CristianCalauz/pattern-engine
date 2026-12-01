@@ -767,7 +767,51 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="empty-space-stages-control" class="study-chart-note"></p>
             <p class="study-chart-note">Bars show the median across six session medians. Whiskers show their range. The fresh draw begins after the block-building compute pass.</p>
           </div>
+          <a class="study-link" href="#empty-space-early">Explore the early growth window <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./empty-space-stages-data.json" download>Download the fixed-field timing pairs <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="empty-space-early" aria-labelledby="empty-space-early-title">
+          <h4 id="empty-space-early-title">Where does skipping repay the map build?</h4>
+          <p>Eight slice and camera combinations draw each of eight 63³ growth checkpoints at 960 × 672 on integrated Radeon. Timings include building the block map and drawing the cutaway.</p>
+          <p id="empty-space-early-status" class="study-chart-note" role="status">Loading the early growth sweep…</p>
+          <div id="empty-space-early-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="empty-space-early-view">View <select id="empty-space-early-view"></select></label>
+            </div>
+            <table class="study-table study-split-sweep">
+              <thead><tr><th scope="col">Step</th><th scope="col">Change (ms)</th><th scope="col">Repeat range (ms)</th></tr></thead>
+              <tbody id="empty-space-early-table"></tbody>
+            </table>
+            <p class="study-chart-note">Negative changes favor skipping. The table pairs both draws for each view and summarizes four Chrome sessions.</p>
+          </div>
+          <a class="study-link" href="#empty-space-live">See the live replay through step 72 <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./empty-space-early-data.json" download>Download the checkpoint timings <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="empty-space-live" aria-labelledby="empty-space-live-title">
+          <h4 id="empty-space-live-title">Does early skipping help during playback?</h4>
+          <p>The same live Fast direct controls start from the seeds and replay 72 slice requests over six seconds. One run uses skipping through step 72, then continues with the original draw.</p>
+          <p id="empty-space-live-status" class="study-chart-note" role="status">Loading the playback comparison…</p>
+          <div id="empty-space-live-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="empty-space-live-warmup">Before playback <select id="empty-space-live-warmup">
+                <option value="0">Seed reset</option>
+                <option value="32">32 warm-up frames, then reset</option>
+              </select></label>
+              <label for="empty-space-live-metric">Playback metric <select id="empty-space-live-metric">
+                <option value="throughMs">Time to step 72</option>
+                <option value="earlyGrowthP95">Early growth-frame p95</option>
+                <option value="throughput">Completed growth per second</option>
+                <option value="matchedSliceP95">Matched slice response p95</option>
+              </select></label>
+            </div>
+            <div id="empty-space-live-chart" role="group" aria-label="Paired early skipping playback performance"></div>
+            <p id="empty-space-live-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="empty-space-live-order" class="study-chart-note"></p>
+            <p id="empty-space-live-matches" class="study-chart-note"></p>
+            <p id="empty-space-live-preparation" class="study-chart-note"></p>
+            <p class="study-chart-note">Bars show session medians and ranges. The two slice p95 values use the same completed requests within each session.</p>
+          </div>
+          <a class="study-link" href="./empty-space-live-data.json" download>Download the live traces and pixel checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

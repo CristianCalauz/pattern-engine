@@ -218,6 +218,8 @@ The paused Radeon comparison reused one block map across each sequence of 72 red
 
 The fixed-field Radeon study balanced draw order at steps 0, 96, and 240. Building the map and drawing saved a paired median 1.84 ms at the seeds and added 0.67 ms at step 240. All 743.2 million pixel comparisons matched. [Fixed-field comparison](development-log.md#comparing-fresh-and-reused-maps-on-fixed-fields)
 
-Next, sample more early growth checkpoints with a wider set of slice and orbit views. Use the full build-and-draw cost to find where skipping pays, then verify that window during live playback.
+The checkpoint sweep found consistent build-and-draw gains for seven of eight tested views through step 72 on Radeon. Live playback at about 60 callbacks/s showed a 0.75 ms paired median improvement in warmed early growth-frame p95. Time to step 72 followed run order, and preparation took about 1.1 s. [Early skipping window](development-log.md#testing-an-early-skipping-window-in-the-live-cutaway)
+
+Next, replay the early window on a fixed 120 Hz schedule and measure startup through the first completed cutaway. Use the measured preparation cost and frame savings to decide whether the live lab benefits from preparing the extra pipeline.
 
 Deployment is deferred during local development.
