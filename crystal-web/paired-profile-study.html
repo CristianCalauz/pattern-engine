@@ -237,7 +237,29 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note" id="radeon-compiler-change" role="status"></p>
             <p class="study-chart-note">Each sample runs 24 growth steps. Bars show the median of three repeat medians, and whiskers show their range. All grids share a zero-based scale.</p>
           </div>
-          <a class="study-link study-readback-download" href="./radeon-compiler-data.json" download>Download the six compiler reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions">
+            <a class="study-link" href="#radeon-startup">Compare pipeline startup times <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./radeon-compiler-data.json" download>Download the six compiler reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-native-boundary" id="radeon-startup" aria-labelledby="radeon-startup-title">
+          <h4 id="radeon-startup-title">Growth pipeline startup on Radeon</h4>
+          <p>Host wall time on Direct3D 12 from wgpu instance creation through validation of the five growth pipelines.</p>
+          <p class="study-chart-note" id="radeon-startup-status" role="status">Loading startup measurements…</p>
+          <div id="radeon-startup-results" hidden>
+            <dl class="study-startup-totals" aria-label="Total startup time">
+              <div class="study-separate"><dt>FXC startup</dt><dd id="radeon-startup-fxc"></dd></div>
+              <div class="study-fused"><dt>DXC startup</dt><dd id="radeon-startup-dxc"></dd></div>
+            </dl>
+            <p class="study-chart-note" id="radeon-startup-finding"></p>
+            <table class="study-table study-startup-table">
+              <caption class="sr-only">Median host wall time per startup phase</caption>
+              <thead><tr><th scope="col">Startup phase</th><th scope="col">FXC</th><th scope="col">DXC</th></tr></thead>
+              <tbody id="radeon-startup-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Medians of two fresh processes per compiler. The reports include both runs and their driver and compiler versions.</p>
+          </div>
+          <a class="study-link study-readback-download" href="./radeon-startup-data.json" download>Download the four startup reports <span aria-hidden="true">↓</span></a>
         </article>
       </section>
     </section>

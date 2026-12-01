@@ -303,6 +303,76 @@ async function showRadeonCompilerStudy() {
   el('radeon-compiler-status').hidden = true;
 }
 
+function startupTime(ms) {
+  if (ms >= 60_000) {
+    const seconds = Math.round(ms / 1000);
+    return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+  }
+  if (ms >= 1000) return `${(ms / 1000).toFixed(2)} s`;
+  return `${ms.toFixed(ms < 1 ? 3 : 2)} ms`;
+}
+
+async function showRadeonStartup() {
+  const archive = await loadReports('radeon-startup-data.json');
+  if (archive.format !== 'pattern-engine-radeon-pipeline-startup' || archive.schema_version !== 1 ||
+      archive.runtime.adapter !== 'AMD Radeon(TM) Graphics' || archive.runtime.backend !== 'dx12' ||
+      !archive.protocol.fresh_process_per_run || archive.runs.length !== 4) {
+    throw new Error('Invalid Radeon startup archive.');
+  }
+  const compilers = ['fxc', 'dxc'].map(id => {
+    const runs = archive.runs.filter(run => run.compiler === id);
+    if (runs.length !== 2 || runs.some(run => !run.validation_passed)) {
+      throw new Error('Expected two validated startup runs per compiler.');
+    }
+    return { id, runs };
+  });
+  const phases = [
+    ['Instance setup', ['instance']],
+    ['Adapter selection', ['adapter']],
+    ['Device and queue', ['device']],
+    ['Halite direct', ['halite-direct']],
+    ['Halite tiled', ['halite-tiled']],
+    ['Chamber direct', ['chamber-direct']],
+    ['Chamber tiled', ['chamber-tiled']],
+    ['Chamber boundary', ['chamber-boundary']],
+    ['Modules, layout, and validation', [
+      'halite-setup', 'halite-validation', 'chamber-module', 'chamber-validation',
+      'boundary-module', 'boundary-validation',
+    ]],
+  ];
+  const measure = (keys, runs) => timingRange(runs.map(run => keys.reduce((sum, key) => {
+    const ms = run.host_wall_ms[key];
+    if (!Number.isFinite(ms) || ms < 0) throw new Error('Expected recorded host wall times.');
+    return sum + ms;
+  }, 0)));
+  const rows = phases.map(([label, keys]) => ({
+    label,
+    times: compilers.map(({ runs }) => measure(keys, runs)),
+  }));
+  const totals = compilers.map(({ runs }) => measure(['total'], runs));
+  if (totals.some(({ min }) => min <= 0)) throw new Error('Expected positive startup totals.');
+  const body = el('radeon-startup-rows');
+  for (const { label, times } of rows) {
+    const row = body.insertRow();
+    const header = element('th', label);
+    header.scope = 'row';
+    row.append(header);
+    for (const { median, min, max } of times) {
+      const cell = row.insertCell();
+      cell.textContent = startupTime(median);
+      cell.title = `Range ${startupTime(min)} to ${startupTime(max)}`;
+    }
+  }
+  compilers.forEach(({ id }, i) => {
+    el(`radeon-startup-${id}`).textContent = startupTime(totals[i].median);
+  });
+  const longest = rows.reduce((a, b) => a.times[0].median >= b.times[0].median ? a : b);
+  const share = 100 * longest.times[0].median / totals[0].median;
+  el('radeon-startup-finding').textContent = `${longest.label} used ${share.toFixed(1)}% of total FXC startup time.`;
+  el('radeon-startup-status').hidden = true;
+  el('radeon-startup-results').hidden = false;
+}
+
 function showAdapter(adapter, { grids }) {
   chart(el('study-compute'), grids, {
     mode: 'detailed', metric: 'gpu_compute_span_us', axisMax: adapter.computeMax,
@@ -715,6 +785,9 @@ showDirectBoundary().catch(() => {
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
+});
+showRadeonStartup().catch(() => {
+  el('radeon-startup-status').textContent = 'Could not load the Radeon startup measurements.';
 });
 showReadbackBreakdown().catch(() => {
   el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';

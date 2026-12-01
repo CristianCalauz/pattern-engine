@@ -1,0 +1,121 @@
+{
+  "format": "pattern-engine-radeon-pipeline-startup",
+  "schema_version": 1,
+  "runtime": {
+    "platform": "Windows",
+    "wgpu_version": "30.0.2",
+    "adapter": "AMD Radeon(TM) Graphics",
+    "driver": "32.0.21042.62",
+    "backend": "dx12",
+    "compiler_versions": {
+      "dxc": {
+        "version": "1.10.2609.0",
+        "library": "dxcompiler.dll"
+      },
+      "fxc": {
+        "version": "10.0.26100.9974 (WinBuild.160101.0800)",
+        "library": "d3dcompiler_47.dll"
+      }
+    },
+    "benchmark_sha256": "84253fdbf6a13518d9da32e1aa31950c74093a2f9665a7a8a8d9ce2dcc7460b4"
+  },
+  "protocol": {
+    "repeats_per_compiler": 2,
+    "fresh_process_per_run": true,
+    "scope": "wgpu instance creation through final growth pipeline validation"
+  },
+  "runs": [
+    {
+      "compiler": "fxc",
+      "repeat": 1,
+      "measured_at": "2026-12-01T04:07:09.363Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 21.9904,
+        "adapter": 666.1985,
+        "device": 85.2333,
+        "halite-setup": 2.5417,
+        "halite-direct": 25.826,
+        "halite-tiled": 31530.6343,
+        "halite-validation": 0.004,
+        "chamber-module": 1.607,
+        "chamber-direct": 74.3303,
+        "chamber-tiled": 319844.2841,
+        "chamber-validation": 0.0026,
+        "boundary-module": 2.0265,
+        "chamber-boundary": 127.394,
+        "boundary-validation": 0.0029,
+        "total": 352382.1369
+      }
+    },
+    {
+      "compiler": "dxc",
+      "repeat": 1,
+      "measured_at": "2026-12-01T04:07:10.464Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 59.4247,
+        "adapter": 389.8332,
+        "device": 79.6683,
+        "halite-setup": 2.0495,
+        "halite-direct": 28.4614,
+        "halite-tiled": 104.8919,
+        "halite-validation": 0.007,
+        "chamber-module": 2.3082,
+        "chamber-direct": 45.6844,
+        "chamber-tiled": 274.4842,
+        "chamber-validation": 0.0026,
+        "boundary-module": 1.418,
+        "chamber-boundary": 55.935,
+        "boundary-validation": 0.0031,
+        "total": 1044.2185
+      }
+    },
+    {
+      "compiler": "dxc",
+      "repeat": 2,
+      "measured_at": "2026-12-01T04:07:11.517Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 15.0438,
+        "adapter": 331.3159,
+        "device": 76.4371,
+        "halite-setup": 1.7255,
+        "halite-direct": 28.3621,
+        "halite-tiled": 116.3034,
+        "halite-validation": 0.0022,
+        "chamber-module": 1.9363,
+        "chamber-direct": 77.1294,
+        "chamber-tiled": 291.6786,
+        "chamber-validation": 0.0023,
+        "boundary-module": 3.0729,
+        "chamber-boundary": 53.1524,
+        "boundary-validation": 0.0023,
+        "total": 996.1955
+      }
+    },
+    {
+      "compiler": "fxc",
+      "repeat": 2,
+      "measured_at": "2026-12-01T04:13:41.927Z",
+      "validation_passed": true,
+      "host_wall_ms": {
+        "instance": 30.6382,
+        "adapter": 342.4338,
+        "device": 72.9139,
+        "halite-setup": 1.5312,
+        "halite-direct": 25.8155,
+        "halite-tiled": 26842.7485,
+        "halite-validation": 0.0035,
+        "chamber-module": 2.987,
+        "chamber-direct": 162.3403,
+        "chamber-tiled": 362770.4138,
+        "chamber-validation": 0.0042,
+        "boundary-module": 2.4277,
+        "chamber-boundary": 89.6585,
+        "boundary-validation": 0.0095,
+        "total": 390343.9861
+      }
+    }
+  ]
+}

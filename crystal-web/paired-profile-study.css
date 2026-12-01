@@ -203,6 +203,17 @@
 .study-boundary-comparison th[scope='rowgroup'] { color: var(--mint); }
 .study-compiler-chart #radeon-compiler-results { max-width: 760px; }
 .study-compiler-chart .study-value { white-space: nowrap; }
+.study-startup-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.study-startup-totals > div { padding: 10px 12px; border: 1px solid var(--line); }
+.study-startup-totals dt { color: var(--muted); font-size: 0.83rem; }
+.study-startup-totals dd { margin: 3px 0 0; color: var(--series); font: clamp(1rem, 3vw, 1.42rem) var(--mono); }
+.study-startup-table td { white-space: nowrap; }
+#radeon-startup-results { max-width: 760px; }
 .study-chamber-method summary { width: fit-content; cursor: pointer; }
 .study-chamber-method pre {
   margin: 8px 0 0;

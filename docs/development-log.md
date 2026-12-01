@@ -1881,3 +1881,24 @@ The median of three repeat medians changed by less than 1.4% for direct reads at
 All 18 grid runs passed coverage, CPU, and inventory checks. Each split field matched its fully tiled field byte for byte within the same compiler mode. The largest absolute CPU error was `1.37e-6`, and the largest relative inventory drift was `4.63e-9`.
 
 Chrome matched the chart values, whiskers, and signed changes to the archive at all three grid sizes. Keyboard selection preserved the shared timing axis, and the chart and download worked at 320 px without WebGPU. All 87 Deno tests passed.
+
+### Timing growth pipeline startup on Radeon
+
+The `--chamber --startup` command follows the same instance, device, and pipeline creation calls as the direct-boundary benchmark. It measures host wall time for instance creation, adapter selection, device and queue setup, shader modules and layouts, each of the five pipeline creation calls, and validation. The total runs from the start of instance creation to the last successful pipeline validation. Two fresh processes per compiler ran on the integrated Radeon with Direct3D 12 driver `32.0.21042.62`, and the compiler order reversed in the second pair. The existing OS and driver caches were available throughout. [Startup study](../crystal-web/paired-profile-study.html#radeon-startup) · [Startup reports](../crystal-web/radeon-startup-data.json)
+
+| Median host phase | FXC | DXC |
+| --- | ---: | ---: |
+| Instance setup | 26.314 ms | 37.234 ms |
+| Adapter selection | 504.316 ms | 360.575 ms |
+| Device and queue | 79.074 ms | 78.053 ms |
+| Halite direct | 25.821 ms | 28.412 ms |
+| Halite tiled | 29.187 s | 110.598 ms |
+| Chamber direct | 118.335 ms | 61.407 ms |
+| Chamber tiled | 341.307 s | 283.081 ms |
+| Chamber boundary | 108.526 ms | 54.544 ms |
+| Modules, layout, and validation | 6.574 ms | 6.265 ms |
+| Total startup | 371.363 s | 1.020 s |
+
+The two FXC totals ranged from 352.382 to 390.344 s. The DXC range was 0.996 to 1.044 s. The two tiled pipelines accounted for 99.8% of FXC startup, with the chamber tiled pipeline alone accounting for 91.9%. All four runs passed wgpu pipeline validation. The adjacent GPU pass study measures the same pipelines after creation. [GPU execution measurements](#comparing-fxc-and-dxc-on-radeon)
+
+Chrome verified every displayed phase, range, and total against the archive, along with the keyboard link and 320 px layout without WebGPU. The regular native split benchmark and the rebuilt WebGPU boundary sweep passed. All 18 Rust and 87 Deno tests passed.

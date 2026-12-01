@@ -325,6 +325,29 @@ fn compile(
     }
 }
 
+type StartupReporter<'a> = dyn FnMut(&'static str, std::time::Duration) + Send + 'a;
+
+struct StartupTiming<'a>(Option<&'a mut StartupReporter<'a>>);
+
+impl StartupTiming<'_> {
+    fn start(&self) -> Option<web_time::Instant> {
+        self.0.as_ref().map(|_| web_time::Instant::now())
+    }
+
+    fn record(&mut self, phase: &'static str, start: Option<web_time::Instant>) {
+        if let (Some(report), Some(start)) = (&mut self.0, start) {
+            report(phase, start.elapsed());
+        }
+    }
+
+    fn measure<T>(&mut self, phase: &'static str, work: impl FnOnce() -> T) -> T {
+        let start = self.start();
+        let result = work();
+        self.record(phase, start);
+        result
+    }
+}
+
 impl Gpu {
     pub async fn open(
         instance: &wgpu::Instance,
@@ -338,7 +361,25 @@ impl Gpu {
         surface: Option<&wgpu::Surface<'_>>,
         optional_features: wgpu::Features,
     ) -> Result<Self, String> {
+        Self::open_timed(
+            instance,
+            surface,
+            optional_features,
+            &mut StartupTiming(None),
+        )
+        .await
+    }
+
+    async fn open_timed(
+        instance: &wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+        optional_features: wgpu::Features,
+        timing: &mut StartupTiming<'_>,
+    ) -> Result<Self, String> {
+        let start = timing.start();
         let adapter = select_adapter(instance, surface).await?;
+        timing.record("adapter", start);
+        let start = timing.start();
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("Pattern Engine"),
@@ -348,6 +389,7 @@ impl Gpu {
             })
             .await
             .map_err(|error| error.to_string())?;
+        timing.record("device", start);
         #[cfg(target_arch = "wasm32")]
         let lost = {
             let lost = Arc::new(AtomicBool::new(false));
@@ -355,6 +397,7 @@ impl Gpu {
             device.set_device_lost_callback(move |_, _| signal.store(true, Ordering::Relaxed));
             lost
         };
+        let start = timing.start();
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Single-mineral diffusion and attachment"),
@@ -385,25 +428,32 @@ impl Gpu {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let direct = compile(
-            &device,
-            &module,
-            &pipeline_layout,
-            Kernel::Direct,
-            DIRECT_WORKGROUP,
-            ShaderVariant::Default,
-        );
-        let tiled = compile(
-            &device,
-            &module,
-            &pipeline_layout,
-            Kernel::TiledStriped,
-            TILED_WORKGROUP,
-            ShaderVariant::Default,
-        );
+        timing.record("halite-setup", start);
+        let direct = timing.measure("halite-direct", || {
+            compile(
+                &device,
+                &module,
+                &pipeline_layout,
+                Kernel::Direct,
+                DIRECT_WORKGROUP,
+                ShaderVariant::Default,
+            )
+        });
+        let tiled = timing.measure("halite-tiled", || {
+            compile(
+                &device,
+                &module,
+                &pipeline_layout,
+                Kernel::TiledStriped,
+                TILED_WORKGROUP,
+                ShaderVariant::Default,
+            )
+        });
+        let start = timing.start();
         if let Some(error) = scope.pop().await {
             return Err(format!("Growth shader validation failed. {error}"));
         }
+        timing.record("halite-validation", start);
         Ok(Self {
             device,
             queue,
@@ -420,17 +470,31 @@ impl Gpu {
     }
 
     pub async fn mixed_kernels(&self) -> Result<[ComputeKernel; 2], String> {
-        self.shared_kernels("Two-mineral growth", MIXED_SHADER)
+        self.shared_kernels("Two-mineral growth", MIXED_SHADER, &mut StartupTiming(None))
             .await
     }
 
     pub async fn chamber_kernels(&self) -> Result<[ComputeKernel; 2], String> {
-        self.shared_kernels("Three-mineral growth", CHAMBER_SHADER)
-            .await
+        self.shared_kernels(
+            "Three-mineral growth",
+            CHAMBER_SHADER,
+            &mut StartupTiming(None),
+        )
+        .await
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) async fn chamber_boundary_kernel(&self) -> Result<ComputeKernel, String> {
+        self.chamber_boundary_kernel_timed(&mut StartupTiming(None))
+            .await
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    async fn chamber_boundary_kernel_timed(
+        &self,
+        timing: &mut StartupTiming<'_>,
+    ) -> Result<ComputeKernel, String> {
+        let start = timing.start();
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = self
             .device
@@ -441,18 +505,39 @@ impl Gpu {
                     include_str!("shaders/chamber_boundary.wgsl")
                 ))),
             });
-        let boundary = compile(
-            &self.device,
-            &module,
-            &self.pipeline_layout,
-            Kernel::DirectBoundary,
-            BOUNDARY_WORKGROUP,
-            ShaderVariant::Default,
-        );
+        timing.record("boundary-module", start);
+        let boundary = timing.measure("chamber-boundary", || {
+            compile(
+                &self.device,
+                &module,
+                &self.pipeline_layout,
+                Kernel::DirectBoundary,
+                BOUNDARY_WORKGROUP,
+                ShaderVariant::Default,
+            )
+        });
+        let start = timing.start();
         if let Some(error) = scope.pop().await {
             return Err(format!("Boundary shader validation failed. {error}"));
         }
+        timing.record("boundary-validation", start);
         Ok(boundary)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn profile_chamber_startup(
+        mut report: impl FnMut(&'static str, std::time::Duration) + Send,
+    ) -> Result<wgpu::AdapterInfo, String> {
+        let mut timing = StartupTiming(Some(&mut report));
+        let total = timing.start();
+        let host = timing.measure("instance", instance);
+        let gpu = Self::open_timed(&host, None, wgpu::Features::empty(), &mut timing).await?;
+        let _chamber = gpu
+            .shared_kernels("Three-mineral growth", CHAMBER_SHADER, &mut timing)
+            .await?;
+        let _boundary = gpu.chamber_boundary_kernel_timed(&mut timing).await?;
+        timing.record("total", total);
+        Ok(gpu.adapter.get_info())
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -495,7 +580,9 @@ impl Gpu {
         &self,
         label: &str,
         shader: &'static str,
+        timing: &mut StartupTiming<'_>,
     ) -> Result<[ComputeKernel; 2], String> {
+        let start = timing.start();
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = self
             .device
@@ -503,25 +590,32 @@ impl Gpu {
                 label: Some(label),
                 source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(shader)),
             });
-        let direct = compile(
-            &self.device,
-            &module,
-            &self.pipeline_layout,
-            Kernel::Direct,
-            DIRECT_WORKGROUP,
-            ShaderVariant::Default,
-        );
-        let tiled = compile(
-            &self.device,
-            &module,
-            &self.pipeline_layout,
-            Kernel::TiledStriped,
-            TILED_WORKGROUP,
-            ShaderVariant::Default,
-        );
+        timing.record("chamber-module", start);
+        let direct = timing.measure("chamber-direct", || {
+            compile(
+                &self.device,
+                &module,
+                &self.pipeline_layout,
+                Kernel::Direct,
+                DIRECT_WORKGROUP,
+                ShaderVariant::Default,
+            )
+        });
+        let tiled = timing.measure("chamber-tiled", || {
+            compile(
+                &self.device,
+                &module,
+                &self.pipeline_layout,
+                Kernel::TiledStriped,
+                TILED_WORKGROUP,
+                ShaderVariant::Default,
+            )
+        });
+        let start = timing.start();
         if let Some(error) = scope.pop().await {
             return Err(format!("{label} shader validation failed. {error}"));
         }
+        timing.record("chamber-validation", start);
         Ok([direct, tiled])
     }
 

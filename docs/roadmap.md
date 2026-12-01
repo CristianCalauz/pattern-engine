@@ -152,6 +152,8 @@ The integrated Radeon ran the same native workloads on Vulkan and Direct3D 12. T
 
 The Radeon Direct3D 12 compiler study compares FXC and DXC on the same pre-grown fields. Its chart shows repeat ranges and timing changes for the direct, tiled, and split paths. [Radeon compiler study](development-log.md#comparing-fxc-and-dxc-on-radeon)
 
-**Measure pipeline startup cost.** Time adapter setup and the creation of each growth pipeline with FXC and DXC on the same Radeon.
+The startup study times adapter and device setup and each of the five growth pipelines in fresh FXC and DXC processes on Radeon. Its table identifies the tiled chamber pipeline as the largest FXC startup cost. [Pipeline startup study](development-log.md#timing-growth-pipeline-startup-on-radeon)
+
+**Measure direct-only startup.** Time startup with the direct chamber pipeline and build the optional pipelines when a benchmark first needs them.
 
 Deployment is deferred during local development.

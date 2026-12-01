@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -25,6 +25,9 @@ async fn run() -> Result<(), String> {
     }
     let shared = arguments.first().is_some_and(|arg| arg == "--mixed");
     let three = arguments.first().is_some_and(|arg| arg == "--chamber");
+    if arguments == ["--chamber", "--startup"] {
+        return run_chamber_startup().await;
+    }
     let (mineral, args) = match arguments.first().map(String::as_str) {
         Some("--calcite") => (model::Mineral::Calcite, &arguments[1..]),
         Some("--fluorite") => (model::Mineral::Fluorite, &arguments[1..]),
@@ -660,6 +663,25 @@ async fn run_dispatch_padding(gpu: &pattern_engine::gpu::Gpu) -> Result<(), Stri
     println!(
         "CPU and inventory validation passed. Each padded field matched its normal dispatch byte for byte."
     );
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn run_chamber_startup() -> Result<(), String> {
+    let mut phases = Vec::with_capacity(15);
+    let adapter = pattern_engine::gpu::Gpu::profile_chamber_startup(|phase, elapsed| {
+        phases.push((phase, elapsed.as_secs_f64() * 1000.0));
+    })
+    .await?;
+    println!(
+        "{} · {:?}\nDriver {} {}",
+        adapter.name, adapter.backend, adapter.driver, adapter.driver_info
+    );
+    println!("Phase | Host wall ms");
+    for (phase, ms) in phases {
+        println!("{phase} | {ms:.6}");
+    }
+    println!("All growth pipelines passed validation.");
     Ok(())
 }
 
