@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./playback-timeline.css">
   <script type="module" src="./app.js"></script>
+  <script type="module" src="./workgroup-explorer.js"></script>
 </head>
 <body>
   <header class="site-bar wrap">
@@ -848,6 +849,63 @@
         </section>
         <details><summary>How timing works</summary><p>Both starting fields use one seed per mineral with fixed dissolved levels and orientation. Pre-grown uses the CPU field after 96 growth steps. Each path starts from the same snapshot for one warm-up and five samples. GPU wall time covers submission through completion, with separate GPU pass times when available. Preparation, readback, and rendering are outside the measurement. Both GPU results are checked against the CPU output and the original inventory for each mineral.</p></details>
       </div>
+      <section id="workgroups" class="panel workgroup-panel" aria-labelledby="workgroup-title">
+        <h3 id="workgroup-title">Inspect a GPU workgroup</h3>
+        <p>Choose a slice of the shared-memory tile and compare loads for one growth step across the full grid.</p>
+        <div id="workgroup-explorer" hidden>
+          <div class="workgroup-options">
+            <label for="workgroup-grid">Grid edge
+              <select id="workgroup-grid">
+                <option value="33">33³</option>
+                <option value="64" selected>64³</option>
+                <option value="65">65³</option>
+                <option value="96">96³</option>
+              </select>
+            </label>
+            <label for="workgroup-position">Tiled workgroup
+              <select id="workgroup-position">
+                <option value="first">Near corner</option>
+                <option value="last" selected>Far corner</option>
+              </select>
+            </label>
+            <label for="workgroup-layer">Local slice
+              <select id="workgroup-layer"></select>
+            </label>
+          </div>
+          <div class="workgroup-layout">
+            <figure class="workgroup-diagram">
+              <figcaption>
+                <h4>Tiled shared memory</h4>
+                <p id="workgroup-tile-summary"></p>
+              </figcaption>
+              <div class="workgroup-plate" id="workgroup-plate" role="img"></div>
+              <ul class="workgroup-key" aria-label="Tile colors">
+                <li data-kind="update">Writes an update</li>
+                <li data-kind="overhang">Stages only</li>
+                <li data-kind="face">Neighboring face</li>
+                <li data-kind="unused">Unused slot</li>
+              </ul>
+              <p id="workgroup-layer-summary" class="workgroup-layer-summary" role="status"></p>
+              <p id="workgroup-load-summary"></p>
+            </figure>
+            <div class="workgroup-dispatch">
+              <h4 id="workgroup-dispatch-title">Whole-grid dispatch</h4>
+              <table aria-labelledby="workgroup-dispatch-title">
+                <thead><tr><th scope="col">Per growth step</th><th scope="col">Direct</th><th scope="col">Tiled</th></tr></thead>
+                <tbody id="workgroup-counts">
+                  <tr><th scope="row">Workgroup shape</th><td></td><td></td></tr>
+                  <tr><th scope="row">Workgroups</th><td></td><td></td></tr>
+                  <tr><th scope="row">Voxel updates</th><td></td><td></td></tr>
+                  <tr><th scope="row">Lanes without updates</th><td></td><td></td></tr>
+                  <tr><th scope="row">Voxel loads</th><td></td><td></td></tr>
+                  <tr><th scope="row">Loads per update</th><td></td><td></td></tr>
+                </tbody>
+              </table>
+              <p>The counts model each voxel request before caching, including repeated reads at clamped edges. Use the benchmark above to measure elapsed time on your GPU.</p>
+            </div>
+          </div>
+        </div>
+      </section>
     </section>
 
     <section id="model" class="content-section" aria-labelledby="model-title">
@@ -868,7 +926,8 @@
           <h3>Diffusion and attachment</h3>
           <p>Voxels in the grid exchange dissolved material with their six neighbors. The growing surfaces convert some of it into solid. The closed chamber conserves each mineral’s total inventory.</p>
           <h3>Shared memory in three dimensions</h3>
-          <p>The tiled kernel stages 256 cells plus 288 face neighbors per full workgroup. Adjacent lanes load consecutive cells along the X axis where the faces allow it. The direct kernel requests seven cells per voxel. The benchmark shows the timing with caching and synchronization in play.</p>
+          <p>The tiled kernel stages the old field and its six faces in shared memory. Adjacent lanes load consecutive cells along the X axis where the faces allow it.</p>
+          <a href="#workgroups">Explore the workgroup loads</a>
           <a id="mineral-study" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/">Read the halite growth study</a>
         </article>
       </div>

@@ -94,6 +94,7 @@
         <div class="study-chamber-model-copy">
           <p>Three dissolved and solid pairs take 24 bytes per voxel. Each update uses the center and six face neighbors from the previous field and writes the three updated pairs to the next field. If attachment requests exceed the remaining capacity, each mineral gets a share proportional to its request.</p>
           <p>A full 16 × 4 × 4 tile loads 256 interior voxels and 288 face neighbors. That comes to about 2.1 voxel loads per update compared with seven for the direct kernel, before GPU caching.</p>
+          <a class="study-link study-readback-download" href="./#workgroups">Explore the tiled workgroup <span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <div class="study-chamber-measurements">

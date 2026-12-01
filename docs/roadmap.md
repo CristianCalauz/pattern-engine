@@ -136,4 +136,8 @@ The local portfolio walkthrough passed from a clean source export. Both GPUs ran
 
 The lab opening gives visitors direct paths to the shared chamber, recorded growth stages, and GPU measurements. It uses the captured fluorite cutaway to preview the gallery. [Portfolio entry](development-log.md#opening-the-portfolio-lab)
 
+The workgroup explorer shows which lanes write, which only stage a voxel, and where face reads clamp at the chamber wall. It compares direct and tiled load counts for aligned and partial grids. [Growth workgroups](development-log.md#inspecting-growth-workgroups)
+
+**Measure growth across a tile boundary.** Compare validated direct and tiled growth at 63³, 64³, and 65³ to see how the boundary changes measured GPU time.
+
 Deployment is deferred during local development.

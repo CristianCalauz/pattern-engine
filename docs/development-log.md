@@ -1772,3 +1772,11 @@ The opening screen now links directly to the shared chamber and its GPU measurem
 The lab starts in Halite. **Open the shared chamber** loads the three-mineral preset. When that preset is active, the same link scrolls to the live viewer and preserves the current field.
 
 Chrome checked the three entry links by keyboard at 320 px in preview mode and verified the live chamber jump on the GeForce. The full walkthrough then ran from the new opening on both GPUs. Each Halite batch run completed 30 of 30 slice inputs. The gallery and archived replay worked at 320 px without WebGPU. All 83 Deno tests passed.
+
+### Inspecting growth workgroups
+
+The case study links to a workgroup explorer below the live benchmark. It follows the growth shader's 32 × 2 × 2 direct and 16 × 4 × 4 tiled launch shapes. Readers choose a grid edge, a near or far corner, and one layer of the padded shared-memory tile. The diagram marks interior writes, lanes that stage and exit, face loads, and untouched slots. A cell tooltip gives its field coordinate and the coordinate read when the shader clamps an edge. [Workgroup explorer](../crystal-web/index.html#workgroups)
+
+The whole-grid counts use the same ceiling division as the Rust dispatcher. Each direct update requests seven voxels. Each tiled group requests 256 interior voxels and 288 face voxels before its barrier, including when the group extends past the grid. At 64³ the tiled path averages 2.125 requests per update. At 65³ it averages 2.862, and the far corner writes one voxel after staging the same 544 positions. The browser benchmark measures actual time separately from these modeled requests.
+
+Chrome checked all four grid sizes against the Rust launch shapes, including clamped face coordinates and keyboard changes to the selected grid and layer. The explorer fit at 320 px in preview mode without WebGPU. The live shared-chamber benchmark reported both displayed workgroup shapes and passed CPU validation. All 85 Deno tests passed.
