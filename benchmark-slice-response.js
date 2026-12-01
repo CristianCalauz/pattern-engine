@@ -26,12 +26,16 @@ const compareBurst = options.includes('--compare-burst-adaptive');
 const sweepBurstCap = options.includes('--sweep-burst-cap');
 const compareBurstGate = options.includes('--compare-burst-gate');
 const compareGateEvidence = options.includes('--compare-gate-evidence');
+const compareTimestampOverhead = options.includes(
+  '--compare-timestamp-overhead',
+);
 const replayBatch = options.includes('--replay-batch');
 const traceRequested = options.includes('--trace-frames');
 const gpuTimestamps = options.includes('--gpu-timestamps');
-const traceFrames = traceRequested || gpuTimestamps;
+const traceFrames = traceRequested || gpuTimestamps || compareTimestampOverhead;
 const comparisons = Number(compareBurst) + Number(sweepBurstCap) +
-  Number(compareBurstGate) + Number(compareGateEvidence) + Number(replayBatch);
+  Number(compareBurstGate) + Number(compareGateEvidence) + Number(replayBatch) +
+  Number(compareTimestampOverhead);
 const count = repeats
   ? Number(repeats.split('=')[1])
   : sweepBurstCap
@@ -41,12 +45,13 @@ const count = repeats
   : 4;
 if (
   !chrome || !file || !Number.isSafeInteger(count) ||
-  comparisons > 1 || options.length !==
+  comparisons > 1 || (compareTimestampOverhead && gpuTimestamps) ||
+  options.length !==
     Number(Boolean(repeats)) + Number(Boolean(adapter)) + comparisons +
       Number(traceRequested) + Number(gpuTimestamps)
 ) {
   throw new Error(
-    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--gpu-timestamps] [--replay-batch | --compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate | --compare-gate-evidence]',
+    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--gpu-timestamps] [--replay-batch | --compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate | --compare-gate-evidence | --compare-timestamp-overhead]',
   );
 }
 
@@ -80,6 +85,9 @@ const batches = replayBatch
   : compareBurst
   ? ['adaptive', adaptiveBurstBatch]
   : [2, 4, 8, 'adaptive'];
+const runs = compareTimestampOverhead
+  ? [false, true].map((timed) => ({ batch: reference.growth_batch, timed }))
+  : batches.map((batch) => ({ batch, timed: gpuTimestamps }));
 
 function observeAdapter() {
   const request = GPU.prototype.requestAdapter;
@@ -206,8 +214,8 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
 
   const captures = [];
   for (let repeat = 0; repeat < count; repeat++) {
-    for (let index = 0; index < batches.length; index++) {
-      const batch = batches[(index + repeat) % batches.length];
+    for (let index = 0; index < runs.length; index++) {
+      const { batch, timed } = runs[(index + repeat) % runs.length];
       await inLab(
         async ({ el, ready }, batch, traceFrames, gpuTimestamps) => {
           const growthBatch = el('growth-batch');
@@ -240,14 +248,14 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
         },
         batch,
         traceFrames,
-        gpuTimestamps,
+        timed,
       );
       const report = await readCapture(downloads);
       if (
         !playbackCapturesMatch(reference, report) ||
         report.growth_batch !== batch ||
         hasPlaybackFrameTrace(report) !== traceFrames ||
-        hasPlaybackGpuTimestamps(report) !== gpuTimestamps ||
+        hasPlaybackGpuTimestamps(report) !== timed ||
         !['renderer', 'sample_interval_ms', 'transport'].every(
           (key) => report.chart[key] === reference.chart[key],
         ) ||
@@ -258,7 +266,7 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
         );
       }
       if (
-        gpuTimestamps &&
+        timed &&
         !report.frame_trace.frames.some(({ gpu_ms }) => gpu_ms > 0)
       ) {
         throw new Error(
@@ -269,7 +277,9 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
       console.error(
         'Repeat %d · %s · %d of %d inputs',
         repeat + 1,
-        batch,
+        compareTimestampOverhead
+          ? (timed ? 'Timestamped' : 'Trace only')
+          : batch,
         report.slice_response.completed,
         report.slice_response.requested,
       );

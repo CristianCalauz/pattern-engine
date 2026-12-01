@@ -9,6 +9,7 @@ import {
   compareBurstPair,
   compareBurstRequest,
   pairedBurstRuns,
+  pairedTimestampRuns,
   summarizeBurstCompletions,
   summarizeBurstDeltas,
   summarizeMatchedBurstResponses,
@@ -477,6 +478,81 @@ Deno.test('timed pair summaries use the same completed requests for both timing 
   ) {
     throw new Error(
       'Timed comparisons must use an identical sample for both intervals',
+    );
+  }
+});
+
+Deno.test('timestamp overhead keeps pairing direction and compares the same completed requests', () => {
+  const untimed = {
+    ...capture(frameGatedBurstBatch, 125, 25, 2, 60).report,
+    slice_inputs: [
+      request(130, 130, 131, 136),
+      request(142, 142, 143, 152),
+      request(154, 154, null, null),
+    ],
+    frame_trace: {},
+  };
+  const timed = {
+    ...untimed,
+    slice_response: { ...untimed.slice_response, completed: 3 },
+    rates: { growth_steps_per_second: 59.5 },
+    slice_inputs: [
+      request(130, 130, 132, 140),
+      request(142, 142, 143, 151),
+      request(154, 154, 155, 156),
+    ],
+    frame_trace: { gpu_timestamps: true },
+  };
+  const [pair] = pairedTimestampRuns([
+    { repeat: 1, report: timed },
+    { repeat: 1, report: untimed },
+  ]);
+  if (
+    pair.shared !== 2 || pair.completion.median !== 1 ||
+    pair.completion.min !== -1 || pair.completion.max !== 3 ||
+    pair.throughput !== -0.5 || pair.completed !== 1
+  ) {
+    throw new Error(
+      'Timestamp overhead must compare timestamped minus trace-only.',
+    );
+  }
+  const [empty] = pairedTimestampRuns([
+    { repeat: 1, report: untimed },
+    {
+      repeat: 1,
+      report: {
+        ...timed,
+        slice_inputs: timed.slice_inputs.map((input) => ({
+          ...input,
+          frame_ready_ms: null,
+        })),
+      },
+    },
+  ]);
+  if (
+    empty.shared !== 0 || empty.completion !== null || empty.throughput !== -0.5
+  ) {
+    throw new Error(
+      'Throughput must remain available without matched completion samples.',
+    );
+  }
+  for (
+    const mismatched of [
+      { ...untimed, growth_batch: ordinaryFrameBurstBatch },
+      { ...untimed, chart: { ...untimed.chart, sample_interval_ms: 500 } },
+      { ...untimed, frame_trace: { gpu_timestamps: true } },
+    ]
+  ) {
+    try {
+      pairedTimestampRuns([{ repeat: 1, report: timed }, {
+        repeat: 1,
+        report: mismatched,
+      }]);
+    } catch {
+      continue;
+    }
+    throw new Error(
+      'A pair with changed settings or duplicate timing modes was accepted.',
     );
   }
 });

@@ -3,6 +3,8 @@ import {
   ordinaryFrameBurstBatch,
 } from './adaptive-growth.js';
 import {
+  hasPlaybackFrameTrace,
+  hasPlaybackGpuTimestamps,
   playbackCapturesMatch,
   playbackSliceProtocol,
 } from './playback-capture.js';
@@ -200,6 +202,59 @@ export function summarizeTimedBurstPair({ combined, ordinary }) {
     gpu: timed ? summarizeBurstDeltas(gpuChanges) : null,
     completion: timed ? summarizeBurstDeltas(completionChanges) : null,
   };
+}
+
+function summarizeTimestampOverhead(untimed, timed) {
+  if (
+    !hasPlaybackFrameTrace(untimed) || !hasPlaybackGpuTimestamps(timed) ||
+    timed.growth_batch !== untimed.growth_batch ||
+    !burstPlaybackSetupMatches(untimed, timed) ||
+    untimed.slice_inputs.length !== timed.slice_inputs.length
+  ) {
+    throw new Error(
+      'A timestamp overhead pair must hold the traced workload and growth batch fixed.',
+    );
+  }
+  const changes = [];
+  for (const [index, before] of untimed.slice_inputs.entries()) {
+    const after = timed.slice_inputs[index];
+    if (before.frame_ready_ms === null || after.frame_ready_ms === null) {
+      continue;
+    }
+    changes.push(
+      (after.frame_ready_ms - after.frame_submitted_ms) -
+        (before.frame_ready_ms - before.frame_submitted_ms),
+    );
+  }
+  return {
+    shared: changes.length,
+    completion: changes.length ? summarizeBurstDeltas(changes) : null,
+    throughput: timed.rates.growth_steps_per_second -
+      untimed.rates.growth_steps_per_second,
+    completed: timed.slice_response.completed -
+      untimed.slice_response.completed,
+  };
+}
+
+export function pairedTimestampRuns(captures) {
+  const repeats = new Map();
+  for (const { repeat, report } of captures) {
+    const pair = repeats.get(repeat) ?? {};
+    const mode = hasPlaybackGpuTimestamps(report) ? 'timed' : 'untimed';
+    if (!Number.isSafeInteger(repeat) || repeat < 1 || pair[mode]) {
+      throw new Error(
+        'Expected one capture per timestamp mode in each repeat.',
+      );
+    }
+    pair[mode] = report;
+    repeats.set(repeat, pair);
+  }
+  return [...repeats].map(([number, { untimed, timed }]) => {
+    if (!untimed || !timed) {
+      throw new Error('A timestamp overhead repeat needs both capture modes.');
+    }
+    return { number, ...summarizeTimestampOverhead(untimed, timed) };
+  });
 }
 
 export function summarizeMatchedBurstResponses(pair) {

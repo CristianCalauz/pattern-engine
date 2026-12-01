@@ -1671,3 +1671,20 @@ The analysis joins both completed frames at the same scheduled request and requi
 Of the 610 timed requests, 464 had the same growth step count and chart sample flag under both gates. At 125 ms on GeForce, all four pairs had a zero median GPU span change and a higher median browser completion interval under ordinary. At 500 ms its median browser interval change reversed sign, with repeat medians from −1.90 to +1.20 ms. All runs used timestamp instrumentation, and the case study reports the same-work count alongside measurement coverage.
 
 Chrome independently checked all 32 plotted values, the cadence medians, and the coverage counts against the saved frames. Both adapter views use the same axis. It verified keyboard selection at 320 px and the complete archive download without WebGPU. All 80 Deno tests passed.
+
+### Measuring the cost of GPU timestamps
+
+The runner’s `--compare-timestamp-overhead` mode holds the saved growth batch fixed and records traces with GPU timestamps off and on. Four pairs at each interval alternate which mode runs first. Both modes restore the same 128³ Halite field at step 96, use the combined gate and GPU-resident chart, and issue 72 requests. The blocks ran in Radeon 125 ms, GeForce 500 ms, Radeon 500 ms, and GeForce 125 ms order. [Overhead study](../crystal-web/paired-profile-study.html#burst-paired-overhead-experiment) · [Raw archive](../crystal-web/burst-timestamp-overhead-data.json)
+
+Each pair compares the browser submission-to-completion interval at scheduled requests completed in both runs. Its throughput difference uses each full six-second run. Both differences are timestamped minus trace-only. The treatment adds timestamp writes and resolves to slice frames, with a single readback after the capture window. The adaptive gate uses measured completion times during both runs, so its batch decisions can also change under instrumentation.
+
+| Adapter | Chart interval | Shared completions | Browser completion change, median (range) | Growth change, median (range) |
+| --- | ---: | ---: | ---: | ---: |
+| Radeon | 125 ms | 163 | +0.33 ms (0.00 to +0.40) | +5.83 steps/s (+0.83 to +12.00) |
+| Radeon | 500 ms | 162 | 0.00 ms (−0.60 to +0.60) | −6.42 steps/s (−22.67 to +10.00) |
+| GeForce RTX 5070 Ti | 125 ms | 178 | +0.92 ms (+0.80 to +1.30) | −1.00 steps/s (−3.33 to +3.50) |
+| GeForce RTX 5070 Ti | 500 ms | 178 | +0.15 ms (−1.00 to +0.70) | 0.00 steps/s (−1.00 to 0.00) |
+
+Every pair contributed a browser timing median from shared completions. All four GeForce pairs at 125 ms took longer from submission to completion with timestamps on. Radeon at 125 ms grew faster and completed one to three fewer requests in every timestamped repeat. At 500 ms its throughput changes ranged from −22.67 to +10.00 steps/s across the four repeats.
+
+Chrome independently calculated all 32 plotted values and verified the archive download, adapter selection by keyboard, and 320 px layout without WebGPU. The earlier cadence panel and single-run timestamp replay also passed. All 81 Deno tests passed.

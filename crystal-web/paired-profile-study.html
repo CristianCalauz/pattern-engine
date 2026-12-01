@@ -788,6 +788,32 @@
         </div>
         <a class="study-link study-readback-download" href="./burst-timestamp-cadence-data.json" download>Download all 32 timestamped traces <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-paired-overhead-experiment">
+        <summary>Timestamp instrumentation overhead</summary>
+        <p>Each dot shows a pair’s change from trace-only to timestamped recording. Both runs use the same gate and starting field. Completion times use requests completed in both runs, and throughput covers each six-second run.</p>
+        <p id="burst-paired-overhead-status" role="status" hidden></p>
+        <div id="burst-paired-overhead-results" hidden>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-paired-overhead-adapter">Graphics adapter <select id="burst-paired-overhead-adapter"></select></label>
+          </div>
+          <div class="study-paired-charts study-timestamp-plots">
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Submission to completion (ms)</h3></figcaption>
+              <div id="burst-paired-overhead-completion"></div>
+            </figure>
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Growth throughput (steps/s)</h3></figcaption>
+              <div id="burst-paired-overhead-throughput"></div>
+            </figure>
+          </div>
+          <table class="study-table study-breakdown-table study-tail-overlap" id="burst-paired-overhead-coverage">
+            <caption class="sr-only">Request completion by chart interval for the instrumentation experiment</caption>
+            <thead><tr></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-timestamp-overhead-data.json" download>Download all 32 overhead comparison traces <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

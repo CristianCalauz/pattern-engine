@@ -3,6 +3,7 @@ import {
   burstPairMetrics,
   burstResponsePhases,
   pairedBurstRuns,
+  pairedTimestampRuns,
   summarizeBurstDeltas,
   summarizeMatchedBurstResponses,
   summarizeTailFrameWork,
@@ -270,6 +271,26 @@ function showComparison(blocks) {
   }
 }
 
+function selectStudyAdapter(adapter, groups, showGroups) {
+  const labels = {
+    radeon: 'Integrated Radeon',
+    geforce: 'GeForce RTX 5070 Ti',
+  };
+  adapter.replaceChildren(
+    ...[...new Set(groups.map((group) => group.adapter))].map((id) =>
+      new Option(labels[id], id)
+    ),
+  );
+  function showAdapter() {
+    showGroups(
+      groups.filter((group) => group.adapter === adapter.value)
+        .sort((a, b) => a.interval - b.interval),
+    );
+  }
+  adapter.addEventListener('change', showAdapter);
+  showAdapter();
+}
+
 function showTimestampComparison(blocks) {
   const groups = blocks.map((block) => {
     const [{ interval, pairs }] = pairedBurstRuns([block]);
@@ -293,19 +314,7 @@ function showTimestampComparison(blocks) {
       )
     ),
   ));
-  const adapter = el('timestamp-adapter');
-  const labels = {
-    radeon: 'Integrated Radeon',
-    geforce: 'GeForce RTX 5070 Ti',
-  };
-  adapter.replaceChildren(
-    ...[...new Set(groups.map(({ adapter }) => adapter))].map((id) =>
-      new Option(labels[id], id)
-    ),
-  );
-  function showAdapter() {
-    const selected = groups.filter((group) => group.adapter === adapter.value)
-      .sort((a, b) => a.interval - b.interval);
+  selectStudyAdapter(el('timestamp-adapter'), groups, (selected) => {
     for (const metric of metrics) {
       drawPlot(
         {
@@ -339,9 +348,62 @@ function showTimestampComparison(blocks) {
         counts.map(({ sameWork, timed }) => countOf(sameWork, timed)),
       ],
     ]);
-  }
-  adapter.addEventListener('change', showAdapter);
-  showAdapter();
+  });
+}
+
+function showTimestampOverhead(blocks) {
+  const groups = blocks.map(({ adapter, interval, captures }) => ({
+    adapter,
+    interval,
+    pairs: pairedTimestampRuns(captures),
+  }));
+  const plots = [
+    {
+      id: 'overhead-completion',
+      unit: 'ms',
+      readDelta: (pair) => pair.completion?.median,
+    },
+    {
+      id: 'overhead-throughput',
+      unit: 'steps/s',
+      readDelta: (pair) => pair.throughput,
+    },
+  ].map((plot) => ({
+    ...plot,
+    format: formatPhaseDelta,
+    limit: Math.ceil(Math.max(
+      1,
+      ...groups.flatMap(({ pairs }) =>
+        pairs.map(plot.readDelta).filter(Number.isFinite).map(Math.abs)
+      ),
+    )),
+  }));
+  selectStudyAdapter(el('overhead-adapter'), groups, (selected) => {
+    for (const plot of plots) drawPlot(plot, selected, plot.limit);
+    renderTailTable(el('overhead-coverage'), selected, [
+      [
+        'Pairs with shared completions',
+        selected.map(({ pairs }) =>
+          countOf(pairs.filter(({ shared }) => shared > 0).length, pairs.length)
+        ),
+      ],
+      [
+        'Shared completed requests',
+        selected.map(({ pairs }) =>
+          pairs.reduce((sum, pair) => sum + pair.shared, 0)
+        ),
+      ],
+      [
+        'Median change in completed requests',
+        selected.map(({ pairs }) =>
+          formatPhaseDelta(
+            summarizeBurstDeltas(pairs.map(({ completed }) => completed))
+              .median,
+          )
+        ),
+      ],
+    ]);
+  });
 }
 
 function mountArchive(prefix, file, name, render) {
@@ -383,4 +445,10 @@ mountArchive(
   './burst-timestamp-cadence-data.json',
   'timestamped burst pairs',
   showTimestampComparison,
+);
+mountArchive(
+  'overhead-',
+  './burst-timestamp-overhead-data.json',
+  'timestamp overhead captures',
+  showTimestampOverhead,
 );

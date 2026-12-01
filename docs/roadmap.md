@@ -118,6 +118,8 @@ Timestamp-enabled adapters can record a GPU pass span for each submitted slice f
 
 The timestamped Radeon and GeForce study compares GPU and browser completion intervals at 125 and 500 ms across 16 pairs. Both plots use the same timed requests and one scale. [Timestamped cadence study](development-log.md#repeating-the-gpu-timestamp-comparison-across-cadences)
 
-**Measure timestamp instrumentation overhead.** Repeat matched captures with GPU timing enabled and disabled to see how the queries and resolves affect browser completion and growth throughput.
+The instrumentation study compares timestamped and trace-only runs with the combined gate held fixed. It reports matched browser completion changes, growth throughput, and all 32 traces at both cadences. [Instrumentation overhead](development-log.md#measuring-the-cost-of-gpu-timestamps)
+
+**Control for changes in submitted work.** Repeat the instrumentation comparison with a fixed growth batch and inspect frames with identical step counts and chart sampling.
 
 Deployment is deferred during local development.
