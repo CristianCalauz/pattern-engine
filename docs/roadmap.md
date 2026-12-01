@@ -230,6 +230,8 @@ Precomputing the camera basis in Rust saved a median 0.098 ms per draw on Radeon
 
 Moving camera setup to the vertex shader preserved all 340.6 million checked pixels. Radeon’s paired draw medians ranged from a 0.105 ms cost at the seeds to a 0.052 ms saving at step 240. The vertex variant is available in the camera setup study. [Vertex camera study](development-log.md#computing-the-camera-basis-in-the-vertex-shader)
 
-Next, add a diagnostic view that colors each pixel by its ray-march sample count. Compare the seed and grown fields across the archived camera and slice positions to see which views and screen regions warrant further optimization.
+The ray-march heatmaps show 47–85% fewer coarse samples at step 240 across all eleven saved views. The surface view had the most samples at every stage, with the longest grown rays concentrated around the crystal silhouette. [Ray-march diagnostic](development-log.md#mapping-ray-march-samples-across-the-chamber)
+
+Next, count trilinear samples for cut planes, surface detection, hit refinement, and shading. Compare that work with the coarse maps and archived draw times on both GPUs.
 
 Deployment is deferred during local development.

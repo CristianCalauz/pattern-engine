@@ -6,9 +6,11 @@ use web_sys::{HtmlCanvasElement, Performance};
 
 mod empty_space;
 mod frame_timestamps;
+mod ray_march;
 mod view_shader;
 use empty_space::{EmptySpaceComparison, EmptySpaceRenderer, WasmEmptySpaceSample};
 use frame_timestamps::FrameTimestamps;
+use ray_march::RayMarchDiagnostic;
 use view_shader::ViewShader;
 
 use crate::{
@@ -162,6 +164,7 @@ pub struct Lab {
     frame_timestamps: Option<FrameTimestamps>,
     frame_timestamp_slot: Option<u32>,
     empty_space_comparison: Option<EmptySpaceComparison>,
+    ray_march_diagnostic: Option<RayMarchDiagnostic>,
     live_empty_space: Option<EmptySpaceRenderer>,
 }
 
@@ -544,6 +547,7 @@ pub async fn create_lab(
         frame_timestamps: None,
         frame_timestamp_slot: None,
         empty_space_comparison: None,
+        ray_march_diagnostic: None,
         live_empty_space: None,
     };
     lab.reset(
@@ -1158,6 +1162,48 @@ impl Lab {
                 slice,
                 skip_first,
                 reuse_blocks.unwrap_or(false),
+            )
+            .await
+    }
+
+    pub async fn capture_ray_march(
+        &mut self,
+        width: u32,
+        height: u32,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        channel: u32,
+        slice: f32,
+    ) -> Result<Vec<u16>, JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber)
+            || ![yaw, pitch, distance, slice]
+                .into_iter()
+                .all(f32::is_finite)
+            || distance <= 0.0
+            || channel > 3
+            || !(-1.0..=1.0).contains(&slice)
+        {
+            return Err(js(
+                "The ray-march diagnostic requires a chamber and a valid view.",
+            ));
+        }
+        let size = [width, height];
+        if self.ray_march_diagnostic.as_ref().map(|target| target.size) != Some(size) {
+            self.ray_march_diagnostic = Some(
+                RayMarchDiagnostic::new(&self.gpu, &self.render_layout, &self.chamber.field, size)
+                    .await?,
+            );
+        }
+        self.ray_march_diagnostic
+            .as_mut()
+            .unwrap()
+            .capture(
+                &self.gpu,
+                &self.chamber.field,
+                [yaw, pitch, distance],
+                channel,
+                slice,
             )
             .await
     }

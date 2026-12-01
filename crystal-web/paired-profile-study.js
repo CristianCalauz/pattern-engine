@@ -23,6 +23,7 @@ import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from '.
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPasses, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
+import { decodeRayMarchCounts, rayMarchScale, summarizeRayMarchCounts, validateRayMarchRun } from './ray-march-study.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
 
@@ -1335,6 +1336,94 @@ async function showCameraBasis() {
   field('results').hidden = false;
 }
 
+async function showRayMarch() {
+  const { format, schema_version, workload, adapters } = await loadReports('ray-march-data.json');
+  if (format !== 'pattern-engine-ray-march' || schema_version !== 1 || !adapters?.length) {
+    throw new Error('Invalid ray-march archive.');
+  }
+  for (const run of adapters) validateRayMarchRun(run, workload);
+  const [width, height] = workload.viewport_px;
+  const field = name => el(`ray-march-${name}`);
+  const adapter = field('adapter');
+  const view = field('view');
+  const step = field('step');
+  const stops = [[16, 21, 35], [56, 53, 124], [167, 55, 116], [237, 120, 68], [255, 229, 133]];
+  const palette = Array.from({ length: rayMarchScale + 1 }, (_, count) => {
+    const position = count / rayMarchScale * (stops.length - 1);
+    const low = Math.min(stops.length - 2, Math.floor(position));
+    const mix = position - low;
+    return [...stops[low].map((value, channel) => Math.round(value + mix * (stops[low + 1][channel] - value))), 255];
+  });
+  field('ramp').style.background = `linear-gradient(90deg, ${stops.map(rgb => `rgb(${rgb.join(',')})`).join(',')})`;
+  const changePercent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 1 });
+  const number = new Intl.NumberFormat('en');
+  for (const { id, label } of adapters) adapter.add(new Option(label, id));
+  for (const value of viewReadSteps.slice(1)) step.add(new Option(`Step ${value}`, value));
+  for (const [index, { channel, slice, camera }] of workload.views.entries()) {
+    const yaw = Math.round(camera.yaw * 180 / Math.PI);
+    const orbit = yaw === Math.round(workload.camera.yaw * 180 / Math.PI) ? '' : ` · ${yaw}° yaw`;
+    const label = channel === 0 ? 'Surface' : `${['', 'Halite', 'Calcite', 'Fluorite'][channel]} · ${slice}% slice${orbit}`;
+    view.add(new Option(label, index));
+  }
+  adapter.value = 'radeon';
+  step.value = String(viewReadSteps.at(-1));
+  view.selectedIndex = workload.views.findIndex(({ channel }) => channel === 0);
+  const panels = ['seed', 'grown'].map(name => {
+    const canvas = field(name);
+    const probe = field(`${name}-probe`);
+    const context = canvas.getContext('2d');
+    canvas.width = width;
+    canvas.height = height;
+    const image = context.createImageData(width, height);
+    let counts;
+    canvas.addEventListener('pointermove', event => {
+      if (!counts) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.max(0, Math.min(width - 1, Math.floor((event.clientX - rect.left) * width / rect.width)));
+      const y = Math.max(0, Math.min(height - 1, Math.floor((event.clientY - rect.top) * height / rect.height)));
+      probe.textContent = `Pixel (${x}, ${y}) · ${counts[y * width + x]} samples`;
+    });
+    canvas.addEventListener('pointerleave', () => { probe.textContent = ''; });
+    return (samples, title) => {
+      const stats = summarizeRayMarchCounts(samples);
+      counts = samples;
+      for (let pixel = 0; pixel < counts.length; pixel++) image.data.set(palette[counts[pixel]], pixel * 4);
+      context.putImageData(image, 0, 0);
+      canvas.setAttribute('aria-label', `${title} ray-march heatmap for ${view.selectedOptions[0].textContent}`);
+      field(`${name}-title`).textContent = title;
+      field(`${name}-stats`).textContent = `${number.format(stats.total)} samples · p95 ${stats.p95} · max ${stats.max}`;
+      probe.textContent = '';
+      return stats.total;
+    };
+  });
+  let requested = 0;
+  const update = async () => {
+    const token = ++requested;
+    const { measurements } = adapters[adapter.selectedIndex];
+    const stages = [measurements[0], measurements.find(row => row.step === Number(step.value))];
+    const maps = await Promise.all(stages.map(stage =>
+      decodeRayMarchCounts(stage.maps[view.selectedIndex].counts, width * height)
+    ));
+    if (token !== requested) return;
+    const [seed, grown] = maps.map((counts, index) =>
+      panels[index](counts, index === 0 ? 'Seeds' : `Step ${stages[index].step}`)
+    );
+    const difference = grown - seed;
+    field('change').textContent = seed > 0 && difference !== 0
+      ? `Step ${stages[1].step} used ${changePercent.format(Math.abs(difference) / seed)} ${difference < 0 ? 'fewer' : 'more'} coarse samples.`
+      : `Step ${stages[1].step} used ${number.format(grown)} coarse samples.`;
+    field('status').hidden = true;
+  };
+  await update();
+  for (const select of [adapter, view, step]) select.addEventListener('change', () => {
+    update().catch(() => {
+      field('status').textContent = 'Could not load these ray-march maps.';
+      field('status').hidden = false;
+    });
+  });
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -2060,6 +2149,7 @@ loadLinkedStudy('empty-space-fixed', showEmptySpaceFixed, 'Could not load the st
 loadLinkedStudy('view-reads', showViewReads, 'Could not load the field-read comparison.');
 loadLinkedStudy('view-reads-live', showViewReadsLive, 'Could not load the field-read startup and playback results.');
 loadLinkedStudy('camera-basis', showCameraBasis, 'Could not load the camera-basis comparison.');
+loadLinkedStudy('ray-march', showRayMarch, 'Could not load the ray-march diagnostic.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

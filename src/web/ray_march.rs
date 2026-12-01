@@ -1,0 +1,194 @@
+use std::borrow::Cow;
+
+use wasm_bindgen::JsValue;
+
+use crate::gpu::{self, Field, Gpu};
+
+use super::{VIEW_FIELD_SHADER, VIEW_SHADER, js, view_pipeline, view_uniforms, volume_binding};
+
+pub(super) struct RayMarchDiagnostic {
+    pub(super) size: [u32; 2],
+    view: wgpu::Buffer,
+    target: wgpu::Texture,
+    readback: wgpu::Buffer,
+    row_bytes: u32,
+    pipeline: wgpu::RenderPipeline,
+    groups: [wgpu::BindGroup; 2],
+}
+
+fn diagnostic_shader() -> Result<String, JsValue> {
+    const CRYSTAL: &str =
+        "@fragment fn crystal(@builtin(position) pixel: vec4f) -> @location(0) vec4f {";
+    const SAMPLE: &str = "// Empty-space experiment guard.";
+    let (prelude, crystal) = VIEW_SHADER
+        .split_once(CRYSTAL)
+        .ok_or_else(|| js("Could not locate the original crystal fragment."))?;
+    let (body, _) = crystal
+        .split_once("@fragment fn difference(")
+        .ok_or_else(|| js("Could not locate the end of the crystal fragment."))?;
+    if body.matches(SAMPLE).count() != 1 || body.matches("return vec4f(").count() != 5 {
+        return Err(js(
+            "The ray-march diagnostic needs the original sample and return points.",
+        ));
+    }
+    let mut source = format!(
+        "{VIEW_FIELD_SHADER}\n{prelude}\n\
+         @fragment fn count_ray_samples(@builtin(position) pixel: vec4f) -> @location(0) u32 {{\n    var sample_count = 0u;\n"
+    );
+    for line in body.lines() {
+        if let Some((prefix, value)) = line.split_once("return vec4f(") {
+            let (_, suffix) = value
+                .rsplit_once(';')
+                .ok_or_else(|| js("Could not find the end of the fragment return."))?;
+            source.push_str(prefix);
+            source.push_str("return sample_count;");
+            source.push_str(suffix);
+        } else if line.trim() == SAMPLE {
+            source.push_str("        sample_count += 1u;");
+        } else {
+            source.push_str(line);
+        }
+        source.push('\n');
+    }
+    Ok(source)
+}
+
+impl RayMarchDiagnostic {
+    pub(super) async fn new(
+        gpu: &Gpu,
+        layout: &wgpu::BindGroupLayout,
+        field: &Field,
+        size: [u32; 2],
+    ) -> Result<Self, JsValue> {
+        let device = &gpu.device;
+        let [width, height] = size;
+        let limits = device.limits();
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        if width == 0 || height == 0 || width.max(height) > limits.max_texture_dimension_2d {
+            return Err(js(
+                "Use supported framebuffer dimensions for the diagnostic.",
+            ));
+        }
+        let row_bytes = (width * 4).div_ceil(align) * align;
+        let bytes = u64::from(row_bytes) * u64::from(height);
+        if bytes > limits.max_buffer_size {
+            return Err(js(
+                "The diagnostic framebuffer exceeds the readback buffer limit.",
+            ));
+        }
+        let source = diagnostic_shader()?;
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let view = gpu::buffer(
+            device,
+            "Ray-march diagnostic view",
+            size_of::<[f32; 12]>() as u64,
+            wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        );
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Ray-march sample count"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Owned(source)),
+        });
+        let format = wgpu::TextureFormat::R32Uint;
+        let pipeline = view_pipeline(
+            device,
+            &[Some(layout)],
+            &shader,
+            format,
+            "count_ray_samples",
+        );
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("Per-pixel ray-march counts"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let readback = gpu::buffer(
+            device,
+            "Ray-march count readback",
+            bytes,
+            wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        );
+        let groups =
+            std::array::from_fn(|i| volume_binding(device, layout, &view, &field.buffers[i]));
+        if let Some(error) = scope.pop().await {
+            return Err(js(error));
+        }
+        Ok(Self {
+            size,
+            view,
+            target,
+            readback,
+            row_bytes,
+            pipeline,
+            groups,
+        })
+    }
+
+    pub(super) async fn capture(
+        &mut self,
+        gpu: &Gpu,
+        field: &Field,
+        camera: [f32; 3],
+        channel: u32,
+        slice: f32,
+    ) -> Result<Vec<u16>, JsValue> {
+        let uniforms = view_uniforms(
+            self.size,
+            field.size,
+            camera,
+            channel,
+            slice,
+            [4.0, 0.0, 0.0, 0.0],
+        );
+        gpu.queue
+            .write_buffer(&self.view, 0, bytemuck::cast_slice(&uniforms));
+        let mut encoder = gpu.encoder("Capture ray-march samples");
+        let target = self.target.create_view(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Count ray-march samples"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.groups[field.index], &[]);
+            pass.draw(0..3, 0..1);
+        }
+        encoder.copy_texture_to_buffer(
+            self.target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.row_bytes),
+                    rows_per_image: None,
+                },
+            },
+            self.target.size(),
+        );
+        gpu.queue.submit([encoder.finish()]);
+        let bytes = gpu.map_bytes(&self.readback).await.map_err(js)?;
+        // Even the longest ray can take at most 340 primary samples.
+        Ok(bytes
+            .chunks_exact(self.row_bytes as usize)
+            .flat_map(|row| row[..self.size[0] as usize * 4].chunks_exact(4))
+            .map(|value| u16::from_le_bytes([value[0], value[1]]))
+            .collect())
+    }
+}

@@ -31,6 +31,11 @@ import {
   liveDispatchRepeats,
   scoreChamberPassRun,
 } from './crystal-web/live-dispatch.js';
+import {
+  captureRayMarch,
+  rayMarchCaptureOrder,
+  validateRayMarchRun,
+} from './crystal-web/ray-march-study.js';
 import { serveAsset } from './serve.js';
 import {
   cameraBasisModes,
@@ -95,6 +100,13 @@ const comparisonModes = {
     measure: measureViewReads,
     score: (run) => scoreViewReads(run, vertexCameraModes),
   },
+  '--ray-march': {
+    order: rayMarchCaptureOrder,
+    workload: viewReadWorkload,
+    measure: captureRayMarch,
+    score: validateRayMarchRun,
+    timestamps: false,
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -108,7 +120,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera | --ray-march]',
   );
 }
 const flags = [
@@ -129,6 +141,7 @@ async function measure(
   order,
   slices,
   repeat,
+  timestamps,
   measureComparison,
   compareFrame,
 ) {
@@ -219,8 +232,8 @@ async function measure(
     }
     if (measureComparison) {
       if (
-        !lab.frame_timestamps_supported() ||
-        typeof lab.prepare_empty_space_comparison !== 'function'
+        timestamps && (!lab.frame_timestamps_supported() ||
+          typeof lab.prepare_empty_space_comparison !== 'function')
       ) {
         throw new Error(
           'Build the current browser package and select a WebGPU adapter with timestamp queries.',
@@ -360,6 +373,7 @@ try {
           order,
           chamberPassSlices,
           repeat,
+          mode?.timestamps ?? true,
         ]) +
         (measureComparison
           ? ', ' + measureComparison + ', ' + compareEmptySpaceFrame
