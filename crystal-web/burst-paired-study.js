@@ -1,12 +1,24 @@
 import {
   burstPairMetrics,
+  burstResponsePhases,
   pairedBurstRuns,
   summarizeBurstDeltas,
+  summarizeMatchedBurstResponses,
 } from './burst-paired-metrics.js';
-import { formatBurstDelta, renderBurstPairRows } from './burst-paired-view.js';
+import {
+  formatBurstDelta,
+  renderBurstPairRows,
+  renderBurstPhaseRows,
+} from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
 
 const el = (id) => document.getElementById('burst-paired-' + id);
+const phaseNumber = new Intl.NumberFormat('en', {
+  maximumFractionDigits: 2,
+  signDisplay: 'exceptZero',
+});
+const formatPhaseDelta = (value) =>
+  Number.isFinite(value) ? phaseNumber.format(value) : '—';
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -15,57 +27,67 @@ function element(tag, text, className) {
   return node;
 }
 
-function drawPlot(metric, groups) {
-  const target = el(metric.id);
-  const values = groups.flatMap(({ pairs }) =>
-    pairs.map(({ delta }) => Math.abs(delta[metric.id]))
+function drawPlot(
+  {
+    id,
+    unit,
+    tick,
+    readDelta = (pair) => pair.delta[id],
+    format = formatBurstDelta,
+  },
+  groups,
+  sharedLimit,
+) {
+  const target = el(id);
+  const measured = groups.map(({ interval, pairs }) => ({
+    interval,
+    values: pairs.map((pair) => ({ pair, value: readDelta(pair) }))
+      .filter(({ value }) => Number.isFinite(value)),
+  }));
+  const magnitudes = measured.flatMap(({ values }) =>
+    values.map(({ value }) => Math.abs(value))
   );
-  const limit = Math.ceil(Math.max(metric.tick, ...values) / metric.tick) *
-    metric.tick;
+  const limit = sharedLimit ??
+    Math.ceil(Math.max(tick, ...magnitudes) / tick) * tick;
   const position = (value) => `${(value + limit) / (2 * limit) * 100}%`;
   const axis = element('div', '', 'study-axis');
   const ticks = element('div', '', 'study-pair-ticks');
   for (const tick of [-limit, 0, limit]) {
-    ticks.append(element('span', formatBurstDelta(tick)));
+    ticks.append(element('span', format(tick)));
   }
   axis.setAttribute('aria-hidden', 'true');
   axis.append(ticks);
   target.replaceChildren(axis);
 
   const points = [];
-  for (const { interval, pairs } of groups) {
+  for (const { interval, values } of measured) {
     const row = element('div', '', 'study-chart-row study-completion-row');
     const lane = element('div', '', 'study-pair-lane');
     lane.setAttribute('aria-hidden', 'true');
-    for (const [index, pair] of pairs.entries()) {
-      const value = pair.delta[metric.id];
+    for (const [index, { pair, value }] of values.entries()) {
       const point = element('span', '', 'study-pair-point');
       point.style.left = position(value);
-      point.style.top = `${10 + 80 * index / Math.max(1, pairs.length - 1)}%`;
-      point.title = `Pair ${pair.number} · ${
-        formatBurstDelta(value)
-      } ${metric.unit}`;
+      point.style.top = `${10 + 80 * index / Math.max(1, values.length - 1)}%`;
+      point.title = `Pair ${pair.number} · ${format(value)} ${unit}`;
       lane.append(point);
       points.push({ point, pair });
     }
-    const stats = summarizeBurstDeltas(
-      pairs.map(({ delta }) => delta[metric.id]),
-    );
-    const diamond = element('span', '', 'study-pair-diamond');
-    diamond.style.left = position(stats.median);
-    lane.append(diamond);
     const value = element('span', '', 'study-pair-median');
-    value.append(
-      element('span', 'Median ', 'sr-only'),
-      formatBurstDelta(stats.median),
-      element(
-        'span',
-        `, range ${formatBurstDelta(stats.min)} to ${
-          formatBurstDelta(stats.max)
-        }`,
-        'sr-only',
-      ),
-    );
+    if (values.length) {
+      const stats = summarizeBurstDeltas(values.map(({ value }) => value));
+      const diamond = element('span', '', 'study-pair-diamond');
+      diamond.style.left = position(stats.median);
+      lane.append(diamond);
+      const range = `range ${format(stats.min)} to ${format(stats.max)}`;
+      value.title = `Median ${format(stats.median)} ${unit}, ${range} ${unit}`;
+      value.append(
+        element('span', 'Median ', 'sr-only'),
+        format(stats.median),
+        element('span', `, ${range}`, 'sr-only'),
+      );
+    } else {
+      value.textContent = '—';
+    }
     row.append(element('span', `${interval} ms`), lane, value);
     target.append(row);
   }
@@ -73,10 +95,36 @@ function drawPlot(metric, groups) {
 }
 
 function showComparison(blocks) {
-  const groups = pairedBurstRuns(blocks);
+  const groups = pairedBurstRuns(blocks).map(({ interval, pairs }) => ({
+    interval,
+    pairs: pairs.map((pair) => {
+      const { requested, samples, stats } = summarizeMatchedBurstResponses(
+        pair,
+      );
+      return { ...pair, requested, matched: samples.length, phases: stats };
+    }),
+  }));
   const intervalPicker = el('interval');
   const pairPicker = el('pair');
   const points = burstPairMetrics.flatMap((metric) => drawPlot(metric, groups));
+  const phaseValues = groups.flatMap(({ pairs }) =>
+    pairs.flatMap(({ phases }) =>
+      phases ? Object.values(phases).map(({ median }) => Math.abs(median)) : []
+    )
+  );
+  const phaseLimit = Math.ceil(Math.max(1, ...phaseValues));
+  for (const { id } of burstResponsePhases) {
+    points.push(...drawPlot(
+      {
+        id: 'phase-' + id,
+        unit: 'ms',
+        readDelta: (pair) => pair.phases?.[id].median,
+        format: formatPhaseDelta,
+      },
+      groups,
+      phaseLimit,
+    ));
+  }
   intervalPicker.replaceChildren(
     ...groups.map(({ interval }) => new Option(`${interval} ms`, interval)),
   );
@@ -90,6 +138,9 @@ function showComparison(blocks) {
   function showPair() {
     const pair = currentPair();
     renderBurstPairRows(el('rows'), pair);
+    el('phase-sample').textContent =
+      `${currentGroup().interval} ms · Pair ${pair.number} · ${pair.matched} of ${pair.requested} requests completed under both gates.`;
+    renderBurstPhaseRows(el('phase-rows'), pair.phases, formatPhaseDelta);
     for (const { point, pair: plotted } of points) {
       point.toggleAttribute('data-selected', plotted === pair);
     }

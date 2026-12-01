@@ -688,6 +688,30 @@
             <button id="burst-paired-download-combined" class="study-link" type="button">Download combined trace <span aria-hidden="true">↓</span></button>
             <button id="burst-paired-download-ordinary" class="study-link" type="button">Download ordinary trace <span aria-hidden="true">↓</span></button>
           </div>
+          <section class="study-paired-phases" aria-labelledby="burst-paired-phases-title">
+            <h3 id="burst-paired-phases-title">Response phases across repeats</h3>
+            <p>Each dot shows one pair’s median change for requests completed under both gates. Diamonds mark the median of those pair medians at each chart interval. All three plots share a millisecond scale.</p>
+            <div class="study-paired-charts">
+              <figure class="study-chart study-pair-plot">
+                <figcaption><h4>Input to completion</h4></figcaption>
+                <div id="burst-paired-phase-response"></div>
+              </figure>
+              <figure class="study-chart study-pair-plot">
+                <figcaption><h4>Input to submission</h4></figcaption>
+                <div id="burst-paired-phase-beforeSubmission"></div>
+              </figure>
+              <figure class="study-chart study-pair-plot">
+                <figcaption><h4>Submission to completion</h4></figcaption>
+                <div id="burst-paired-phase-afterSubmission"></div>
+              </figure>
+            </div>
+            <p id="burst-paired-phase-sample"></p>
+            <table class="study-table study-breakdown-table study-pair-phase-table">
+              <caption class="sr-only">Ordinary minus combined for shared completions in the selected pair</caption>
+              <thead><tr><th scope="col">Phase</th><th scope="col">Median</th><th scope="col">Range</th></tr></thead>
+              <tbody id="burst-paired-phase-rows"></tbody>
+            </table>
+          </section>
         </div>
         <a class="study-link study-readback-download" href="./burst-paired-study-data.json" download>Download all 48 Radeon traces <span aria-hidden="true">↓</span></a>
       </details>

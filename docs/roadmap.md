@@ -108,6 +108,8 @@ The paired latency view compares only requests completed by both gates. It plots
 
 The paired latency table separates input to submission from submission to completion. All three plots share the same requests and scale within a pair. [Paired latency phases](development-log.md#breaking-down-paired-response-by-phase)
 
-**Compare phase changes across archived repeats.** Summarize paired phase changes by chart cadence using the saved Radeon run blocks.
+The Radeon case study compares paired phase changes across 12 repeats at each chart cadence. Its three plots share a scale and give each repeat equal weight. [Archived latency analysis](development-log.md#comparing-response-phases-across-archived-radeon-repeats)
+
+**Inspect the tail of the archived response measurements.** Check whether the requests behind each gate’s p95 appear in the shared set and which response phase accounts for their delay.
 
 Deployment is deferred during local development.

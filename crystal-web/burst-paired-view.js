@@ -1,5 +1,6 @@
 import {
   burstPairMetrics,
+  burstResponsePhases,
   compareBurstRequest,
   summarizeBurstCompletions,
   summarizeMatchedBurstResponses,
@@ -45,6 +46,23 @@ function metricRow(label, values) {
   row.append(heading);
   for (const value of values) row.insertCell().append(value);
   return row;
+}
+
+export function renderBurstPhaseRows(target, stats, format = formatBurstDelta) {
+  target.replaceChildren(
+    ...burstResponsePhases.map(({ id, label }) => {
+      const phase = stats?.[id];
+      return metricRow(
+        label,
+        phase
+          ? [
+            `${format(phase.median)} ms`,
+            `${format(phase.min)} to ${format(phase.max)} ms`,
+          ]
+          : ['—', '—'],
+      );
+    }),
+  );
 }
 
 function renderBurstMetricRows(target, valuesFor) {
@@ -215,15 +233,7 @@ function createPairedResponsePlot(panel) {
         showSelection();
         return;
       }
-      statsRows.replaceChildren(
-        ...Array.from(phasePicker.options, ({ value, text }) => {
-          const { min, median, max } = stats[value];
-          return metricRow(text, [
-            deltaText(median),
-            `${formatBurstDelta(min)} to ${deltaText(max)}`,
-          ]);
-        }),
-      );
+      renderBurstPhaseRows(statsRows, stats);
       drawPlot();
     },
     select(index) {

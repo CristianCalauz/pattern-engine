@@ -282,7 +282,10 @@
 }
 
 .study-pair-plot { --chart-label: 6ch; --chart-value: 6ch; }
-.study-pair-plot h3 { font-size: 1.05rem; }
+.study-pair-plot :is(h3, h4) { margin: 0; font-size: 1.05rem; }
+.study-paired-phases { margin-top: 18px; }
+.study-paired-phases > h3 { margin: 0; }
+.study-table.study-pair-phase-table td { white-space: normal; }
 .study-pair-ticks { grid-column: 2; display: flex; justify-content: space-between; }
 .study-pair-lane {
   position: relative;

@@ -103,6 +103,8 @@ Choose **Bursts · ordinary frames** to arm the gate on slow growth frames betwe
 
 The Radeon repeat study plots the paired changes in p95, completed requests, and throughput at 125 and 500 ms. Select a pair to inspect both measurements and download either trace for replay. [Paired Radeon repeat study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-experiment)
 
+The study also plots the median response and phase changes for requests completed under both gates. Each repeat contributes one point on a shared scale. The selected pair shows its matched request count and the observed range for each phase. [Archived latency analysis](docs/development-log.md#comparing-response-phases-across-archived-radeon-repeats)
+
 In **Record playback**, load a saved Cutaway or Attachment capture and choose **Compare burst gates**. The lab rebuilds the saved field for two six-second burst runs, using its saved camera, chart, render sizes, and trace setting. The result shows p95, completed inputs, and growth throughput for both policies, with signed changes and individual capture downloads. [Live paired comparison](docs/development-log.md#running-paired-gate-comparisons-in-the-lab)
 
 Enable **Run both orders** before comparing to record combined first and ordinary first from the same saved setup. The result shows both signed changes together. Use **Inspect pair** to see the measurements and download either capture from a selected order. [Comparing both run orders](docs/development-log.md#comparing-both-burst-run-orders-in-the-lab)

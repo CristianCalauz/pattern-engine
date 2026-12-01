@@ -1598,3 +1598,16 @@ The phase table reports the median and range of ordinary-minus-combined changes 
 **Plot phase** switches the points and direction counts while keeping the selected request highlighted. The horizontal scale includes the largest absolute change in all three views for that pair. Changing run order keeps the selected phase and request. A pair with no shared completions shows its sample count. [Lab playback panel](../crystal-web/index.html#playback-capture)
 
 Chrome matched all three phase summaries, direction counts, and plotted positions to the captures from a fresh Radeon pair and both orders of a saved comparison without WebGPU. It checked keyboard selection, a tied total with offsetting phase changes, an empty overlap, and the layout at 320 px. All 74 Deno tests passed.
+
+### Comparing response phases across archived Radeon repeats
+
+The case study uses the existing 24 pairs of 128³ Radeon runs. It matches requests by scheduled position and computes ordinary-minus-combined changes for requests completed by both gates. Each dot is the median change within one pair. Each diamond takes the median across the 12 pair medians at that chart interval, giving every repeat equal weight regardless of how many requests it completed. The selected pair shows its count, median, and range for all three timings. [Radeon phase plots](../crystal-web/paired-profile-study.html#burst-paired-experiment)
+
+| Chart interval | Shared completions per pair | Input to completion | Input to submission | Submission to completion |
+| --- | ---: | ---: | ---: | ---: |
+| 125 ms | 30–41 | −0.35 ms | −0.10 ms | −0.25 ms |
+| 500 ms | 35–44 | +0.35 ms | +0.05 ms | +0.25 ms |
+
+The table reports the median of each phase’s pair medians. The typical matched change was under 0.4 ms in magnitude at both intervals. The earlier p95 comparisons used the completed requests from each run and showed median increases of 3.9 ms and 2.0 ms. The two views describe the center of the matched changes and the tail of each run’s observed responses. [Raw archive](../crystal-web/burst-paired-study-data.json)
+
+Chrome checked all 72 new points, the six phase and cadence medians, and the selected measurements for all 24 pairs against the archive. It verified keyboard selection at 320 px, both individual trace downloads, and the full archive without WebGPU. A selected trace restored and recorded again on Radeon. All 74 Deno tests passed.

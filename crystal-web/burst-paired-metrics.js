@@ -32,6 +32,12 @@ export const burstPairMetrics = [
   },
 ];
 
+export const burstResponsePhases = [
+  { id: 'response', label: 'Input to completion' },
+  { id: 'beforeSubmission', label: 'Input to submission' },
+  { id: 'afterSubmission', label: 'Submission to completion' },
+];
+
 export function burstPlaybackSetupMatches(previous, latest, options) {
   return playbackCapturesMatch(previous, latest, options) &&
     previous.chart.renderer === latest.chart.renderer &&
@@ -128,9 +134,9 @@ export function summarizeMatchedBurstResponses(pair) {
   }
   const stats = samples.length
     ? Object.fromEntries(
-      ['response', 'beforeSubmission', 'afterSubmission'].map((phase) => [
-        phase,
-        summarizeBurstDeltas(samples.map((sample) => sample[phase])),
+      burstResponsePhases.map(({ id }) => [
+        id,
+        summarizeBurstDeltas(samples.map((sample) => sample[id])),
       ]),
     )
     : null;
