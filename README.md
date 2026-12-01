@@ -32,11 +32,11 @@ In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 1
 
 ### Try the portfolio walkthrough
 
-1. Open the three-mineral chamber and select **Play** to advance halite, calcite, and fluorite together. Pause growth, select **Cutaway**, and choose **Fluorite** under **Dissolved field**. **Compare minerals** under **Growth trials** runs the shared field and its three isolated controls. [Live chamber](http://127.0.0.1:8080/?experiment=chamber#lab)
+1. From the lab opening, select **Open the shared chamber**, then **Play** to advance halite, calcite, and fluorite together. Pause growth, select **Cutaway**, and choose **Fluorite** under **Dissolved field**. **Compare minerals** under **Growth trials** runs the shared field and its three isolated controls. [Live chamber](http://127.0.0.1:8080/?experiment=chamber#lab)
 2. Follow **See the shared chamber measurements** below the viewport. In **From seeds to shared growth**, step through **Seeds**, **Step 24**, **Step 64**, and **Step 120** to compare the surface and cutaway from the same camera. [Growth gallery](http://127.0.0.1:8080/paired-profile-study.html#chamber-progression)
 3. Select **Scheduling** in the case study, then **Replay this comparison in the lab**. Select **Run both settings** and keep the chamber in view for the two six-second runs. Select a p95 result to open that slice request in the timeline, or download either capture as JSON. [Guided Halite replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay)
 
-The recorded gallery and archived Halite replay can also be inspected in preview mode without WebGPU.
+The opening also links directly to the **GPU measurements** and the recorded growth stages. The gallery and archived Halite replay work in preview mode without WebGPU.
 
 ## Paired-profile performance case study
 

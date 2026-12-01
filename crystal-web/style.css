@@ -35,7 +35,14 @@ nav a { text-decoration: none; color: var(--muted); font-size: 0.94rem; }
 nav a:hover, nav a:focus-visible { color: var(--ink); }
 .top-meta, .grid-label, .times, .result-heading > span { font: 0.82rem var(--mono); color: var(--muted); }
 
-.intro { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 24px; align-items: end; padding-block: 48px 30px; }
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr);
+  gap: 18px clamp(24px, 4.5vw, 72px);
+  align-items: center;
+  padding-block: clamp(25px, 4vw, 50px) 24px;
+}
+.intro-copy { min-width: 0; }
 .eyebrow { color: var(--amber); font: 0.86rem var(--mono); letter-spacing: 0.13em; text-transform: uppercase; }
 .eyebrow span { opacity: 0.64; padding-inline: 5px; }
 .eyebrow .mineral-tag { opacity: 1; padding: 0; }
@@ -45,7 +52,66 @@ nav a:hover, nav a:focus-visible { color: var(--ink); }
 h1, .section-heading h2 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; letter-spacing: -0.068em; }
 h1 { margin: 8px 0 1px -0.042em; font-size: clamp(3.9rem, 7.4vw, 7.7rem); line-height: 0.96; }
 h1 em { color: var(--amber); }
-.intro > p { justify-self: end; max-width: 37ch; padding-bottom: 4px; font-size: clamp(1.04rem, 1.55vw, 1.24rem); color: var(--muted); }
+.intro-description {
+  max-width: 49ch;
+  margin-top: 16px;
+  font-size: clamp(1rem, 1.45vw, 1.16rem);
+  color: var(--muted);
+}
+.intro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 18px;
+}
+.intro-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 0.91rem;
+}
+.intro-chamber {
+  padding: 7px 12px;
+  border: 1px solid var(--mint);
+  border-radius: 5px;
+  background: var(--mint);
+  color: #14271a;
+  font-weight: 650;
+  text-decoration: none;
+}
+.intro-chamber:hover { background: #d5f5d9; }
+.intro-study { color: var(--mint); text-underline-offset: 0.2em; }
+.intro-preview {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--panel);
+  text-decoration: none;
+}
+.intro-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.05;
+  object-fit: cover;
+}
+.intro-preview-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+}
+.intro-preview-caption strong { font-size: 0.98rem; }
+.intro-preview-caption p { color: var(--muted); font-size: 0.82rem; }
+.intro-preview-caption > span { color: var(--mint); }
+.intro-preview:hover { border-color: var(--mint); }
+.intro-preview:hover strong { text-decoration: underline; text-underline-offset: 0.2em; }
 
 .studio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(245px, 315px); gap: 15px; align-items: start; scroll-margin-top: 15px; }
 .viewer, .controls, .panel { border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
@@ -625,8 +691,12 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   .wrap { width: calc(100% - 32px); }
   .top-meta { display: none; }
   .intro, .studio, .section-heading, .model-grid { grid-template-columns: 1fr; }
-  .intro { padding-block: 33px 21px; gap: 12px; }
-  .intro > p { justify-self: start; max-width: 37ch; }
+  .intro { padding-block: 26px 16px; gap: 14px; }
+  .intro-description { margin-top: 11px; }
+  .intro-actions { margin-top: 12px; }
+  .intro-preview { display: grid; grid-template-columns: minmax(92px, 26%) minmax(0, 1fr); }
+  .intro-preview img { height: 100%; min-height: 62px; }
+  .intro-preview-caption { border-top: 0; border-left: 1px solid var(--line); }
   .view { aspect-ratio: 1.28; }
   .controls fieldset { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; }
   .layout-control { grid-column: 1 / -1; }
@@ -640,7 +710,7 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
 }
 @media (max-width: 450px) {
   .site-bar { flex-wrap: wrap; justify-content: flex-start; gap: 9px; padding-block: 13px; }
-  nav { width: 100%; gap: 18px; }
+  nav { width: 100%; gap: 9px 14px; }
   h1 { font-size: clamp(3.25rem, 12.1vw, 4.35rem); }
   #growth-batch-control { grid-column: 1 / -1; }
   .benchmark-bar { display: grid; }

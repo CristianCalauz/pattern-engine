@@ -1860,6 +1860,7 @@ function updateMaterial() {
   const shared = sharedChamber();
   const three = threeMinerals();
   document.documentElement.dataset.mineral = mineral.value;
+  el('intro-chamber').href = three ? '#lab' : './?experiment=chamber#lab';
   el('shared-chamber-study').hidden = !three;
   el('mineral-tag').textContent = specimen.name;
   el('formula').textContent = specimen.formula;

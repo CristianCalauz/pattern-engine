@@ -134,4 +134,6 @@ The three-mineral gallery pairs surface and central fluorite cutaway captures at
 
 The local portfolio walkthrough passed from a clean source export. Both GPUs ran the live chamber and both Halite batch settings, and the 320 px preview showed the gallery and archived replay. The documented recorder reproduced the archived gallery on the fresh build. [Local walkthrough verification](development-log.md#verifying-the-local-portfolio-walkthrough)
 
+The lab opening gives visitors direct paths to the shared chamber, recorded growth stages, and GPU measurements. It uses the captured fluorite cutaway to preview the gallery. [Portfolio entry](development-log.md#opening-the-portfolio-lab)
+
 Deployment is deferred during local development.

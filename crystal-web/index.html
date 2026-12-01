@@ -20,11 +20,25 @@
 
   <main id="top" class="wrap">
     <section class="intro" aria-labelledby="title">
-      <div>
+      <div class="intro-copy">
         <p class="eyebrow"><span id="mineral-tag" class="mineral-tag">Halite</span> <span aria-hidden="true">·</span> <b id="formula">NaCl</b></p>
         <h1 id="title">Crystal <em>growth</em></h1>
+        <p class="intro-description">Grow halite, calcite, and fluorite together in 3D. The live lab and native benchmark run the same WGSL growth kernels.</p>
+        <div class="intro-actions">
+          <a class="intro-chamber" id="intro-chamber" href="./?experiment=chamber#lab">Open the shared chamber <span aria-hidden="true">↓</span></a>
+          <a class="intro-study" href="./paired-profile-study.html#shared-chamber">See the GPU measurements <span aria-hidden="true">↗</span></a>
+        </div>
       </div>
-      <p>Grow halite, calcite, and fluorite alone or together. Compare their facets, then cut through the solution to see where each crystal uses dissolved material.</p>
+      <a class="intro-preview" href="./paired-profile-study.html#chamber-progression">
+        <img src="./chamber-step-120-cutaway.jpg" width="960" height="540" alt="" decoding="async">
+        <div class="intro-preview-caption">
+          <div>
+            <strong>Follow the growth stages</strong>
+            <p>Four matched surface and cutaway pairs</p>
+          </div>
+          <span aria-hidden="true">↗</span>
+        </div>
+      </a>
     </section>
 
     <section id="lab" class="studio" aria-label="Crystal growth lab">

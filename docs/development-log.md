@@ -1764,3 +1764,11 @@ The build started from a clean Git export of `c2970ca`. The installed Rust 1.100
 Chrome followed the site links through the live three-mineral chamber, the fluorite cutaway, all four gallery stages, and the guided Halite replay. The RTX 5070 Ti walkthrough also completed the shared-growth trials, selected the fluorite difference map, and passed the direct and tiled browser benchmark against the CPU. On both the RTX 5070 Ti and integrated Radeon, all 30 slice inputs completed in each of the eight-step and Adaptive runs. The two local JSON exports per adapter matched the saved workload settings and displayed timings. Each p95 link opened the corresponding request in the timeline.
 
 The 320 px preview exposed the gallery, recipe download, archived comparison, and p95 timeline without WebGPU. Running the documented recorder against the fresh package reproduced all eight JPEGs byte for byte and returned identical inventories. All 83 Deno tests passed from the clean source export.
+
+### Opening the portfolio lab
+
+The opening screen now links directly to the shared chamber and its GPU measurements. A card uses the recorded step-120 fluorite cutaway to lead into the four-stage gallery. The live viewer sits beneath these actions. On narrow screens the cutaway becomes a thumbnail beside the gallery link. [Portfolio walkthrough](../README.md#try-the-portfolio-walkthrough)
+
+The lab starts in Halite. **Open the shared chamber** loads the three-mineral preset. When that preset is active, the same link scrolls to the live viewer and preserves the current field.
+
+Chrome checked the three entry links by keyboard at 320 px in preview mode and verified the live chamber jump on the GeForce. The full walkthrough then ran from the new opening on both GPUs. Each Halite batch run completed 30 of 30 slice inputs. The gallery and archived replay worked at 320 px without WebGPU. All 83 Deno tests passed.
