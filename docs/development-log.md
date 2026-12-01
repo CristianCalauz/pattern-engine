@@ -2702,3 +2702,21 @@ In the same-shader controls, the second run changed completed growth by −0.67,
 The last column subtracts the aligned control before taking the median across blocks. The cache gained growth in three blocks, with paired changes of +13.33, +4.00, +6.67, and −15.00 steps/s. Across the 129 requests completed by all four runs in their block, per-block cache changes in slice p95 ranged from −2.20 to +2.00 ms. The variation in growth and slice latency keeps the cache in the benchmark menu.
 
 Independent scoring matched all four blocks. The archive checks rejected missing process isolation, altered pair order, a different starting field, and an invalid ending field. Chrome matched all four metric selections and keyboard navigation at 320 pixels in both comparison panels. The browser walkthrough checked 78 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Comparing Chrome process reuse within one Radeon campaign
+
+Each repeat captured both process setups consecutively. The shared setup launched one fresh Chrome process for each original/original or original/cache pair. The separate setup launched one for each run. Repeats ran in the order 1, 3, 2, 4 so the first setup alternated and was balanced against both pair order and cache position. All 32 runs used the archived step-240 field, the same warm-up and reset, and the six-second 120 Hz schedule. Each ending field matched direct growth at its measured step. [Process comparison](../crystal-web/paired-profile-study.html#refinement-processes) · [Raw traces](../crystal-web/refinement-processes-data.json)
+
+| Median change | Shared process | Separate processes | Separate minus shared within each repeat |
+| --- | ---: | ---: | ---: |
+| Same-shader growth, second minus first | −3.83 steps/s | −0.67 steps/s | +0.83 steps/s |
+| Cache growth versus original | −1.83 steps/s | −1.50 steps/s | +0.17 steps/s |
+| Cache growth after subtracting the aligned control | +2.00 steps/s | −2.67 steps/s | −4.33 steps/s |
+| Cache frame completion p95 versus original | +0.15 ms | −0.30 ms | −0.50 ms |
+| Cache matched slice p95 versus original | −0.30 ms | +3.00 ms | +2.90 ms |
+
+The second same-shader run completed less growth in three of four repeats under each setup. The within-repeat process difference ranged from −5.00 to +11.67 steps/s, with a median of +0.83 steps/s. The earlier shared-process campaign recorded a second-run gain of +16.33 steps/s under the same schedule. Four repeats on one integrated GPU give limited evidence for a repeatable process effect.
+
+With separate processes the cache lowered frame completion p95 in all four repeats, while slice p95 rose in three. The slice response metric used 103 requests completed by all eight runs in their respective repeats. The cache's growth changes and this latency trade-off support treating it as an experimental renderer.
+
+Independent scoring from the traces verified the eight-run slice intersection, all comparison values, and the order balance. The archive rejected reversed repeat and setup orders, an altered process flag, and changed starting and ending fields. Chrome checked all 12 selections and keyboard navigation at 320 pixels and rechecked both earlier replay panels. The live walkthrough checked 79 archive links. All 18 Rust tests and 128 Deno tests passed.

@@ -1100,6 +1100,37 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="refinement-isolated-matches" class="study-chart-note" aria-live="polite"></p>
           </div>
           <a class="study-link" href="./refinement-isolated-data.json" download>Download the separate-process replay traces <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#refinement-processes">Compare both setups in one campaign <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="refinement-processes" aria-labelledby="refinement-processes-title">
+          <h4 id="refinement-processes-title">Chrome process reuse during playback</h4>
+          <p>Each Radeon repeat runs both setups from step 240. Shared uses one fresh Chrome process per pair. Separate starts a fresh process for every measured run.</p>
+          <p>With the original shader in both runs, the second run completed less growth in three of four repeats under each setup.</p>
+          <p id="refinement-processes-status" class="study-chart-note" role="status">Loading the process comparison…</p>
+          <div id="refinement-processes-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="refinement-processes-metric">Metric <select id="refinement-processes-metric">
+                <option value="throughput">Completed growth per second</option>
+                <option value="frameP95">Frame completion p95</option>
+                <option value="matchedSliceP95">Matched slice response p95</option>
+                <option value="inputs">Completed slice requests</option>
+              </select></label>
+              <label for="refinement-processes-comparison">Comparison <select id="refinement-processes-comparison">
+                <option value="order">Second run vs first</option>
+                <option value="cache">Cache vs original</option>
+                <option value="adjusted">Cache adjusted for order</option>
+              </select></label>
+              <span id="refinement-processes-unit" class="study-chart-note"></span>
+            </div>
+            <table class="study-table study-refinement-campaign" aria-label="Changes by Chrome process setup">
+              <thead><tr><th scope="col">Repeat</th><th scope="col">Shared</th><th scope="col">Separate</th><th scope="col">Separate − shared</th></tr></thead>
+              <tbody id="refinement-processes-rows"></tbody>
+              <tfoot><tr><th scope="row">Median</th><td id="refinement-processes-shared"></td><td id="refinement-processes-separate"></td><td id="refinement-processes-difference"></td></tr></tfoot>
+            </table>
+            <p id="refinement-processes-description" class="study-chart-note" aria-live="polite"></p>
+            <p id="refinement-processes-matches" class="study-chart-note"></p>
+          </div>
+          <a class="study-link" href="./refinement-processes-data.json" download>Download the paired process traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

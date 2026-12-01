@@ -7,7 +7,9 @@ import {
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
   refinementCampaignOrder,
+  refinementProcessOrder,
   scoreRefinementCampaignBlock,
+  scoreRefinementProcessBlock,
 } from './crystal-web/refinement-campaign.js';
 import {
   isViewReadModeFlag,
@@ -38,30 +40,34 @@ const early = options.includes('--empty-space-120');
 const orderControl = options.includes('--original-order-control');
 const campaign = options.includes('--refinement-campaign');
 const isolatedCampaign = options.includes('--refinement-campaign-isolated');
+const processCampaign = options.includes('--refinement-campaign-processes');
 const readOptions = options.filter(isViewReadModeFlag);
+const modeCount = [
+  sweep,
+  early,
+  orderControl,
+  campaign,
+  isolatedCampaign,
+  processCampaign,
+].filter(Boolean).length + readOptions.length;
 const viewReads = orderControl
   ? originalOrderReplayMode
   : readOptions[0]?.split('=')[1];
 const mature = options.includes(`--start-step=${refinementReplayStep}`);
-const viewReadStart = mature || orderControl || campaign || isolatedCampaign
-  ? refinementReplayStep
-  : 0;
+const viewReadStart =
+  mature || orderControl || campaign || isolatedCampaign || processCampaign
+    ? refinementReplayStep
+    : 0;
 const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (
   !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
-  Number(sweep) + Number(early) + Number(orderControl) + Number(campaign) +
-        Number(isolatedCampaign) + readOptions.length >
-    1 ||
+  modeCount > 1 ||
   (mature && viewReads !== 'refinement-cache') ||
   selections.length > 1 ||
-  options.length !==
-    selections.length + Number(sweep) + Number(early) + Number(orderControl) +
-      Number(campaign) + Number(isolatedCampaign) +
-      readOptions.length +
-      Number(mature)
+  options.length !== selections.length + modeCount + Number(mature)
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240] | --original-order-control | --refinement-campaign | --refinement-campaign-isolated]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240] | --original-order-control | --refinement-campaign | --refinement-campaign-isolated | --refinement-campaign-processes]',
   );
 }
 
@@ -560,22 +566,46 @@ async function captureIsolatedPair(mode) {
   return pair;
 }
 
-async function measureCampaignBlock() {
+async function captureCampaignPairs(separateProcesses) {
   const pairs = [];
   for (const mode of refinementCampaignOrder(repeat)) {
     pairs.push(
-      isolatedCampaign
+      separateProcesses
         ? await captureIsolatedPair(mode)
         : await withBenchmarkChrome(chrome, flags, (send) =>
           capturePair(send, mode)),
     );
   }
-  const block = { adapter, repeat, pairs };
+  return pairs;
+}
+
+async function measureCampaignBlock() {
+  const block = {
+    adapter,
+    repeat,
+    pairs: await captureCampaignPairs(isolatedCampaign),
+  };
   scoreRefinementCampaignBlock(block, isolatedCampaign);
   return block;
 }
 
-const report = campaign || isolatedCampaign
+async function measureProcessBlock() {
+  const protocols = [];
+  for (const protocol of refinementProcessOrder(repeat)) {
+    console.error(`Repeat ${repeat} · ${protocol} Chrome processes`);
+    protocols.push({
+      protocol,
+      pairs: await captureCampaignPairs(protocol === 'separate'),
+    });
+  }
+  const block = { adapter, repeat, protocols };
+  scoreRefinementProcessBlock(block);
+  return block;
+}
+
+const report = processCampaign
+  ? await measureProcessBlock()
+  : campaign || isolatedCampaign
   ? await measureCampaignBlock()
   : await withBenchmarkChrome(chrome, flags, (send) =>
     capturePair(send, viewReads));

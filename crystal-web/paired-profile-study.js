@@ -17,7 +17,7 @@ import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
 import { fixedShadingModes, indexedViewReadModes, refinementCacheModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
 import { summarizeMatureRefinementReplay, summarizeOriginalOrderReplay, summarizeViewReadReplay } from './view-reads-live.js';
-import { summarizeIsolatedRefinementCampaign, summarizeRefinementCampaign } from './refinement-campaign.js';
+import { summarizeIsolatedRefinementCampaign, summarizeRefinementCampaign, summarizeRefinementProcesses } from './refinement-campaign.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
@@ -1351,6 +1351,47 @@ async function showRefinementCampaign(id, summarize) {
   field('results').hidden = false;
 }
 
+async function showRefinementProcesses() {
+  const field = name => el(`refinement-processes-${name}`);
+  const blocks = summarizeRefinementProcesses(await loadReports('refinement-processes-data.json'));
+  const metric = field('metric');
+  const comparison = field('comparison');
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
+  const format = value => value === null ? '—' : signed.format(value);
+  const descriptions = {
+    order: 'The second run minus the first with the original shader in both runs.',
+    cache: 'The refinement cache minus the original renderer.',
+    adjusted: 'The cache change minus the same-shader change measured in the same run positions.',
+  };
+  const update = () => {
+    const key = metric.value;
+    const series = blocks.map(({ results }) => {
+      const shared = results.shared[key][comparison.value];
+      const separate = results.separate[key][comparison.value];
+      return [shared, separate, shared === null || separate === null ? null : separate - shared];
+    });
+    field('rows').replaceChildren(...blocks.map((block, index) => {
+      const row = element('tr');
+      const heading = element('th', String(block.repeat));
+      heading.scope = 'row';
+      heading.append(element('small', block.separateFirst ? 'Separate first' : 'Shared first'));
+      row.append(heading, ...series[index].map(value => element('td', format(value))));
+      return row;
+    }));
+    for (const [index, name] of ['shared', 'separate', 'difference'].entries()) {
+      const values = series.map(row => row[index]).filter(Number.isFinite);
+      field(name).textContent = format(values.length ? timingRange(values).median : null);
+    }
+    field('unit').textContent = { throughput: 'steps/s', inputs: 'requests' }[key] ?? 'ms';
+    field('description').textContent = descriptions[comparison.value];
+  };
+  for (const select of [metric, comparison]) select.addEventListener('change', update);
+  field('matches').textContent = `Slice response p95 uses ${blocks.reduce((sum, row) => sum + row.sharedInputs, 0)} requests completed by all eight runs in their respective repeats.`;
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showCameraBasis() {
   const variants = [
     { mode: 'camera-basis', label: 'Rust camera basis' },
@@ -2410,6 +2451,7 @@ loadLinkedStudy('refinement-cache-mature', () => showViewReadsLive('refinement-c
 loadLinkedStudy('refinement-order-control', showOriginalOrderControl, 'Could not load the run-order control.');
 loadLinkedStudy('refinement-campaign', () => showRefinementCampaign('refinement-campaign', summarizeRefinementCampaign), 'Could not load the interleaved refinement replay.');
 loadLinkedStudy('refinement-isolated', () => showRefinementCampaign('refinement-isolated', summarizeIsolatedRefinementCampaign), 'Could not load the separate-process refinement replay.');
+loadLinkedStudy('refinement-processes', showRefinementProcesses, 'Could not load the Chrome process comparison.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });
