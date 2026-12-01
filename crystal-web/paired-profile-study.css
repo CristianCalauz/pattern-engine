@@ -85,6 +85,40 @@
   color: var(--muted);
 }
 
+.study-performance .study-charts {
+  margin-top: clamp(16px, 3vw, 28px);
+}
+
+.study-performance .study-performance-card {
+  --series: var(--amber);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-block-start: 2px solid var(--series);
+}
+
+.study-performance .study-performance-card + .study-performance-card {
+  --series: var(--mint);
+}
+
+.study-performance-metric {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--series);
+}
+
+.study-performance-metric strong {
+  font: 500 clamp(1.75rem, 3.8vw, 2.8rem)/1.2 var(--mono);
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.study-performance-metric small { font-size: 0.58em; }
+.study-performance-workload { color: var(--muted); font: 0.80rem/1.45 var(--mono); }
+.study-performance-card .study-actions { margin-top: auto; padding-top: 5px; }
+
 .study-chamber-views,
 .study-chamber-measurements {
   display: grid;

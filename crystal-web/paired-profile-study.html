@@ -37,12 +37,40 @@
         <p class="eyebrow">Halite · WebGPU case study</p>
         <h1 id="study-title">Profiling<br><em>halite growth</em></h1>
         <p>Two GPU algorithms measure where crystals can grow and how dissolved salt moves. The case study follows that work from the compute passes to live growth and slice interaction in the browser.</p>
-        <a class="study-link" href="#scheduling">Explore the measurements <span aria-hidden="true">↓</span></a>
+        <a class="study-link" href="#performance">Explore the measurements <span aria-hidden="true">↓</span></a>
       </div>
       <figure class="study-specimen">
         <img src="./paired-profile-halite.jpg" alt="A rendered cluster of halite crystals with gold facets and deep grooves" width="468" height="468" fetchpriority="high">
         <figcaption>Halite on GeForce RTX <span>65³ grid · step 96</span></figcaption>
       </figure>
+    </section>
+
+    <section class="study-section study-performance" id="performance" aria-labelledby="performance-title">
+      <h2 id="performance-title">Performance at a glance</h2>
+      <div class="study-charts">
+        <article class="study-chart study-performance-card" id="performance-compute" aria-labelledby="performance-compute-title">
+          <h3 id="performance-compute-title">Sharing voxel reads</h3>
+          <p class="study-performance-metric"><strong>30.5%</strong> shorter GPU compute span</p>
+          <p class="study-performance-workload">64³ halite · GeForce RTX 5070 Ti</p>
+          <p>A fused WGSL tile pass shares voxel reads between attachment counts and signed flow. Median GPU time fell from 13.12 to 9.12 µs across five repeats. Standard Chrome readback medians were 3.0 ms for both paths.</p>
+          <p class="study-chart-note">All repeats matched the saved voxel fingerprint and passed the scalar count and flow checks.</p>
+          <div class="study-actions">
+            <a class="study-link" href="#results">Compare GPU timings <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="#reproduce-profile">Reproduce the benchmark <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-performance-card" id="performance-playback" aria-labelledby="performance-playback-title">
+          <h3 id="performance-playback-title">Scheduling responsive slices</h3>
+          <p class="study-performance-metric"><strong>143.5 → 39.5 <small>ms</small></strong> slice response p95</p>
+          <p class="study-performance-workload">160³ halite · Integrated Radeon</p>
+          <p>Adaptive playback sizes batches from recent frame timings and can redraw a pending slice before submitting more growth. Compared with fixed eight-step batches, median growth fell from 104.7 to 45.0 steps/s.</p>
+          <p class="study-chart-note">Both settings started from the same field and completed all 30 slice requests in each of four repeats.</p>
+          <div class="study-actions">
+            <a class="study-link" href="#scheduling-batches">Compare batch settings <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./?replay=halite-batches#batch-replay">Replay both settings <span aria-hidden="true">↗</span></a>
+          </div>
+        </article>
+      </div>
     </section>
 
     <section class="study-section" id="shared-chamber" aria-labelledby="shared-chamber-title">
@@ -2184,6 +2212,7 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
         <a class="study-link" href="./paired-profile-study-radeon.json" download>Download Radeon reports <span aria-hidden="true">↓</span></a>
         <a class="study-link" href="./#paired-profile-benchmark-title">Open the lab benchmark <span aria-hidden="true">↗</span></a>
       </div>
+      <p class="study-chart-note" id="reproduce-profile">Select GeForce under <strong>Graphics adapter</strong> and download the 64³ run under <strong>Saved runs and fingerprints</strong> below. In the lab, choose <strong>Load saved run</strong>, <strong>Restore saved field</strong>, then <strong>Run profile benchmark</strong>.</p>
       <details id="study-recipes" hidden>
         <summary id="study-recipes-title">Saved runs and fingerprints</summary>
         <ul id="study-exports"></ul>

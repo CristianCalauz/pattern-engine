@@ -252,6 +252,8 @@ With a fresh Chrome process per run, Radeon’s median same-shader second-run ga
 
 In the matched Radeon campaign, the second same-shader run completed less growth in three of four repeats under each Chrome setup. The cache lowered frame completion p95 by a median 0.30 ms with separate processes, while matched slice p95 rose by 3.00 ms. [Chrome process comparison](development-log.md#comparing-chrome-process-reuse-within-one-radeon-campaign)
 
-Next, add a short performance summary near the top of the portfolio case study. Use the measured GPU work sharing and playback scheduling results to explain what each optimization changed, how much it saved, and how the output was verified. Link the detailed experiments and reproduction steps from the summary.
+The case study opens with measured voxel-read sharing and Adaptive playback results. Each example links to its detailed comparison and lab reproduction path. The GeForce recipe reproduced its saved voxel fingerprint through the live profile benchmark. [Performance summary](development-log.md#opening-the-case-study-with-verified-performance-results)
+
+Next, add a guided 64³ profiling benchmark from the performance summary. Use the archived GeForce recipe to let visitors restore the field, measure both implementations on their GPU, and see the field fingerprint comparison directly in the lab.
 
 Deployment is deferred during local development.
