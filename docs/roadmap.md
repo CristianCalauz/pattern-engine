@@ -176,6 +176,8 @@ On nine fresh sizes, the fixed 5% rule kept GeForce’s 24 of 27 fastest picks a
 
 Across both GPUs, building the starting field and scalar reference accounted for a median 72% to 92% of probe wall time. The first 65³ request spent a median of 190 ms on pipeline preparation on GeForce and 271 ms on Radeon. [Calibration setup profile](development-log.md#profiling-calibration-setup)
 
-**Test GPU preparation for calibration.** Compare a GPU-grown starting field with the scalar fixture and measure changes in request time, field agreement, and dispatch choices.
+The 65³ GPU-prepared probe showed a median paired speedup of 3.68× on GeForce and 2.28× on Radeon. The field outputs stayed within the scalar tolerance. The second 33³ request triggered the GeForce switch to tiled in every session, regardless of which preparation ran second. [Paired preparation study](development-log.md#growing-the-calibration-field-on-the-gpu)
+
+**Isolate the 33³ probe-order effect.** Run paired measurements from byte-identical fields with controlled warm-up and queue history to find which conditions move the 5% dispatch decision.
 
 Deployment is deferred during local development.

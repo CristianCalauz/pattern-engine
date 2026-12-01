@@ -1289,15 +1289,37 @@ impl Lab {
         &mut self,
         size: u32,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
-        self.measure_chamber_split(size, benchmark::TUNING_SAMPLES)
-            .await
+        self.measure_chamber_split(
+            size,
+            benchmark::TUNING_SAMPLES,
+            benchmark::BoundaryPreparation::Scalar,
+        )
+        .await
     }
 
     pub async fn calibrate_chamber_dispatch(
         &mut self,
         size: u32,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
-        self.measure_chamber_split(size, benchmark::CALIBRATION_SAMPLES)
+        self.measure_chamber_split(
+            size,
+            benchmark::CALIBRATION_SAMPLES,
+            benchmark::BoundaryPreparation::Scalar,
+        )
+        .await
+    }
+
+    pub async fn calibrate_chamber_fixture(
+        &mut self,
+        size: u32,
+        gpu_grown: bool,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        let preparation = if gpu_grown {
+            benchmark::BoundaryPreparation::CompareGpu
+        } else {
+            benchmark::BoundaryPreparation::CompareScalar
+        };
+        self.measure_chamber_split(size, benchmark::CALIBRATION_SAMPLES, preparation)
             .await
     }
 
@@ -1305,6 +1327,7 @@ impl Lab {
         &mut self,
         size: u32,
         sample_count: usize,
+        preparation: benchmark::BoundaryPreparation,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
         let started = web_time::Instant::now();
@@ -1330,6 +1353,7 @@ impl Lab {
             [direct, tiled, boundary],
             model,
             sample_count,
+            preparation,
         )
         .await
         .map_err(js)?;
@@ -1353,6 +1377,7 @@ impl Lab {
             interior_groups: report.interior_groups,
             boundary_workgroup: report.boundary_workgroup,
             measurements: benchmark_measurements(report.comparisons),
+            fixture: report.fixture,
         })
     }
 
@@ -1670,6 +1695,7 @@ pub struct WasmChamberSplitBenchmark {
     interior_groups: [u32; 3],
     boundary_workgroup: String,
     measurements: js_sys::Array,
+    fixture: Option<benchmark::BoundaryFixtureFields>,
 }
 
 #[wasm_bindgen]
@@ -1684,6 +1710,21 @@ impl WasmChamberSplitBenchmark {
 
     pub fn sample_count(&self) -> usize {
         self.sample_count
+    }
+
+    pub fn compare_calibration_fields(&self, other: &Self) -> Result<Vec<f32>, JsValue> {
+        let (Some(first), Some(second)) = (&self.fixture, &other.fixture) else {
+            return Err(js(
+                "Calibration field comparison requires two fixture probes.",
+            ));
+        };
+        if first.initial.len() != second.initial.len() {
+            return Err(js("Calibration field comparison requires matching grids."));
+        }
+        Ok(vec![
+            chamber::max_difference(&first.initial, &second.initial),
+            chamber::max_difference(&first.reference, &second.reference),
+        ])
     }
 
     pub fn measurements(&self) -> js_sys::Array {

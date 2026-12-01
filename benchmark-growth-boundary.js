@@ -18,6 +18,12 @@ import {
   calibrationSetupTimes,
 } from './crystal-web/calibration-setup.js';
 import {
+  calibrationFixtureHeldOutOrder,
+  calibrationFixtureOrder,
+  fixtureChoices,
+  validateFixturePair,
+} from './crystal-web/calibration-fixture.js';
+import {
   growthBoundaryEdges,
   splitGrowthDispatch,
   splitSweepOrder,
@@ -31,20 +37,22 @@ const calibration = options.includes('--dispatch-calibration');
 const sizeCalibration = options.includes('--size-calibration');
 const marginCalibration = options.includes('--margin-calibration');
 const calibrationSetup = options.includes('--calibration-setup');
+const calibrationFixture = options.includes('--calibration-fixture');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
-  Number(calibrationSetup);
+  Number(calibrationSetup) + Number(calibrationFixture);
 if (
-  !chrome || !adapter?.trim() || !/^[1-3]$/.test(repeat) ||
+  !chrome || !adapter?.trim() ||
+  !(calibrationFixture ? /^[1-4]$/ : /^[1-3]$/).test(repeat) ||
   adapterSelections.length > 1 || modeCount > 1 ||
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture]',
   );
 }
 
@@ -172,15 +180,17 @@ async function setup() {
         timed?.free();
       }
     };
-    globalThis.measureSplit = async (size, probe = false, profile = false) => {
+    const measureSplit = async (size, probe, profile, fixture) => {
       const started = probe ? performance.now() : undefined;
-      const report = probe
+      const report = fixture
+        ? await lab.calibrate_chamber_fixture(size, fixture === 'gpu')
+        : probe
         ? await lab.calibrate_chamber_dispatch(size)
         : await lab.benchmark_chamber_split(size);
       const probeWall = probe ? performance.now() - started : undefined;
       const results = report.measurements();
       try {
-        return {
+        const data = {
           grid_edge: size,
           measured_at: new Date().toISOString(),
           interior_groups: Array.from(report.interior_groups()),
@@ -214,9 +224,37 @@ async function setup() {
           }),
           results: measurementRows(results),
         };
+        return { report, data };
+      } catch (error) {
+        report.free();
+        throw error;
       } finally {
         results.forEach((result) => result.free());
-        report.free();
+      }
+    };
+    globalThis.measureSplit = async (size, probe = false, profile = false) => {
+      const { report, data } = await measureSplit(size, probe, profile);
+      report.free();
+      return data;
+    };
+    globalThis.measureFixturePair = async (size, order) => {
+      let first;
+      let second;
+      try {
+        first = await measureSplit(size, true, true, order[0]);
+        second = await measureSplit(size, true, true, order[1]);
+        const [starting, reference] = first.report.compare_calibration_fields(
+          second.report,
+        );
+        return {
+          grid_edge: size,
+          [order[0]]: first.data,
+          [order[1]]: second.data,
+          field_error: { starting, reference },
+        };
+      } finally {
+        first?.report.free();
+        second?.report.free();
       }
     };
     return {
@@ -340,6 +378,60 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (calibrationFixture) {
+    const order = calibrationFixtureOrder(Number(repeat));
+    const recipe = splitRecipe(settings);
+    const warmupEdge = 12;
+    console.error(`Repeat ${repeat} · warm pipelines at ${warmupEdge}³`);
+    const warm = validatedSplitGrid(
+      await evaluate(`measureSplit(${warmupEdge}, true, true)`),
+      settings.protocol,
+    );
+    calibrationSetupTimes(warm, { edge: warmupEdge, reused: false });
+    const pairs = [];
+    for (const edge of sizeCalibrationEdges) {
+      console.error(`Repeat ${repeat} · ${edge}³ · ${order.join(' then ')}`);
+      const { scalar, gpu, ...pair } = await evaluate(
+        `measureFixturePair(${edge}, ${JSON.stringify(order)})`,
+      );
+      const validated = {
+        ...pair,
+        scalar: validatedSplitGrid(scalar, settings.protocol),
+        gpu: validatedSplitGrid(gpu, settings.protocol),
+      };
+      validateFixturePair(validated, edge, recipe.validation_limits);
+      pairs.push(validated);
+    }
+    const heldOut = [];
+    for (const edge of calibrationFixtureHeldOutOrder(Number(repeat))) {
+      const predictions = fixtureChoices(pairs, edge);
+      console.error(`Repeat ${repeat} · held-out grid · ${edge}³`);
+      const grid = validatedSplitGrid(
+        await evaluate(`measureSplit(${edge})`),
+        settings.protocol,
+      );
+      if (grid.sample_count !== 11) {
+        throw new Error('Unexpected held-out sample count.');
+      }
+      heldOut.push({ ...grid, predictions });
+    }
+    return {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      order,
+      ...recipe,
+      timing: {
+        steps_per_sample: settings.protocol.steps,
+        warmup_samples: 1,
+        pipeline_warmup_edge: warmupEdge,
+        calibration_samples: 3,
+        held_out_samples: 11,
+      },
+      pairs,
+      held_out: heldOut,
+    };
+  }
   if (calibrationSetup) {
     const calibrationSamples = 3;
     const probes = [];

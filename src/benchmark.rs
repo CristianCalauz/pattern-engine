@@ -326,6 +326,22 @@ pub struct BoundaryBenchmark {
     pub split_to_tiled_error: f32,
     pub split_matches_tiled: bool,
     pub timings: BoundaryTimings,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fixture: Option<BoundaryFixtureFields>,
+}
+
+pub(crate) enum BoundaryPreparation {
+    Scalar,
+    #[cfg(target_arch = "wasm32")]
+    CompareScalar,
+    #[cfg(target_arch = "wasm32")]
+    CompareGpu,
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) struct BoundaryFixtureFields {
+    pub initial: Vec<ChamberCell>,
+    pub reference: Vec<ChamberCell>,
 }
 
 pub struct BoundaryTimings {
@@ -370,6 +386,7 @@ async fn measure_boundary_fields(
                 kernels,
                 ChamberModel::new(size, DEFAULT_TURN)?,
                 TUNING_SAMPLES,
+                BoundaryPreparation::Scalar,
             )
             .await?,
         );
@@ -382,16 +399,32 @@ pub(crate) async fn measure_boundary_field(
     [direct, tiled, boundary]: [&ComputeKernel; 3],
     model: ChamberModel,
     sample_count: usize,
+    preparation: BoundaryPreparation,
 ) -> Result<BoundaryBenchmark, String> {
     let started = Instant::now();
     let size = model.size();
     let mut initial = model.seed(chamber::DEFAULT_LEVELS)?;
     let totals = chamber::inventories(&initial);
     let mut scratch = vec![ChamberCell::default(); initial.len()];
-    grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
-        model.advance(field, scratch, steps);
-    })
-    .await;
+    let prepared_field = match preparation {
+        #[cfg(target_arch = "wasm32")]
+        BoundaryPreparation::CompareGpu => {
+            let mut field = Field::from_model::<ChamberCell>(gpu, size, &model);
+            field.upload(gpu, &initial);
+            let mut encoder = gpu.encoder("Prepare calibration field");
+            field.encode(&mut encoder, direct, GROWN_STEPS, None);
+            gpu.queue.submit([encoder.finish()]);
+            initial = field.read_as(gpu).await?;
+            Some(field)
+        }
+        _ => {
+            grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
+                model.advance(field, scratch, steps);
+            })
+            .await;
+            None
+        }
+    };
     chamber::measure(totals, &initial)?;
     let field_prepared = Instant::now();
     let mut reference = initial.clone();
@@ -400,7 +433,8 @@ pub(crate) async fn measure_boundary_field(
     let reference_ready = Instant::now();
 
     let partition = ChamberPartition::new(size);
-    let mut field = Field::from_model::<ChamberCell>(gpu, size, &model);
+    let mut field =
+        prepared_field.unwrap_or_else(|| Field::from_model::<ChamberCell>(gpu, size, &model));
     // An unwritten voxel must be detectable even in uniform liquid.
     scratch.fill(
         [Cell {
@@ -491,6 +525,9 @@ pub(crate) async fn measure_boundary_field(
             sampling: dispatch_timings.sampling,
             validation: dispatch_timings.validation,
         },
+        #[cfg(target_arch = "wasm32")]
+        fixture: (!matches!(preparation, BoundaryPreparation::Scalar))
+            .then_some(BoundaryFixtureFields { initial, reference }),
     })
 }
 

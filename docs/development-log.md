@@ -2071,3 +2071,22 @@ The starting-field phase includes seeding, 96 scalar steps in batches of four, y
 Starting-field preparation was the largest phase in every request. The first 65³ probe spent a median of 166 ms sampling on GeForce and 661 ms on Radeon, including queue waits, uploads, and timestamp mapping. All 18 probes passed write coverage, scalar field, and inventory validation. Every split field matched full tiling byte for byte. The measurements put field preparation first among optimization candidates for calibration.
 
 Chrome checked all six chart views against the raw reports and verified the keyboard link, download, and 320-pixel layout with WebGPU disabled. The margin runner retained its report format. The Vulkan split benchmark passed validation at 33³, 64³, and 65³ on GeForce, and all 18 Rust tests and 99 Deno tests passed.
+
+### Growing the calibration field on the GPU
+
+Both preparations use the same seed. The GPU method moves the first 96 growth steps to the direct kernel and reads the result back for the existing 24-step scalar reference. Both methods check inventory and write coverage and time one warm-up and three 24-step samples per path. The step-96 fields and step-120 references are compared after both wall timers stop. Adding the step-120 reference difference to the largest measured GPU output error bounds the final error against the canonical scalar result. [Paired preparation study](../crystal-web/paired-profile-study.html#calibration-fixture) · [Raw reports](../crystal-web/calibration-fixture-data.json)
+
+Four fresh Chrome sessions per adapter prime the optional pipelines on 12³, then time the paired 65³ and 33³ probes. Repeats alternate scalar-first and GPU-first order. The same 5% rule scores both methods on 29³, 39³, 42³, 47³, 53³, and 59³. The runner rotates the six sizes and records both choices before the eleven-sample measurements on scalar-grown fields.
+
+| Adapter | Probe | Scalar median | GPU median | Median paired speedup |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 65³ | 2.85 s | 778 ms | 3.68× |
+| RTX 5070 Ti | 33³ | 572 ms | 213 ms | 2.68× |
+| Integrated Radeon | 65³ | 3.39 s | 1.48 s | 2.28× |
+| Integrated Radeon | 33³ | 632 ms | 276 ms | 2.30× |
+
+The largest difference at step 96 was 2.21e-6. The bound on final output error was 5.78e-6 against a tolerance of 2e-4. All 80 archived grid requests passed coverage, field, and inventory validation. The split outputs matched full tiling byte for byte.
+
+Both methods picked the fastest dispatch in 16 of 24 runs on each GPU. Radeon agreed on every pick, with a worst GPU-time penalty of 17.36%. GeForce agreed on 8 of 24. On every GeForce repeat, the second 33³ request switched to tiled and the first kept direct, in both preparation orders. The disagreement covered all 16 cases below 49³. GeForce’s worst penalty was 38.15% with scalar preparation and 30.60% with GPU preparation. The next experiment will hold the field bytes fixed while testing the timing effect of running first or second.
+
+Chrome matched both case-study views to the raw measurements and checked keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The original scalar setup runner kept its report format, and the 65³ native Vulkan split benchmark passed. All 18 Rust tests and 101 Deno tests passed.

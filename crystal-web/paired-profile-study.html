@@ -357,6 +357,30 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Starting field includes 96 scalar steps and yields to the browser. Scalar reference adds 24 steps for comparison. Sampling includes uploads, GPU queue waits, and timestamp readbacks. Coverage and output validation each include a GPU readback.</p>
           </div>
           <a class="study-link" href="./calibration-setup-data.json" download>Download the calibration phase timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-fixture">Compare GPU and scalar field preparation <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary study-growth-chart" id="calibration-fixture" aria-labelledby="calibration-fixture-title">
+          <h4 id="calibration-fixture-title">Growing the calibration field on the GPU</h4>
+          <p>The paired probes grow 96 steps from the same seed using the scalar solver or the direct GPU kernel. Both build a 24-step scalar reference from the resulting field, then time and validate the same three dispatch paths.</p>
+          <p id="calibration-fixture-status" class="study-chart-note" role="status">Loading paired field preparation timings…</p>
+          <div id="calibration-fixture-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-fixture-adapter">WebGPU adapter <select id="calibration-fixture-adapter"></select></label>
+              <div class="study-legend" aria-hidden="true">
+                <span class="study-separate">Scalar start</span><span class="study-fused">GPU start</span>
+              </div>
+            </div>
+            <div id="calibration-fixture-chart" role="group" aria-label="Full probe wall time by grid and starting field"></div>
+            <p id="calibration-fixture-speedup" class="study-chart-note"></p>
+            <p id="calibration-fixture-fields" class="study-chart-note"></p>
+            <table class="study-table">
+              <caption id="calibration-fixture-agreement"></caption>
+              <thead><tr><th scope="col">Dispatch outcome</th><th scope="col">Scalar start</th><th scope="col">GPU start</th></tr></thead>
+              <tbody id="calibration-fixture-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Bars show medians and ranges from four fresh Chrome sessions per adapter, with pipelines cached and probe order alternated. Both methods use the same 5% rule and score against the same six held-out sizes per session.</p>
+          </div>
+          <a class="study-link" href="./calibration-fixture-data.json" download>Download the paired field preparation reports <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

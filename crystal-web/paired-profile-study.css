@@ -207,6 +207,8 @@
 #dispatch-calibration-results, #size-calibration-results, #margin-calibration-results { max-width: 760px; }
 :is(#dispatch-calibration-rows, #size-calibration-rows, #margin-calibration-rows) td { overflow-wrap: anywhere; }
 #calibration-setup-results { max-width: 760px; }
+#calibration-fixture-results { max-width: 760px; }
+#calibration-fixture-results caption { text-align: left; margin-bottom: 6px; }
 #calibration-setup-chart { --chart-label: clamp(11ch, 29%, 22ch); }
 @media (max-width: 480px) {
   #calibration-setup-chart .study-ticks span:nth-child(even) { visibility: hidden; }

@@ -1,5 +1,6 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
+import { summarizeCalibrationFixtures } from './calibration-fixture.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -441,6 +442,43 @@ async function showCalibrationSetup() {
   };
   adapter.addEventListener('change', update);
   probe.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showCalibrationFixtures() {
+  const datasets = summarizeCalibrationFixtures(await loadReports('calibration-fixture-data.json'));
+  const field = name => el(`calibration-fixture-${name}`);
+  const adapter = field('adapter');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const max = Math.max(...datasets.flatMap(data => data.probes.map(probe => Math.max(probe.scalar.max, probe.gpu.max))));
+  const axisMax = Math.ceil(max / 400) * 400;
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
+  const update = () => {
+    const { probes, choices, agreement, total } = datasets[adapter.selectedIndex];
+    chartRows(field('chart'), probes.map(({ edge, scalar, gpu }) => ({
+      label: `${edge}³`, measurements: [{ label: 'Scalar start', ...scalar }, { label: 'GPU start', ...gpu }],
+    })), { axisMax, unit: 'ms', digits: 0 });
+    const speedups = probes.map(({ edge, speedup }) => `${speedup.toFixed(2)}× at ${edge}³`);
+    field('speedup').textContent = `Median paired speedup ${speedups.join(' · ')}.`;
+    const start = Math.max(...probes.map(probe => probe.startingError));
+    const bound = Math.max(...probes.map(probe => probe.outputBound));
+    field('fields').textContent = `Largest absolute starting-field difference ${start.toExponential(2)}. The final GPU fields stayed within ${bound.toExponential(2)} of the scalar reference.`;
+    field('agreement').textContent = `Both starts picked the same dispatch in ${agreement} of ${total} runs.`;
+    const rows = [
+      ['Fastest picks', method => `${choices[method].hits} / ${total}`],
+      ['Worst extra GPU time', method => percent.format(choices[method].worst)],
+    ];
+    field('rows').replaceChildren(...rows.map(([label, value]) => {
+      const row = element('tr');
+      const title = element('th', label);
+      title.scope = 'row';
+      row.append(title, element('td', value('scalar')), element('td', value('gpu')));
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;
@@ -1086,6 +1124,9 @@ for (const study of ['dispatch-calibration', 'size-calibration', 'margin-calibra
 }
 showCalibrationSetup().catch(() => {
   el('calibration-setup-status').textContent = 'Could not load the calibration phase timings.';
+});
+showCalibrationFixtures().catch(() => {
+  el('calibration-fixture-status').textContent = 'Could not load the paired field preparation timings.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
