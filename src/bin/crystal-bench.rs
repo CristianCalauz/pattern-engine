@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --beryl [--check | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --halite-beryl --boundary [GRID_SIZE ...]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber --direct-boundary [GRID_SIZE ...]\n       crystal-bench --chamber --startup\n       crystal-bench --chamber --startup-direct [GRID_SIZE ...]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --boundary or --direct-boundary the default is 63 64 65. With --startup-direct, pass grids to prepare the deferred pipelines and benchmark those fields. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -48,6 +48,8 @@ async fn run() -> Result<(), String> {
     }
     let dispatch_padding = three && args == ["--dispatch-padding"];
     let direct_boundary = three && args.first().is_some_and(|arg| arg == "--direct-boundary");
+    let mixed_boundary = mixed_pair == Some(mixed::MixedPair::HaliteBeryl)
+        && args.first().is_some_and(|arg| arg == "--boundary");
     let direct_startup = three && args.first().is_some_and(|arg| arg == "--startup-direct");
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
     let fused = !shared && !three && args.first().is_some_and(|arg| arg == "--fuse");
@@ -67,13 +69,19 @@ async fn run() -> Result<(), String> {
     let grown =
         (fused || ((shared || three) && tuning)) && args.get(1).is_some_and(|arg| arg == "--grown");
     let prefix = usize::from(
-        tuning || fused || profile || dispatch_padding || direct_boundary || direct_startup,
+        tuning
+            || fused
+            || profile
+            || dispatch_padding
+            || direct_boundary
+            || mixed_boundary
+            || direct_startup,
     );
     let grid_args = &args[prefix + usize::from(grown || nearby_pair)..];
     let grids = if check || fused_check || trace || competition || grid_args.is_empty() {
         if tuning {
             vec![33, 64, 96, 128, 160]
-        } else if direct_boundary {
+        } else if direct_boundary || mixed_boundary {
             vec![63, 64, 65]
         } else if direct_startup {
             Vec::new()
@@ -141,6 +149,9 @@ async fn run() -> Result<(), String> {
     }
     if dispatch_padding {
         return run_dispatch_padding(&gpu).await;
+    }
+    if mixed_boundary {
+        return run_mixed_boundary(&gpu, &grids).await;
     }
     let mixed_kernels = if shared {
         Some(gpu.mixed_kernels().await?)
@@ -670,6 +681,40 @@ async fn run_tuning(
             benchmark::tune(gpu, grid, mineral, &kernels).await?
         };
         print_tuning_grid(grid, &kernels, &results, if shared { 35 } else { 24 })?;
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn run_mixed_boundary(gpu: &pattern_engine::gpu::Gpu, grids: &[u32]) -> Result<(), String> {
+    use pattern_engine::{
+        benchmark,
+        gpu::{Kernel, MixedTransport, TILED_WORKGROUP},
+        mixed::{DEFAULT_LEVELS, MixedPair},
+        model::DEFAULT_TURN,
+    };
+
+    let [direct, tiled] = gpu.mixed_kernels().await?;
+    let variants = [
+        (Kernel::Direct, TILED_WORKGROUP),
+        (Kernel::TiledCached, TILED_WORKGROUP),
+        (Kernel::TiledConcentrations, TILED_WORKGROUP),
+    ];
+    let controls = gpu
+        .compile_variants(&variants, Some(MixedTransport::Original))
+        .await?;
+    let kernels: Vec<_> = [&direct, &tiled].into_iter().chain(&controls).collect();
+    println!(
+        "{DEFAULT_TURN}° rotation · dissolved levels {DEFAULT_LEVELS:?} · start at step {}\n{} steps per sample · {} timed samples per path · one warm-up",
+        benchmark::GROWN_STEPS,
+        benchmark::STEPS,
+        benchmark::TUNING_SAMPLES,
+    );
+    println!("Reads count requests in a full workgroup before caching.");
+    for &grid in grids {
+        let results =
+            benchmark::tune_mixed(gpu, grid, &kernels, true, MixedPair::HaliteBeryl).await?;
+        print_tuning_grid(grid, &kernels, &results, 34)?;
     }
     Ok(())
 }

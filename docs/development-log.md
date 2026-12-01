@@ -2791,3 +2791,34 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --competition
 ```
 
 Chrome grew the two crystals, verified the live per-mineral inventories, and reproduced the matched-trial growth changes on both GPUs. The beryl difference map replayed all 64 saved line samples exactly. The pre-grown benchmark exported and reloaded a report containing both minerals. The 320 px preview showed the captured surface and both crystal habits with WebGPU disabled. The live walkthrough passed, and all eight existing three-mineral gallery renders matched their captured files byte for byte. All 21 Rust tests and 131 Deno tests passed.
+
+### Measuring halite and beryl around the workgroup boundary
+
+The native `--halite-beryl --boundary` command compares the shipped direct and striped tiled kernels, direct with the tiled workgroup shape, and the two tiled caches. All five use the original transport formula. Each sample restores its grid’s step-96 Rust field at 18° and dissolved levels 0.64 and 0.64. Each path runs one warm-up and 11 timed samples of 24 steps, with the starting kernel rotating between rounds. The final field of a separate validation run is checked against step 120 of the scalar reference, including both inventories.
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --boundary
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --boundary 65 64 63
+```
+
+Vulkan used the integrated AMD Radeon with driver 2026.04.17 and the RTX 5070 Ti with driver 610.88. Direct3D 12 used the same Radeon with driver 32.0.21042.62 and DXC from Windows SDK 10.0.26100.0. Set `WGPU_ADAPTER_NAME` and `WGPU_BACKEND` to select the adapter and backend. For the Direct3D 12 run, set `WGPU_DX12_COMPILER=Dxc` and put the SDK’s x64 bin directory on the process path. Each entry gives the GPU median in milliseconds for the ascending and descending grid runs.
+
+| Adapter | Grid | Direct 32 × 2 × 2 | Direct 16 × 4 × 4 | Tiled striped | Tiled cached | Tiled concentrations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Radeon Vulkan | 63³ | 21.443 / 21.733 | 20.681 / 20.383 | 95.534 / 94.851 | 133.643 / 133.942 | 93.036 / 92.185 |
+| Radeon Vulkan | 64³ | 23.879 / 23.680 | 21.789 / 22.040 | 98.409 / 98.244 | 140.593 / 139.885 | 99.967 / 100.884 |
+| Radeon Vulkan | 65³ | 26.954 / 25.134 | 26.302 / 24.887 | 130.785 / 130.546 | 182.032 / 181.423 | 127.227 / 126.974 |
+| GeForce Vulkan | 63³ | 0.180 / 0.181 | 0.186 / 0.186 | 0.195 / 0.196 | 0.213 / 0.212 | 0.192 / 0.193 |
+| GeForce Vulkan | 64³ | 0.187 / 0.188 | 0.194 / 0.193 | 0.199 / 0.201 | 0.224 / 0.224 | 0.197 / 0.198 |
+| GeForce Vulkan | 65³ | 0.219 / 0.218 | 0.216 / 0.216 | 0.227 / 0.226 | 0.262 / 0.263 | 0.216 / 0.215 |
+| Radeon Direct3D 12 | 63³ | 20.028 / 20.462 | 18.516 / 17.676 | 40.863 / 41.491 | 43.460 / 43.506 | 26.264 / 26.218 |
+| Radeon Direct3D 12 | 64³ | 22.799 / 22.838 | 19.352 / 19.147 | 41.515 / 41.685 | 43.547 / 43.484 | 27.169 / 27.026 |
+| Radeon Direct3D 12 | 65³ | 24.132 / 23.783 | 22.516 / 22.097 | 56.003 / 55.883 | 60.576 / 60.499 | 36.035 / 35.845 |
+
+On Radeon Vulkan, tiled striped took 4.12–5.19 times as long as the shipped direct kernel. With both paths at 16 × 4 × 4, the ratio was 4.46–5.25. The gap already existed at 64³, where every lane was in bounds. The striped loader stages 544 voxel reads per full 256-lane group, 2.125 per voxel, and synchronizes the group before using the tile. Those counts describe explicit requests before hardware caching. The timing includes staging, synchronization, and the rest of the growth pass. On GeForce the shipped tiled median was 4–8% longer than direct on the tested grids.
+
+On Radeon Direct3D 12 with DXC, tiled striped took 1.82–2.35 times as long as the shipped direct kernel. The concentration-only cache lowered the striped tile median by 35–37% across both Direct3D 12 runs. The 16 × 4 × 4 direct path had the lowest Radeon median at every tested grid on both backends. The Radeon runs changed the backend and shader compilation path together.
+
+At 65³, 25.76% of the 16 × 4 × 4 lanes and 34.33% of the 32 × 2 × 2 lanes were outside the field. Radeon’s striped median rose by about 33% from 64³ to 65³. Across those two sizes the amount of valid work also grew by 4.76%, and the simulations used different fields. A fixed-field padding control can measure the cost of dispatching the extra groups on its own.
+
+All 90 path checks passed. The maximum absolute field error was 4.17 × 10⁻⁷, and the largest relative inventory drift was 4.93 × 10⁻⁹. The broader halite–beryl checks and the halite–calcite smoke benchmark passed on Radeon Vulkan. All 21 Rust tests and 131 Deno tests passed.

@@ -58,6 +58,12 @@ To repeat the matched trials and GPU timings from the repository root, run
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --competition
 ```
 
+Run the workgroup boundary benchmark to compare the standard direct and tiled kernels, direct with the tiled workgroup shape, and both concentration caches. Each sample restores the same step-96 CPU field for its grid and grows it for 24 steps. The default grids are 63³, 64³, and 65³. The report shows GPU and wall-clock timing ranges and checks each final field and both mineral inventories. [Boundary measurements](docs/development-log.md#measuring-halite-and-beryl-around-the-workgroup-boundary)
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --halite-beryl --boundary
+```
+
 ### Try the portfolio walkthrough
 
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)

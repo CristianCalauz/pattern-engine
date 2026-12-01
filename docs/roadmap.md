@@ -264,6 +264,8 @@ Beryl adds an elongated hexagonal prism to the isolated growth models. The live 
 
 The shared halite–beryl chamber gives each mineral a separate dissolved supply. The lab compares 120-step growth against matched isolated controls and saves line profiles for replay. On both Vulkan adapters the trial fields match the Rust reference, and the benchmark measures all three workloads on the same 64³ grid. [Halite–beryl trials](development-log.md#comparing-halite-and-beryl-in-a-shared-chamber)
 
-Next, compare the direct, tiled, and cached two-channel kernels around the 64³ workgroup boundary. Use the same grown halite–beryl recipe and prioritize the integrated Radeon, where the tiled kernel took about four times as long as the direct kernel at 64³.
+The halite–beryl boundary sweep compares two direct shapes and three tiled loaders at 63³, 64³, and 65³. Direct with a 16 × 4 × 4 workgroup led on Radeon Vulkan and Direct3D 12 with DXC. The tiled concentration cache improved on the striped loader with DXC, and the much larger Vulkan gap was already present on the aligned 64³ field. [Boundary measurements](development-log.md#measuring-halite-and-beryl-around-the-workgroup-boundary)
+
+Next, hold the grown 64³ halite–beryl field fixed and compare normal dispatch with the group counts for 65³. Measure the cost of extra groups across the two Radeon backends and verify that each padded run produces the same field as its normal dispatch.
 
 Deployment is deferred during local development.

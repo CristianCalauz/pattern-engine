@@ -12,7 +12,7 @@ use crate::model::{Cell, Model};
 
 pub const BASE_WORKGROUP: [u32; 3] = [8, 4, 4];
 const DIRECT_WORKGROUP: [u32; 3] = [32, 2, 2];
-const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
+pub const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
 const BOUNDARY_WORKGROUP: [u32; 3] = [128, 1, 1];
 const SINGLE_SHADER: &str = concat!(
     include_str!("shaders/attachment.wgsl"),
