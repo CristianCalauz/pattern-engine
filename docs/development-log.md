@@ -1819,3 +1819,22 @@ The table shows the median of three repeat medians. The tiled pass rose 3.2% on 
 The benchmark checked every path in a separate untimed dispatch. Each padded field matched the corresponding normal GPU output byte for byte. The largest difference from the CPU was `7.75e-7` and the largest relative inventory drift was `4.38e-9`.
 
 The original native Vulkan chamber benchmark still validated. Chrome ran the boundary sweep from the rebuilt Wasm package and validated all three grids on the GeForce. It matched the static case-study table to the six reports and checked the 320 px layout without WebGPU. All 18 Rust and 85 Deno tests passed.
+
+### Comparing a direct boundary pass
+
+The split path runs existing 16 × 4 × 4 tiled workgroups over the largest aligned box starting at the origin. One 128-lane direct dispatch packs the rest into three disjoint slabs. It takes the outer Z slices first, then the remaining Y rows, then the remaining X columns. The tiled halo still reads from the full grid. Both dispatches read the same source field and write to separate regions in the destination. After the two dispatches, the next step reads the completed field. At 64³ the path uses a single tiled dispatch. [Benchmark command](../README.md#paired-profile-performance-case-study) · [Native reports](../crystal-web/direct-boundary-data.json)
+
+| Backend | Grid | Direct | Tiled | Split |
+| --- | ---: | ---: | ---: | ---: |
+| Vulkan | 63³ | 0.201472 ms | 0.261216 ms | 0.315008 ms |
+| Vulkan | 64³ | 0.205632 ms | 0.263776 ms | 0.263072 ms |
+| Vulkan | 65³ | 0.230016 ms | 0.304000 ms | 0.324224 ms |
+| Direct3D 12 with DXC | 63³ | 0.262656 ms | 0.565760 ms | 0.531456 ms |
+| Direct3D 12 with DXC | 64³ | 0.261184 ms | 0.573440 ms | 0.573248 ms |
+| Direct3D 12 with DXC | 65³ | 0.330976 ms | 0.740512 ms | 0.634016 ms |
+
+The RTX 5070 Ti ran three repeats per backend with a rotating grid order. Each path restored the same 96-step CPU field for one warm-up and 11 timed samples per grid. The table shows the median of three repeat medians for each 24-step GPU pass. At 65³, the split reduces modeled loads from 786,080 to 644,423 per step. Compared with full tiling, its GPU pass took 14.4% less time on Direct3D 12 and 6.7% more time on Vulkan. At 63³ on Direct3D 12, modeled loads rose 63.0% and GPU pass time fell 6.1%. Direct was fastest across all six backend and grid combinations. [Case study](../crystal-web/paired-profile-study.html#direct-boundary)
+
+The coverage check fills the destination with NaNs before a one-step run and checks that every voxel contains finite mineral inventories afterward. All 18 measured grids passed coverage, CPU and inventory checks. Every split field matched its fully tiled field byte for byte. The largest absolute CPU error was `1.22e-6`, and the largest relative inventory drift was `4.64e-9`. A 12³ Vulkan run also passed with all work assigned to the boundary dispatch.
+
+Chrome checked the case-study table against the downloadable archive and verified the 320 px layout without WebGPU. The rebuilt browser package validated all three live boundary grids on the GeForce. The existing native padding control and all 18 Rust and 85 Deno tests passed.

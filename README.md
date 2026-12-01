@@ -70,6 +70,12 @@ The native dispatch-padding control keeps the 64³ field fixed and launches the 
 cargo run --locked --release --bin crystal-bench -- --chamber --dispatch-padding
 ```
 
+The direct-boundary benchmark compares full direct, full tiled, and split dispatches on the same pre-grown three-mineral field. The split path tiles the aligned interior and uses one direct dispatch for three disjoint boundary slabs. It swaps the source and destination buffers after both dispatches. Each grid runs one warm-up and 11 timed samples per path. The default grid order is 63³, 64³, and 65³. Pass explicit grid edges to change the order. [Direct-boundary results](http://127.0.0.1:8080/paired-profile-study.html#direct-boundary) · [Native reports](crystal-web/direct-boundary-data.json)
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --chamber --direct-boundary
+```
+
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
 
 Open **Replay this comparison in the lab** in the batch overview to inspect the first recorded Radeon pair or choose **Run both settings**. The lab restores 160³ Halite at step 96, matches the recorded canvas and GPU-resident chart sizes, and records 30 slice inputs for each setting. Select a p95 timing to open its input in the timeline. [Guided batch replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay) · [Development log](docs/development-log.md#replaying-the-batch-comparison-from-the-case-study)

@@ -144,6 +144,8 @@ The study opens a live boundary sweep with the three-mineral chamber and pre-gro
 
 The native padding control keeps the 64³ field and shaders fixed while dispatching the workgroup counts for 65³. The case study shows how much the extra groups cost on two backends and how the benchmark verifies identical fields. [Dispatch padding](development-log.md#measuring-dispatch-padding-on-a-fixed-field)
 
-**Measure a direct boundary pass.** Run tiled workgroups over the aligned interior and use direct reads for the remaining voxels. Compare both passes together with the existing kernels on the same pre-grown field.
+The native split path tiles the aligned interior and packs the remaining voxels into one direct dispatch. The case study compares it with both original paths on pre-grown 63³, 64³, and 65³ fields. [Direct boundary pass](development-log.md#comparing-a-direct-boundary-pass)
+
+**Show the split in the workgroup explorer.** Visualize the aligned interior and three boundary slabs for the selected grid. Compare their modeled work with full tiling and link to the measured GPU timings.
 
 Deployment is deferred during local development.

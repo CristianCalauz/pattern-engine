@@ -1,6 +1,8 @@
 use web_time::Instant;
 
 use crate::chamber::{self, ChamberCell, ChamberModel};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::gpu::ChamberPartition;
 use crate::gpu::{ComputeKernel, Field, Gpu, Timer};
 use crate::mixed::{self, Inventory, MixedCell, MixedModel};
 use crate::model::{
@@ -257,25 +259,27 @@ pub async fn measure_chamber_dispatch_padding(
     model.advance(&mut reference, &mut scratch, STEPS);
     chamber::measure(totals, &reference)?;
 
-    let paths: Vec<_> = kernels
-        .iter()
-        .flat_map(|kernel| {
-            [PADDING_GRID, PADDING_COVERAGE].map(|coverage_edge| GrowthDispatch {
-                kernel,
-                coverage_edge,
-            })
-        })
-        .collect();
+    let [direct, tiled] = kernels;
+    let paths = [
+        (direct, PADDING_GRID),
+        (direct, PADDING_COVERAGE),
+        (tiled, PADDING_GRID),
+        (tiled, PADDING_COVERAGE),
+    ];
+    let dispatches = paths.map(|(kernel, coverage_edge)| GrowthDispatch::Kernel {
+        kernel,
+        coverage_edge,
+    });
     let mut normal_output = Vec::new();
     let timings = measure_dispatches(
         gpu,
         Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
         |_| &initial,
-        &paths,
+        &dispatches,
         TUNING_SAMPLES,
         |i, output| {
-            let path = &paths[i];
-            if path.coverage_edge == PADDING_GRID {
+            let (kernel, coverage_edge) = paths[i];
+            if coverage_edge == PADDING_GRID {
                 normal_output.clear();
                 normal_output.extend_from_slice(output);
             } else if bytemuck::cast_slice::<_, u8>(output)
@@ -283,14 +287,14 @@ pub async fn measure_chamber_dispatch_padding(
             {
                 return Err(format!(
                     "Padding changed the {} field.",
-                    path.kernel.workgroup_label()
+                    kernel.workgroup_label()
                 ));
             }
             let (error, drift) = validate_chamber(totals, &reference, output)?;
             if error > FIELD_TOLERANCE {
                 return Err(format!(
                     "CPU validation failed at coverage {} with error {error:.3e}.",
-                    path.coverage_edge
+                    coverage_edge
                 ));
             }
             Ok((error, drift))
@@ -300,13 +304,131 @@ pub async fn measure_chamber_dispatch_padding(
     Ok(paths
         .iter()
         .zip(timings)
-        .map(|(path, timing)| PaddingMeasurement {
-            workgroup: path.kernel.workgroup_label(),
-            coverage_edge: path.coverage_edge,
-            workgroups: path.kernel.workgroups(path.coverage_edge),
+        .map(|(&(kernel, coverage_edge), timing)| PaddingMeasurement {
+            workgroup: kernel.workgroup_label(),
+            coverage_edge,
+            workgroups: kernel.workgroups(coverage_edge),
             timing,
         })
         .collect())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub struct BoundaryBenchmark {
+    pub interior_groups: [u32; 3],
+    pub boundary_groups: u32,
+    pub boundary_voxels: u32,
+    pub boundary_workgroup: String,
+    pub comparisons: [Measurement; 3],
+    pub split_to_tiled_error: f32,
+    pub split_matches_tiled: bool,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn measure_chamber_boundary(
+    gpu: &Gpu,
+    grids: &[u32],
+) -> Result<Vec<BoundaryBenchmark>, String> {
+    let [direct, tiled] = gpu.chamber_kernels().await?;
+    let boundary = gpu.chamber_boundary_kernel().await?;
+    let mut reports = Vec::with_capacity(grids.len());
+    for &size in grids {
+        let model = ChamberModel::new(size, DEFAULT_TURN)?;
+        let mut initial = model.seed(chamber::DEFAULT_LEVELS)?;
+        let totals = chamber::inventories(&initial);
+        let mut scratch = vec![ChamberCell::default(); initial.len()];
+        model.advance(&mut initial, &mut scratch, GROWN_STEPS);
+        chamber::measure(totals, &initial)?;
+        let mut reference = initial.clone();
+        model.advance(&mut reference, &mut scratch, STEPS);
+        chamber::measure(totals, &reference)?;
+
+        let partition = ChamberPartition::new(size);
+        let mut field = Field::from_model::<ChamberCell>(gpu, size, &model);
+        // An unwritten voxel must be detectable even in uniform liquid.
+        scratch.fill(
+            [Cell {
+                dissolved: f32::NAN,
+                solid: f32::NAN,
+            }; 3],
+        );
+        field.upload(gpu, &initial);
+        gpu.queue
+            .write_buffer(&field.buffers[1], 0, bytemuck::cast_slice(&scratch));
+        let mut encoder = gpu.encoder("Check chamber partition coverage");
+        field.encode_chamber_partition(&mut encoder, &tiled, &boundary, partition, 1, None);
+        gpu.queue.submit([encoder.finish()]);
+        let covered = field.read_as(gpu).await?;
+        chamber::measure(totals, &covered)
+            .map_err(|error| format!("{size}³ boundary coverage failed: {error}"))?;
+        drop(covered);
+        drop(scratch);
+
+        let dispatches = [
+            GrowthDispatch::Kernel {
+                kernel: &direct,
+                coverage_edge: size,
+            },
+            GrowthDispatch::Kernel {
+                kernel: &tiled,
+                coverage_edge: size,
+            },
+            GrowthDispatch::ChamberPartition {
+                tiled: &tiled,
+                boundary: &boundary,
+                partition,
+            },
+        ];
+        let mut tiled_field = Vec::new();
+        let mut split_to_tiled_error = 0.0;
+        let mut split_matches_tiled = false;
+        let validate = |i, output: &[ChamberCell]| {
+            let (error, drift) = validate_chamber(totals, &reference, output)?;
+            if error > FIELD_TOLERANCE {
+                return Err(format!(
+                    "CPU validation failed on {size}³ with error {error:.3e}."
+                ));
+            }
+            match i {
+                1 => tiled_field.extend_from_slice(output),
+                2 => {
+                    split_to_tiled_error = chamber::max_difference(&tiled_field, output);
+                    split_matches_tiled = bytemuck::cast_slice::<_, u8>(&tiled_field)
+                        == bytemuck::cast_slice::<_, u8>(output);
+                    if split_to_tiled_error > FIELD_TOLERANCE
+                        || (partition.boundary_voxels == 0 && !split_matches_tiled)
+                    {
+                        return Err(format!(
+                            "Split growth disagrees with tiled growth on {size}³ by {split_to_tiled_error:.3e}."
+                        ));
+                    }
+                }
+                _ => {}
+            }
+            Ok((error, drift))
+        };
+        let comparisons = measure_dispatches(
+            gpu,
+            field,
+            |_| &initial,
+            &dispatches,
+            TUNING_SAMPLES,
+            validate,
+        )
+        .await?
+        .try_into()
+        .expect("one measurement per path");
+        reports.push(BoundaryBenchmark {
+            interior_groups: partition.interior_groups,
+            boundary_groups: partition.boundary_groups(),
+            boundary_voxels: partition.boundary_voxels,
+            boundary_workgroup: boundary.workgroup_label(),
+            comparisons,
+            split_to_tiled_error,
+            split_matches_tiled,
+        });
+    }
+    Ok(reports)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -531,7 +653,7 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
 ) -> Result<Vec<Measurement>, String> {
     let dispatches: Vec<_> = kernels
         .iter()
-        .map(|&kernel| GrowthDispatch {
+        .map(|&kernel| GrowthDispatch::Kernel {
             kernel,
             coverage_edge: field.size,
         })
@@ -542,9 +664,48 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
     .await
 }
 
-struct GrowthDispatch<'a> {
-    kernel: &'a ComputeKernel,
-    coverage_edge: u32,
+enum GrowthDispatch<'a> {
+    Kernel {
+        kernel: &'a ComputeKernel,
+        coverage_edge: u32,
+    },
+    #[cfg(not(target_arch = "wasm32"))]
+    ChamberPartition {
+        tiled: &'a ComputeKernel,
+        boundary: &'a ComputeKernel,
+        partition: ChamberPartition,
+    },
+}
+
+impl<'a> GrowthDispatch<'a> {
+    fn input_kernel(&self) -> &'a ComputeKernel {
+        match self {
+            Self::Kernel { kernel, .. } => kernel,
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::ChamberPartition { tiled, .. } => tiled,
+        }
+    }
+
+    fn encode(
+        &self,
+        field: &mut Field,
+        encoder: &mut wgpu::CommandEncoder,
+        timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
+        match *self {
+            Self::Kernel {
+                kernel,
+                coverage_edge,
+            } => field.encode_for_edge(encoder, kernel, coverage_edge, STEPS, timestamps),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::ChamberPartition {
+                tiled,
+                boundary,
+                partition,
+            } => field
+                .encode_chamber_partition(encoder, tiled, boundary, partition, STEPS, timestamps),
+        }
+    }
 }
 
 async fn measure_dispatches<'a, C: bytemuck::Pod>(
@@ -569,17 +730,11 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
         for order in 0..count {
             let i = (order + offset) % count;
             let dispatch = &dispatches[i];
-            field.upload(gpu, input(dispatch.kernel));
+            field.upload(gpu, input(dispatch.input_kernel()));
             gpu.queue.submit([]);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
-            field.encode_for_edge(
-                &mut encoder,
-                dispatch.kernel,
-                dispatch.coverage_edge,
-                STEPS,
-                timer.as_ref().map(Timer::writes),
-            );
+            dispatch.encode(&mut field, &mut encoder, timer.as_ref().map(Timer::writes));
             let commands = encoder.finish();
             let start = Instant::now();
             gpu.queue.submit([commands]);
@@ -598,15 +753,9 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     // Compare every kernel on a separate run after the timed samples.
     let mut results = Vec::with_capacity(count);
     for (i, dispatch) in dispatches.iter().enumerate() {
-        field.upload(gpu, input(dispatch.kernel));
+        field.upload(gpu, input(dispatch.input_kernel()));
         let mut encoder = gpu.encoder("Validate timed kernel");
-        field.encode_for_edge(
-            &mut encoder,
-            dispatch.kernel,
-            dispatch.coverage_edge,
-            STEPS,
-            None,
-        );
+        dispatch.encode(&mut field, &mut encoder, None);
         gpu.queue.submit([encoder.finish()]);
         let output = field.read_as(gpu).await?;
         let (error, drift) = validate(i, &output)?;

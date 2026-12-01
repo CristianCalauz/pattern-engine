@@ -13,6 +13,8 @@ use crate::model::{Cell, Model};
 pub const BASE_WORKGROUP: [u32; 3] = [8, 4, 4];
 const DIRECT_WORKGROUP: [u32; 3] = [32, 2, 2];
 const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
+#[cfg(not(target_arch = "wasm32"))]
+const BOUNDARY_WORKGROUP: [u32; 3] = [128, 1, 1];
 const SINGLE_SHADER: &str = concat!(
     include_str!("shaders/attachment.wgsl"),
     "\n",
@@ -48,6 +50,8 @@ pub enum Kernel {
     Direct,
     #[cfg(not(target_arch = "wasm32"))]
     DirectOffsets,
+    #[cfg(not(target_arch = "wasm32"))]
+    DirectBoundary,
     Tiled,
     TiledStriped,
     #[cfg(not(target_arch = "wasm32"))]
@@ -100,6 +104,8 @@ impl Kernel {
             Self::Direct => "direct",
             #[cfg(not(target_arch = "wasm32"))]
             Self::DirectOffsets => "direct_offsets",
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::DirectBoundary => "direct_boundary",
             Self::Tiled => "tiled",
             Self::TiledStriped => "tiled_striped",
             #[cfg(not(target_arch = "wasm32"))]
@@ -146,6 +152,7 @@ impl ComputeKernel {
         let loader = match self.kind {
             Kernel::Direct => "Direct",
             Kernel::DirectOffsets => "Direct offsets",
+            Kernel::DirectBoundary => "Direct boundary",
             Kernel::Tiled => "Tiled faces",
             Kernel::TiledStriped => "Tiled striped",
             Kernel::TiledCached => "Tiled cached",
@@ -182,7 +189,7 @@ impl ComputeKernel {
         let [x, y, z] = self.workgroup;
         let cells = x * y * z;
         let reads = match self.kind {
-            Kernel::Direct | Kernel::DirectOffsets => 7 * cells,
+            Kernel::Direct | Kernel::DirectOffsets | Kernel::DirectBoundary => 7 * cells,
             Kernel::Tiled
             | Kernel::TiledStriped
             | Kernel::TiledCached
@@ -289,6 +296,14 @@ fn compile(
         ShaderVariant::Chamber(variant) => Some(("CHAMBER_VARIANT", f64::from(variant as u32))),
     };
     constants.extend(specialization);
+    #[cfg(not(target_arch = "wasm32"))]
+    if matches!(kind, Kernel::DirectBoundary) {
+        constants.extend(
+            ["INTERIOR_TILE_X", "INTERIOR_TILE_Y", "INTERIOR_TILE_Z"]
+                .into_iter()
+                .zip(TILED_WORKGROUP.map(f64::from)),
+        );
+    }
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(kind.entry()),
         layout: Some(layout),
@@ -424,6 +439,32 @@ impl Gpu {
     pub async fn chamber_kernels(&self) -> Result<[ComputeKernel; 2], String> {
         self.shared_kernels("Three-mineral growth", CHAMBER_SHADER)
             .await
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) async fn chamber_boundary_kernel(&self) -> Result<ComputeKernel, String> {
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("Direct chamber boundary"),
+                source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
+                    "{CHAMBER_SHADER}\n{}",
+                    include_str!("shaders/chamber_boundary.wgsl")
+                ))),
+            });
+        let boundary = compile(
+            &self.device,
+            &module,
+            &self.pipeline_layout,
+            Kernel::DirectBoundary,
+            BOUNDARY_WORKGROUP,
+            ShaderVariant::Default,
+        );
+        if let Some(error) = scope.pop().await {
+            return Err(format!("Boundary shader validation failed. {error}"));
+        }
+        Ok(boundary)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -654,6 +695,30 @@ pub struct Field {
     bytes: u64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy)]
+pub(crate) struct ChamberPartition {
+    pub(crate) interior_groups: [u32; 3],
+    pub(crate) boundary_voxels: u32,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl ChamberPartition {
+    pub(crate) fn new(edge: u32) -> Self {
+        let interior_groups = TILED_WORKGROUP.map(|span| edge / span);
+        let [x, y, z] = TILED_WORKGROUP;
+        let interior_voxels = interior_groups.iter().product::<u32>() * x * y * z;
+        Self {
+            interior_groups,
+            boundary_voxels: edge.pow(3) - interior_voxels,
+        }
+    }
+
+    pub(crate) fn boundary_groups(self) -> u32 {
+        self.boundary_voxels.div_ceil(BOUNDARY_WORKGROUP[0])
+    }
+}
+
 impl Field {
     pub fn new(gpu: &Gpu, model: Model) -> Self {
         Self::from_model::<Cell>(gpu, model.size(), &model)
@@ -756,6 +821,42 @@ impl Field {
 
     pub async fn read(&self, gpu: &Gpu) -> Result<Vec<Cell>, String> {
         self.read_as(gpu).await
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn encode_chamber_partition(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        tiled: &ComputeKernel,
+        boundary: &ComputeKernel,
+        partition: ChamberPartition,
+        steps: u32,
+        timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
+        if steps == 0 {
+            return;
+        }
+        let [x, y, z] = partition.interior_groups;
+        let boundary_groups = partition.boundary_groups();
+        if boundary_groups == 0 {
+            self.encode(encoder, tiled, steps, timestamps);
+            return;
+        }
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("Grow chamber interior and boundary"),
+            timestamp_writes: timestamps,
+        });
+        for _ in 0..steps {
+            // Both dispatches read the previous field and write disjoint regions.
+            pass.set_bind_group(0, &self.groups[self.index], &[]);
+            if x != 0 && y != 0 && z != 0 {
+                pass.set_pipeline(&tiled.pipeline);
+                pass.dispatch_workgroups(x, y, z);
+            }
+            pass.set_pipeline(&boundary.pipeline);
+            pass.dispatch_workgroups(boundary_groups, 1, 1);
+            self.index = 1 - self.index;
+        }
     }
 
     pub(crate) async fn read_as<C: bytemuck::Pod>(&self, gpu: &Gpu) -> Result<Vec<C>, String> {
