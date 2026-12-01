@@ -1,3 +1,5 @@
+import { growthDispatch } from './growth-workgroups.js';
+
 const tick = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 
 function axisLimit(largest) {
@@ -13,15 +15,16 @@ export function createScalingChart(section, labels) {
   const grids = section.querySelector('#scaling-grids');
   const wallButton = section.querySelector('#scaling-wall');
   const passButton = section.querySelector('#scaling-pass');
-  let passes = false;
+  let preferPasses;
   let reports;
+  let showTileLoads;
 
   function render() {
     const measured = reports.some((report) => report.results);
     const hasPassTimes = reports.some((report) =>
       report.results?.some((result) => result.min_pass_ms != null)
     );
-    if (!hasPassTimes) passes = false;
+    const passes = hasPassTimes && (preferPasses ?? showTileLoads);
     passButton.disabled = !hasPassTimes;
     wallButton.setAttribute('aria-pressed', String(!passes));
     passButton.setAttribute('aria-pressed', String(passes));
@@ -30,6 +33,9 @@ export function createScalingChart(section, labels) {
       ? 'All grids share a time scale. Bars show medians and whiskers span five samples.' +
         (hasPassTimes ? '' : ' GPU pass timing is unavailable for these runs.')
       : 'Run the benchmark at a grid size to add its timings.';
+    if (showTileLoads) {
+      note.textContent += ' Modeled loads count voxel requests before caching.';
+    }
     const timings = reports.map(({ results }) =>
       (results ?? []).flatMap((result, i) => {
         if (passes && result.min_pass_ms == null) return [];
@@ -50,6 +56,14 @@ export function createScalingChart(section, labels) {
       card.querySelector('.scaling-workload').textContent = `${
         tick.format(workload)
       } voxel updates`;
+      if (showTileLoads) {
+        const { tiled, updates } = growthDispatch(size);
+        const tile = card.querySelector('.scaling-tile');
+        tile.textContent = `Tiled · ${tick.format(tiled.total)} groups · ${
+          (tiled.loads / updates).toFixed(3)
+        } loads/update`;
+        tile.hidden = false;
+      }
       const axis = card.querySelector('.scaling-axis');
       const series = card.querySelector('.scaling-series');
       const empty = card.querySelector('.scaling-empty');
@@ -88,15 +102,17 @@ export function createScalingChart(section, labels) {
   }
 
   function setPasses(value) {
-    if (passes === value) return;
-    passes = value;
+    if (preferPasses === value) return;
+    preferPasses = value;
     render();
   }
 
   wallButton.addEventListener('click', () => setPasses(false));
   passButton.addEventListener('click', () => setPasses(true));
-  return (experiment, field, next) => {
+  return (experiment, field, next, tileLoads = false) => {
+    if (showTileLoads !== tileLoads) preferPasses = undefined;
     reports = next;
+    showTileLoads = tileLoads;
     selection.textContent = `${experiment} · ${field}`;
     render();
     section.hidden = false;

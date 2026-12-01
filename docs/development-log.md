@@ -1796,3 +1796,11 @@ The table shows the median of three repeat medians for each 24-step GPU pass. Di
 The 18 grid runs passed both GPU paths’ CPU comparison and inventory checks. The largest absolute field error was `1.22e-6`, and the largest relative inventory drift was `7.45e-9`.
 
 Chrome checked both adapters’ medians and ranges against the downloaded archive, followed the links between the study and the workgroup explorer by keyboard, and verified the 320 px layout without WebGPU. All 85 Deno tests passed.
+
+### Running the boundary sweep in the lab
+
+The case study opens the live benchmark with the three-mineral chamber, pre-grown starting field, and 63³, 64³, and 65³ grid set selected. The visitor starts the sweep and can switch between GPU pass and wall time. Each grid card shows the tiled workgroup count and modeled requests per voxel update. The live sweep takes five timed samples per kernel and grid with the browser’s available timestamp precision. The archived chart uses three repeats and Chrome’s detailed timestamps. [Live boundary benchmark](../crystal-web/index.html?benchmark=boundary#benchmark) · [Recorded measurements](../crystal-web/paired-profile-study.html#growth-boundary)
+
+The lab uses its existing workgroup math, solver benchmark, and validation for both grid sets. Results stay cached by experiment, starting field, and grid edge, so both sets share the 64³ result. Exports include the active grid set, and saved comparisons find matching cached results across both sets.
+
+Chrome ran all three pre-grown grids on the RTX 5070 Ti and integrated Radeon and validated both exports. The GeForce run also covered a single fresh 65³ benchmark, shared 64³ caching, and comparing all three saved boundary grids while the scaling set was selected. A separate check ran the Halite scaling sweep and compared it with an earlier export. The links worked by keyboard in the 320 px preview without WebGPU. All 85 Deno tests passed.

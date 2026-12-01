@@ -786,6 +786,7 @@
         <div class="benchmark-bar">
           <div><h3>3D stencil benchmark</h3><p id="adapter">Detecting device…</p></div>
           <div class="bench-controls">
+            <label>Grid set<select id="bench-grid-set" disabled><option value="scaling">Scaling</option><option value="boundary">Tile boundary</option></select></label>
             <label>Grid edge<select id="bench-size" disabled><option value="33">33³</option><option value="64" selected>64³</option><option value="96">96³</option></select></label>
             <label>Starting field<select id="bench-start" disabled><option value="fresh">Fresh seed</option><option value="grown">Pre-grown</option></select></label>
             <button type="button" id="run" class="primary" disabled>Run benchmark</button>
@@ -793,6 +794,7 @@
           </div>
         </div>
         <p class="bench-status" id="bench-status" role="status">Run the benchmark to compare this device’s results.</p>
+        <p class="bench-study" id="bench-boundary-study" hidden><a href="./paired-profile-study.html#growth-boundary">See the recorded three-mineral boundary study <span aria-hidden="true">↗</span></a></p>
         <div id="results" hidden>
           <div class="result-heading"><strong>Median wall time</strong><span id="workload"></span></div>
           <div id="bench-reports" class="bench-reports"></div>
@@ -822,7 +824,7 @@
           <div class="scaling-grids" id="scaling-grids"></div>
           <template id="scaling-grid-template">
             <section class="scaling-grid">
-              <header><h4></h4><span class="scaling-workload"></span></header>
+              <header><h4></h4><span class="scaling-workload"></span><span class="scaling-tile" hidden></span></header>
               <p class="scaling-empty"></p>
               <div class="scaling-axis" aria-hidden="true"><span>0</span><span></span><span></span></div>
               <ul class="scaling-series" role="list" aria-label="Timing in milliseconds"></ul>

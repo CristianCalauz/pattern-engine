@@ -9,6 +9,7 @@ import { burstComparisonFileLimit, burstComparisonFormat, createBurstComparisonF
 import { burstPlaybackSetupMatches, compareBurstOrders } from './burst-paired-metrics.js';
 import { createBurstRequestComparison, renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
+import { growthBoundaryEdges } from './growth-workgroups.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
 import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, hasPlaybackFrameTrace, hasPlaybackGpuTimestamps, playbackSlicePlan, playbackSliceProtocol, renderPlaybackCaptures, validatePlaybackCapture } from './playback-capture.js';
@@ -126,6 +127,7 @@ const drawTransportProfile = createTransportPlot(transportChart);
 mountAttachmentBenchmark(el('attachment-benchmark'), el('compare-attachment-reductions'));
 mountPairedProfileBenchmark(el('paired-profile-benchmark'), el('compare-profile-passes'));
 const grid = el('bench-size');
+const benchmarkGridSet = el('bench-grid-set');
 const startingField = el('bench-start');
 const benchStatus = el('bench-status');
 const downloadBenchmark = el('download-benchmark');
@@ -140,7 +142,17 @@ const amounts = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 const warmSteps = 64;
 const restoreBatchSteps = 24;
 const layouts = { halite: 'near', calcite: 'single', fluorite: 'single', mixed: 'mixed', chamber: 'mixed' };
-if (pageOptions.get('experiment') === 'chamber') {
+const benchmarkGridSets = {
+  scaling: { edges: [33, 64, 96], sweepLabel: 'Run scaling sweep', chartTitle: 'Scaling by grid size' },
+  boundary: { edges: growthBoundaryEdges, sweepLabel: 'Run boundary sweep', chartTitle: 'Timing at the tile boundary' },
+};
+const benchmarkEdges = [...new Set(Object.values(benchmarkGridSets).flatMap(({ edges }) => edges))].sort((a, b) => a - b);
+const boundaryPreset = pageOptions.get('benchmark') === 'boundary';
+if (boundaryPreset) {
+  benchmarkGridSet.value = 'boundary';
+  startingField.value = 'grown';
+}
+if (boundaryPreset || pageOptions.get('experiment') === 'chamber') {
   mineral.value = 'chamber';
   layout.value = layouts.chamber;
 }
@@ -262,7 +274,7 @@ function status() {
 function updateControls() {
   const busy = Boolean(activity) || Boolean(playbackCapture);
   const disabled = !lab || busy;
-  controls.disabled = run.disabled = runSweep.disabled = grid.disabled = startingField.disabled = disabled;
+  controls.disabled = run.disabled = runSweep.disabled = grid.disabled = benchmarkGridSet.disabled = startingField.disabled = disabled;
   const halite = mineral.value === 'halite';
   capturePanel.hidden = !halite;
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
@@ -329,6 +341,7 @@ function unavailable(error, message = 'Live WebGPU is unavailable on this device
   el('view-error').hidden = false;
   el('batch-replay-unavailable').hidden = false;
   el('adapter').textContent = 'A WebGPU adapter is required for the live benchmark.';
+  benchStatus.hidden = true;
   el('bench-scaling').hidden = true;
   benchmarkComparison.hidden = true;
   el('competition-status').textContent = 'A WebGPU adapter is required for the growth comparison.';
@@ -1340,6 +1353,7 @@ liveGrid.addEventListener('change', async () => {
   }
 });
 grid.addEventListener('change', showBenchmark);
+benchmarkGridSet.addEventListener('change', selectBenchmarkGridSet);
 startingField.addEventListener('change', showBenchmark);
 function changeSlice() {
   if (growing && cut && adaptiveBurstPolicy(growthBatch.value)) adaptiveGrowth.observeSlice(performance.now());
@@ -1939,10 +1953,24 @@ const labels = benchmarkPaths.map(path => path.label);
 const benchmarkFields = { fresh: 'Fresh seed', grown: 'Pre-grown' };
 const showScalingChart = createScalingChart(el('bench-scaling'), labels);
 
-function benchmarkGrids(experiment, field) {
-  return Array.from(grid.options, ({ value }) => {
-    const size = Number(value);
-    const report = benchmarkReports.get(`${experiment}/${value}`);
+function selectBenchmarkGridSet() {
+  const selection = benchmarkGridSet.value;
+  const { edges, sweepLabel, chartTitle } = benchmarkGridSets[selection];
+  const boundary = selection === 'boundary';
+  const size = Number(grid.value);
+  grid.replaceChildren(...edges.map(edge => new Option(`${edge}³`, edge)));
+  grid.value = edges.includes(size) ? size : 64;
+  run.classList.toggle('primary', !boundary);
+  runSweep.classList.toggle('primary', boundary);
+  runSweep.textContent = sweepLabel;
+  el('scaling-title').textContent = chartTitle;
+  el('bench-boundary-study').hidden = !boundary;
+  if (lab) showBenchmark();
+}
+
+function benchmarkGrids(experiment, field, edges = benchmarkGridSets[benchmarkGridSet.value].edges) {
+  return edges.map(size => {
+    const report = benchmarkReports.get(`${experiment}/${size}`);
     const measurement = report?.fields[field];
     return {
       size,
@@ -1963,7 +1991,8 @@ function showBenchmarkScaling() {
   if (!lab) return;
   const experiment = mineral.value;
   const field = startingField.value;
-  showScalingChart(minerals[experiment].name, benchmarkFields[field], benchmarkGrids(experiment, field));
+  showScalingChart(minerals[experiment].name, benchmarkFields[field], benchmarkGrids(experiment, field),
+    benchmarkGridSet.value === 'boundary');
   updateBenchmarkDownload();
 }
 
@@ -2356,7 +2385,7 @@ runSweep.addEventListener('click', async () => {
   const experiment = mineral.value;
   const field = startingField.value;
   const workload = `${minerals[experiment].name} · ${benchmarkFields[field]}`;
-  const sizes = Array.from(grid.options, option => Number(option.value));
+  const { edges: sizes } = benchmarkGridSets[benchmarkGridSet.value];
   const failed = [];
   let validated = 0;
   let current;
@@ -2388,13 +2417,13 @@ runSweep.addEventListener('click', async () => {
   benchStatus.textContent = `${workload} · ${outcome} ${validated} of ${sizes.length} grids validated.${validation}${reason}`;
 });
 
-function currentBenchmarkFile(experiment, field) {
+function currentBenchmarkFile(experiment, field, edges) {
   const values = benchmarkSeedLevels(experiment);
   return createBenchmarkFile({
     experiment, field, values,
     adapter: lab.adapter(),
     protocol: benchmarkProtocol,
-    grids: benchmarkGrids(experiment, field),
+    grids: benchmarkGrids(experiment, field, edges),
   });
 }
 
@@ -2405,7 +2434,7 @@ function showSavedBenchmark() {
   }
   const { experiment, starting_field: field } = savedBenchmark.workload;
   const workload = `${minerals[experiment].name} · ${benchmarkFields[field]}`;
-  const comparison = compareBenchmarkFiles(savedBenchmark, currentBenchmarkFile(experiment, field));
+  const comparison = compareBenchmarkFiles(savedBenchmark, currentBenchmarkFile(experiment, field, benchmarkEdges));
   renderBenchmarkComparison(benchmarkComparison, savedBenchmark, workload, comparison);
 }
 
@@ -2413,7 +2442,8 @@ downloadBenchmark.addEventListener('click', () => {
   if (downloadBenchmark.disabled) return;
   const experiment = mineral.value;
   const field = startingField.value;
-  downloadJson(`pattern-engine-${experiment}-${field}-benchmark.json`, currentBenchmarkFile(experiment, field));
+  const boundary = benchmarkGridSet.value === 'boundary' ? '-boundary' : '';
+  downloadJson(`pattern-engine-${experiment}-${field}${boundary}-benchmark.json`, currentBenchmarkFile(experiment, field));
 });
 
 function showBenchmarkFileStatus(message) {
@@ -2675,6 +2705,7 @@ compare.addEventListener('click', async () => {
 
 updateMaterial();
 updateLabels();
+selectBenchmarkGridSet();
 
 async function start() {
   if (!navigator.gpu) { unavailable(); return; }

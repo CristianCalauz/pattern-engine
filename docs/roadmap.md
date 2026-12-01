@@ -140,4 +140,6 @@ The workgroup explorer shows which lanes write, which only stage a voxel, and wh
 
 The growth boundary study compares validated direct and tiled three-mineral growth at 63³, 64³, and 65³ on GeForce and integrated Radeon. It shows repeat ranges beside modeled loads and includes all 18 grid runs. [Growth boundary measurements](development-log.md#timing-growth-across-the-tile-boundary)
 
+The study opens a live boundary sweep with the three-mineral chamber and pre-grown field already selected. Its chart places measured GPU times next to the workgroup and load counts, and saves a benchmark file for the selected grid set. [Live boundary sweep](development-log.md#running-the-boundary-sweep-in-the-lab)
+
 Deployment is deferred during local development.

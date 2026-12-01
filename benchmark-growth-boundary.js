@@ -3,6 +3,7 @@ import {
   createBenchmarkFile,
   parseBenchmarkFile,
 } from './crystal-web/benchmark-file.js';
+import { growthBoundaryEdges } from './crystal-web/growth-workgroups.js';
 
 const [chrome, adapter, repeat, selection, ...extra] = Deno.args;
 if (
@@ -21,9 +22,10 @@ if (selection) {
     selection.replace('--adapter-luid=', '--use-adapter-luid='),
   );
 }
-const grids = [63, 64, 65];
 const offset = Number(repeat) - 1;
-const order = grids.slice(offset).concat(grids.slice(0, offset));
+const order = growthBoundaryEdges.slice(offset).concat(
+  growthBoundaryEdges.slice(0, offset),
+);
 
 // Run the Wasm benchmark in a tab with no animation or drawing loop.
 async function setup() {

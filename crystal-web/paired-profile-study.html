@@ -169,6 +169,7 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
           <p>At each grid size, both paths start from the same three-mineral field grown for 96 CPU steps. Each repeat times five samples per path after one warm-up. The first grid rotates across repeats, and the first GPU path alternates across sample rounds. Chrome’s detailed GPU timestamps measure the growth pass. A separate run of each kernel checks the voxel fields against the scalar solver and checks all three mineral inventories. The archive contains wall timings, GPU pass timings, and validation for all 18 grid runs.</p>
         </details>
         <div class="study-actions">
+          <a class="study-link" href="./?benchmark=boundary#benchmark">Run the boundary sweep on this device <span aria-hidden="true">↗</span></a>
           <a class="study-link" href="./#workgroups">Inspect the boundary workgroups <span aria-hidden="true">↗</span></a>
           <a class="study-link" href="./growth-boundary-data.json" download>Download the benchmark reports <span aria-hidden="true">↓</span></a>
         </div>

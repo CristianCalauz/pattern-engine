@@ -585,6 +585,7 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .bench-controls select, .layout-control select { display: block; min-width: 92px; margin-top: 4px; appearance: none; padding-right: 26px; background: linear-gradient(45deg, transparent 50%, var(--muted) 51%) right 14px center/4px 4px no-repeat, linear-gradient(135deg, var(--muted) 50%, transparent 51%) right 10px center/4px 4px no-repeat, var(--raised); }
 .layout-control select { width: 100%; }
 .bench-status { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 15px; }
+.bench-study { margin-top: 10px; color: var(--mint); font-size: 0.88rem; }
 .result-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; margin: 14px 0 12px; }
 .result-heading strong { color: var(--mint); }
 .bench-reports { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 405px), 1fr)); gap: 12px; }
@@ -609,6 +610,7 @@ h3 { font-size: 1.10rem; font-weight: 650; letter-spacing: -0.018em; }
 .scaling-heading p { margin-top: 1px; }
 .scaling-heading button { white-space: nowrap; }
 .scaling-note { margin-block: 10px; }
+.scaling-tile { flex-basis: 100%; color: var(--muted); font-size: 0.82rem; }
 .scaling-grids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .scaling-grid { min-width: 0; padding: clamp(12px, 2vw, 18px); border: 1px solid var(--line); border-radius: 8px; background: var(--background); }
 .scaling-grid header { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }

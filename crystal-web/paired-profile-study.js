@@ -1,6 +1,6 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
-import { growthDispatch } from './growth-workgroups.js';
+import { growthBoundaryEdges, growthDispatch } from './growth-workgroups.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 
@@ -142,11 +142,10 @@ async function showGrowthBoundary() {
   if (archive.format !== 'pattern-engine-growth-boundary' || archive.schema_version !== 1 || !archive.adapters.length) {
     throw new Error('Invalid growth benchmark archive.');
   }
-  const edges = [63, 64, 65];
   const paths = benchmarkPaths.slice(1);
   const runs = archive.adapters.map(({ id, label, repeats }) => {
     if (repeats.length !== 3) throw new Error('Expected three growth repeats.');
-    const rows = edges.map(edge => ({
+    const rows = growthBoundaryEdges.map(edge => ({
       label: `${edge}³`,
       boundary: edge === 65,
       measurements: paths.map(path => {
@@ -177,7 +176,7 @@ async function showGrowthBoundary() {
   update();
 
   const count = new Intl.NumberFormat('en-US');
-  for (const edge of edges) {
+  for (const edge of growthBoundaryEdges) {
     const { tiled, updates } = growthDispatch(edge);
     const row = element('tr');
     const header = element('th', `${edge}³`);

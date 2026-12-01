@@ -74,7 +74,7 @@ export function renderBenchmarkComparison(
     grid.problem === 'Awaiting local benchmark.'
   );
   const prompt = awaiting
-    ? ' Select the saved experiment and starting field to measure more grids.'
+    ? ' Select the saved experiment, starting field, and grid set to measure more grids.'
     : '';
   section.querySelector('#comparison-coverage').textContent = problem ??
     `${compared} of ${grids.length} saved grids compared.${prompt}`;

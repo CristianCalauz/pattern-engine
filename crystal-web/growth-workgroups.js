@@ -1,5 +1,6 @@
 const directShape = [32, 2, 2];
 export const tiledShape = [16, 4, 4];
+export const growthBoundaryEdges = Object.freeze([63, 64, 65]);
 const volume = ([x, y, z]) => x * y * z;
 const tileLanes = volume(tiledShape);
 const [width, height, depth] = tiledShape;
