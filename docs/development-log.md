@@ -2198,3 +2198,24 @@ At 26³, step 241 reached solid capacity within the solver’s existing floating
 By step 241 the solid share reached 100% at 26³, 84.71% at 48³, and 56.21% at 63³ on both adapters. The reference winner changed from direct to tiled once at 48³, step 96 on GeForce. On Radeon it changed at 26³, steps 96 and 241 in one session. The corresponding reference timing ranges overlapped in all three cases. The per-pause probe also chose direct in those three cases. All 72 paused source fingerprints matched both timing inputs. All 144 archived requests passed coverage, field, and inventory checks, with split and full tiling agreeing byte for byte.
 
 Chrome matched all six case-study views to the raw checkpoint metrics and verified keyboard navigation, download, and the 320-pixel layout with WebGPU disabled. A live 37° reset passed snapshot validation, and a saturated checkpoint reported 100%. Invalid pause requests were rejected and Halite advancement still passed. The resident-snapshot runner retained its report format. All 18 Rust tests and 113 Deno tests passed.
+
+### Including calibration in playback wall time
+
+The matched runs reuse the three grids and the 0→25→96→241 schedule from the paused-checkpoint study. Direct playback uses the direct kernel for every batch. Seed-only playback takes one validated three-sample snapshot probe at step 0 and applies its winner through step 241. Per-pause playback takes a new probe before each of the three growth intervals. All three use the same batch boundaries and wait for completion after each submission. The renderer stays idle. [End-to-end study](../crystal-web/paired-profile-study.html#calibration-end-to-end) · [Raw timings and field checks](../crystal-web/calibration-end-to-end-data.json)
+
+Six fresh Chrome sessions per adapter rotate the grids and use every policy order on each grid. Each policy starts in its own lab, with matching seeded-field fingerprints. The wall timer starts after lab creation and the seed readback, includes any lazy pipeline preparation and scalar validation inside the probes, and stops after the final growth submission completes. Separate intervals record calibration and growth submission time. Each final field is read back after timing, checked for inventory drift, and compared with the matched direct field by fingerprint and maximum per-cell error.
+
+| Adapter | Grid | Direct median wall | Seed-only median wall | Per-pause median wall |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 26³ | 19 ms | 165 ms | 476 ms |
+| RTX 5070 Ti | 48³ | 19 ms | 358 ms | 1.07 s |
+| RTX 5070 Ti | 63³ | 20 ms | 652 ms | 1.92 s |
+| Integrated Radeon | 26³ | 31 ms | 203 ms | 582 ms |
+| Integrated Radeon | 48³ | 149 ms | 651 ms | 1.72 s |
+| Integrated Radeon | 63³ | 333 ms | 1.37 s | 3.52 s |
+
+Direct finished first in all 36 matched groups. The median paired overheads for seed-only and per-pause calibration were 339 ms and 1.05 s on GeForce, and 498 ms and 1.57 s on Radeon. Both Radeon calibration policies shortened growth submission time in 16 of 18 matches. At 63³, the seed-only choice reduced its median from 333 ms to 288 ms, with a median calibration time of 1.08 s. GeForce’s seed-only choice was direct in every run.
+
+All 72 calibrated runs finished with the same field fingerprint and zero maximum cell error against their matched direct controls. All 108 final fields passed their inventory checks. All 144 calibration probes passed coverage and field validation, with split and full tiled outputs agreeing byte for byte.
+
+Chrome verified all six timing views and final-field counts against the archive, including keyboard navigation, downloads, and the 320-pixel layout with WebGPU disabled. Direct, tiled, and split advancement also matched in a separate 26³ smoke test. Invalid dispatches, unprepared pipelines, and mismatched field sizes were rejected. The preceding checkpoint runner retained its format, and all 18 Rust tests and 115 Deno tests passed.

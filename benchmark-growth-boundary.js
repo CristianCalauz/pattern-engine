@@ -53,6 +53,11 @@ import {
   scorePlaybackRun,
 } from './crystal-web/calibration-playback.js';
 import {
+  endToEndGridOrder,
+  endToEndPolicyOrder,
+  scoreEndToEndRun,
+} from './crystal-web/calibration-end-to-end.js';
+import {
   confirmationPicks,
   scoreConfirmationRun,
 } from './crystal-web/calibration-confirmation.js';
@@ -77,6 +82,7 @@ const confirmationComparison = options.includes('--calibration-confirmation');
 const targetCalibration = options.includes('--calibration-target');
 const snapshotCalibration = options.includes('--calibration-snapshot');
 const playbackCalibration = options.includes('--calibration-playback');
+const endToEndCalibration = options.includes('--calibration-end-to-end');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -86,13 +92,15 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibrationSetup) + Number(calibrationFixture) +
   Number(calibrationOrder) + Number(sampleComparison) +
   Number(confirmationComparison) + Number(targetCalibration) +
-  Number(snapshotCalibration) + Number(playbackCalibration);
-const validRepeat = sampleComparison || confirmationComparison
-  ? /^[1-6]$/
-  : calibrationFixture || calibrationOrder || targetCalibration ||
-      snapshotCalibration
-  ? /^[1-4]$/
-  : /^[1-3]$/;
+  Number(snapshotCalibration) + Number(playbackCalibration) +
+  Number(endToEndCalibration);
+const validRepeat =
+  sampleComparison || confirmationComparison || endToEndCalibration
+    ? /^[1-6]$/
+    : calibrationFixture || calibrationOrder || targetCalibration ||
+        snapshotCalibration
+    ? /^[1-4]$/
+    : /^[1-3]$/;
 if (
   !chrome || !adapter?.trim() ||
   !validRepeat.test(repeat) ||
@@ -100,7 +108,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end]',
   );
 }
 
@@ -164,19 +172,30 @@ async function setup(labSize = 64) {
       inventory_tolerance: settings.inventory_tolerance,
     };
     settings.free();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 16;
-    document.body.append(canvas);
-    const lab = await create_lab(
-      canvas,
-      halite,
-      protocol.rotation_degrees,
-      'mixed',
-      experiment,
-      calcite,
-      fluorite,
-      labSize,
-    );
+    const openLab = async (size) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 16;
+      document.body.append(canvas);
+      try {
+        return {
+          canvas,
+          lab: await create_lab(
+            canvas,
+            halite,
+            protocol.rotation_degrees,
+            'mixed',
+            experiment,
+            calcite,
+            fluorite,
+            size,
+          ),
+        };
+      } catch (error) {
+        canvas.remove();
+        throw error;
+      }
+    };
+    const { lab, canvas } = await openLab(labSize);
     globalThis.releaseBenchmarkLab = () => {
       delete globalThis.releaseBenchmarkLab;
       lab.free();
@@ -405,6 +424,104 @@ async function setup(labSize = 64) {
         state.free();
       }
     };
+    globalThis.measureDispatchPlayback = async (
+      size,
+      order,
+      checkpoints,
+      batchSize,
+    ) => {
+      const { fastestDispatch } = await import('/dispatch-calibration.js');
+      const paths = ['direct', 'tiled', 'split'];
+      const adapterLabel = lab.adapter();
+      const captures = [];
+      try {
+        for (const policy of order) {
+          const { lab: active, canvas } = await openLab(size);
+          try {
+            if (active.adapter() !== adapterLabel) {
+              throw new Error('Playback adapter changed between policies.');
+            }
+            const seed = await active.chamber_calibration_state();
+            let seed_sha256;
+            try {
+              seed_sha256 = seed.field_sha256();
+            } finally {
+              seed.free();
+            }
+            const segments = [];
+            let path = 'direct';
+            const started = performance.now();
+            for (let index = 0; index < checkpoints.length - 1; index++) {
+              const from_step = checkpoints[index];
+              const to_step = checkpoints[index + 1];
+              let probe = null;
+              if (policy === 'retune' || (policy === 'seed' && index === 0)) {
+                const { report, data } = await measureSplit(
+                  size,
+                  true,
+                  true,
+                  () => active.calibrate_paused_chamber(3),
+                );
+                report.free();
+                if (
+                  data.results.length !== paths.length ||
+                  data.results.some((row) =>
+                    !row.valid || !Number.isFinite(row.pass_ms) ||
+                    row.pass_ms <= 0
+                  )
+                ) {
+                  throw new Error(
+                    'Cannot apply a dispatch from an invalid probe.',
+                  );
+                }
+                probe = data;
+                const rows = data.results.map((row, index) => ({
+                  path: paths[index],
+                  gpu_pass_ms: { median: row.pass_ms },
+                }));
+                path = fastestDispatch({ ...data, rows }).path;
+              }
+              const growthStarted = performance.now();
+              for (let remaining = to_step - from_step; remaining > 0;) {
+                const batch = Math.min(remaining, batchSize);
+                await active.advance_chamber_with_dispatch(batch, path);
+                remaining -= batch;
+              }
+              const growth_wall_ms = performance.now() - growthStarted;
+              segments.push({
+                from_step,
+                to_step,
+                path,
+                probe,
+                growth_wall_ms,
+              });
+            }
+            const wall_ms = performance.now() - started;
+            captures.push({
+              policy,
+              seed_sha256,
+              wall_ms,
+              segments,
+              final: await active.chamber_calibration_state(),
+            });
+          } finally {
+            active.free();
+            canvas.remove();
+          }
+        }
+        const direct = captures.find(({ policy }) => policy === 'direct').final;
+        return captures.map(({ final, ...capture }) => ({
+          ...capture,
+          final_field: {
+            field_sha256: final.field_sha256(),
+            max_error_vs_direct: final.max_difference(direct),
+            max_relative_inventory_drift: final.max_inventory_drift,
+          },
+        }));
+      } finally {
+        for (const { final } of captures) final.free();
+      }
+    };
     return {
       experiment,
       field: 'grown',
@@ -541,6 +658,48 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (endToEndCalibration) {
+    const batchSize = 64;
+    const grids = [];
+    for (const edge of endToEndGridOrder(Number(repeat))) {
+      const order = endToEndPolicyOrder(Number(repeat), edge);
+      console.error(`Repeat ${repeat} · ${edge}³ · ${order.join(' then ')}`);
+      const raw = await evaluate(
+        `measureDispatchPlayback(${edge}, ${JSON.stringify(order)}, ${
+          JSON.stringify(playbackCalibrationSteps)
+        }, ${batchSize})`,
+      );
+      const policies = raw.map(({ segments, ...policy }) => ({
+        ...policy,
+        segments: segments.map(({ probe, ...segment }) => ({
+          ...segment,
+          probe: probe ? validatedSplitGrid(probe, settings.protocol) : null,
+        })),
+      }));
+      grids.push({ grid_edge: edge, policies });
+    }
+    await evaluate('releaseBenchmarkLab()');
+    const { workload, validation_limits } = splitRecipe(settings);
+    const run = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      workload: {
+        ...workload,
+        starting_step: 0,
+        ending_step: playbackCalibrationSteps.at(-1),
+      },
+      validation_limits,
+      timing: {
+        checkpoints: playbackCalibrationSteps,
+        advance_batch_steps: batchSize,
+        probe_samples: 3,
+      },
+      grids,
+    };
+    scoreEndToEndRun(run);
+    return run;
+  }
   if (playbackCalibration) {
     const warmupEdge = 12;
     const batchSize = 64;

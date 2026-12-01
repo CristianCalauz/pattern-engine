@@ -7,6 +7,7 @@ import { summarizeConfirmations } from './calibration-confirmation.js';
 import { summarizeTargetCalibration, targetTransferMethods } from './calibration-target.js';
 import { summarizeSnapshots } from './calibration-snapshot.js';
 import { summarizePlaybackCalibration } from './calibration-playback.js';
+import { endToEndPolicies, summarizeEndToEndPlayback } from './calibration-end-to-end.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -697,6 +698,44 @@ async function showPlaybackCalibration() {
   field('results').hidden = false;
 }
 
+async function showEndToEndPlayback() {
+  const datasets = summarizeEndToEndPlayback(await loadReports('calibration-end-to-end-data.json'));
+  const field = name => el(`calibration-end-to-end-${name}`);
+  const adapter = field('adapter');
+  const phase = field('phase');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const duration = ms => ms === 0 ? '0 ms' : startupTime(ms);
+  const update = () => {
+    const { grids, comparison, total } = datasets[adapter.selectedIndex];
+    for (const policy of ['seed', 'retune']) {
+      const { extra } = comparison[policy];
+      field(policy).textContent = `${extra < 0 ? '−' : '+'}${duration(Math.abs(extra))}`;
+    }
+    const identical = comparison.seed.identical + comparison.retune.identical;
+    const maxError = Math.max(comparison.seed.maxError, comparison.retune.maxError);
+    const error = maxError > 0 ? ` Largest field difference ${maxError.toExponential(2)}.` : '';
+    field('fields').textContent = `The final field matched direct playback byte for byte in ${identical} of ${2 * total} calibrated runs.${error}`;
+    field('rows').replaceChildren(...grids.map(({ edge, timings }) => {
+      const row = element('tr');
+      const title = element('th', `${edge}³`);
+      title.scope = 'row';
+      row.append(title, ...endToEndPolicies.map(([policy]) => {
+        const { min, median, max } = timings[policy][phase.value];
+        const cell = element('td');
+        cell.append(element('strong', duration(median)));
+        if (min !== max) cell.append(element('small', `${duration(min)} to ${duration(max)}`));
+        return cell;
+      }));
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
+  phase.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1358,6 +1397,9 @@ showSnapshots().catch(() => {
 });
 showPlaybackCalibration().catch(() => {
   el('calibration-playback-status').textContent = 'Could not load chamber checkpoint timings.';
+});
+showEndToEndPlayback().catch(() => {
+  el('calibration-end-to-end-status').textContent = 'Could not load the matched playback timings.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

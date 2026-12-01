@@ -516,6 +516,32 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Each probe uses a snapshot copy. The source field’s fingerprint must match both timed inputs after the calls finish.</p>
           </div>
           <a class="study-link" href="./calibration-playback-data.json" download>Download chamber checkpoints and timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-end-to-end">Include calibration in playback time <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-end-to-end" aria-labelledby="calibration-end-to-end-title">
+          <h4 id="calibration-end-to-end-title">How much does calibration cost during playback?</h4>
+          <p>Matched runs grow 241 steps with direct dispatch, a seed-only pick, or new picks at steps 0, 25, and 96. The full-run clock includes calibration, pipeline preparation, and growth submissions.</p>
+          <p id="calibration-end-to-end-status" class="study-chart-note" role="status">Loading end-to-end playback timings…</p>
+          <div id="calibration-end-to-end-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-end-to-end-adapter">WebGPU adapter <select id="calibration-end-to-end-adapter"></select></label>
+              <label for="calibration-end-to-end-phase">Timing view <select id="calibration-end-to-end-phase">
+                <option value="wall">Full run</option><option value="growth">Growth submissions</option><option value="calibration">Calibration</option>
+              </select></label>
+            </div>
+            <dl class="study-startup-totals" aria-label="Median paired wall time compared with direct dispatch" aria-live="polite">
+              <div class="study-separate"><dt>Seed only vs. direct</dt><dd id="calibration-end-to-end-seed"></dd></div>
+              <div class="study-fused"><dt>Each pause vs. direct</dt><dd id="calibration-end-to-end-retune"></dd></div>
+            </dl>
+            <p id="calibration-end-to-end-fields" class="study-chart-note"></p>
+            <table class="study-table study-split-sweep">
+              <caption class="sr-only">Median and range of wall times from six runs of each policy</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Direct</th><th scope="col">Seed only</th><th scope="col">Each pause</th></tr></thead>
+              <tbody id="calibration-end-to-end-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Lab creation and the final field readback occur outside the clock. Calibration times include the probe’s own validation. Each run uses the same growth batches with the renderer idle.</p>
+          </div>
+          <a class="study-link" href="./calibration-end-to-end-data.json" download>Download matched playback timings and field checks <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

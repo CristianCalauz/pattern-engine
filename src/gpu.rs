@@ -246,6 +246,11 @@ impl GrowthKernels {
         self.tiled.as_ref().expect("validated tiled pipeline")
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn prepared_tiled(&self) -> Option<&ComputeKernel> {
+        self.tiled.as_ref()
+    }
+
     async fn prepare_tiled(
         &mut self,
         device: &wgpu::Device,

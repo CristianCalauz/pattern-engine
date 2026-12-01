@@ -190,6 +190,8 @@ A probe copied from a GPU-resident field saved a median of 940 ms on GeForce and
 
 On three GPU-grown grids, reusing the seed pick scored 26 of 27 later GeForce checkpoints and 22 of 27 Radeon checkpoints. Reprobing gained one Radeon pick. The reference timing ranges overlapped in every case where the winner changed. [Playback calibration study](development-log.md#calibrating-across-gpu-grown-playback-states)
 
-**Measure calibrated playback end to end.** Apply direct, seed-only, and per-pause choices to matched chamber runs. Include probe cost in total wall time and compare the final fields.
+Direct finished first in all 36 matched 241-step groups. Radeon’s seed-only choice shortened median 63³ growth submission time from 333 ms to 288 ms, with the full calibrated run taking 1.37 s. All calibrated final fields matched the direct controls. [End-to-end study](development-log.md#including-calibration-in-playback-wall-time)
+
+**Measure reuse across chamber resets.** Calibrate once per adapter and grid, reuse the pick across matched reseeds, and measure how many runs recover the initial probe cost.
 
 Deployment is deferred during local development.

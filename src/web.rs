@@ -718,6 +718,39 @@ impl Lab {
         )
     }
 
+    pub fn advance_chamber_with_dispatch(
+        &mut self,
+        steps: u32,
+        dispatch: &str,
+    ) -> Result<js_sys::Promise, JsValue> {
+        if dispatch == "direct" {
+            return self.advance_chamber(steps);
+        }
+        if !matches!(self.experiment, Experiment::Chamber) {
+            return Err(js("Select the three-mineral chamber to advance growth."));
+        }
+        if !matches!(dispatch, "tiled" | "split") {
+            return Err(js("Expected direct, tiled, or split chamber dispatch."));
+        }
+        let tiled = self
+            .chamber_growth
+            .prepared_tiled()
+            .ok_or_else(|| js("Calibrate the chamber to prepare the tiled pipeline."))?;
+        if dispatch == "tiled" {
+            return advance_playback_field(&self.gpu, &mut self.chamber.field, tiled, steps);
+        }
+        let boundary = self
+            .chamber_boundary
+            .as_ref()
+            .ok_or_else(|| js("Calibrate the chamber to prepare the split boundary pipeline."))?;
+        let partition = gpu::ChamberPartition::new(self.chamber.field.size);
+        submit_playback_steps(&self.gpu, steps, |encoder| {
+            self.chamber
+                .field
+                .encode_chamber_partition(encoder, tiled, boundary, partition, steps, None);
+        })
+    }
+
     pub fn frame(
         &mut self,
         steps: u32,
@@ -1483,7 +1516,7 @@ impl Lab {
             .read_as::<ChamberCell>(&self.gpu)
             .await
             .map_err(js)?;
-        let (inventory, _) = chamber::measure(self.chamber_initial, &cells).map_err(js)?;
+        let (inventory, drift) = chamber::measure(self.chamber_initial, &cells).map_err(js)?;
         // The inventory check permits floating-point rounding at the solid capacity.
         let solid_fraction =
             (inventory.iter().map(|phase| phase.solid).sum::<f64>() / cells.len() as f64).min(1.0);
@@ -1493,6 +1526,8 @@ impl Lab {
         Ok(WasmChamberCalibrationState {
             solid_fraction,
             fingerprint,
+            max_inventory_drift: drift.into_iter().map(f64::abs).fold(0.0, f64::max),
+            cells,
         })
     }
 
@@ -1867,6 +1902,16 @@ fn advance_playback_field(
     kernel: &ComputeKernel,
     steps: u32,
 ) -> Result<js_sys::Promise, JsValue> {
+    submit_playback_steps(gpu, steps, |encoder| {
+        field.encode(encoder, kernel, steps, None)
+    })
+}
+
+fn submit_playback_steps(
+    gpu: &Gpu,
+    steps: u32,
+    encode: impl FnOnce(&mut wgpu::CommandEncoder),
+) -> Result<js_sys::Promise, JsValue> {
     if !(1..=MAX_STEPS_PER_SUBMISSION).contains(&steps) {
         return Err(js(format!(
             "Submit between 1 and {MAX_STEPS_PER_SUBMISSION} growth steps."
@@ -1874,7 +1919,7 @@ fn advance_playback_field(
     }
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let mut encoder = gpu.encoder("Advance playback field");
-    field.encode(&mut encoder, kernel, steps, None);
+    encode(&mut encoder);
     gpu.queue.submit([encoder.finish()]);
     let validation = scope.pop();
     let submitted = gpu.submitted_work();
@@ -1902,13 +1947,24 @@ pub struct WasmCalibrationSource {
 #[wasm_bindgen]
 pub struct WasmChamberCalibrationState {
     pub solid_fraction: f64,
+    pub max_inventory_drift: f64,
     fingerprint: String,
+    cells: Vec<ChamberCell>,
 }
 
 #[wasm_bindgen]
 impl WasmChamberCalibrationState {
     pub fn field_sha256(&self) -> String {
         self.fingerprint.clone()
+    }
+
+    pub fn max_difference(&self, reference: &Self) -> Result<f32, JsValue> {
+        if self.cells.len() != reference.cells.len() {
+            return Err(js(
+                "Final field comparison requires matching chamber grids.",
+            ));
+        }
+        Ok(chamber::max_difference(&self.cells, &reference.cells))
     }
 }
 
