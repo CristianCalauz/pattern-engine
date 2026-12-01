@@ -126,6 +126,19 @@
                   <div class="playback-request-grid"></div>
                   <p id="playback-request-map-help">Each row is one burst.</p>
                 </fieldset>
+                <section class="playback-paired-latency" aria-labelledby="playback-paired-latency-title">
+                  <h4 id="playback-paired-latency-title">Paired response change</h4>
+                  <p class="playback-latency-sample"></p>
+                  <div class="playback-latency-results" hidden>
+                    <p class="playback-latency-stats"></p>
+                    <p class="playback-latency-directions"></p>
+                    <figure class="playback-latency-chart">
+                      <figcaption>Ordinary minus combined · One row per burst</figcaption>
+                      <div class="playback-latency-plot" aria-hidden="true"></div>
+                      <div class="playback-latency-ticks" aria-hidden="true"><span></span><span>0 ms</span><span></span></div>
+                    </figure>
+                  </div>
+                </section>
                 <label class="playback-slice-sequence" for="playback-request-choice">Scheduled request
                   <select id="playback-request-choice"></select>
                 </label>

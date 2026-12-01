@@ -10,6 +10,7 @@ import {
   pairedBurstRuns,
   summarizeBurstCompletions,
   summarizeBurstDeltas,
+  summarizeMatchedBurstResponses,
 } from './crystal-web/burst-paired-metrics.js';
 
 function capture(
@@ -289,6 +290,65 @@ Deno.test('the completion summary counts paired requests by schedule position', 
   ) {
     throw new Error(
       'A pair without completions must still count every request',
+    );
+  }
+});
+
+Deno.test('paired response summary measures signed changes only for jointly completed inputs', () => {
+  const pair = {
+    combined: {
+      slice_inputs: [
+        request(130, 131, 133, 141),
+        request(142, 142, 151, 172),
+        request(154, 155, 173, 175),
+        request(166, 176, 179, 205),
+        request(178, 180, null, null),
+        request(190, 208, 210, 218),
+      ],
+    },
+    ordinary: {
+      slice_inputs: [
+        request(130, 134, 138, 145),
+        request(142, 144, 149, 175),
+        request(154, 177, 177, 178),
+        request(166, 179, null, null),
+        request(178, 181, 185, 210),
+        request(190, 213, 218, 223),
+      ],
+    },
+  };
+  const { requested, samples, stats } = summarizeMatchedBurstResponses(pair);
+  if (
+    requested !== 6 ||
+    samples.map(({ index }) => index).join(',') !== '0,1,2,5' ||
+    samples.map(({ delta }) => delta).join(',') !== '1,1,-19,0' ||
+    stats.median !== 0.5 || stats.min !== -19 || stats.max !== 1 ||
+    stats.negative !== 1 || stats.positive !== 2 || stats.equal !== 1
+  ) {
+    throw new Error(
+      'The summary must aggregate signed changes within matched requests',
+    );
+  }
+});
+
+Deno.test('no shared completion yields an empty summary and a single tie yields zero', () => {
+  const completed = { slice_inputs: [request(130, 130, 131, 132)] };
+  const pending = { slice_inputs: [request(130, 130, 131, null)] };
+  const empty = summarizeMatchedBurstResponses({
+    combined: completed,
+    ordinary: pending,
+  });
+  const tied = summarizeMatchedBurstResponses({
+    combined: completed,
+    ordinary: completed,
+  });
+  if (
+    empty.requested !== 1 || empty.samples.length || empty.stats !== null ||
+    tied.samples.length !== 1 || tied.stats.median !== 0 ||
+    tied.stats.min !== 0 || tied.stats.max !== 0 || tied.stats.equal !== 1
+  ) {
+    throw new Error(
+      'Missing and equal response measurements must stay distinct',
     );
   }
 });

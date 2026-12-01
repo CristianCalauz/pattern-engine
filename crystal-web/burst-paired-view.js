@@ -2,6 +2,7 @@ import {
   burstPairMetrics,
   compareBurstRequest,
   summarizeBurstCompletions,
+  summarizeMatchedBurstResponses,
 } from './burst-paired-metrics.js';
 import { playbackSlicePlan } from './playback-capture.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
@@ -140,16 +141,81 @@ function createBurstCompletionMap(panel, length, selectRequest) {
   };
 }
 
+function createPairedResponsePlot(panel) {
+  const sample = panel.querySelector('.playback-latency-sample');
+  const results = panel.querySelector('.playback-latency-results');
+  const statsText = panel.querySelector('.playback-latency-stats');
+  const directions = panel.querySelector('.playback-latency-directions');
+  const plot = panel.querySelector('.playback-latency-plot');
+  const [leftTick, , rightTick] = panel.querySelectorAll(
+    '.playback-latency-ticks span',
+  );
+  const points = new Map();
+  let selectedPoint;
+  const deltaText = (value) => `${formatBurstDelta(value)} ms`;
+
+  return {
+    show(pair) {
+      const { requested, samples, stats } = summarizeMatchedBurstResponses(
+        pair,
+      );
+      sample.textContent =
+        `${samples.length} of ${requested} requests completed under both gates.`;
+      points.clear();
+      results.hidden = !stats;
+      if (!stats) {
+        plot.replaceChildren();
+        return;
+      }
+      statsText.textContent = `Median ${deltaText(stats.median)} · Range ${
+        deltaText(stats.min)
+      } to ${deltaText(stats.max)}`;
+      directions.textContent =
+        `Ordinary faster ${stats.negative} · Tied ${stats.equal} · Combined faster ${stats.positive}`;
+      const limit = Math.max(1, Math.ceil(Math.max(-stats.min, stats.max)));
+      leftTick.textContent = deltaText(-limit);
+      rightTick.textContent = deltaText(limit);
+      const lanes = Array.from(
+        { length: Math.ceil(requested / burstInputsPerGroup) },
+        () => {
+          const lane = document.createElement('div');
+          lane.className = 'playback-latency-lane';
+          return lane;
+        },
+      );
+      for (const { index, delta } of samples) {
+        const point = document.createElement('span');
+        point.className = 'playback-latency-point';
+        point.style.left = `${(delta / limit + 1) * 50}%`;
+        point.dataset.direction = Math.sign(delta);
+        point.title = `Request ${index + 1} · ${deltaText(delta)}`;
+        lanes[Math.floor(index / burstInputsPerGroup)].append(point);
+        points.set(index, point);
+      }
+      plot.replaceChildren(...lanes);
+    },
+    select(index) {
+      selectedPoint?.removeAttribute('data-selected');
+      selectedPoint = points.get(index);
+      selectedPoint?.setAttribute('data-selected', '');
+    },
+  };
+}
+
 export function createBurstRequestComparison(panel, inspectInput) {
   const request = panel.querySelector('select');
   const rows = panel.querySelector('tbody');
   const change = panel.querySelector('output');
+  const responsePlot = createPairedResponsePlot(
+    panel.querySelector('.playback-paired-latency'),
+  );
   let pair;
   let completionMap;
 
   function render() {
     const index = request.selectedIndex;
     completionMap.select(index);
+    responsePlot.select(index);
     const result = compareBurstRequest(pair, index);
     const outcomes = gates.map((gate) => {
       const outcome = outcomeLabels[result[gate].outcome];
@@ -210,6 +276,7 @@ export function createBurstRequestComparison(panel, inspectInput) {
         );
       }
       completionMap.show(pair);
+      responsePlot.show(pair);
       render();
     },
   };

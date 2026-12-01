@@ -1582,3 +1582,11 @@ The completion map counts each scheduled request once. It marks completion by bo
 The six rows follow the recorded burst schedule. A cell selects the same input as the **Scheduled request** picker, which then shows both recorded outcomes and their available timings. Changing the run order updates the counts and map while keeping that request selected. The lab derives the map from the captures for both live and saved comparisons. [Lab playback panel](../crystal-web/index.html#playback-capture)
 
 Chrome matched all 72 cells and the category counts to a fresh Radeon pair and to saved two- and four-run files in the WebGPU-free preview. It checked both selection controls, keyboard navigation, and the six-row grid at 320 px. All 72 Deno tests passed.
+
+### Comparing response times for jointly completed requests
+
+The paired response view matches requests by scheduled position and includes an input only when both runs recorded a completed frame. It takes each run’s time from actual input to frame completion, subtracts combined from ordinary, then summarizes those per-request changes. It shows how many of the 72 requests contributed, the median and observed range, and which gate finished sooner. Direction counts use the recorded values before display rounding.
+
+Each plot row corresponds to one burst. Negative values place the ordinary gate’s faster responses to the left of zero. Choosing an input in the completion map or picker highlights its point when both runs completed it. If the pair has no shared completions, the sample count remains visible and there are no statistics or points. The view derives everything from the recorded captures in either run order. [Lab playback panel](../crystal-web/index.html#playback-capture)
+
+Chrome checked the numerical summary and every plotted position against a fresh Radeon pair and a saved four-run comparison opened without WebGPU. It checked a single exact tie, a pair with no shared completions, selection from the map and picker, and the layout at 320 px. All 74 Deno tests passed.

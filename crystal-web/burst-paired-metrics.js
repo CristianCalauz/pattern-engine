@@ -110,6 +110,19 @@ export function compareBurstRequest(pair, index) {
   };
 }
 
+export function summarizeMatchedBurstResponses(pair) {
+  const requested = pair.combined.slice_inputs.length;
+  const samples = [];
+  for (let index = 0; index < requested; index++) {
+    const { responseDelta } = compareBurstRequest(pair, index);
+    if (responseDelta !== null) samples.push({ index, delta: responseDelta });
+  }
+  const stats = samples.length
+    ? summarizeBurstDeltas(samples.map(({ delta }) => delta))
+    : null;
+  return { requested, samples, stats };
+}
+
 export function summarizeBurstCompletions({ combined, ordinary }) {
   const counts = { both: 0, combined: 0, ordinary: 0, neither: 0 };
   const outcomes = combined.slice_inputs.map(({ frame_ready_ms }, index) => {

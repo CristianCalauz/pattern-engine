@@ -115,6 +115,8 @@ Open **Compare slice requests** to choose the same scheduled request for both ga
 
 The completion map counts requests completed by both gates, either gate alone, or neither. Each row shows one burst in schedule order. Select a cell to inspect that request, and use the arrow keys to step through the sequence. [Completion map](docs/development-log.md#mapping-completions-across-burst-gates)
 
+**Paired response change** compares requests that completed under both gates. It gives the sample count, median and range of ordinary-minus-combined response times, and how often each gate was faster. The plot follows the burst schedule and highlights the selected request when both frames completed. [Paired response changes](docs/development-log.md#comparing-response-times-for-jointly-completed-requests)
+
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 
 Select a p95 value in the lab’s comparison table to open its capture timeline and zoom to the input that produced it. [Inspecting p95 from the comparison](docs/development-log.md#opening-the-p95-input-from-the-lab-table)

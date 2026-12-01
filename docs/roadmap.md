@@ -104,6 +104,8 @@ The paired comparison matches slice requests by their scheduled position. The la
 
 The completion map shows where both gates, either gate alone, or neither completed a scheduled request. Selecting a cell opens the paired timings for that input. [Completion map](development-log.md#mapping-completions-across-burst-gates)
 
-**Compare latency on jointly completed requests.** Summarize signed response changes for requests that reached completion in both runs, and show how many matched requests contributed.
+The paired latency view compares only requests completed by both gates. It plots signed response changes by burst and reports the sample count, median, range, and how often each gate was faster. [Paired response changes](development-log.md#comparing-response-times-for-jointly-completed-requests)
+
+**Break down paired latency by phase.** Compare how much response time changed before submission and how much changed after submission for jointly completed requests.
 
 Deployment is deferred during local development.
