@@ -1,4 +1,6 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
+import { benchmarkPaths, validTiming } from './benchmark-file.js';
+import { growthDispatch } from './growth-workgroups.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 
@@ -133,6 +135,58 @@ async function loadReports(file) {
   const response = await fetch('./' + file);
   if (!response.ok) throw new Error('Recorded reports could not be loaded.');
   return await response.json();
+}
+
+async function showGrowthBoundary() {
+  const archive = await loadReports('growth-boundary-data.json');
+  if (archive.format !== 'pattern-engine-growth-boundary' || archive.schema_version !== 1 || !archive.adapters.length) {
+    throw new Error('Invalid growth benchmark archive.');
+  }
+  const edges = [63, 64, 65];
+  const paths = benchmarkPaths.slice(1);
+  const runs = archive.adapters.map(({ id, label, repeats }) => {
+    if (repeats.length !== 3) throw new Error('Expected three growth repeats.');
+    const rows = edges.map(edge => ({
+      label: `${edge}³`,
+      boundary: edge === 65,
+      measurements: paths.map(path => {
+        const values = repeats.map(({ benchmark }) => {
+          const grid = benchmark.grids.find(grid => grid.grid_edge === edge);
+          const result = grid?.measurements.find(result => result.implementation === path.id);
+          if (!grid?.validation_passed || !result?.validation.passed ||
+              !validTiming(result.gpu_pass_time_ms) || result.gpu_pass_time_ms.median <= 0) {
+            throw new Error('Expected validated GPU pass times.');
+          }
+          return result.gpu_pass_time_ms.median;
+        });
+        return { label: path.label, ...timingRange(values) };
+      }),
+    }));
+    const max = Math.max(...rows.flatMap(row => row.measurements.map(path => path.max)));
+    const scaleStep = max < 1 ? 0.5 : max < 10 ? 2 : 10;
+    const axisMax = Math.ceil(max / scaleStep) * scaleStep;
+    return { id, label, rows, axisMax };
+  });
+  const selector = el('growth-boundary-adapter');
+  for (const run of runs) selector.add(new Option(run.label, run.id));
+  const update = () => {
+    const run = runs[selector.selectedIndex];
+    chartRows(el('growth-boundary-chart'), run.rows, { axisMax: run.axisMax, unit: 'ms', digits: 3 });
+  };
+  selector.addEventListener('change', update);
+  update();
+
+  const count = new Intl.NumberFormat('en-US');
+  for (const edge of edges) {
+    const { tiled, updates } = growthDispatch(edge);
+    const row = element('tr');
+    const header = element('th', `${edge}³`);
+    header.scope = 'row';
+    row.append(header, element('td', count.format(tiled.total)), element('td', (tiled.loads / updates).toFixed(3)));
+    el('growth-boundary-loads').append(row);
+  }
+  el('growth-boundary-results').hidden = false;
+  el('growth-boundary-status').hidden = true;
 }
 
 function showAdapter(adapter, { grids }) {
@@ -536,6 +590,9 @@ mountBurstStudy({
 
 showStudy().catch(() => {
   el('study-loading').textContent = 'Recorded measurements could not be loaded. Try reloading this page.';
+});
+showGrowthBoundary().catch(() => {
+  el('growth-boundary-status').textContent = 'The growth timings could not be loaded. Try reloading this page.';
 });
 showReadbackBreakdown().catch(() => {
   el('study-readback-loading').textContent = 'The readback samples could not be loaded. Try reloading this page.';

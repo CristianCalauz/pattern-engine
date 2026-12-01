@@ -95,6 +95,7 @@
           <p>Three dissolved and solid pairs take 24 bytes per voxel. Each update uses the center and six face neighbors from the previous field and writes the three updated pairs to the next field. If attachment requests exceed the remaining capacity, each mineral gets a share proportional to its request.</p>
           <p>A full 16 × 4 × 4 tile loads 256 interior voxels and 288 face neighbors. That comes to about 2.1 voxel loads per update compared with seven for the direct kernel, before GPU caching.</p>
           <a class="study-link study-readback-download" href="./#workgroups">Explore the tiled workgroup <span aria-hidden="true">↗</span></a>
+          <a class="study-link study-readback-download" href="#growth-boundary">Compare measured growth times <span aria-hidden="true">↓</span></a>
         </div>
       </div>
       <div class="study-chamber-measurements">
@@ -135,6 +136,43 @@
 cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64</code></pre>
       </details>
       <a class="study-link study-readback-download" href="./shared-chamber-study-data.json" download>Download the native reports <span aria-hidden="true">↓</span></a>
+      <section class="study-growth-boundary" id="growth-boundary" aria-labelledby="growth-boundary-title">
+        <div class="study-section-heading">
+          <h3 id="growth-boundary-title">Growth at the tile boundary</h3>
+          <p>Direct ran faster on GeForce at all three sizes. Tiled ran faster on Radeon. From 64³ to 65³, the tiled GPU pass took 21% longer on GeForce and 7% longer on Radeon.</p>
+        </div>
+        <p id="growth-boundary-status" role="status">Loading recorded GPU timings…</p>
+        <div id="growth-boundary-results" class="study-charts" hidden>
+          <figure class="study-chart study-growth-chart">
+            <figcaption><h4>GPU pass time</h4><p>24 growth steps per sample</p></figcaption>
+            <div class="study-chart-controls">
+              <label for="growth-boundary-adapter">Graphics adapter <select id="growth-boundary-adapter"></select></label>
+              <div class="study-legend" aria-hidden="true">
+                <span class="study-separate">Direct</span><span class="study-fused">Tiled</span>
+              </div>
+            </div>
+            <div id="growth-boundary-chart" aria-live="polite"></div>
+            <p class="study-chart-note">Bars show the median of three repeat medians. Whiskers show their range. Each adapter has its own zero-based scale.</p>
+          </figure>
+          <article class="study-chart study-growth-loads" aria-labelledby="growth-load-title">
+            <h4 id="growth-load-title">Modeled tiled loads</h4>
+            <table class="study-table">
+              <caption class="sr-only">Tiled workgroups and modeled voxel loads per update</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Workgroups</th><th scope="col">Loads / update</th></tr></thead>
+              <tbody id="growth-boundary-loads"></tbody>
+            </table>
+            <p class="study-chart-note">At 65³, the tiled dispatcher adds a layer of workgroups along each axis. The far corner writes one voxel after staging all 544 loads. Direct requests seven voxels per update. The model counts requests before caching.</p>
+          </article>
+        </div>
+        <details class="study-chamber-method">
+          <summary>Benchmark method</summary>
+          <p>At each grid size, both paths start from the same three-mineral field grown for 96 CPU steps. Each repeat times five samples per path after one warm-up. The first grid rotates across repeats, and the first GPU path alternates across sample rounds. Chrome’s detailed GPU timestamps measure the growth pass. A separate run of each kernel checks the voxel fields against the scalar solver and checks all three mineral inventories. The archive contains wall timings, GPU pass timings, and validation for all 18 grid runs.</p>
+        </details>
+        <div class="study-actions">
+          <a class="study-link" href="./#workgroups">Inspect the boundary workgroups <span aria-hidden="true">↗</span></a>
+          <a class="study-link" href="./growth-boundary-data.json" download>Download the benchmark reports <span aria-hidden="true">↓</span></a>
+        </div>
+      </section>
     </section>
 
     <section class="study-section" id="scheduling" aria-labelledby="scheduling-title">

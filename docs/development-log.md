@@ -1780,3 +1780,19 @@ The case study links to a workgroup explorer below the live benchmark. It follow
 The whole-grid counts use the same ceiling division as the Rust dispatcher. Each direct update requests seven voxels. Each tiled group requests 256 interior voxels and 288 face voxels before its barrier, including when the group extends past the grid. At 64³ the tiled path averages 2.125 requests per update. At 65³ it averages 2.862, and the far corner writes one voxel after staging the same 544 positions. The browser benchmark measures actual time separately from these modeled requests.
 
 Chrome checked all four grid sizes against the Rust launch shapes, including clamped face coordinates and keyboard changes to the selected grid and layer. The explorer fit at 320 px in preview mode without WebGPU. The live shared-chamber benchmark reported both displayed workgroup shapes and passed CPU validation. All 85 Deno tests passed.
+
+### Timing growth across the tile boundary
+
+The WebGPU sweep compared the shipped 32 × 2 × 2 direct kernel with the 16 × 4 × 4 tiled kernel for the three-mineral chamber. Each grid started from its own 96-step scalar field at 18° with all three dissolved levels set to 0.64. Each path advanced 24 steps per sample, with one warm-up and five timed samples. The grid order rotated across three fresh Chrome sessions per adapter, and the kernel order alternated within each repeat. The first trial used Chrome’s standard timestamps and quantized GPU spans to 65.536 µs. The archive uses detailed timestamps for all six repeats. [Recorder](../benchmark-growth-boundary.js) · [Benchmark reports](../crystal-web/growth-boundary-data.json)
+
+| Grid | GeForce direct | GeForce tiled | Radeon direct | Radeon tiled |
+| --- | ---: | ---: | ---: | ---: |
+| 63³ | 0.216 ms | 0.279 ms | 35.734 ms | 29.095 ms |
+| 64³ | 0.212 ms | 0.289 ms | 34.433 ms | 29.830 ms |
+| 65³ | 0.285 ms | 0.351 ms | 36.339 ms | 32.022 ms |
+
+The table shows the median of three repeat medians for each 24-step GPU pass. Direct led on GeForce and tiled led on Radeon at all three sizes. From 64³ to 65³, modeled tiled loads per update rose 35%. The tiled pass grew 21% on GeForce and 7% on Radeon, with overlapping repeat ranges on Radeon. The direct dispatcher also grew from 2,048 to 3,267 workgroups. These timings include the combined effects of more voxels, the changed dispatch shape, and how each GPU executes the requests. [Growth boundary chart](../crystal-web/paired-profile-study.html#growth-boundary)
+
+The 18 grid runs passed both GPU paths’ CPU comparison and inventory checks. The largest absolute field error was `1.22e-6`, and the largest relative inventory drift was `7.45e-9`.
+
+Chrome checked both adapters’ medians and ranges against the downloaded archive, followed the links between the study and the workgroup explorer by keyboard, and verified the 320 px layout without WebGPU. All 85 Deno tests passed.

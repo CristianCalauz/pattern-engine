@@ -138,6 +138,6 @@ The lab opening gives visitors direct paths to the shared chamber, recorded grow
 
 The workgroup explorer shows which lanes write, which only stage a voxel, and where face reads clamp at the chamber wall. It compares direct and tiled load counts for aligned and partial grids. [Growth workgroups](development-log.md#inspecting-growth-workgroups)
 
-**Measure growth across a tile boundary.** Compare validated direct and tiled growth at 63³, 64³, and 65³ to see how the boundary changes measured GPU time.
+The growth boundary study compares validated direct and tiled three-mineral growth at 63³, 64³, and 65³ on GeForce and integrated Radeon. It shows repeat ranges beside modeled loads and includes all 18 grid runs. [Growth boundary measurements](development-log.md#timing-growth-across-the-tile-boundary)
 
 Deployment is deferred during local development.

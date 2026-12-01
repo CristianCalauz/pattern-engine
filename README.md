@@ -54,6 +54,14 @@ Build the browser package before reproducing the gallery. The recorder serves th
 deno run --allow-net=127.0.0.1 --allow-read=target,crystal-web/pkg --allow-write=target --allow-run="/path/to/chrome" capture-chamber-progression.js "/path/to/chrome" target/chamber-progression
 ```
 
+The growth boundary study compares the direct and tiled three-mineral kernels at 63³, 64³, and 65³ on the GeForce and integrated Radeon. Switch adapters to see validated GPU pass times and compare them with the modeled tile loads. The archived plots work without WebGPU. [Growth boundary study](http://127.0.0.1:8080/paired-profile-study.html#growth-boundary) · [Benchmark reports](crystal-web/growth-boundary-data.json)
+
+To reproduce the sweep, build the browser package and keep the local server running. Run each repeat in turn with `1`, `2`, and `3` to rotate the starting grid. The runner opens a fresh Chrome instance with detailed GPU timestamps and prints a JSON report for that repeat. On Windows, append `--adapter-luid=HIGH,LOW` to select a specific adapter. Use its name as the report label.
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-growth-boundary.js "/path/to/chrome" "Adapter name" 1
+```
+
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
 
 Open **Replay this comparison in the lab** in the batch overview to inspect the first recorded Radeon pair or choose **Run both settings**. The lab restores 160³ Halite at step 96, matches the recorded canvas and GPU-resident chart sizes, and records 30 slice inputs for each setting. Select a p95 timing to open its input in the timeline. [Guided batch replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay) · [Development log](docs/development-log.md#replaying-the-batch-comparison-from-the-case-study)
