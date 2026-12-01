@@ -375,14 +375,16 @@ async function showDispatchCalibration(study) {
   const describe = (paths) => {
     const distinct = [...new Set(paths)];
     return distinct.length === 1 ? names[distinct[0]] : distinct.map(path =>
-      `${names[path]} ×${paths.filter(selected => selected === path).length}`).join(' · ');
+      `${names[path]}\u00a0×${paths.filter(selected => selected === path).length}`).join(' · ');
   };
   for (const { id, label } of datasets) adapter.add(new Option(label, id));
   const update = () => {
-    const { summary, secondProbeMs } = datasets[adapter.selectedIndex];
+    const { summary, secondProbeMs, secondaryLead, passedMargin } = datasets[adapter.selectedIndex];
     const { hits, total, wallMs, worst, grids } = summary[method.value];
     if (comparison) {
-      comparison.textContent = `Adding the 33³ probe took a median of ${startupTime(secondProbeMs.median)}. Fastest picks changed from ${summary.one_probe.hits} to ${summary.two_probe.hits} of ${total}.`;
+      comparison.textContent = secondaryLead
+        ? `The 33³ winner led by ${percent.format(secondaryLead.min)} to ${percent.format(secondaryLead.max)}. The probe met the 5% threshold in ${passedMargin} of 3 sessions and took a median of ${startupTime(secondProbeMs.median)}.`
+        : `Adding the 33³ probe took a median of ${startupTime(secondProbeMs.median)}. Fastest picks changed from ${summary.one_probe.hits} to ${summary.two_probe.hits} of ${total}.`;
     }
     field('hits').textContent = `${hits} / ${total}`;
     field('wall').textContent = startupTime(wallMs.median);
@@ -1035,7 +1037,7 @@ showBrowserSplit().catch(() => {
 showSplitSweep().catch(() => {
   el('split-sweep-status').textContent = 'Could not load the split sweep.';
 });
-for (const study of ['dispatch-calibration', 'size-calibration']) {
+for (const study of ['dispatch-calibration', 'size-calibration', 'margin-calibration']) {
   showDispatchCalibration(study).catch(() => {
     el(`${study}-status`).textContent = 'Could not load the calibration results.';
   });

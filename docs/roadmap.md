@@ -172,6 +172,8 @@ The three-sample 65³ calibration found the fastest GPU path in 26 of 27 held-ou
 
 Adding a 33³ probe improved Radeon from 12 to 24 fastest picks out of 27 and reduced GeForce from 24 to 12 on the same held-out sizes. The added probe took a median of 703 ms on Radeon and 745 ms on GeForce. [Size-aware calibration](development-log.md#testing-a-size-aware-dispatch-calibration)
 
-**Test a margin-aware calibration.** Check whether a clear lead at 33³ transfers better than a narrow one, using a fresh set of held-out grids.
+On nine fresh sizes, the fixed 5% rule kept GeForce’s 24 of 27 fastest picks and raised Radeon from 12 to 24. It used the same two probes as the size rule, adding a median of 618 ms on GeForce and 691 ms on Radeon. [Margin calibration](development-log.md#testing-a-minimum-timing-lead-for-dispatch-selection)
+
+**Profile calibration setup.** Measure field preparation, pipeline creation, and validation separately to find what dominates probe wall time.
 
 Deployment is deferred during local development.

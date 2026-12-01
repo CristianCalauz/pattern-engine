@@ -16,6 +16,22 @@ export const sizeHeldOutEdges = Object.freeze([
   92,
 ]);
 export const calibrationPolicies = Object.freeze(['one_probe', 'two_probe']);
+export const marginHeldOutEdges = Object.freeze([
+  27,
+  30,
+  35,
+  38,
+  41,
+  45,
+  51,
+  61,
+  94,
+]);
+export const minimumProbeLead = 0.05;
+export const marginCalibrationPolicies = Object.freeze([
+  ...calibrationPolicies,
+  'margin_probe',
+]);
 export const sizeCalibrationCutoff =
   (sizeCalibrationEdges[0] + sizeCalibrationEdges[1]) / 2;
 
@@ -29,6 +45,12 @@ const studies = {
     probes: sizeCalibrationEdges,
     heldOut: sizeHeldOutEdges,
     mode: 'size',
+  },
+  'pattern-engine-margin-dispatch-calibration': {
+    probes: sizeCalibrationEdges,
+    heldOut: marginHeldOutEdges,
+    mode: 'margin',
+    policies: marginCalibrationPolicies,
   },
 };
 
@@ -48,35 +70,57 @@ function fastest(grid) {
 }
 
 export function calibrateDispatch([first, second]) {
-  return { primary: fastest(first).path, secondary: fastest(second).path };
+  const primary = fastest(first).path;
+  const secondary = fastest(second);
+  const reference = aligned(second.grid_edge) && primary === 'split'
+    ? 'tiled'
+    : primary;
+  const current =
+    second.rows.find((row) => row.path === reference).gpu_pass_ms.median;
+  return {
+    primary,
+    secondary: secondary.path,
+    secondaryLead: (current - secondary.gpu_pass_ms.median) / current,
+  };
 }
 
 export function predictedDispatch(choice, edge, mode = 'alignment') {
   const isAligned = aligned(edge);
-  const useSecond = mode === 'size' ? edge < sizeCalibrationCutoff : isAligned;
+  const useSecond = mode === 'alignment'
+    ? isAligned
+    : edge < sizeCalibrationCutoff;
   const pathForGrid = (path) => isAligned && path === 'split' ? 'tiled' : path;
   return {
     one_probe: pathForGrid(choice.primary),
     two_probe: pathForGrid(useSecond ? choice.secondary : choice.primary),
+    ...(mode === 'margin' && {
+      margin_probe: pathForGrid(
+        useSecond && choice.secondaryLead >= minimumProbeLead
+          ? choice.secondary
+          : choice.primary,
+      ),
+    }),
   };
 }
 
-function scoreGrid({ predictions, ...grid }, choice, limits, mode) {
+function scoreGrid({ predictions, ...grid }, choice, limits, study) {
   splitGpuMedians(grid, splitGrowthDispatch(grid.grid_edge), limits);
-  const predicted = predictedDispatch(choice, grid.grid_edge, mode);
+  const predicted = predictedDispatch(choice, grid.grid_edge, study.mode);
   const winner = fastest(grid);
-  const scores = Object.fromEntries(calibrationPolicies.map((method) => {
-    if (predictions?.[method] !== predicted[method]) {
-      throw new Error(
-        'A held-out prediction disagrees with its calibration probes.',
-      );
-    }
-    const chosen = grid.rows.find((row) => row.path === predicted[method]);
-    return [method, {
-      path: chosen.path,
-      extra: chosen.gpu_pass_ms.median / winner.gpu_pass_ms.median - 1,
-    }];
-  }));
+  const scores = Object.fromEntries(
+    (study.policies ?? calibrationPolicies).map((method) => {
+      if (predictions?.[method] !== predicted[method]) {
+        throw new Error(
+          'A held-out prediction disagrees with its calibration probes.',
+        );
+      }
+      const chosen = grid.rows.find((row) => row.path === predicted[method]);
+      return [method, {
+        path: chosen.path,
+        extra: chosen.gpu_pass_ms.median / winner.gpu_pass_ms.median - 1,
+      }];
+    }),
+  );
   return { edge: grid.grid_edge, winner: winner.path, scores };
 }
 
@@ -103,19 +147,20 @@ function validateSession(run, limits, study) {
   }
   const [first, second] = run.probes;
   const choice = calibrateDispatch(run.probes);
+  const combinedMs = first.probe_wall_ms + second.probe_wall_ms;
   return {
     secondProbeMs: second.probe_wall_ms,
+    secondaryLead: choice.secondaryLead,
     wallMs: {
       one_probe: first.probe_wall_ms,
-      two_probe: first.probe_wall_ms + second.probe_wall_ms,
+      two_probe: combinedMs,
+      margin_probe: combinedMs,
     },
-    grids: run.held_out.map((grid) =>
-      scoreGrid(grid, choice, limits, study.mode)
-    ),
+    grids: run.held_out.map((grid) => scoreGrid(grid, choice, limits, study)),
   };
 }
 
-function wallRange(values) {
+function range(values) {
   const [min, median, max] = values.sort((a, b) => a - b);
   return { min, median, max };
 }
@@ -141,32 +186,42 @@ export function summarizeDispatchCalibration(archive) {
       throw new Error('Expected three calibration sessions per adapter.');
     }
     const runs = repeats.map((run) => validateSession(run, limits, study));
-    const summary = Object.fromEntries(calibrationPolicies.map((method) => {
-      const grids = study.heldOut.map((edge) => {
-        const outcomes = runs.map((run) =>
-          run.grids.find((grid) => grid.edge === edge)
-        );
-        return {
-          edge,
-          predictions: outcomes.map((row) => row.scores[method].path),
-          winners: outcomes.map((row) => row.winner),
-          hits: outcomes.filter((row) => row.scores[method].extra === 0).length,
-          worst: Math.max(...outcomes.map((row) => row.scores[method].extra)),
-        };
-      });
-      return [method, {
-        grids,
-        hits: grids.reduce((sum, grid) => sum + grid.hits, 0),
-        total: study.heldOut.length * runs.length,
-        worst: Math.max(...grids.map((grid) => grid.worst)),
-        wallMs: wallRange(runs.map((run) => run.wallMs[method])),
-      }];
-    }));
+    const summary = Object.fromEntries(
+      (study.policies ?? calibrationPolicies).map((method) => {
+        const grids = study.heldOut.map((edge) => {
+          const outcomes = runs.map((run) =>
+            run.grids.find((grid) => grid.edge === edge)
+          );
+          return {
+            edge,
+            predictions: outcomes.map((row) => row.scores[method].path),
+            winners: outcomes.map((row) => row.winner),
+            hits: outcomes.filter((row) =>
+              row.scores[method].extra === 0
+            ).length,
+            worst: Math.max(...outcomes.map((row) => row.scores[method].extra)),
+          };
+        });
+        return [method, {
+          grids,
+          hits: grids.reduce((sum, grid) => sum + grid.hits, 0),
+          total: study.heldOut.length * runs.length,
+          worst: Math.max(...grids.map((grid) => grid.worst)),
+          wallMs: range(runs.map((run) => run.wallMs[method])),
+        }];
+      }),
+    );
     return {
       id,
       label,
       summary,
-      secondProbeMs: wallRange(runs.map((run) => run.secondProbeMs)),
+      secondProbeMs: range(runs.map((run) => run.secondProbeMs)),
+      ...(study.mode === 'margin' && {
+        secondaryLead: range(runs.map((run) => run.secondaryLead)),
+        passedMargin: runs.filter((run) =>
+          run.secondaryLead >= minimumProbeLead
+        ).length,
+      }),
     };
   });
 }

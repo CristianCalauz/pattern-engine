@@ -3,6 +3,7 @@ import {
   calibrateDispatch,
   calibrationEdges,
   heldOutOrder,
+  marginHeldOutEdges,
   predictedDispatch,
   sizeCalibrationEdges,
   sizeHeldOutEdges,
@@ -24,19 +25,20 @@ const split = options.includes('--split');
 const splitSweep = options.includes('--split-sweep');
 const calibration = options.includes('--dispatch-calibration');
 const sizeCalibration = options.includes('--size-calibration');
+const marginCalibration = options.includes('--margin-calibration');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
-  Number(calibration) + Number(sizeCalibration);
+  Number(calibration) + Number(sizeCalibration) + Number(marginCalibration);
 if (
   !chrome || !adapter?.trim() || !/^[1-3]$/.test(repeat) ||
   adapterSelections.length > 1 || modeCount > 1 ||
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration]',
   );
 }
 
@@ -318,7 +320,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
-  if (calibration || sizeCalibration) {
+  if (calibration || sizeCalibration || marginCalibration) {
     const probeSamples = 3;
     const heldOutSamples = 11;
     const run = async (edge, probe) => {
@@ -336,23 +338,28 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       return validatedSplitGrid(grid, settings.protocol);
     };
     const probes = [];
-    for (
-      const edge of sizeCalibration ? sizeCalibrationEdges : calibrationEdges
-    ) {
+    for (const edge of calibration ? calibrationEdges : sizeCalibrationEdges) {
       probes.push(await run(edge, true));
     }
     const choice = calibrateDispatch(probes);
+    const mode = marginCalibration
+      ? 'margin'
+      : sizeCalibration
+      ? 'size'
+      : 'alignment';
+    const heldOutEdges = marginCalibration
+      ? marginHeldOutEdges
+      : sizeCalibration
+      ? sizeHeldOutEdges
+      : undefined;
     const heldOut = [];
     for (
-      const edge of heldOutOrder(
-        Number(repeat),
-        sizeCalibration ? sizeHeldOutEdges : undefined,
-      )
+      const edge of heldOutOrder(Number(repeat), heldOutEdges)
     ) {
       const predictions = predictedDispatch(
         choice,
         edge,
-        sizeCalibration ? 'size' : 'alignment',
+        mode,
       );
       heldOut.push({ ...await run(edge, false), predictions });
     }

@@ -3,6 +3,8 @@ import {
   calibrationEdges,
   heldOutEdges,
   heldOutOrder,
+  marginHeldOutEdges,
+  minimumProbeLead,
   predictedDispatch,
   sizeCalibrationCutoff,
   sizeCalibrationEdges,
@@ -39,8 +41,13 @@ function grid(grid_edge, times) {
 }
 
 function fixture(mode = 'alignment') {
-  const sizeAware = mode === 'size';
-  const edges = sizeAware ? sizeHeldOutEdges : heldOutEdges;
+  const sizeAware = mode !== 'alignment';
+  const usesMargin = mode === 'margin';
+  const edges = usesMargin
+    ? marginHeldOutEdges
+    : sizeAware
+    ? sizeHeldOutEdges
+    : heldOutEdges;
   const repeats = [1, 2, 3].map((repeat) => {
     const probes = [
       grid(65, [2, 3, 1]),
@@ -61,6 +68,7 @@ function fixture(mode = 'alignment') {
           predictions: {
             one_probe: 'split',
             two_probe: small ? 'direct' : 'split',
+            ...(usesMargin && { margin_probe: small ? 'direct' : 'split' }),
           },
         };
       }
@@ -75,7 +83,9 @@ function fixture(mode = 'alignment') {
     return { repeat, probes, held_out };
   });
   return {
-    format: sizeAware
+    format: usesMargin
+      ? 'pattern-engine-margin-dispatch-calibration'
+      : sizeAware
       ? 'pattern-engine-size-dispatch-calibration'
       : 'pattern-engine-chamber-dispatch-calibration',
     schema_version: 1,
@@ -137,6 +147,53 @@ Deno.test('size calibration uses the nearer probe and counts its independent cos
   if (sizeHeldOutEdges.some((edge) => prior.has(edge))) {
     throw new Error(
       'The size calibration evaluation overlaps previously measured grids.',
+    );
+  }
+});
+
+Deno.test('margin calibration keeps the 65³ choice until the small probe leads by at least 5%', () => {
+  const first = grid(65, [1, 2, 3]);
+  const weak = calibrateDispatch([first, grid(33, [20, 19.8, 22])]);
+  const threshold = calibrateDispatch([first, grid(33, [20, 19, 22])]);
+  const below = predictedDispatch(weak, 38, 'margin');
+  const at = predictedDispatch(threshold, 38, 'margin');
+  if (
+    !(weak.secondaryLead < minimumProbeLead) ||
+    threshold.secondaryLead !== minimumProbeLead ||
+    below.one_probe !== 'direct' || below.two_probe !== 'tiled' ||
+    below.margin_probe !== 'direct' ||
+    at.margin_probe !== 'tiled' ||
+    predictedDispatch(threshold, sizeCalibrationCutoff, 'margin')
+        .margin_probe !== 'direct'
+  ) {
+    throw new Error(
+      'The lead threshold or size cutoff accepted the wrong dispatch.',
+    );
+  }
+});
+
+Deno.test('margin reports retain all three scores and use fresh held-out sizes', () => {
+  const [{ summary, secondaryLead, passedMargin }] =
+    summarizeDispatchCalibration(fixture('margin'));
+  if (
+    summary.one_probe.hits !== 9 || summary.margin_probe.hits !== 27 ||
+    summary.margin_probe.worst !== 0 ||
+    summary.margin_probe.wallMs.median !== summary.two_probe.wallMs.median ||
+    secondaryLead.median !== 2 / 3 || passedMargin !== 3
+  ) {
+    throw new Error('The margin report lost a score, probe cost, or lead.');
+  }
+  const prior = new Set([
+    12,
+    ...splitSweepTileEdges.flatMap(splitSweepGrids),
+    ...calibrationEdges,
+    ...heldOutEdges,
+    ...sizeCalibrationEdges,
+    ...sizeHeldOutEdges,
+  ]);
+  if (marginHeldOutEdges.some((edge) => prior.has(edge))) {
+    throw new Error(
+      'The margin evaluation overlaps previously measured grids.',
     );
   }
 });

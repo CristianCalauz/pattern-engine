@@ -312,7 +312,34 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             </table>
             <p class="study-chart-note">Each probe uses three timed GPU samples per path. The measured winner uses eleven. Calibration time includes pipeline preparation, preparing the starting field, and validation.</p>
           </div>
-          <a class="study-link" href="./size-calibration-data.json" download>Download the size calibration reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions">
+            <a class="study-link" href="#margin-calibration">Test a minimum timing lead <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./size-calibration-data.json" download>Download the size calibration reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-native-boundary" id="margin-calibration" aria-labelledby="margin-calibration-title">
+          <h4 id="margin-calibration-title">Switching only when the probe shows a clear lead</h4>
+          <p>Below 49³, the margin rule switches to the 33³ winner when its GPU median is at least 5% shorter than the 65³ choice timed on that same probe. All three rules made their choices before measuring nine fresh grids.</p>
+          <p id="margin-calibration-status" class="study-chart-note" role="status">Loading margin calibration results…</p>
+          <div id="margin-calibration-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="margin-calibration-adapter">WebGPU adapter <select id="margin-calibration-adapter"></select></label>
+              <label for="margin-calibration-method">Calibration <select id="margin-calibration-method"><option value="one_probe">65³ only</option><option value="two_probe">65³ and 33³</option><option value="margin_probe" selected>33³ with a 5% lead</option></select></label>
+            </div>
+            <p id="margin-calibration-comparison" class="study-chart-note" aria-live="polite"></p>
+            <dl class="study-startup-totals" aria-live="polite">
+              <div class="study-separate"><dt>Fastest choices</dt><dd id="margin-calibration-hits"></dd></div>
+              <div class="study-fused"><dt>Median calibration time</dt><dd id="margin-calibration-wall"></dd></div>
+            </dl>
+            <p id="margin-calibration-worst" class="study-chart-note"></p>
+            <table class="study-table">
+              <caption class="sr-only">Predicted and measured fastest paths across three Chrome sessions</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Predicted</th><th scope="col">Measured</th></tr></thead>
+              <tbody id="margin-calibration-rows"></tbody>
+            </table>
+            <p class="study-chart-note">The two-probe rules share the same calibration cost. Each probe uses three timed GPU samples per path. The measured winner uses eleven.</p>
+          </div>
+          <a class="study-link" href="./margin-calibration-data.json" download>Download the margin calibration reports <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

@@ -2035,3 +2035,20 @@ The 33³ Radeon probe consistently chose direct, which won at 28³ through 40³ 
 All 66 probe and held-out grid runs passed coverage, field, and inventory validation. Their split outputs matched full tiling byte for byte.
 
 Chrome matched both calibration studies to their raw reports and checked the keyboard links, downloads, and 320-pixel layouts with WebGPU disabled. The original alignment calibration runner and all 95 Deno tests passed.
+
+### Testing a minimum timing lead for dispatch selection
+
+The margin rule uses the 65³ winner by default. Below a grid edge of 49, it switches only if the 33³ winner’s GPU median is at least 5% shorter than the 65³ choice’s median on that same 33³ probe. Both medians come from three timed samples after warm-up. The threshold and test sizes were set before this sweep. [Margin calibration study](../crystal-web/paired-profile-study.html#margin-calibration) · [Raw reports](../crystal-web/margin-calibration-data.json)
+
+Each of three fresh Chrome sessions per GPU compares the 65³-only rule, the size rule, and the margin rule on 27³, 30³, 35³, 38³, 41³, 45³, 51³, 61³, and 94³. These sizes are outside the earlier calibration and split sweeps. The runner rotates their order and makes its choices before the eleven-sample held-out measurements. Both rules that use 33³ share the same two-probe wall cost.
+
+| Adapter | 65³ only | Size rule | 5% margin rule | Median added wall time |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 24/27 | 16/27 | 24/27 | 618 ms |
+| Integrated Radeon | 12/27 | 24/27 | 24/27 | 691 ms |
+
+The 33³ GeForce winner led the 65³ choice by 0 to 1.37% in the probes. The margin rule kept direct on the small grids in all three sessions. It reduced the worst extra GPU time from 30.00% with the size rule to 9.45%. Full tiling won all three 35³ cases.
+
+The 33³ Radeon winner led by 7.04% to 13.78% in the probes. The margin rule switched to direct at small sizes in all three sessions. Its worst extra GPU time was 4.82%, compared with 18.52% for the 65³-only rule. The two-probe median wall time was 4.13 s on GeForce and 4.88 s on Radeon. All 66 probe and held-out grid runs passed validation, and their split outputs matched full tiling byte for byte.
+
+Chrome matched all three calibration studies to their raw reports. The keyboard links, downloads, and 320-pixel layouts passed with WebGPU disabled. The original size calibration runner and all 97 Deno tests passed.
