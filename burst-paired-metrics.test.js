@@ -510,7 +510,8 @@ Deno.test('timestamp overhead keeps pairing direction and compares the same comp
   if (
     pair.shared !== 2 || pair.completion.median !== 1 ||
     pair.completion.min !== -1 || pair.completion.max !== 3 ||
-    pair.throughput !== -0.5 || pair.completed !== 1
+    pair.throughput !== -0.5 || pair.completed !== 1 ||
+    pair.sameWork !== 0 || pair.matchedCompletion !== null
   ) {
     throw new Error(
       'Timestamp overhead must compare timestamped minus trace-only.',
@@ -553,6 +554,52 @@ Deno.test('timestamp overhead keeps pairing direction and compares the same comp
     }
     throw new Error(
       'A pair with changed settings or duplicate timing modes was accepted.',
+    );
+  }
+});
+
+Deno.test('the matched work comparison requires the same steps and chart sampling in both frames', () => {
+  const report = (duration, workloads, timed) => {
+    const slice_inputs = workloads.map((_, index) => {
+      const at = 130 + index * 12;
+      return request(at, at, at + 1, at + 1 + duration[index]);
+    });
+    return {
+      ...capture(4, 125, 10, slice_inputs.length, 60).report,
+      slice_inputs,
+      frame_trace: {
+        ...(timed && { gpu_timestamps: true }),
+        frames: slice_inputs.map((
+          { frame_submitted_ms, frame_ready_ms },
+          index,
+        ) => ({
+          submitted_ms: frame_submitted_ms,
+          ready_ms: frame_ready_ms,
+          steps: workloads[index][0],
+          sampled_chart: workloads[index][1],
+        })),
+      },
+    };
+  };
+  const untimed = report([3, 3, 3, 3, 3], [[0, false], [4, false], [4, true], [
+    4,
+    false,
+  ], [0, false]], false);
+  const timed = report([4, 5, 6, 9, 9], [[0, false], [4, false], [4, true], [
+    4,
+    true,
+  ], [4, false]], true);
+  const [pair] = pairedTimestampRuns([
+    { repeat: 1, report: untimed },
+    { repeat: 1, report: timed },
+  ]);
+  if (
+    pair.shared !== 5 || pair.completion.median !== 3 || pair.sameWork !== 3 ||
+    pair.matchedCompletion.median !== 2 || pair.matchedCompletion.max !== 3 ||
+    pair.work.redraw !== 1 || pair.work.growth !== 1 || pair.work.chart !== 1
+  ) {
+    throw new Error(
+      'Matching only one of the two frame work fields changed the timing sample.',
     );
   }
 });

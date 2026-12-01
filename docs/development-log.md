@@ -1688,3 +1688,20 @@ Each pair compares the browser submission-to-completion interval at scheduled re
 Every pair contributed a browser timing median from shared completions. All four GeForce pairs at 125 ms took longer from submission to completion with timestamps on. Radeon at 125 ms grew faster and completed one to three fewer requests in every timestamped repeat. At 500 ms its throughput changes ranged from −22.67 to +10.00 steps/s across the four repeats.
 
 Chrome independently calculated all 32 plotted values and verified the archive download, adapter selection by keyboard, and 320 px layout without WebGPU. The earlier cadence panel and single-run timestamp replay also passed. All 81 Deno tests passed.
+
+### Matching submitted work in the timestamp overhead study
+
+The four-step control uses the same saved 128³ Halite setup, chart cadences, and 72-input burst sequence as the adaptive overhead experiment. Both runs use a fixed four-step growth batch. Each adapter and cadence has four fresh pairs that alternate which mode runs first. Chrome ran the blocks in Radeon 125 ms, GeForce 500 ms, Radeon 500 ms, and GeForce 125 ms order. The runner uses `--compare-timestamp-overhead --repeats=4` with the saved four-step setting. [Four-step study](../crystal-web/paired-profile-study.html#burst-paired-fixed-experiment) · [Raw archive](../crystal-web/burst-timestamp-fixed-work-data.json)
+
+The first timing comparison uses all requests completed in both runs. The matching-work comparison also requires an exact traced frame in each run with the same recorded growth step count and chart sample flag. It includes redraws with zero steps, growth without a chart sample, and frames with a chart sample. Each pair contributes a median of its timestamped-minus-trace-only changes. Throughput uses each full six-second run.
+
+| Adapter | Chart interval | Matching / shared frames | All shared completion change | Matching-work completion change, median (range) | Throughput change, median (range) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Radeon | 125 ms | 79 / 130 | +0.32 ms | +0.33 ms (−0.30 to +0.90) | −0.33 steps/s (−1.33 to +2.67) |
+| Radeon | 500 ms | 106 / 155 | −0.35 ms | −0.15 ms (−0.45 to +0.40) | +0.33 steps/s (−2.00 to +1.33) |
+| GeForce RTX 5070 Ti | 125 ms | 231 / 276 | −0.05 ms | −0.10 ms (−0.25 to +0.30) | 0.00 steps/s (−0.67 to +2.00) |
+| GeForce RTX 5070 Ti | 500 ms | 225 / 284 | −0.10 ms | −0.07 ms (−0.15 to 0.00) | −0.67 steps/s (−0.67 to +2.00) |
+
+The matching-work sample contains 624 redraws, 15 growth frames without chart sampling, and two chart frames. All 225 GeForce matches at 500 ms were redraws, and 230 of 231 were redraws at 125 ms. The medians mainly describe the redraw path. The case study includes the frame counts so each result can be read alongside its sample.
+
+Chrome independently checked all 48 plotted values and the frame-type counts against the raw traces, including keyboard selection at 320 px and the archive download without WebGPU. The earlier adaptive overhead study also passed. All 82 Deno tests passed.

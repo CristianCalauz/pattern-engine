@@ -814,6 +814,36 @@
         </div>
         <a class="study-link study-readback-download" href="./burst-timestamp-overhead-data.json" download>Download all 32 overhead comparison traces <span aria-hidden="true">↓</span></a>
       </details>
+      <details class="study-chart study-experiment" id="burst-paired-fixed-experiment">
+        <summary>Timestamp overhead with four-step growth</summary>
+        <p>Each dot shows one pair’s change from trace-only to timestamped recording with four steps per growth batch. Both timing plots use the same scale. Matching work requires the same growth step count and chart sampling on both frames.</p>
+        <p id="burst-paired-fixed-status" role="status" hidden></p>
+        <div id="burst-paired-fixed-results" hidden>
+          <div class="study-chart-controls study-burst-picker">
+            <label for="burst-paired-fixed-adapter">Graphics adapter <select id="burst-paired-fixed-adapter"></select></label>
+          </div>
+          <div class="study-paired-charts">
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>All shared completions (ms)</h3></figcaption>
+              <div id="burst-paired-fixed-completion"></div>
+            </figure>
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Completion with matching work (ms)</h3></figcaption>
+              <div id="burst-paired-fixed-matched"></div>
+            </figure>
+            <figure class="study-chart study-pair-plot">
+              <figcaption><h3>Growth throughput (steps/s)</h3></figcaption>
+              <div id="burst-paired-fixed-throughput"></div>
+            </figure>
+          </div>
+          <table class="study-table study-breakdown-table study-tail-overlap" id="burst-paired-fixed-coverage">
+            <caption class="sr-only">Matching frames by chart interval</caption>
+            <thead><tr></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <a class="study-link study-readback-download" href="./burst-timestamp-fixed-work-data.json" download>Download all 32 four-step traces <span aria-hidden="true">↓</span></a>
+      </details>
     </section>
 
     <section class="study-section study-tiles" aria-labelledby="tiles-title">

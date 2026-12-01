@@ -120,6 +120,8 @@ The timestamped Radeon and GeForce study compares GPU and browser completion int
 
 The instrumentation study compares timestamped and trace-only runs with the combined gate held fixed. It reports matched browser completion changes, growth throughput, and all 32 traces at both cadences. [Instrumentation overhead](development-log.md#measuring-the-cost-of-gpu-timestamps)
 
-**Control for changes in submitted work.** Repeat the instrumentation comparison with a fixed growth batch and inspect frames with identical step counts and chart sampling.
+The four-step study repeats the timestamp overhead comparison at both cadences. It shows browser timings for all jointly completed requests and for matching frames with the same step count and chart sampling. [Four-step study](development-log.md#matching-submitted-work-in-the-timestamp-overhead-study)
+
+**Collect matched growth and chart frames.** Schedule requests on frames with known growth and chart work so the overhead study has enough observations for those frame types.
 
 Deployment is deferred during local development.

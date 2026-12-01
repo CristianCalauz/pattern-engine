@@ -216,19 +216,31 @@ function summarizeTimestampOverhead(untimed, timed) {
     );
   }
   const changes = [];
+  const matched = [];
+  const work = { redraw: 0, growth: 0, chart: 0 };
   for (const [index, before] of untimed.slice_inputs.entries()) {
     const after = timed.slice_inputs[index];
     if (before.frame_ready_ms === null || after.frame_ready_ms === null) {
       continue;
     }
-    changes.push(
-      (after.frame_ready_ms - after.frame_submitted_ms) -
-        (before.frame_ready_ms - before.frame_submitted_ms),
-    );
+    const change = (after.frame_ready_ms - after.frame_submitted_ms) -
+      (before.frame_ready_ms - before.frame_submitted_ms);
+    changes.push(change);
+    const a = playbackSliceFrame(untimed, before)?.frame;
+    const b = playbackSliceFrame(timed, after)?.frame;
+    if (
+      !a || !b || a.steps !== b.steps || a.sampled_chart !== b.sampled_chart
+    ) continue;
+    matched.push(change);
+    const kind = a.sampled_chart ? 'chart' : a.steps ? 'growth' : 'redraw';
+    work[kind]++;
   }
   return {
     shared: changes.length,
     completion: changes.length ? summarizeBurstDeltas(changes) : null,
+    sameWork: matched.length,
+    matchedCompletion: matched.length ? summarizeBurstDeltas(matched) : null,
+    work,
     throughput: timed.rates.growth_steps_per_second -
       untimed.rates.growth_steps_per_second,
     completed: timed.slice_response.completed -

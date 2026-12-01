@@ -105,6 +105,8 @@ The Radeon and GeForce cadence study compares those two intervals at 125 and 500
 
 Use `--compare-timestamp-overhead` to alternate trace-only and timestamped captures with the saved growth batch. The local case study compares browser completion and growth throughput across both modes. [Instrumentation overhead](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-overhead-experiment) · [Development log](docs/development-log.md#measuring-the-cost-of-gpu-timestamps)
 
+The four-step study repeats that experiment with a fixed growth batch. It compares all shared completions with the subset whose matching frames have the same step count and chart sampling. [Four-step study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-fixed-experiment) · [Development log](docs/development-log.md#matching-submitted-work-in-the-timestamp-overhead-study)
+
 Choose **Bursts · ordinary frames** to arm the gate on slow growth frames between chart updates. The cap applies to either kind of growth during a burst. Use `--compare-gate-evidence --trace-frames` to compare it with **Bursts · slow frames**. [Ordinary-frame evidence comparison](http://127.0.0.1:8080/paired-profile-study.html#burst-ordinary-evidence-experiment)
 
 The Radeon repeat study plots the paired changes in p95, completed requests, and throughput at 125 and 500 ms. Select a pair to inspect both measurements and download either trace for replay. [Paired Radeon repeat study](http://127.0.0.1:8080/paired-profile-study.html#burst-paired-experiment)

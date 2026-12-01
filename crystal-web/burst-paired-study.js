@@ -351,7 +351,38 @@ function showTimestampComparison(blocks) {
   });
 }
 
-function showTimestampOverhead(blocks) {
+function renderFixedWorkCoverage(groups) {
+  const countWork = (kind) =>
+    groups.map(({ pairs }) =>
+      pairs.reduce((sum, pair) => sum + pair.work[kind], 0)
+    );
+  renderTailTable(el('fixed-coverage'), groups, [
+    [
+      'Pairs with matching work',
+      groups.map(({ pairs }) =>
+        countOf(
+          pairs.filter(({ sameWork }) => sameWork > 0).length,
+          pairs.length,
+        )
+      ),
+    ],
+    [
+      'Matching frames / shared completions',
+      groups.map(({ pairs }) =>
+        countOf(
+          pairs.reduce((sum, pair) => sum + pair.sameWork, 0),
+          pairs.reduce((sum, pair) => sum + pair.shared, 0),
+        )
+      ),
+    ],
+    ['Redraws', countWork('redraw')],
+    ['Growth without chart', countWork('growth')],
+    ['Chart sampled', countWork('chart')],
+  ]);
+}
+
+function showTimestampOverhead(blocks, fixed = false) {
+  const prefix = fixed ? 'fixed-' : 'overhead-';
   const groups = blocks.map(({ adapter, interval, captures }) => ({
     adapter,
     interval,
@@ -359,27 +390,49 @@ function showTimestampOverhead(blocks) {
   }));
   const plots = [
     {
-      id: 'overhead-completion',
+      id: prefix + 'completion',
       unit: 'ms',
       readDelta: (pair) => pair.completion?.median,
     },
     {
-      id: 'overhead-throughput',
+      id: prefix + 'throughput',
       unit: 'steps/s',
       readDelta: (pair) => pair.throughput,
     },
-  ].map((plot) => ({
-    ...plot,
-    format: formatPhaseDelta,
-    limit: Math.ceil(Math.max(
-      1,
-      ...groups.flatMap(({ pairs }) =>
-        pairs.map(plot.readDelta).filter(Number.isFinite).map(Math.abs)
-      ),
-    )),
-  }));
-  selectStudyAdapter(el('overhead-adapter'), groups, (selected) => {
-    for (const plot of plots) drawPlot(plot, selected, plot.limit);
+  ];
+  if (fixed) {
+    plots.splice(1, 0, {
+      id: 'fixed-matched',
+      unit: 'ms',
+      readDelta: (pair) => pair.matchedCompletion?.median,
+    });
+  }
+  const limits = new Map();
+  for (const unit of new Set(plots.map((plot) => plot.unit))) {
+    const sameUnit = plots.filter((plot) => plot.unit === unit);
+    const values = groups.flatMap(({ pairs }) =>
+      pairs.flatMap((pair) => sameUnit.map((plot) => plot.readDelta(pair)))
+    ).filter(Number.isFinite);
+    limits.set(
+      unit,
+      Math.ceil(Math.max(
+        1,
+        ...values.map(Math.abs),
+      )),
+    );
+  }
+  selectStudyAdapter(el(prefix + 'adapter'), groups, (selected) => {
+    for (const plot of plots) {
+      drawPlot(
+        { ...plot, format: formatPhaseDelta },
+        selected,
+        limits.get(plot.unit),
+      );
+    }
+    if (fixed) {
+      renderFixedWorkCoverage(selected);
+      return;
+    }
     renderTailTable(el('overhead-coverage'), selected, [
       [
         'Pairs with shared completions',
@@ -451,4 +504,10 @@ mountArchive(
   './burst-timestamp-overhead-data.json',
   'timestamp overhead captures',
   showTimestampOverhead,
+);
+mountArchive(
+  'fixed-',
+  './burst-timestamp-fixed-work-data.json',
+  'fixed growth batch captures',
+  (blocks) => showTimestampOverhead(blocks, true),
 );
