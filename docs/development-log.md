@@ -1999,3 +1999,22 @@ All 90 grid runs passed coverage, field, and inventory validation. Every split o
 Changes are relative to full tiling. Splitting at 49³ reduces the modeled workgroup count from 676 to 488 and increases median GPU time on both GPUs. At 88³ it launches the same number of groups as full tiling and requests more voxels. GeForce’s split pass runs faster on that grid in every repeat. The sweep shows that the load model alone cannot predict the faster dispatch on either adapter.
 
 Chrome checked the displayed changes, workgroup counts, and consistent winners against the raw archive for all adapter and boundary selections. The keyboard link, download, and 320-pixel layout passed with WebGPU disabled. The original five-grid split runner and all 92 Deno tests passed.
+
+### Testing dispatch calibration on unseen grids
+
+The Chrome runner measures 65³ and then 64³ with three samples per GPU path after warm-up. The one-probe rule chooses the path with the fastest median at 65³ and uses it for every grid. The two-probe rule uses the 64³ choice for aligned grids. At aligned sizes the split kernel uses the fully tiled dispatch, so ranking counts that implementation once. [Dispatch calibration study](../crystal-web/paired-profile-study.html#dispatch-calibration) · [Raw reports](../crystal-web/dispatch-calibration-data.json)
+
+Each of three fresh Chrome sessions per adapter fixes its predictions before measuring nine grids outside the earlier sweep. The runner rotates the held-out order. All paths use the same step-96 chamber recipe, and each held-out case uses eleven 24-step samples per path after warm-up. A prediction matches whenever its GPU median equals the fastest measured median on that grid in the same session. Extra GPU time is the predicted median divided by that fastest median, minus one.
+
+Host calibration time covers the requested probes, including pipeline preparation, field preparation, and validation. The first probe begins after lab creation and includes compiling the optional pipelines. The two-probe cost sums the durations of the 65³ and 64³ requests.
+
+Both rules chose the same path on all 54 held-out runs. Every GeForce probe chose direct, and every Radeon probe chose full tiling. The second probe added about three seconds on GeForce and three and a half seconds on Radeon. Optional pipeline preparation accounted for roughly 0.20 to 0.28 seconds of the first probe across the six sessions.
+
+| Adapter | Fastest picks, both rules | One-probe median wall time | Two-probe median wall time | Worst extra GPU time |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 26/27 | 3.53 s | 6.53 s | 1.97% |
+| Integrated Radeon | 19/27 | 4.15 s | 7.63 s | 25.84% |
+
+The GeForce miss was one 33³ run. Radeon’s misses concentrated at 32³, 33³, and 36³. Direct won every Radeon repeat at 33³ and 36³. Tiling won on every other held-out Radeon size above 36³. The worst Radeon miss was at 33³. All 66 probe and held-out grid runs passed coverage, field, and inventory validation, and their split fields matched full tiling byte for byte.
+
+Chrome verified the case study’s predictions, measured winners, costs, and accuracy against the raw reports for both adapters and both rules. The keyboard link, download, and 320-pixel layout passed with WebGPU disabled. The original eleven-sample split runner, all 18 Rust tests, and all 94 Deno tests passed.

@@ -1,5 +1,6 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
+import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
@@ -360,6 +361,39 @@ async function showSplitSweep() {
   update();
   el('split-sweep-status').hidden = true;
   el('split-sweep-results').hidden = false;
+}
+
+async function showDispatchCalibration() {
+  const datasets = summarizeDispatchCalibration(await loadReports('dispatch-calibration-data.json'));
+  const adapter = el('dispatch-calibration-adapter');
+  const method = el('dispatch-calibration-method');
+  const rows = el('dispatch-calibration-rows');
+  const names = { direct: 'Direct', tiled: 'Tiled', split: 'Split' };
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
+  const describe = (paths) => {
+    const distinct = [...new Set(paths)];
+    return distinct.length === 1 ? names[distinct[0]] : distinct.map(path =>
+      `${names[path]} ×${paths.filter(selected => selected === path).length}`).join(' · ');
+  };
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const update = () => {
+    const { hits, total, wallMs, worst, grids } = datasets[adapter.selectedIndex].summary[method.value];
+    el('dispatch-calibration-hits').textContent = `${hits} / ${total}`;
+    el('dispatch-calibration-wall').textContent = startupTime(wallMs.median);
+    el('dispatch-calibration-worst').textContent =
+      `Probe range ${startupTime(wallMs.min)} to ${startupTime(wallMs.max)} · Worst extra GPU time ${percent.format(worst)}`;
+    rows.replaceChildren();
+    for (const { edge, predictions, winners } of grids) {
+      const title = element('th', `${edge}³`);
+      title.scope = 'row';
+      rows.insertRow().append(title, element('td', describe(predictions)), element('td', describe(winners)));
+    }
+  };
+  adapter.addEventListener('change', update);
+  method.addEventListener('change', update);
+  update();
+  el('dispatch-calibration-status').hidden = true;
+  el('dispatch-calibration-results').hidden = false;
 }
 
 async function showRadeonCompilerStudy() {
@@ -994,6 +1028,9 @@ showBrowserSplit().catch(() => {
 });
 showSplitSweep().catch(() => {
   el('split-sweep-status').textContent = 'Could not load the split sweep.';
+});
+showDispatchCalibration().catch(() => {
+  el('dispatch-calibration-status').textContent = 'Could not load the dispatch calibration.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

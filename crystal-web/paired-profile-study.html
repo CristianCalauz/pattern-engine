@@ -259,7 +259,33 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             </table>
             <p class="study-chart-note">The load model counts voxel requests before caching. GPU changes compare the 24-step pass medians within each Chrome session, then show the median and range of those three changes. The aligned rows show timing variation when both paths use the same dispatch.</p>
           </div>
-          <a class="study-link" href="./browser-split-sweep-data.json" download>Download all sweep reports <span aria-hidden="true">↓</span></a>
+          <div class="study-actions">
+            <a class="study-link" href="#dispatch-calibration">Test dispatch selection on new grids <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="./browser-split-sweep-data.json" download>Download all sweep reports <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-native-boundary" id="dispatch-calibration" aria-labelledby="dispatch-calibration-title">
+          <h4 id="dispatch-calibration-title">Predicting the fastest dispatch</h4>
+          <p>Each probe used three timed samples per path. Each session made its choices before measuring nine new grid sizes. The second probe lets aligned grids use a separate choice.</p>
+          <p id="dispatch-calibration-status" class="study-chart-note" role="status">Loading calibration results…</p>
+          <div id="dispatch-calibration-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="dispatch-calibration-adapter">WebGPU adapter <select id="dispatch-calibration-adapter"></select></label>
+              <label for="dispatch-calibration-method">Calibration <select id="dispatch-calibration-method"><option value="one_probe">65³ only</option><option value="two_probe">65³ and 64³</option></select></label>
+            </div>
+            <dl class="study-startup-totals" aria-live="polite">
+              <div class="study-separate"><dt>Fastest choices</dt><dd id="dispatch-calibration-hits"></dd></div>
+              <div class="study-fused"><dt>Median calibration time</dt><dd id="dispatch-calibration-wall"></dd></div>
+            </dl>
+            <p id="dispatch-calibration-worst" class="study-chart-note"></p>
+            <table class="study-table">
+              <caption class="sr-only">Predicted and measured fastest paths across three Chrome sessions</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Predicted</th><th scope="col">Measured</th></tr></thead>
+              <tbody id="dispatch-calibration-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Calibration time includes pipeline preparation, preparing the starting field, and validation. The measured winner uses eleven GPU pass samples. On aligned grids, split dispatch uses the same kernel as full tiling.</p>
+          </div>
+          <a class="study-link" href="./dispatch-calibration-data.json" download>Download calibration and held-out reports <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

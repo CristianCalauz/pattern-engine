@@ -168,6 +168,8 @@ The live three-mineral benchmark compares direct, fully tiled, and split growth 
 
 The split dispatch sweep compares 15 grids and three Chrome sessions per GPU. GeForce direct reads lead every repeat, and Radeon tiling leads every repeat at ten of twelve partial grids. An interactive table pairs measured changes with the modeled load and workgroup counts. [Split sweep](development-log.md#measuring-where-split-dispatch-pays-off)
 
-**Test dispatch selection on unseen grids.** Check how well a short per-device calibration predicts the fastest path on sizes outside the sweep.
+The three-sample 65³ calibration found the fastest GPU path in 26 of 27 held-out runs on GeForce and 19 of 27 on Radeon. Adding a 64³ probe made the same choices and increased host calibration time. The case study shows the misses and measured cost. [Dispatch calibration](development-log.md#testing-dispatch-calibration-on-unseen-grids)
+
+**Test a size-aware calibration.** Compare a small-grid probe with the 65³ probe and check whether it captures the Radeon change at small sizes. Measure the cost of the extra probe.
 
 Deployment is deferred during local development.

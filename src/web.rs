@@ -1289,6 +1289,23 @@ impl Lab {
         &mut self,
         size: u32,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        self.measure_chamber_split(size, benchmark::TUNING_SAMPLES)
+            .await
+    }
+
+    pub async fn calibrate_chamber_dispatch(
+        &mut self,
+        size: u32,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        self.measure_chamber_split(size, benchmark::CALIBRATION_SAMPLES)
+            .await
+    }
+
+    async fn measure_chamber_split(
+        &mut self,
+        size: u32,
+        sample_count: usize,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
         self.gpu.finish().await.map_err(js)?;
         let ([direct, tiled], tiled_preparation) = self
@@ -1306,9 +1323,14 @@ impl Lab {
             .chamber_boundary
             .as_ref()
             .expect("validated boundary pipeline");
-        let report = benchmark::measure_boundary_field(&self.gpu, [direct, tiled, boundary], model)
-            .await
-            .map_err(js)?;
+        let report = benchmark::measure_boundary_field(
+            &self.gpu,
+            [direct, tiled, boundary],
+            model,
+            sample_count,
+        )
+        .await
+        .map_err(js)?;
         let tiled_preparation = tiled_preparation.expect("pipeline timing requested");
         Ok(WasmChamberSplitBenchmark {
             boundary_groups: report.boundary_groups,
@@ -1319,6 +1341,7 @@ impl Lab {
             tiled_pipeline_reused: tiled_preparation.reused,
             boundary_preparation_ms: boundary_ms,
             boundary_pipeline_reused: boundary_reused,
+            sample_count,
             interior_groups: report.interior_groups,
             boundary_workgroup: report.boundary_workgroup,
             measurements: benchmark_measurements(report.comparisons),
@@ -1629,6 +1652,7 @@ pub struct WasmChamberSplitBenchmark {
     pub tiled_pipeline_reused: bool,
     pub boundary_preparation_ms: f64,
     pub boundary_pipeline_reused: bool,
+    sample_count: usize,
     interior_groups: [u32; 3],
     boundary_workgroup: String,
     measurements: js_sys::Array,
@@ -1645,7 +1669,7 @@ impl WasmChamberSplitBenchmark {
     }
 
     pub fn sample_count(&self) -> usize {
-        benchmark::TUNING_SAMPLES
+        self.sample_count
     }
 
     pub fn measurements(&self) -> js_sys::Array {

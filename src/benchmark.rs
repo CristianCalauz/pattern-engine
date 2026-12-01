@@ -232,6 +232,8 @@ async fn run_case<C: bytemuck::Pod + Default>(
 }
 
 pub const TUNING_SAMPLES: usize = 11;
+#[cfg(target_arch = "wasm32")]
+pub(crate) const CALIBRATION_SAMPLES: usize = 3;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub const PADDING_GRID: u32 = 64;
@@ -354,7 +356,13 @@ async fn measure_boundary_fields(
     let mut reports = Vec::with_capacity(grids.len());
     for &size in grids {
         reports.push(
-            measure_boundary_field(gpu, kernels, ChamberModel::new(size, DEFAULT_TURN)?).await?,
+            measure_boundary_field(
+                gpu,
+                kernels,
+                ChamberModel::new(size, DEFAULT_TURN)?,
+                TUNING_SAMPLES,
+            )
+            .await?,
         );
     }
     Ok(reports)
@@ -364,6 +372,7 @@ pub(crate) async fn measure_boundary_field(
     gpu: &Gpu,
     [direct, tiled, boundary]: [&ComputeKernel; 3],
     model: ChamberModel,
+    sample_count: usize,
 ) -> Result<BoundaryBenchmark, String> {
     let size = model.size();
     let mut initial = model.seed(chamber::DEFAULT_LEVELS)?;
@@ -447,7 +456,7 @@ pub(crate) async fn measure_boundary_field(
         field,
         |_| &initial,
         &dispatches,
-        TUNING_SAMPLES,
+        sample_count,
         validate,
     )
     .await?

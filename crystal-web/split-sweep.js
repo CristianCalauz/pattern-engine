@@ -10,7 +10,7 @@ import {
 const paths = ['direct', 'tiled', 'split'];
 const nonnegative = (value) => Number.isFinite(value) && value >= 0;
 
-function gpuTimes(grid, plan, limits) {
+export function splitGpuMedians(grid, plan, limits) {
   if (
     !grid?.coverage_validated ||
     grid.interior_groups?.join() !== plan.interiorGroups.join() ||
@@ -44,7 +44,11 @@ function compareGrid(edge, repeats, limits) {
   const split = splitGrowthDispatch(edge);
   const { tiled } = growthDispatch(edge);
   const times = repeats.map(({ grids }) =>
-    gpuTimes(grids.find((grid) => grid.grid_edge === edge), split, limits)
+    splitGpuMedians(
+      grids.find((grid) => grid.grid_edge === edge),
+      split,
+      limits,
+    )
   );
   const [min, median, max] = times.map(([, tiledMs, splitMs]) =>
     splitMs / tiledMs - 1
