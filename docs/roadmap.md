@@ -132,6 +132,6 @@ The shared chamber study connects the three-mineral render to the voxel stencil,
 
 The three-mineral gallery pairs surface and central fluorite cutaway captures at steps 0, 24, 64, and 120. Readers can switch between steps without WebGPU, see each mineral’s solid gain, and download the capture recipe and inventories. [Growth progression](development-log.md#capturing-shared-growth-at-fixed-steps)
 
-**Verify the local portfolio walkthrough.** Start from a fresh browser build and check the live chamber, captured progression, and Halite replay using the README.
+The local portfolio walkthrough passed from a clean source export. Both GPUs ran the live chamber and both Halite batch settings, and the 320 px preview showed the gallery and archived replay. The documented recorder reproduced the archived gallery on the fresh build. [Local walkthrough verification](development-log.md#verifying-the-local-portfolio-walkthrough)
 
 Deployment is deferred during local development.

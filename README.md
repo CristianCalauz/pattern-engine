@@ -6,11 +6,16 @@ See the [roadmap](docs/roadmap.md) for planned work and the [development log](do
 
 ## Run the 3D lab locally
 
-The browser build needs Rust with `wasm32-unknown-unknown`, `wasm-bindgen` CLI 0.2.127, and a WebGPU-capable browser. With these tools available, build the static site from the repository directory.
+The live lab needs a WebGPU-capable browser. Set up Rust’s WebAssembly target and the matching `wasm-bindgen` CLI once.
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo install --locked wasm-bindgen-cli --version 0.2.127
+```
+
+Build the browser package from the repository directory.
+
+```sh
 cargo build --locked --release --lib --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir crystal-web/pkg --out-name pattern_engine --no-typescript target/wasm32-unknown-unknown/release/pattern_engine.wasm
 ```
@@ -24,6 +29,14 @@ deno run --allow-net=127.0.0.1:8080 --allow-read=crystal-web,dist serve.js
 `crystal-web/` contains the static site. The `pkg/` directory contains generated JavaScript and WebAssembly. Serve it over HTTPS or localhost with `application/wasm` for the Wasm file.
 
 In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 128³, or 160³ field with the current seed layout, dissolved level, and rotation. The viewport shows the active grid.
+
+### Try the portfolio walkthrough
+
+1. Open the three-mineral chamber and select **Play** to advance halite, calcite, and fluorite together. Pause growth, select **Cutaway**, and choose **Fluorite** under **Dissolved field**. **Compare minerals** under **Growth trials** runs the shared field and its three isolated controls. [Live chamber](http://127.0.0.1:8080/?experiment=chamber#lab)
+2. Follow **See the shared chamber measurements** below the viewport. In **From seeds to shared growth**, step through **Seeds**, **Step 24**, **Step 64**, and **Step 120** to compare the surface and cutaway from the same camera. [Growth gallery](http://127.0.0.1:8080/paired-profile-study.html#chamber-progression)
+3. Select **Scheduling** in the case study, then **Replay this comparison in the lab**. Select **Run both settings** and keep the chamber in view for the two six-second runs. Select a p95 result to open that slice request in the timeline, or download either capture as JSON. [Guided Halite replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay)
+
+The recorded gallery and archived Halite replay can also be inspected in preview mode without WebGPU.
 
 ## Paired-profile performance case study
 
