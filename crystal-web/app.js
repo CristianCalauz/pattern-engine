@@ -211,6 +211,7 @@ const playbackCaptures = [];
 let savedPlaybackCapture;
 let latestBurstComparison;
 let playbackTimeline;
+let recordedPlaybackChoices = [];
 let playbackTimelineChoices = [];
 let matchedRenderSizes;
 let captureFileReadId = 0;
@@ -470,13 +471,31 @@ function showPlaybackCaptures() {
   el('apply-playback-help').hidden = !savedPlaybackCapture;
   el('playback-size-option').hidden = !savedPlaybackCapture;
   updateSavedPlaybackControls();
+  recordedPlaybackChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report, inspectPlaybackP95);
+  updatePlaybackTimelineChoices();
+}
+
+function updatePlaybackTimelineChoices() {
   const selected = playbackTimeline && playbackTimelineChoices[playbackTimelineChoice.selectedIndex]?.report;
-  playbackTimelineChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report, inspectPlaybackP95);
+  const { combinedFirst, ordinaryFirst } = latestBurstComparison ?? {};
+  playbackTimelineChoices = [...recordedPlaybackChoices];
+  if (combinedFirst) {
+    playbackTimelineChoices.push(
+      { report: combinedFirst.combined, label: 'Run 1 · Combined' },
+      { report: combinedFirst.ordinary, label: 'Run 2 · Ordinary' },
+    );
+  }
+  if (ordinaryFirst) {
+    playbackTimelineChoices.push(
+      { report: ordinaryFirst.ordinary, label: 'Run 3 · Ordinary' },
+      { report: ordinaryFirst.combined, label: 'Run 4 · Combined' },
+    );
+  }
   playbackTimelinePanel.hidden = playbackTimelineChoices.length === 0;
   el('playback-timeline-controls').hidden = playbackTimelineChoices.length < 2;
   playbackTimelineChoice.replaceChildren(...playbackTimelineChoices.map(({ label }, index) => new Option(label, index)));
   const retained = playbackTimelineChoices.findIndex(({ report }) => report === selected);
-  playbackTimelineChoice.selectedIndex = retained >= 0 ? retained : playbackTimelineChoices.length - 1;
+  playbackTimelineChoice.selectedIndex = retained >= 0 ? retained : Math.max(0, recordedPlaybackChoices.length - 1);
   showPlaybackTimeline();
 }
 
@@ -489,7 +508,7 @@ function selectedBurstPair() {
 
 function showSelectedBurstPair() {
   const pair = selectedBurstPair();
-  if (pair) renderBurstPairRows(el('playback-pair-rows'), pair);
+  if (pair) renderBurstPairRows(el('playback-pair-rows'), pair, inspectPlaybackP95);
 }
 
 function showCompletedBurstComparison(comparison) {
@@ -501,6 +520,7 @@ function showCompletedBurstComparison(comparison) {
   if (comparison.ordinaryFirst) renderBurstOrderRows(el('playback-order-rows'), comparison);
   else el('playback-order-rows').replaceChildren();
   playbackResultOrder.value = 'combined-first';
+  updatePlaybackTimelineChoices();
   showSelectedBurstPair();
   el('playback-pair-result').hidden = false;
 }

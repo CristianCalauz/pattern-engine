@@ -109,6 +109,8 @@ Enable **Run both orders** before comparing to record combined first and ordinar
 
 Use **Download comparison** to save every run in one JSON file. Open it with **Load playback JSON** to restore the table and the individual capture downloads. The lab preview can show these results without WebGPU. [Saved gate comparisons](docs/development-log.md#saving-and-reopening-gate-comparisons)
 
+In a live or reopened gate comparison, select either gate’s p95 value to see the recorded slice input in **Capture timeline**. Its **Capture** picker lists all runs in execution order. For traced runs, the timeline shows the chamber frames and the evidence behind each burst cap. [Gate comparison timelines](docs/development-log.md#inspecting-gate-comparison-runs)
+
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 
 Select a p95 value in the lab’s comparison table to open its capture timeline and zoom to the input that produced it. [Inspecting p95 from the comparison](docs/development-log.md#opening-the-p95-input-from-the-lab-table)

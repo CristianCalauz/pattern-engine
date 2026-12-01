@@ -1558,3 +1558,11 @@ Chrome verified the four Radeon runs from their download timestamps and matched 
 Opening a comparison restores the result view through the same renderer used for a live comparison. The preview can open the file even when WebGPU is unavailable. A malformed file leaves the complete result available and shows the reason for rejection. The picker accepts comparison files up to 4 MiB and individual capture files up to 1 MiB. [Lab playback panel](../crystal-web/index.html#playback-capture)
 
 Chrome exported both comparison modes from live Radeon runs and reopened them in a fresh preview without WebGPU. It verified the signed tables, order selection, individual downloads, and a complete re-export. Invalid and oversized files preserved the displayed result, and the panel fit at 320 px. All 69 Deno tests passed.
+
+### Inspecting gate comparison runs
+
+The paired gate table opens the recorded input behind each p95 response. It uses the same nearest-rank calculation as the other playback views and focuses the timeline’s input picker. The timeline shows the recorded submission and completion intervals, work completed during that response, and any chamber frame traces and cap evidence.
+
+The capture picker shows comparison runs in execution order next to the individual captures. It can open a run with no completed inputs, where the p95 cell shows a dash. Changing **Inspect pair** keeps the timeline’s current selection. Both live and reopened comparisons use the same timeline. [Lab playback panel](../crystal-web/index.html#playback-capture)
+
+Chrome checked both timeline links in a fresh Radeon comparison and matched their selected inputs, response phases, and cap decisions to the downloaded runs. With WebGPU disabled, it checked all four saved runs, an untraced run with no completed inputs, keyboard focus, and the expanded timeline at 320 px. All 69 Deno tests passed.

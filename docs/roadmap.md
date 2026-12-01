@@ -98,6 +98,8 @@ The lab can compare both run orders in one four-run session. It shows both signe
 
 Full gate comparisons save as one JSON file with the ordered captures. The lab can reopen the results, verify the captured measurements, and download individual runs. [Saved gate comparisons](development-log.md#saving-and-reopening-gate-comparisons)
 
-**Open comparison runs in the timeline.** Let visitors inspect the slice response and frame evidence for either gate directly from a live or saved pair.
+The lab opens either gate’s p95 input directly in the timeline, with all runs available in the capture picker. The same inspection works for saved comparisons in the preview. [Gate comparison timelines](development-log.md#inspecting-gate-comparison-runs)
+
+**Compare the same burst request across gates.** Match requests by their scheduled position and show how the two policies handled each input in the selected pair.
 
 Deployment is deferred during local development.
