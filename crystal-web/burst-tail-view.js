@@ -67,7 +67,7 @@ export function createBurstTailInspector(panel) {
       : `Response change ${
         formatBurstDelta(timing.responseDelta)
       } ms (ordinary minus combined)`;
-    renderBurstRequestRows(rows, timing, index, (gate) => {
+    renderBurstRequestRows(rows, pair, timing, index, (gate) => {
       traceGate = gate;
       timelinePanel.open = true;
       showTimeline(true);

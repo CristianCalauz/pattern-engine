@@ -8,6 +8,7 @@ import {
 } from './crystal-web/adaptive-growth.js';
 import {
   hasPlaybackFrameTrace,
+  hasPlaybackGpuTimestamps,
   isScriptedPlaybackCapture,
   parsePlaybackCaptureFile,
   playbackCapturesMatch,
@@ -26,7 +27,9 @@ const sweepBurstCap = options.includes('--sweep-burst-cap');
 const compareBurstGate = options.includes('--compare-burst-gate');
 const compareGateEvidence = options.includes('--compare-gate-evidence');
 const replayBatch = options.includes('--replay-batch');
-const traceFrames = options.includes('--trace-frames');
+const traceRequested = options.includes('--trace-frames');
+const gpuTimestamps = options.includes('--gpu-timestamps');
+const traceFrames = traceRequested || gpuTimestamps;
 const comparisons = Number(compareBurst) + Number(sweepBurstCap) +
   Number(compareBurstGate) + Number(compareGateEvidence) + Number(replayBatch);
 const count = repeats
@@ -40,10 +43,10 @@ if (
   !chrome || !file || !Number.isSafeInteger(count) ||
   comparisons > 1 || options.length !==
     Number(Boolean(repeats)) + Number(Boolean(adapter)) + comparisons +
-      Number(traceFrames)
+      Number(traceRequested) + Number(gpuTimestamps)
 ) {
   throw new Error(
-    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--replay-batch | --compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate | --compare-gate-evidence]',
+    'Usage: benchmark-slice-response.js CHROME CAPTURE_JSON [--adapter-luid=HIGH,LOW] [--repeats=N] [--trace-frames] [--gpu-timestamps] [--replay-batch | --compare-burst-adaptive | --sweep-burst-cap | --compare-burst-gate | --compare-gate-evidence]',
   );
 }
 
@@ -206,11 +209,18 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
     for (let index = 0; index < batches.length; index++) {
       const batch = batches[(index + repeat) % batches.length];
       await inLab(
-        async ({ el, ready }, batch, traceFrames) => {
+        async ({ el, ready }, batch, traceFrames, gpuTimestamps) => {
           const growthBatch = el('growth-batch');
           growthBatch.value = String(batch);
           growthBatch.dispatchEvent(new Event('change', { bubbles: true }));
           el('trace-playback-frames').checked = traceFrames;
+          const timestamps = el('measure-playback-gpu');
+          if (gpuTimestamps && timestamps.disabled) {
+            throw new Error(
+              'This WebGPU adapter does not expose timestamp queries.',
+            );
+          }
+          timestamps.checked = gpuTimestamps;
           el('record-slice-playback').click();
           await ready(() => {
             const status = el('playback-capture-status').textContent;
@@ -230,12 +240,14 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
         },
         batch,
         traceFrames,
+        gpuTimestamps,
       );
       const report = await readCapture(downloads);
       if (
         !playbackCapturesMatch(reference, report) ||
         report.growth_batch !== batch ||
         hasPlaybackFrameTrace(report) !== traceFrames ||
+        hasPlaybackGpuTimestamps(report) !== gpuTimestamps ||
         !['renderer', 'sample_interval_ms', 'transport'].every(
           (key) => report.chart[key] === reference.chart[key],
         ) ||
@@ -243,6 +255,14 @@ const archive = await withBenchmarkChrome(chrome, flags, async (send) => {
       ) {
         throw new Error(
           'The playback capture did not reproduce the saved workload.',
+        );
+      }
+      if (
+        gpuTimestamps &&
+        !report.frame_trace.frames.some(({ gpu_ms }) => gpu_ms > 0)
+      ) {
+        throw new Error(
+          'No GPU timestamps were recorded for the slice frames.',
         );
       }
       captures.push({ repeat: repeat + 1, report });

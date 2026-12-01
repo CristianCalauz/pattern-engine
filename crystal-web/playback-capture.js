@@ -45,6 +45,11 @@ export function hasPlaybackGateTrace(report) {
   return report.schema_version === gateTraceSchemaVersion;
 }
 
+export function hasPlaybackGpuTimestamps(report) {
+  return hasPlaybackFrameTrace(report) &&
+    report.frame_trace?.gpu_timestamps === true;
+}
+
 export function playbackSliceProtocol(report) {
   if (report.schema_version === burstSchemaVersion) return 'burst';
   if (hasPlaybackFrameTrace(report)) return report.slice_protocol;
@@ -123,7 +128,7 @@ export function createPlaybackCapture(
   settings,
   startedAt,
   protocol = 'fixed',
-  { traceFrames = false } = {},
+  { traceFrames = false, gpuTimestamps = false } = {},
 ) {
   const slicePlan = playbackSlicePlan(protocol);
   const endsAt = startedAt + captureWindowMs;
@@ -134,7 +139,12 @@ export function createPlaybackCapture(
     adaptiveBurstPolicy(settings.growth_batch)?.gateOnFrameTime,
   );
   const trace = traceFrames && slicePlan
-    ? createPlaybackFrameTrace(startedAt, captureWindowMs, traceGate)
+    ? createPlaybackFrameTrace(
+      startedAt,
+      captureWindowMs,
+      traceGate,
+      gpuTimestamps,
+    )
     : undefined;
   const inside = (at) => at >= startedAt && at < endsAt;
   return {
@@ -185,7 +195,7 @@ export function createPlaybackCapture(
         },
       };
     },
-    report() {
+    report(gpuDurations) {
       return {
         format: captureFormat,
         schema_version: trace
@@ -205,7 +215,7 @@ export function createPlaybackCapture(
           slice_inputs: slices.map((input) => ({ ...input })),
           slice_response: summarizeSliceInputs(slices, protocol),
         }),
-        ...(trace && { frame_trace: trace.report() }),
+        ...(trace && { frame_trace: trace.report(gpuDurations) }),
       };
     },
   };

@@ -9,7 +9,11 @@ import {
 import { compareBurstOrders } from './crystal-web/burst-paired-metrics.js';
 import { createPlaybackCapture } from './crystal-web/playback-capture.js';
 
-function capture(batch, latency, { traceFrames = true, inputs = 72 } = {}) {
+function capture(
+  batch,
+  latency,
+  { traceFrames = true, inputs = 72, gpuTimestamps = false } = {},
+) {
   const record = createPlaybackCapture(
     {
       measured_at: '2026-11-30T21:00:00Z',
@@ -38,7 +42,7 @@ function capture(batch, latency, { traceFrames = true, inputs = 72 } = {}) {
     },
     0,
     'burst',
-    { traceFrames },
+    { traceFrames, gpuTimestamps },
   );
   record.trace?.submit(1, 2, 2, false)?.(24, true);
   record.growth(24, 2);
@@ -48,13 +52,20 @@ function capture(batch, latency, { traceFrames = true, inputs = 72 } = {}) {
   ) {
     const slice = record.sliceInput(at);
     const steps = index === 1 ? 1 : 0;
-    const frame = record.trace?.submit(at + 1, at + 2, steps, false, at + 1);
+    const frame = record.trace?.submit(
+      at + 1,
+      at + 2,
+      steps,
+      false,
+      at + 1,
+      index,
+    );
     slice.submitted(at + 2);
     frame?.(at + latency, false);
     slice.complete(at + latency);
     record.growth(at + latency, steps);
   }
-  return record.report();
+  return record.report(new Float64Array(inputs).fill(1));
 }
 
 function fixture(options) {
@@ -147,4 +158,25 @@ Deno.test('the comparison reader validates nested capture metrics and frame evid
     }
     throw new Error('Invalid capture data was accepted in a comparison');
   }
+});
+
+Deno.test('a comparison retains GPU measurements and rejects mixed instrumentation', () => {
+  const timed = fixture({ gpuTimestamps: true });
+  const reopened = readBurstComparisonFile(timed);
+  if (
+    JSON.stringify(createBurstComparisonFile(reopened)) !==
+      JSON.stringify(timed)
+  ) {
+    throw new Error('Reopening dropped frame timestamp measurements');
+  }
+  try {
+    readBurstComparisonFile({
+      ...timed,
+      captures: [timed.captures[0], fixture().captures[1]],
+    });
+  } catch (error) {
+    if (error.message.includes('same trace setting')) return;
+    throw error;
+  }
+  throw new Error('A comparison mixed timed and untimed runs');
 });

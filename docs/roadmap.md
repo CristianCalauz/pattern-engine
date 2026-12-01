@@ -114,6 +114,8 @@ The Radeon study identifies the requests behind each gate’s p95, tracks their 
 
 The p95 inspector joins requests to their traced chamber frames and compares growth steps and chart sampling. The archive summarizes both kinds of work across jointly completed ordinary-gate p95 requests. [Tail frame work](development-log.md#matching-chamber-frame-work-at-p95)
 
-**Measure GPU time for traced tail frames.** Compare GPU timestamp spans with the recorded submission-to-completion interval on matching frames where the adapter supports timestamps.
+Timestamp-enabled adapters can record a GPU pass span for each submitted slice frame. The paired inspector and timeline show it alongside the browser completion interval, including for reopened captures. [GPU timestamp measurements](development-log.md#timing-slice-frames-on-the-gpu)
+
+**Repeat the timestamped comparison across cadences.** Measure matched frames at 125 and 500 ms and compare GPU pass spans with frame completion times across repeats.
 
 Deployment is deferred during local development.

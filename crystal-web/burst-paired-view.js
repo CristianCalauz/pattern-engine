@@ -5,7 +5,11 @@ import {
   summarizeBurstCompletions,
   summarizeMatchedBurstResponses,
 } from './burst-paired-metrics.js';
-import { playbackSlicePlan } from './playback-capture.js';
+import {
+  hasPlaybackGpuTimestamps,
+  playbackSlicePlan,
+} from './playback-capture.js';
+import { playbackSliceFrame } from './playback-frame-trace.js';
 import { p95SlicePhases } from './slice-frame-metrics.js';
 import { burstInputsPerGroup } from './slice-playback.js';
 
@@ -65,7 +69,13 @@ export function renderBurstPhaseRows(target, stats, format = formatBurstDelta) {
   );
 }
 
-export function renderBurstRequestRows(target, result, index, inspectGate) {
+export function renderBurstRequestRows(
+  target,
+  pair,
+  result,
+  index,
+  inspectGate,
+) {
   const outcomes = gates.map((gate) => {
     const outcome = outcomeLabels[result[gate].outcome];
     return timelineButton(
@@ -76,7 +86,7 @@ export function renderBurstRequestRows(target, result, index, inspectGate) {
       () => inspectGate(gate),
     );
   });
-  target.replaceChildren(
+  const rows = [
     metricRow('Outcome', outcomes),
     ...requestTimings.map(([label, key]) =>
       metricRow(
@@ -87,7 +97,19 @@ export function renderBurstRequestRows(target, result, index, inspectGate) {
         }),
       )
     ),
-  );
+  ];
+  if (gates.some((gate) => hasPlaybackGpuTimestamps(pair[gate]))) {
+    rows.push(metricRow(
+      'GPU pass span',
+      gates.map((gate) => {
+        const report = pair[gate];
+        const ms = playbackSliceFrame(report, report.slice_inputs[index])?.frame
+          .gpu_ms;
+        return Number.isFinite(ms) ? `${ms.toFixed(3)} ms` : '—';
+      }),
+    ));
+  }
+  target.replaceChildren(...rows);
 }
 
 function renderBurstMetricRows(target, valuesFor) {
@@ -285,6 +307,7 @@ export function createBurstRequestComparison(panel, inspectInput) {
     const result = compareBurstRequest(pair, index);
     renderBurstRequestRows(
       rows,
+      pair,
       result,
       index,
       (gate) => inspectInput(pair[gate], index),

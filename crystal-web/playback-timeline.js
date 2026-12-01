@@ -1,6 +1,7 @@
 import {
   hasPlaybackFrameTrace,
   hasPlaybackGateTrace,
+  hasPlaybackGpuTimestamps,
   hasPlaybackSubmissionTimes,
   isScriptedPlaybackCapture,
   playbackSliceProtocol,
@@ -118,6 +119,8 @@ export function createPlaybackTimeline(target) {
   const caption = element('small', 'capture-timeline-caption');
   const summary = element('output', 'capture-timeline-summary');
   const phases = element('output', 'capture-timeline-phases');
+  const gpuSpan = element('output', 'capture-timeline-phases');
+  gpuSpan.dataset.gpuSpan = '';
   const frameWait = element('output', 'capture-timeline-phases');
   frameWait.dataset.frameWait = '';
   const gateDecisions = element('details', 'capture-gate-decisions');
@@ -132,6 +135,7 @@ export function createPlaybackTimeline(target) {
     caption,
     summary,
     phases,
+    gpuSpan,
     frameWait,
     gateDecisions,
   );
@@ -324,6 +328,11 @@ export function createPlaybackTimeline(target) {
         milliseconds(submitted - input.input_ms) +
         ' · Submission to completion ' + after;
     }
+    gpuSpan.hidden = !hasPlaybackGpuTimestamps(report) || submitted == null;
+    const duration = matchingFrame?.gpu_ms;
+    gpuSpan.textContent = Number.isFinite(duration)
+      ? `GPU pass span ${duration.toFixed(3)} ms`
+      : 'GPU pass span —';
     const waiting = trace && sliceFrameWait(report, input);
     frameWait.hidden = !waiting;
     frameWait.textContent = waiting

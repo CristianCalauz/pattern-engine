@@ -10,7 +10,7 @@ import { createBurstRequestComparison, renderBurstOrderRows, renderBurstPairRows
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
-import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, hasPlaybackFrameTrace, playbackSliceProtocol, renderPlaybackCaptures, validatePlaybackCapture } from './playback-capture.js';
+import { captureFileLimit, captureStartStep, captureWindowMs, createPlaybackCapture, hasPlaybackFrameTrace, hasPlaybackGpuTimestamps, playbackSlicePlan, playbackSliceProtocol, renderPlaybackCaptures, validatePlaybackCapture } from './playback-capture.js';
 import { createPlaybackRates, playbackWindowMs } from './playback-rates.js';
 import { createPlaybackTimeline } from './playback-timeline.js';
 import { downloadProfile, parseProfile, profileErrors } from './profile-file.js';
@@ -71,6 +71,7 @@ const recordPlayback = el('record-playback');
 const recordSlicePlayback = el('record-slice-playback');
 const slicePlaybackSequence = el('slice-playback-sequence');
 const tracePlaybackFrames = el('trace-playback-frames');
+const measurePlaybackGpu = el('measure-playback-gpu');
 const loadPlaybackCapture = el('load-playback-capture');
 const applyPlaybackCapture = el('apply-playback-capture');
 const comparePlaybackGates = el('compare-playback-gates');
@@ -442,6 +443,7 @@ function restoreRecordedSlice(task) {
 function finishPlaybackCapture(task, message) {
   if (!task || task !== playbackCapture) return;
   clearTimeout(task.sliceTimer);
+  task.timestampLab?.discard_frame_timestamps();
   playbackCapture = undefined;
   growing = false;
   captureStatus.textContent = message;
@@ -465,6 +467,8 @@ function updateSavedPlaybackControls() {
   matchPlaybackSizes.disabled = applyPlaybackCapture.disabled;
   comparePlaybackOrders.disabled = comparePlaybackGates.disabled =
     applyPlaybackCapture.disabled || savedPlaybackCapture.report.view.mode === 'surface';
+  measurePlaybackGpu.disabled = !lab?.frame_timestamps_supported?.() ||
+    (recordSlicePlayback.disabled && comparePlaybackGates.disabled);
 }
 
 function showPlaybackCaptures() {
@@ -566,9 +570,10 @@ function completePairedPlayback(task, report) {
   try {
     const result = compareBurstOrders(reports);
     showCompletedBurstComparison(result);
-    finishPlaybackCapture(task, result.ordinaryFirst
+    const message = result.ordinaryFirst
       ? 'Compared both run orders. The chamber is paused.'
-      : 'Compared both burst gates. The chamber is paused.');
+      : 'Compared both burst gates. The chamber is paused.';
+    finishPlaybackCapture(task, message + (task.timestampMissing ? ' GPU timestamps were unavailable in at least one run.' : ''));
   } catch (error) {
     finishPlaybackCapture(task, `Comparison stopped. ${error.message}`);
   }
@@ -612,6 +617,40 @@ function scheduleSliceInput(task, index = 0) {
   }, Math.ceil(Math.max(0, input.scheduled_ms - (performance.now() - startedAt))));
 }
 
+function publishPlaybackCapture(task, gpuDurations) {
+  const report = task.window.report(gpuDurations);
+  if (task.comparison) {
+    completePairedPlayback(task, report);
+    return;
+  }
+  if (playbackCaptures.length === 2) playbackCaptures.shift();
+  playbackCaptures.push(report);
+  showPlaybackCaptures();
+  const message = task.scripted
+    ? 'Measured slice response. The chamber is paused.'
+    : 'Recorded six seconds. The chamber is paused.';
+  finishPlaybackCapture(task, message + (task.timestampMissing ? ' GPU timestamps were unavailable.' : ''));
+}
+
+async function collectPlaybackTimestamps(task) {
+  task.ready = false;
+  task.pendingSlice = undefined;
+  clearTimeout(task.sliceTimer);
+  growing = false;
+  captureStatus.textContent = 'Reading slice frame GPU timestamps…';
+  let durations;
+  try {
+    const readback = task.timestampLab.read_frame_timestamps();
+    task.timestampLab = undefined;
+    durations = await readback;
+  } catch (error) {
+    console.warn('Could not read slice frame GPU timestamps.', error);
+  }
+  if (task !== playbackCapture) return;
+  task.timestampMissing ||= !durations?.some(value => Number.isFinite(value) && value > 0);
+  publishPlaybackCapture(task, durations);
+}
+
 function updatePlaybackCapture() {
   const task = playbackCapture;
   if (!task?.ready || activity) return;
@@ -623,6 +662,13 @@ function updatePlaybackCapture() {
   const progressOffset = runIndex * captureWindowMs / 1000;
   if (!task.window) {
     if (dirty || frameWork || sampleWork || attachmentWork) return;
+    if (task.gpuTimestamps) {
+      if (!lab.begin_frame_timestamps(playbackSlicePlan(task.sliceProtocol).length)) {
+        finishPlaybackCapture(task, 'Recording stopped. Could not prepare GPU timestamps.');
+        return;
+      }
+      task.timestampLab = lab;
+    }
     const [dissolved, rotation, seed] = appliedFieldSettings;
     const renderer = attachmentProfile?.mode ?? 'off';
     const liveChart = renderer === 'readback' || renderer === 'resident';
@@ -657,23 +703,16 @@ function updatePlaybackCapture() {
     lastAdvance = -Infinity;
     resetPlaybackHistory();
     status();
-    task.window = createPlaybackCapture(settings, performance.now(), task.sliceProtocol, { traceFrames: task.traceFrames });
+    task.window = createPlaybackCapture(settings, performance.now(), task.sliceProtocol, {
+      traceFrames: task.traceFrames, gpuTimestamps: task.gpuTimestamps,
+    });
     if (task.scripted) scheduleSliceInput(task);
     return;
   }
   const at = performance.now();
   if (at >= task.window.endsAt) {
-    const report = task.window.report();
-    if (task.comparison) {
-      completePairedPlayback(task, report);
-      return;
-    }
-    if (playbackCaptures.length === 2) playbackCaptures.shift();
-    playbackCaptures.push(report);
-    showPlaybackCaptures();
-    finishPlaybackCapture(task, task.scripted
-      ? 'Measured slice response. The chamber is paused.'
-      : 'Recorded six seconds. The chamber is paused.');
+    if (task.gpuTimestamps) collectPlaybackTimestamps(task);
+    else publishPlaybackCapture(task);
     return;
   }
   const progress = progressOffset + Math.floor((at - task.window.startedAt) / 250) / 4;
@@ -689,9 +728,11 @@ function startPlaybackCapture(scripted, comparison) {
   const task = playbackCapture = {
     ready: false, scripted, comparison,
     sliceProtocol: comparison ? 'burst' : scripted ? slicePlaybackSequence.value : 'fixed',
-    traceFrames: comparison ? hasPlaybackFrameTrace(comparison.reference) : scripted && tracePlaybackFrames.checked,
+    gpuTimestamps: scripted && measurePlaybackGpu.checked && !measurePlaybackGpu.disabled,
     startSlice: scripted && !comparison ? slice.value : undefined,
   };
+  task.traceFrames = task.gpuTimestamps ||
+    (comparison ? hasPlaybackFrameTrace(comparison.reference) : scripted && tracePlaybackFrames.checked);
   captureFileReadId++;
   captureFileStatus.textContent = savedPlaybackCapture ? `Loaded ${savedPlaybackCapture.name}` : '';
   growing = false;
@@ -846,6 +887,7 @@ applyPlaybackCapture.addEventListener('click', async () => {
       const protocol = playbackSliceProtocol(report);
       if (protocol !== 'fixed') slicePlaybackSequence.value = protocol;
       tracePlaybackFrames.checked = hasPlaybackFrameTrace(report);
+      measurePlaybackGpu.checked = hasPlaybackGpuTimestamps(report);
       if (!matchedRenderSizes) {
         const viewports = [['Canvas', [canvas.width, canvas.height], savedView.viewport_px]];
         if (chart.viewport_px) viewports.push(['Chart', sizeLivePlaybackChart(), chart.viewport_px]);
@@ -1025,7 +1067,7 @@ function updateFrame(now) {
   requestAnimationFrame(updateFrame);
   updatePlaybackCapture();
   const task = playbackCapture;
-  const capture = task?.window;
+  const capture = task?.ready ? task.window : undefined;
   const trace = capture?.trace;
   trace?.animation(performance.now());
   refreshPlaybackMeter(now);
@@ -1063,18 +1105,20 @@ function updateFrame(now) {
     const scale = viewingDifference() ? Number(differenceScale.value) : undefined;
     const frameStarted = adaptive || trace ? performance.now() : 0;
     const rates = growing && !warmStart && trial === undefined ? playbackRates : undefined;
-    const frameSlice = task?.pendingSlice;
+    const frameSlice = capture ? task.pendingSlice : undefined;
+    const timestampFrame = Boolean(task?.timestampLab && frameSlice && frameStarted < capture.endsAt);
     const trackSubmission = Boolean(frameSlice || trace);
     const drawn = active.frame(steps, camera.yaw, camera.pitch, camera.distance,
       cutMode, Number(slice.value) / 100, trial, scale, attachmentView, measure, transport,
-      transport && !resident, width, height, trackSubmission);
+      transport && !resident, width, height, trackSubmission, timestampFrame);
     if (!drawn) return;
     const submittedAt = trackSubmission ? active.frame_submitted_ms() : undefined;
     if (frameSlice) {
       task.pendingSlice = undefined;
       frameSlice.submitted(submittedAt);
     }
-    const completeTrace = trace?.submit(frameStarted, submittedAt, steps, measure, now);
+    const timestampSlot = timestampFrame ? active.frame_timestamp_slot() : undefined;
+    const completeTrace = trace?.submit(frameStarted, submittedAt, steps, measure, now, timestampSlot);
     warmStart = false;
     if (steps) lastAdvance = now;
     stepCount += steps;

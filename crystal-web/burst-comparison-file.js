@@ -2,6 +2,7 @@ import { compareBurstOrders } from './burst-paired-metrics.js';
 import {
   captureFileLimit,
   hasPlaybackFrameTrace,
+  hasPlaybackGpuTimestamps,
   validatePlaybackCapture,
 } from './playback-capture.js';
 
@@ -45,10 +46,12 @@ export function readBurstComparisonFile(file) {
   });
   const comparison = compareBurstOrders(captures);
   const traced = hasPlaybackFrameTrace(captures[0]);
+  const timed = hasPlaybackGpuTimestamps(captures[0]);
   if (
     captures.some((capture) =>
       capture.slice_response.requested !== capture.slice_response.planned ||
-      hasPlaybackFrameTrace(capture) !== traced
+      hasPlaybackFrameTrace(capture) !== traced ||
+      hasPlaybackGpuTimestamps(capture) !== timed
     )
   ) {
     throw new Error(

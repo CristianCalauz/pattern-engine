@@ -6,6 +6,7 @@ import {
   captureSlicePlan,
   captureWindowMs,
   createPlaybackCapture,
+  hasPlaybackGpuTimestamps,
   parsePlaybackCaptureFile,
   playbackCapturesMatch,
   playbackSlicePlan,
@@ -41,6 +42,63 @@ const settings = {
     transport: false,
   },
 };
+
+Deno.test('GPU timestamp slots annotate only their recorded slice frames', () => {
+  const origin = 10000;
+  const capture = createPlaybackCapture(settings, origin, 'steady', {
+    traceFrames: true,
+    gpuTimestamps: true,
+  });
+  capture.trace.submit(origin + 1, origin + 2, 0, false)?.(origin + 3);
+  for (
+    const [slot, { scheduled_ms }] of capture.slicePlan.slice(0, 2).entries()
+  ) {
+    const at = origin + scheduled_ms;
+    const input = capture.sliceInput(at);
+    const complete = capture.trace.submit(at + 1, at + 2, 0, false, at, slot);
+    input.submitted(at + 2);
+    if (!slot) {
+      input.complete(at + 10);
+      complete(at + 10);
+    }
+  }
+  const report = capture.report(new Float64Array([1.25, NaN]));
+  const parsed = parsePlaybackCaptureFile(JSON.stringify(report));
+  const [background, measured, unavailable] = parsed.frame_trace.frames;
+  if (
+    !hasPlaybackGpuTimestamps(parsed) || Object.hasOwn(background, 'gpu_ms') ||
+    measured.gpu_ms !== 1.25 || unavailable.gpu_ms !== null ||
+    unavailable.ready_ms !== null
+  ) {
+    throw new Error(
+      'The timestamp slots did not stay attached to their slice frames',
+    );
+  }
+
+  for (
+    const change of [
+      (trace) => {
+        trace.gpu_timestamps = false;
+      },
+      (trace) => {
+        trace.frames[0].gpu_ms = 1;
+      },
+      (trace) => {
+        trace.frames[1].gpu_ms = -1;
+      },
+    ]
+  ) {
+    const invalid = structuredClone(report);
+    change(invalid.frame_trace);
+    try {
+      parsePlaybackCaptureFile(JSON.stringify(invalid));
+    } catch (error) {
+      if (error.message.includes('frame trace')) continue;
+      throw error;
+    }
+    throw new Error('Invalid frame timestamp metadata was accepted');
+  }
+});
 
 Deno.test('playback capture exports exactly the completed work inside its six-second window', () => {
   const started = 30000;

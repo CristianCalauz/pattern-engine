@@ -1637,3 +1637,20 @@ The inspector links a scheduled request to the unique chamber frame with the sam
 The growth and chart counts can overlap. All five matches with the same step count and chart flag still took 0.9–5.2 ms longer from submission to completion under ordinary. The recorded interval includes queue work and delivery of the browser completion callback. The two work fields describe what was submitted on those frames. [Raw Radeon captures](../crystal-web/burst-paired-study-data.json)
 
 Chrome independently matched frame fields for all 48 archived p95 requests, checked the cadence counts, and verified that the timeline marks the correct frame or leaves the request unmarked when it was superseded. The archive and saved lab comparisons worked without WebGPU, including the 320 px layout. A downloaded trace replayed on Radeon. All 77 Deno tests passed.
+
+### Timing slice frames on the GPU
+
+**Trace GPU time for slice frames** opts into WebGPU timestamp queries when the adapter exposes them. For a frame carrying a scheduled slice request, Rust writes the first timestamp when its first compute or render pass starts and the last when its final compute or render pass ends. This includes any growth and chart passes in between. The same submission resolves the two timestamps into an aligned slot, and the lab maps all used slots after the capture window. The browser’s submission-to-completion measurement includes the resolve and callback delivery. [wgpu timestamp queries](https://docs.rs/wgpu/30.0.2/wgpu/struct.FeaturesWebGPU.html#associatedconstant.TIMESTAMP_QUERY)
+
+Version 5 and 6 traces carry optional GPU duration fields and keep their existing schema. A zero-width timestamp result or unavailable readback displays a dash. The lab records ordinary traces when timestamp queries are unavailable. Measurements can be compared in the request table and timeline, including when a saved file is opened without WebGPU.
+
+Chrome recorded one gate pair per adapter from the saved 128³ Halite setup with its 500 ms GPU-resident chart. Radeon returned positive spans for 94 of 94 submitted slice frames. GeForce returned them for 87 of 96. The table compares the same request under both gates, using a p95 request from each pair. [Radeon captures](frame-timing-examples/radeon-timed-gate-pair.json) · [GeForce captures](frame-timing-examples/geforce-timed-gate-pair.json)
+
+| Adapter and selected request | Combined GPU span | Ordinary GPU span | Combined submission to completion | Ordinary submission to completion |
+| --- | ---: | ---: | ---: | ---: |
+| Radeon, combined p95 request 14 | 12.386 ms | 12.517 ms | 19.3 ms | 14.8 ms |
+| GeForce RTX 5070 Ti, ordinary p95 request 54 | 0.328 ms | 6.095 ms | 3.0 ms | 8.7 ms |
+
+Both Radeon frames ran one growth step. Both GeForce frames ran eight. These examples record each GPU span and its browser completion interval for the same submission. The archived Radeon repeats predate GPU timestamps.
+
+The optimized Wasm build ran in Chrome on both adapters. Chrome checked that every timestamp slot in the saved examples belongs to a submitted slice request and that reopening a pair preserves the exact GPU spans in the request table and timeline at 320 px. It also recorded and exported a regular trace with timestamp queries unavailable. The benchmark runner’s `--gpu-timestamps` flag recorded positive spans on Radeon with the packed-readback chart. All 79 Deno tests passed.

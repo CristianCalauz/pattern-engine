@@ -166,7 +166,12 @@ impl ProfileChart {
         Err("The profile chart surface could not be resized.".into())
     }
 
-    pub(crate) fn encode(&self, encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture) {
+    pub(crate) fn encode(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        texture: &wgpu::Texture,
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) {
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("Reduce profile chart peaks"),
@@ -194,6 +199,7 @@ impl ProfileChart {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Draw paired height profiles"),
             color_attachments: &attachments,
+            timestamp_writes,
             ..Default::default()
         });
         pass.set_pipeline(&self.draw);

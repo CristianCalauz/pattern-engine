@@ -4,6 +4,9 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::future_to_promise;
 use web_sys::{HtmlCanvasElement, Performance};
 
+mod frame_timestamps;
+use frame_timestamps::FrameTimestamps;
+
 use crate::{
     attachment_profile::browser::WasmPairedProfileAdapter,
     attachment_profile::chart::ProfileChart,
@@ -144,6 +147,8 @@ pub struct Lab {
     trials: Option<TrialViews>,
     performance: Option<Performance>,
     frame_submitted_ms: Option<f64>,
+    frame_timestamps: Option<FrameTimestamps>,
+    frame_timestamp_slot: Option<u32>,
 }
 
 struct Scene {
@@ -523,6 +528,8 @@ pub async fn create_lab(
         trials: None,
         performance: web_sys::window().and_then(|window| window.performance()),
         frame_submitted_ms: None,
+        frame_timestamps: None,
+        frame_timestamp_slot: None,
     };
     lab.reset(
         salt,
@@ -726,8 +733,10 @@ impl Lab {
         chart_width: Option<u32>,
         chart_height: Option<u32>,
         track_submission: Option<bool>,
+        timestamp_frame: Option<bool>,
     ) -> Result<bool, JsValue> {
         self.frame_submitted_ms = None;
+        self.frame_timestamp_slot = None;
         let measure_attachment = measure_attachment.unwrap_or(false);
         let measure_transport = measure_transport.unwrap_or(false);
         let pack_profiles =
@@ -790,6 +799,11 @@ impl Lab {
         };
         let target = texture.texture.create_view(&Default::default());
         let mut encoder = self.gpu.encoder("Simulate and present minerals");
+        let timer = self
+            .frame_timestamps
+            .as_ref()
+            .filter(|timer| timestamp_frame.unwrap_or(false) && timer.available());
+        let starts_with_growth = steps > 0 && difference_scale.is_none() && trial.is_none();
         let size = self.grid_edge();
         let (mode, group, reference) = if let Some(scale) = difference_scale {
             if !scale.is_finite() || scale <= 0.0 {
@@ -822,7 +836,7 @@ impl Lab {
                 &mut encoder,
                 kernel,
                 steps.min(MAX_STEPS_PER_SUBMISSION),
-                None,
+                timer.and_then(|timer| timer.compute_writes(true, false)),
             );
             (mode, scene.active_group(), None)
         };
@@ -831,6 +845,7 @@ impl Lab {
             && trial.is_none()
             && reference.is_none()
             && cut_mode != 0;
+        let samples_profiles = attachment && (measure_attachment || measure_transport);
         let [diffusion, saturation] = if attachment {
             self.halite_transport
         } else {
@@ -865,6 +880,8 @@ impl Lab {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Draw the crystal and solution"),
                 color_attachments: &attachments,
+                timestamp_writes: timer
+                    .and_then(|timer| timer.render_writes(!starts_with_growth, !samples_profiles)),
                 ..Default::default()
             });
             let pipeline = if reference.is_some() {
@@ -882,15 +899,29 @@ impl Lab {
         if attachment {
             // Keep the two compute passes adjacent when both profiles are sampled.
             if measure_attachment {
-                self.attachment_profile.encode(&mut encoder, group, None);
+                self.attachment_profile.encode(
+                    &mut encoder,
+                    group,
+                    timer.and_then(|timer| {
+                        timer.compute_writes(false, !measure_transport && chart_target.is_none())
+                    }),
+                );
             }
             if measure_transport {
-                self.transport_profile.encode(&mut encoder, group, None);
+                self.transport_profile.encode(
+                    &mut encoder,
+                    group,
+                    timer.and_then(|timer| timer.compute_writes(false, chart_target.is_none())),
+                );
             }
             if let Some((chart, target)) =
                 self.live_profile_chart.as_ref().zip(chart_target.as_ref())
             {
-                chart.encode(&mut encoder, &target.texture);
+                chart.encode(
+                    &mut encoder,
+                    &target.texture,
+                    timer.and_then(|timer| timer.render_writes(false, true)),
+                );
             } else if pack_profiles {
                 self.paired_readback.stage_sample(
                     &mut encoder,
@@ -906,6 +937,12 @@ impl Lab {
                 }
             }
         }
+        if timer.is_some() {
+            self.frame_timestamp_slot = self
+                .frame_timestamps
+                .as_mut()
+                .map(|timer| timer.resolve(&mut encoder));
+        }
         self.gpu.queue.submit([encoder.finish()]);
         if track_submission.unwrap_or(false) {
             self.frame_submitted_ms = self.performance.as_ref().map(Performance::now);
@@ -919,6 +956,29 @@ impl Lab {
 
     pub fn frame_submitted_ms(&self) -> Option<f64> {
         self.frame_submitted_ms
+    }
+
+    pub fn frame_timestamps_supported(&self) -> bool {
+        FrameTimestamps::supported(&self.gpu)
+    }
+
+    pub fn begin_frame_timestamps(&mut self, capacity: u32) -> bool {
+        self.frame_timestamps = FrameTimestamps::new(&self.gpu, capacity);
+        self.frame_timestamps.is_some()
+    }
+
+    pub fn frame_timestamp_slot(&self) -> Option<u32> {
+        self.frame_timestamp_slot
+    }
+
+    pub fn read_frame_timestamps(&mut self) -> Option<js_sys::Promise> {
+        self.frame_timestamps
+            .take()
+            .map(|timer| timer.read(&self.gpu))
+    }
+
+    pub fn discard_frame_timestamps(&mut self) {
+        self.frame_timestamps = None;
     }
 
     pub fn wait_for_frame(&self) -> js_sys::Promise {
@@ -1004,7 +1064,7 @@ impl Lab {
             let texture = chart
                 .acquire(&self.gpu, width.max(1), height.max(1))
                 .map_err(js)?;
-            chart.encode(&mut encoder, &texture.texture);
+            chart.encode(&mut encoder, &texture.texture, None);
             Some(texture)
         } else {
             self.paired_readback.stage_sample(

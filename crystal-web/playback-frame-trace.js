@@ -3,9 +3,15 @@ import { isBurstGateEvidence, slowFrameHoldMs } from './adaptive-growth.js';
 // Animation timestamps and capture-relative clock samples can round differently.
 const clockToleranceMs = 1e-6; // One nanosecond.
 
-export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
+export function createPlaybackFrameTrace(
+  origin,
+  duration,
+  traceGate = false,
+  gpuTimestamps = false,
+) {
   const animation = [];
   const frames = [];
+  const slots = gpuTimestamps ? new Map() : undefined;
   let lastEvidence = null;
   const elapsed = (at) => {
     const time = at - origin;
@@ -17,7 +23,14 @@ export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
       const time = elapsed(at);
       if (time !== null) animation.push(time);
     },
-    submit(startedAt, submittedAt, steps, sampledChart, decisionAt) {
+    submit(
+      startedAt,
+      submittedAt,
+      steps,
+      sampledChart,
+      decisionAt,
+      timestampSlot,
+    ) {
       const start = elapsed(startedAt);
       if (start === null) return;
       const frame = {
@@ -33,6 +46,12 @@ export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
       }
       const index = frames.length;
       frames.push(frame);
+      if (
+        slots && frame.submitted_ms !== null &&
+        Number.isSafeInteger(timestampSlot) && timestampSlot >= 0
+      ) {
+        slots.set(index, timestampSlot);
+      }
       return (readyAt, armedGate) => {
         if (frame.submitted_ms !== null) frame.ready_ms = elapsed(readyAt);
         if (traceGate && armedGate && frame.ready_ms !== null) {
@@ -41,10 +60,19 @@ export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
         }
       };
     },
-    report() {
+    report(gpuDurations) {
       return {
         animation_ms: animation.slice(),
-        frames: frames.map((frame) => ({ ...frame })),
+        ...(gpuTimestamps && { gpu_timestamps: true }),
+        frames: frames.map((frame, index) => {
+          const slot = slots?.get(index);
+          if (slot === undefined) return { ...frame };
+          const duration = gpuDurations?.[slot];
+          return {
+            ...frame,
+            gpu_ms: Number.isFinite(duration) && duration > 0 ? duration : null,
+          };
+        }),
       };
     },
   };
@@ -53,7 +81,10 @@ export function createPlaybackFrameTrace(origin, duration, traceGate = false) {
 export function validPlaybackFrameTrace(report, validSteps, gatePolicy) {
   const { window_ms: duration, frame_trace: trace, growth_batches: growth } =
     report;
-  if (!Array.isArray(trace?.animation_ms) || !Array.isArray(trace.frames)) {
+  if (
+    !Array.isArray(trace?.animation_ms) || !Array.isArray(trace.frames) ||
+    (trace.gpu_timestamps !== undefined && trace.gpu_timestamps !== true)
+  ) {
     return false;
   }
   const inWindow = (time, since = 0) =>
@@ -66,6 +97,13 @@ export function validPlaybackFrameTrace(report, validSteps, gatePolicy) {
   let growthIndex = 0;
   let lastEvidence = -1;
   const sliceFrames = new Set();
+  const timedSlices = new Set(
+    trace.gpu_timestamps
+      ? report.slice_inputs.map((input) =>
+        `${input.frame_submitted_ms}/${input.frame_ready_ms}`
+      )
+      : [],
+  );
   for (const [index, frame] of trace.frames.entries()) {
     if (
       !inWindow(frame?.start_ms, previousReady) ||
@@ -78,6 +116,12 @@ export function validPlaybackFrameTrace(report, validSteps, gatePolicy) {
       return false;
     }
     if (ready !== null && !inWindow(ready, submitted)) return false;
+    if (
+      Object.hasOwn(frame, 'gpu_ms') &&
+      (submitted === null || !timedSlices.has(`${submitted}/${ready}`) ||
+        (frame.gpu_ms !== null &&
+          (!Number.isFinite(frame.gpu_ms) || frame.gpu_ms <= 0)))
+    ) return false;
     if (gatePolicy) {
       const {
         gate_source: source,
