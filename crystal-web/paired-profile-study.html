@@ -835,7 +835,47 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p id="empty-space-fixed-context" class="study-chart-note"></p>
             <p class="study-chart-note">Bars show medians from six paired repeats. Whiskers show their range. Startup ends at GPU completion of the first cutaway.</p>
           </div>
+          <a class="study-link" href="#view-reads">Compare two field-read changes <span aria-hidden="true">↓</span></a>
           <a class="study-link" href="./empty-space-fixed-data.json" download>Download the startup timings and replay traces <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="view-reads" aria-labelledby="view-reads-title">
+          <h4 id="view-reads-title">Nearest-voxel and trilinear reads</h4>
+          <p>The nearest cache reuses the solid amount while a ray stays in one voxel. The corner variant reads each distinct clamped voxel once and keeps the same interpolation.</p>
+          <p id="view-reads-status" class="study-chart-note" role="status">Loading the field-read comparison…</p>
+          <div id="view-reads-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="view-reads-adapter">WebGPU adapter <select id="view-reads-adapter"></select></label>
+              <label for="view-reads-step">Growth stage <select id="view-reads-step"></select></label>
+              <div class="study-legend" aria-hidden="true"><span class="study-separate">Original</span><span class="study-fused">Changed reads</span></div>
+            </div>
+            <div id="view-reads-chart" role="group" aria-label="GPU draw time for nearest caching and clamped corner reuse"></div>
+            <p id="view-reads-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="view-reads-pixels" class="study-chart-note"></p>
+            <p class="study-chart-note">Bars show the median across four session medians. Each change uses matched views and draw order on the same field.</p>
+          </div>
+          <a class="study-link" href="#view-reads-live">See startup and slice replay for the nearest cache <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./view-reads-data.json" download>Download the offscreen draw timings <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="view-reads-live" aria-labelledby="view-reads-live-title">
+          <h4 id="view-reads-live-title">Nearest cache in startup and slice replay</h4>
+          <p>Each startup compiles a single ray-march pipeline. The warmed replay offers 120 frame slots per second with the same 72 scheduled slice requests.</p>
+          <p id="view-reads-live-status" class="study-chart-note" role="status">Loading the startup and playback results…</p>
+          <div id="view-reads-live-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="view-reads-live-adapter">WebGPU adapter <select id="view-reads-live-adapter"></select></label>
+              <label for="view-reads-live-metric">Metric <select id="view-reads-live-metric">
+                <option value="startupMs">Time to first completed cutaway</option>
+                <option value="seedFrameMs">First frame latency</option>
+                <option value="throughput">Completed growth per second</option>
+                <option value="frameP95">Frame completion p95</option>
+                <option value="matchedSliceP95">Matched slice response p95</option>
+              </select></label>
+            </div>
+            <div id="view-reads-live-chart" role="group" aria-label="Paired nearest-cache startup and playback"></div>
+            <p id="view-reads-live-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="view-reads-live-matches" class="study-chart-note"></p>
+          </div>
+          <a class="study-link" href="./view-reads-live-data.json" download>Download the startup and replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

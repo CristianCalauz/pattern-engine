@@ -32,6 +32,12 @@ import {
   scoreChamberPassRun,
 } from './crystal-web/live-dispatch.js';
 import { serveAsset } from './serve.js';
+import {
+  measureViewReads,
+  scoreViewReads,
+  viewReadCases,
+  viewReadWorkload,
+} from './crystal-web/view-reads-study.js';
 
 const [chrome, adapter, repeatArg, ...options] = Deno.args;
 const selection = options.find((option) =>
@@ -62,6 +68,12 @@ const comparisonModes = {
     measure: measureEarlyEmptySpace,
     score: scoreEarlyEmptySpace,
   },
+  '--view-reads': {
+    order: viewReadCases,
+    workload: viewReadWorkload,
+    measure: measureViewReads,
+    score: scoreViewReads,
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -75,7 +87,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads]',
   );
 }
 const flags = [

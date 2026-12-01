@@ -6,6 +6,11 @@ import {
 } from './crystal-web/empty-space-fixed.js';
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
+  scoreViewReadReplay,
+  viewReadReplayOrder,
+  viewReadReplayWorkload,
+} from './crystal-web/view-reads-live.js';
+import {
   chamberPlaybackRepeats,
   liveDispatchOrder,
   liveDispatchRepeats,
@@ -23,14 +28,20 @@ const selections = options.filter((option) =>
 const [selection] = selections;
 const sweep = options.includes('--sweep');
 const early = options.includes('--empty-space-120');
+const readOptions = options.filter((option) =>
+  /^--view-reads=(nearest|trilinear)$/.test(option)
+);
+const viewReads = readOptions[0]?.split('=')[1];
 const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (
   !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
-  (sweep && early) || selections.length > 1 ||
-  options.length !== selections.length + Number(sweep) + Number(early)
+  Number(sweep) + Number(early) + readOptions.length > 1 ||
+  selections.length > 1 ||
+  options.length !==
+    selections.length + Number(sweep) + Number(early) + readOptions.length
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE]',
   );
 }
 
@@ -82,6 +93,7 @@ async function measure(workload, plan, order) {
     cut_mode: cut,
     start_slice_percent: startSlice,
     empty_space_until_step: cutoff,
+    view_reads: viewReads,
   } = workload;
   const animation = () => new Promise(requestAnimationFrame);
   const draw = (lab, steps, percent, tiled, skipEmpty = false) =>
@@ -254,7 +266,7 @@ async function measure(workload, plan, order) {
     await init();
     document.body.replaceChildren();
     document.body.style.margin = '0';
-    let tiled_preparation_ms = cutoff ? 0 : undefined;
+    let tiled_preparation_ms = cutoff || viewReads ? 0 : undefined;
     let empty_space_preparation_ms;
     for (const path of order) {
       const canvas = document.createElement('canvas');
@@ -273,6 +285,7 @@ async function measure(workload, plan, order) {
         calcite,
         fluorite,
         edge,
+        viewReads ? path : undefined,
       );
       if (!adapterInfo?.vendor || adapterInfo.isFallbackAdapter) {
         throw new Error('A hardware WebGPU adapter is required.');
@@ -301,14 +314,17 @@ async function measure(workload, plan, order) {
         await lab.prepare_live_empty_space();
         empty_space_preparation_ms = performance.now() - at;
       }
-      await advance(lab, cutoff ? startStep : startStep - warmup * batch);
+      await advance(
+        lab,
+        cutoff || viewReads ? startStep : startStep - warmup * batch,
+      );
       for (let drawn = 0; drawn < warmup;) {
         await animation();
         if (!draw(lab, batch, startSlice, tiled)) continue;
         await lab.wait_for_frame();
         drawn++;
       }
-      if (cutoff) reset(lab);
+      if (cutoff || viewReads) reset(lab);
       const start = await lab.chamber_calibration_state();
       let start_sha256;
       try {
@@ -375,7 +391,12 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (errorText) {
     throw new Error('Start the local lab server first. ' + errorText);
   }
-  const conditions = early
+  const conditions = viewReads
+    ? [{
+      workload: viewReadReplayWorkload(viewReads),
+      order: viewReadReplayOrder(repeat, viewReads),
+    }]
+    : early
     ? [{
       workload: emptySpaceFixedWorkload,
       order: emptySpaceFixedOrder(repeat),
@@ -428,6 +449,25 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     repeat,
     ...(sweep ? { cases } : cases[0]),
   };
+  if (viewReads) {
+    const { timings, jointInputs } = scoreViewReadReplay(run);
+    for (
+      const [path, { throughput, frameP95, matchedSliceP95 }] of Object.entries(
+        timings,
+      )
+    ) {
+      const matched = matchedSliceP95 === null
+        ? '—'
+        : matchedSliceP95.toFixed(1) + ' ms';
+      console.error(
+        `${path} · ${throughput.toFixed(1)} steps/s · ${
+          frameP95.toFixed(1)
+        } ms p95 frame · ${matched} matched slice p95`,
+      );
+    }
+    console.error(`${jointInputs} shared slice completions.`);
+    return run;
+  }
   if (early) {
     const { timings } = scoreEmptySpaceFixed(run);
     for (

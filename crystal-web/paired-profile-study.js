@@ -15,6 +15,8 @@ import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
+import { summarizeViewReads, viewReadModes, viewReadSteps } from './view-reads-study.js';
+import { summarizeViewReadReplay } from './view-reads-live.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
@@ -1215,6 +1217,76 @@ async function showEmptySpaceFixed() {
   field('results').hidden = false;
 }
 
+async function showViewReads() {
+  const adapters = summarizeViewReads(await loadReports('view-reads-data.json'));
+  const field = name => el(`view-reads-${name}`);
+  const adapter = field('adapter');
+  const step = field('step');
+  const labels = { nearest: 'Nearest cache', trilinear: 'Clamped corners' };
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
+  for (const { id, label } of adapters) adapter.add(new Option(label, id));
+  for (const value of viewReadSteps) step.add(new Option(value === 0 ? 'Seeds' : `Step ${value}`, value));
+  step.value = '96';
+  const update = () => {
+    const { sessions } = adapters[adapter.selectedIndex];
+    const paired = mode => sessions.map(run => run[mode + '/' + step.value]);
+    const rows = viewReadModes.map(mode => ({
+      label: labels[mode],
+      measurements: ['original_ms', 'candidate_ms'].map((key, index) => ({
+        label: `${index === 0 ? 'Original' : 'Changed reads'} in the ${labels[mode]} comparison`,
+        ...timingRange(paired(mode).map(row => row[key])),
+      })),
+    }));
+    const max = Math.max(...rows.flatMap(row => row.measurements.map(timing => timing.max)));
+    chartRows(field('chart'), rows, { axisMax: max <= 0.25 ? 0.25 : Math.ceil(max), unit: 'ms', digits: 3 });
+    const delta = mode => signed.format(timingRange(paired(mode).map(row => row.paired_ms)).median);
+    field('change').textContent = `The paired draw changes were ${delta('nearest')} ms for the nearest cache and ${delta('trilinear')} ms for clamped corners.`;
+    const checks = viewReadModes.flatMap(paired);
+    const checked = checks.reduce((sum, row) => sum + row.compared_pixels, 0).toLocaleString('en');
+    const changed = checks.reduce((sum, row) => sum + row.changed_pixels, 0);
+    field('pixels').textContent = changed === 0
+      ? `All ${checked} checked RGBA pixels matched byte for byte.`
+      : `${changed.toLocaleString('en')} of ${checked} checked pixels changed.`;
+  };
+  for (const select of [adapter, step]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showViewReadsLive() {
+  const adapters = summarizeViewReadReplay(await loadReports('view-reads-live-data.json'));
+  const field = name => el(`view-reads-live-${name}`);
+  const adapter = field('adapter');
+  const metric = field('metric');
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
+  for (const { id, label } of adapters) adapter.add(new Option(label, id));
+  const update = () => {
+    const { sessions, mode } = adapters[adapter.selectedIndex];
+    const key = metric.value;
+    const pairs = sessions.map(({ timings }) => [timings.original[key], timings[mode][key]])
+      .filter(row => row.every(Number.isFinite));
+    const unit = key === 'throughput' ? 'steps/s' : 'ms';
+    if (pairs.length) {
+      const axisMax = Math.max(4, Math.ceil(Math.max(...pairs.flat()) / 4) * 4);
+      timingBars(field('chart'), ['Original', 'Nearest cache'].map((label, index) => ({
+        label, series: index ? 'study-fused' : 'study-control',
+        timing: timingRange(pairs.map(pair => pair[index])),
+      })), { axisMax, unit, digits: 2 });
+      field('change').textContent = `The median paired change was ${signed.format(timingRange(pairs.map(([before, after]) => after - before)).median)} ${unit}.`;
+    } else {
+      field('chart').replaceChildren();
+      field('change').textContent = 'Slice response uses requests completed in both runs.';
+    }
+    const matched = sessions.reduce((sum, row) => sum + row.jointInputs, 0);
+    field('matches').textContent = `${matched} slice requests completed in both runs across ${sessions.length} sessions.`;
+  };
+  for (const select of [adapter, metric]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1937,6 +2009,8 @@ loadLinkedStudy('empty-space-stages', showEmptySpaceStages, 'Could not load the 
 loadLinkedStudy('empty-space-early', showEarlyEmptySpace, 'Could not load the early growth sweep.');
 loadLinkedStudy('empty-space-live', showEmptySpaceLive, 'Could not load the playback comparison.');
 loadLinkedStudy('empty-space-fixed', showEmptySpaceFixed, 'Could not load the startup and 120 Hz comparison.');
+loadLinkedStudy('view-reads', showViewReads, 'Could not load the field-read comparison.');
+loadLinkedStudy('view-reads-live', showViewReadsLive, 'Could not load the field-read startup and playback results.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

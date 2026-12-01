@@ -6,15 +6,26 @@ import {
 } from './crystal-web/empty-space-fixed.js';
 import { chamberPlaybackRepeats } from './crystal-web/live-dispatch.js';
 import { serveAsset } from './serve.js';
+import {
+  scoreViewReadStartup,
+  viewReadReplayOrder,
+} from './crystal-web/view-reads-live.js';
 
-const [chrome, adapter, repeatArg, selection, ...extra] = Deno.args;
+const [chrome, adapter, repeatArg, ...options] = Deno.args;
 const repeat = Number(repeatArg);
+const selection = options.find((option) =>
+  /^--adapter-luid=-?\d+,\d+$/.test(option)
+);
+const readOption = options.find((option) =>
+  /^--view-reads=(nearest|trilinear)$/.test(option)
+);
+const viewReads = readOption?.split('=')[1];
 if (
   !chrome || !adapter?.trim() || !chamberPlaybackRepeats.includes(repeat) ||
-  (selection && !/^--adapter-luid=-?\d+,\d+$/.test(selection)) || extra.length
+  options.length !== Number(Boolean(selection)) + Number(Boolean(viewReads))
 ) {
   throw new Error(
-    'Usage: benchmark-empty-space-startup.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW]',
+    'Usage: benchmark-empty-space-startup.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--view-reads=MODE]',
   );
 }
 const flags = selection
@@ -23,6 +34,9 @@ const flags = selection
     selection.replace('--adapter-luid=', '--use-adapter-luid='),
   ]
   : [];
+const order = viewReads
+  ? viewReadReplayOrder(repeat, viewReads)
+  : emptySpaceFixedOrder(repeat);
 
 async function startCutaway(workload, path) {
   if (!navigator.gpu) throw new Error('Chrome requires a WebGPU adapter.');
@@ -61,6 +75,7 @@ async function startCutaway(workload, path) {
     calcite,
     fluorite,
     edge,
+    path === 'skip-early' ? 'original' : path,
   );
   const lab_ms = performance.now();
   const skip = path === 'skip-early';
@@ -162,7 +177,7 @@ const server = Deno.serve(
     const url = new URL(request.url);
     if (url.pathname !== '/') return serveAsset(request);
     const path = url.searchParams.get('renderer');
-    if (path !== 'original' && path !== 'skip-early') {
+    if (!order.includes(path)) {
       return new Response(
         null,
         { status: 404 },
@@ -188,7 +203,7 @@ const server = Deno.serve(
 try {
   const samples = [];
   let environment;
-  for (const path of emptySpaceFixedOrder(repeat)) {
+  for (const path of order) {
     const { info, sample } = await withBenchmarkChrome(
       chrome,
       flags,
@@ -240,8 +255,10 @@ try {
     environment,
     seed_sha256: samples[0].seed_sha256,
     samples,
+    ...(viewReads && { view_reads: viewReads }),
   };
-  scoreEmptySpaceStartup(report);
+  if (viewReads) scoreViewReadStartup(report);
+  else scoreEmptySpaceStartup(report);
   console.log(JSON.stringify(report, null, 2));
 } finally {
   await server.shutdown();

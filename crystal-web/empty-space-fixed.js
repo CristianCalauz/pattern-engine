@@ -90,18 +90,25 @@ export function scoreEmptySpaceFixed(run) {
 }
 
 export function scoreEmptySpaceStartup(run) {
+  return scoreCutawayStartup(
+    run,
+    emptySpaceFixedOrder(run.repeat),
+    'skip-early',
+  );
+}
+
+export function scoreCutawayStartup(run, order, preparationPath) {
   if (
     !chamberPlaybackRepeats.includes(run.repeat) || !digest(run.seed_sha256) ||
     !run.environment?.adapter?.vendor ||
     run.environment.adapter.isFallbackAdapter ||
-    run.samples?.map((row) => row.path).join() !==
-      emptySpaceFixedOrder(run.repeat).join()
+    run.samples?.map((row) => row.path).join() !== order.join()
   ) {
     throw new Error('Invalid first-cutaway startup protocol.');
   }
   const [width, height] = emptySpaceFixedWorkload.viewport_px;
   for (const row of run.samples) {
-    const original = row.path === 'original';
+    const preparedDuringLabCreation = row.path !== preparationPath;
     const points = [
       row.module_ms,
       row.lab_ms,
@@ -113,7 +120,7 @@ export function scoreEmptySpaceStartup(run) {
       !points.every(validTime) || points.some((value, index) =>
         index > 0 && value < points[index - 1]
       ) ||
-      (row.renderer_ms === row.lab_ms) !== original ||
+      (row.renderer_ms === row.lab_ms) !== preparedDuringLabCreation ||
       row.seed_sha256 !== run.seed_sha256 || row.pixels !== width * height ||
       !digest(row.pixel_sha256)
     ) {

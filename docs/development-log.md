@@ -2460,3 +2460,31 @@ Skipping reached step 72 sooner in five of six warmed replay pairs. Its paired c
 All 12 ending fields matched direct replay at their own ending steps. The replays completed 260 joint slice requests. The six startup image pairs matched across 3,870,720 pixels.
 
 Chrome verified all seven chart metrics and keyboard navigation at 320 pixels with WebGPU disabled. The archive validator rejected a changed startup image and a frame that skipped beyond the cutoff. The portfolio walkthrough checked 63 archive links, and both the original dispatch runner and the 120 Hz protocol passed. All 18 Rust tests and 128 Deno tests passed.
+
+### Profiling nearest-voxel and trilinear field reads
+
+The nearest-cache variant stores the solid amount and clamped linear voxel index between ray-march samples. It reads the voxel again when the index changes. The clamped-corner variant forms both clamped endpoints once per axis and reuses corner values where the endpoints coincide. It preserves the original corner order and interpolation. Both variants use the chamber field directly and build one ray-march pipeline at startup. [Field-read timing comparison](../crystal-web/paired-profile-study.html#view-reads) · [Offscreen frame pairs](../crystal-web/view-reads-data.json)
+
+Four Chrome sessions per GPU tested eleven 960 × 672 views of the same 63³ fields at steps 0, 96, and 240. The views included surface mode, all three dissolved channels, and alternate orbits. Each matched view rendered in both orders. A GPU pixel comparison ran after the timestamped draws. The table shows candidate-minus-original medians of paired draws across sessions.
+
+| Adapter | Variant | Seeds | Step 96 | Step 240 |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | Nearest cache | +0.009 ms | +0.006 ms | +0.003 ms |
+| RTX 5070 Ti | Clamped corners | +0.010 ms | +0.016 ms | +0.014 ms |
+| Integrated Radeon | Nearest cache | +0.045 ms | +0.109 ms | +0.016 ms |
+| Integrated Radeon | Clamped corners | −0.044 ms | +0.252 ms | +0.229 ms |
+
+All 1,056 image pairs matched across 681,246,720 pixels. The nearest cache had the smaller timing cost across both GPUs and all stages combined. The live runner selected it for the startup and slice-response comparisons.
+
+Four additional pairs per adapter timed the nearest cache on the canvas. Each startup used a fresh Chrome profile and compiled one selected ray-march pipeline during normal lab creation. The fixed 120 Hz runs warmed up with 32 frames and reset to the seeds. Each pair used direct growth, the 960 × 672 cutaway, and the same 72 slice requests across six seconds. [Startup and slice replay](../crystal-web/paired-profile-study.html#view-reads-live) · [Raw startup and playback traces](../crystal-web/view-reads-live-data.json)
+
+| Adapter | Navigation to first cutaway | First submission to completion | Completed growth | Frame p95 | Matched slice p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | −67.00 ms | +0.25 ms | −0.17 steps/s | 0.00 ms | +0.10 ms |
+| Integrated Radeon | −83.85 ms | −1.15 ms | +5.50 steps/s | −0.15 ms | +0.85 ms |
+
+The table shows paired medians for nearest cache minus original. The startup changes ranged from −256.5 to +57.3 ms on GeForce and from −450.0 to +70.6 ms on Radeon. Most of the change appeared during lab creation before the first draw. Radeon growth was faster in two replay pairs and slower in two. GeForce ran near the 240 steps/s schedule ceiling and completed every slice request in every run. The exact comparisons paired 288 completed requests on GeForce and 153 on Radeon.
+
+The startup and slice measurements varied across repeats, and the matched-slice medians favored the original on both adapters. The field-read variants are available as benchmark selections. All eight startup image pairs matched across 5,160,960 pixels, and all 16 ending fields matched direct replay.
+
+Chrome verified all six offscreen chart states and ten startup and replay chart states at 320 pixels with WebGPU disabled. The startup validator rejected a changed image. The live walkthrough checked 65 archive links, and the earlier fixed-field and first-cutaway comparisons passed. All 18 Rust tests and 128 Deno tests passed.

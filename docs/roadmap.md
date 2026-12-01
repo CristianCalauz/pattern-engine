@@ -222,6 +222,8 @@ The checkpoint sweep found consistent build-and-draw gains for seven of eight te
 
 The fixed 120 Hz replay reached step 72 a paired median 9.4 ms sooner with skipping. Preparing the extra pipeline before the first cutaway added 1.14 s to startup. The benchmark retains the skipping path for comparison. [Replay and first-cutaway startup](development-log.md#timing-the-120-hz-replay-and-first-cutaway)
 
-Next, profile the nearest-voxel and trilinear reads in the original shader. Test a pixel-identical reduction in field reads using the same pipeline and measure its effect on startup and slice response.
+The field-read comparison tested nearest caching and clamped-corner reuse with pixel parity at all three stages. The nearest cache added a paired median 0.85 ms to Radeon matched-slice p95 and 0.10 ms on GeForce. Startup medians favored the cache and varied across repeats. [Field-read profile](development-log.md#profiling-nearest-voxel-and-trilinear-field-reads)
+
+Next, test branch-free trilinear address arithmetic that shares row and plane offsets across the eight corner loads. Compare paired draw time and pixels before running another startup and slice replay.
 
 Deployment is deferred during local development.

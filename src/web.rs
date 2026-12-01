@@ -6,8 +6,10 @@ use web_sys::{HtmlCanvasElement, Performance};
 
 mod empty_space;
 mod frame_timestamps;
+mod view_reads;
 use empty_space::{EmptySpaceComparison, EmptySpaceRenderer, WasmEmptySpaceSample};
 use frame_timestamps::FrameTimestamps;
+use view_reads::ViewReads;
 
 use crate::{
     attachment_profile::browser::WasmPairedProfileAdapter,
@@ -399,8 +401,10 @@ pub async fn create_lab(
     calcite_level: f32,
     fluorite_level: f32,
     size: Option<u32>,
+    view_reads: Option<String>,
 ) -> Result<Lab, JsValue> {
     let size = size.unwrap_or(SIZE);
+    let view_shader = ViewReads::parse(view_reads.as_deref().unwrap_or("original"))?.shader()?;
     let halite = Model::new(size, rotation).map_err(js)?;
     let (width, height) = (canvas.width().max(1), canvas.height().max(1));
     let host = gpu::instance();
@@ -447,7 +451,7 @@ pub async fn create_lab(
         .create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Crystal ray marcher"),
             source: wgpu::ShaderSource::Wgsl(Cow::Owned(format!(
-                "{VIEW_FIELD_SHADER}\n{VIEW_SHADER}"
+                "{VIEW_FIELD_SHADER}\n{view_shader}"
             ))),
         });
     let pipeline = view_pipeline(
@@ -1087,6 +1091,7 @@ impl Lab {
         &mut self,
         width: u32,
         height: u32,
+        view_reads: Option<String>,
     ) -> Result<(), JsValue> {
         if !matches!(self.experiment, Experiment::Chamber) || !self.frame_timestamps_supported() {
             return Err(js(
@@ -1099,6 +1104,7 @@ impl Lab {
                 "The comparison requires supported framebuffer dimensions.",
             ));
         }
+        let view_reads = view_reads.as_deref().map(ViewReads::parse).transpose()?;
         let scope = self
             .gpu
             .device
@@ -1108,6 +1114,7 @@ impl Lab {
             &self.render_layout,
             &self.chamber.field,
             [width, height],
+            view_reads,
         );
         if let Some(error) = scope.pop().await {
             return Err(js(error));

@@ -3,7 +3,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::gpu::{self, Field, Gpu, buffer_binding, entry};
 
-use super::{VIEW_FIELD_SHADER, VIEW_SHADER, js, view_pipeline, view_uniforms, volume_binding};
+use super::{
+    VIEW_FIELD_SHADER, VIEW_SHADER, ViewReads, js, view_pipeline, view_uniforms, volume_binding,
+};
 
 const BLOCK_EDGE: u32 = 8;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -32,12 +34,17 @@ pub(super) struct EmptySpaceComparison {
     readback: wgpu::Buffer,
     differences: wgpu::Buffer,
     baseline: wgpu::RenderPipeline,
-    skip: EmptySpaceRenderer,
+    candidate: ComparisonRenderer,
     targets: [wgpu::TextureView; 2],
     baseline_groups: [wgpu::BindGroup; 2],
     compare: wgpu::ComputePipeline,
     compare_group: wgpu::BindGroup,
     cached_revision: Option<u64>,
+}
+
+enum ComparisonRenderer {
+    Blocks(EmptySpaceRenderer),
+    FieldReads(wgpu::RenderPipeline),
 }
 
 pub(super) struct EmptySpaceRenderer {
@@ -186,6 +193,7 @@ impl EmptySpaceComparison {
         layout: &wgpu::BindGroupLayout,
         field: &Field,
         size: [u32; 2],
+        view_reads: Option<ViewReads>,
     ) -> Result<Self, JsValue> {
         let device = &gpu.device;
         let view = gpu::buffer(
@@ -194,7 +202,18 @@ impl EmptySpaceComparison {
             48,
             wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         );
-        let skip = EmptySpaceRenderer::new(gpu, &view, field, FORMAT)?;
+        let candidate = if let Some(variant) = view_reads {
+            let source = format!("{VIEW_FIELD_SHADER}\n{}", variant.shader()?);
+            ComparisonRenderer::FieldReads(view_pipeline(
+                device,
+                &[Some(layout)],
+                &shader(device, "Field-read comparison", Cow::Owned(source)),
+                FORMAT,
+                "crystal",
+            ))
+        } else {
+            ComparisonRenderer::Blocks(EmptySpaceRenderer::new(gpu, &view, field, FORMAT)?)
+        };
         let view_source = format!("{VIEW_FIELD_SHADER}\n{VIEW_SHADER}");
         let baseline = view_pipeline(
             device,
@@ -257,7 +276,7 @@ impl EmptySpaceComparison {
             size,
             view,
             baseline,
-            skip,
+            candidate,
             targets,
             baseline_groups,
             compare,
@@ -285,14 +304,15 @@ impl EmptySpaceComparison {
     }
 
     fn draw(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, skip: bool, start: u32) {
-        let (pipeline, group) = if skip {
-            self.skip.bindings(field)
-        } else {
-            (&self.baseline, &self.baseline_groups[field.index])
+        let baseline_group = &self.baseline_groups[field.index];
+        let (pipeline, group) = match (&self.candidate, skip) {
+            (ComparisonRenderer::Blocks(renderer), true) => renderer.bindings(field),
+            (ComparisonRenderer::FieldReads(pipeline), true) => (pipeline, baseline_group),
+            (_, false) => (&self.baseline, baseline_group),
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(if skip {
-                "Skip empty blocks"
+                "Draw candidate cutaway"
             } else {
                 "Draw original cutaway"
             }),
@@ -318,8 +338,8 @@ impl EmptySpaceComparison {
     }
 
     fn draw_skipping(&self, encoder: &mut wgpu::CommandEncoder, field: &Field, rebuild: bool) {
-        if rebuild {
-            self.skip.encode_blocks(
+        if let (ComparisonRenderer::Blocks(renderer), true) = (&self.candidate, rebuild) {
+            renderer.encode_blocks(
                 encoder,
                 field,
                 Some(wgpu::ComputePassTimestampWrites {
@@ -342,7 +362,8 @@ impl EmptySpaceComparison {
         skip_first: bool,
         reuse_blocks: bool,
     ) -> Result<WasmEmptySpaceSample, JsValue> {
-        let rebuild = !reuse_blocks || self.cached_revision != Some(field.revision);
+        let rebuild = matches!(self.candidate, ComparisonRenderer::Blocks(_))
+            && (!reuse_blocks || self.cached_revision != Some(field.revision));
         // A failed render or readback leaves the map invalid for the next comparison.
         self.cached_revision = None;
         let view = view_uniforms(
