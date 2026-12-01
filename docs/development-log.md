@@ -2958,3 +2958,35 @@ The split case study groups the 63³–65³ and 96³–97³ sweeps in one grid s
 The 97³ slice explorer can step between the last tiled Z layer and the outer layer of 9,409 direct voxels. Both links carry the selected grid between the explorer and timing table. Each archive is validated independently against its grid order, repeat count, geometry, and byte comparisons. [Explore the 97³ slices](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=97#workgroups)
 
 Chrome verified the diagram and keyboard controls at 320, 768, and 1365 pixels. Blocking the larger archive left the geometry and earlier timings available. The portfolio walkthrough checked the 97³ round trip, the two split archive downloads, all 84 archive links, and the live WebGPU replays and sweep. All 141 Deno tests passed.
+
+### Measuring the X slab at 100 and 104 voxels per axis
+
+The two grids align with the 4-voxel tile dimensions along Y and Z. The split uses a 96-voxel tiled extent along X and assigns the remaining four or eight layers to one direct dispatch. The larger field contains 12.49% more voxels. The timings compare both actual grids, so chamber volume changes along with slab width.
+
+Each adapter ran four repeats in native Vulkan and four in Chrome. Conditions ran serially, with each adapter and runtime first once and each grid first twice per condition. The workload, Wasm fingerprint, Vulkan drivers, and Chrome version match the 96³ and 97³ sweep. Each path used the scalar step-96 field and measured eleven 24-step samples after one warm-up. [Recorded X-slab runs](../crystal-web/halite-beryl-split-100-104-data.json)
+
+| Grid | X slab width | Boundary voxels | Boundary groups | Full tiled loads | Split loads | Modeled change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100³ | 4 | 40,000 | 313 | 2,380,000 | 2,320,000 | −2.52% |
+| 104³ | 8 | 86,528 | 676 | 2,574,208 | 2,812,160 | +9.24% |
+
+The load model counts voxel requests before hardware caching. At 104³ both paths launch 4,732 workgroups. In full tiling, 86,528 lanes lie beyond the field. The split uses every lane of its 676 smaller boundary workgroups.
+
+GPU pass times below are in milliseconds per 24 steps. Each timing is the median of four repeat medians. The last column is the median percentage change calculated within each repeat against full tiling.
+
+| Adapter and runtime | Grid | Direct | Tiled | Split | Paired split change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Radeon Vulkan | 100³ | 94.069 | 404.129 | 370.435 | −8.38% |
+| Radeon Vulkan | 104³ | 102.164 | 435.251 | 399.749 | −8.16% |
+| Radeon Chrome | 100³ | 84.481 | 82.758 | 87.102 | +5.90% |
+| Radeon Chrome | 104³ | 95.179 | 90.457 | 92.065 | +2.21% |
+| RTX 5070 Ti Vulkan | 100³ | 0.6668 | 0.7307 | 0.7868 | +7.73% |
+| RTX 5070 Ti Vulkan | 104³ | 0.7220 | 0.7967 | 0.8556 | +7.39% |
+| RTX 5070 Ti Chrome | 100³ | 0.6126 | 0.7639 | 0.7350 | −3.77% |
+| RTX 5070 Ti Chrome | 104³ | 0.6604 | 0.8312 | 0.8115 | −2.49% |
+
+Every repeat at both grids kept the direction of its adapter and runtime's 97³ GPU result, even as the modeled load change switched sign. Radeon Vulkan's split and tiled GPU sample ranges were disjoint in all eight repeats. Its wall-clock time fell by 8.25% at 100³ and 8.23% at 104³. GeForce Chrome's GPU and wall-clock sample ranges overlapped in every repeat, and the direction of the wall-clock change varied between repeats. Whole-grid direct reads had the lowest GPU median on both Vulkan adapters and on GeForce Chrome. Full tiling led on Radeon Chrome.
+
+All 32 split fields matched full tiling byte for byte. Across the 96 timing rows, the largest difference from Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 6.189 × 10⁻⁹. The case study and voxel-slice explorer show both X-slab widths and preserve the grid when moving between views. [104³ timings and geometry](http://127.0.0.1:8080/paired-profile-study.html?split-grid=104#halite-beryl-split)
+
+Chrome verified the two drawn regions, keyboard selection, and timing table layout at 320, 768, and 1365 pixels. The portfolio walkthrough checked the 104³ X slice, the archive download, all 85 archive links, and the live WebGPU replays and sweep. All 141 Deno tests passed.

@@ -282,6 +282,8 @@ The 96³ and 97³ halite–beryl sweep adds four repeats on each GPU in Vulkan a
 
 The split case study and voxel-slice explorer now cover 96³ and 97³. Visitors can switch between both sweeps, compare direct, tiled, and split timings, and follow the selected grid into the slices and back. [Larger-grid exploration](development-log.md#exploring-the-larger-split-boundary)
 
-Next, compare the three dispatch paths at 100³ and 104³. Both grid edges divide evenly by four and leave only an X slab outside the 16 × 4 × 4 tiled interior. Measure how a wider X slab shifts the timings on each adapter and runtime.
+The 100³ and 104³ runs measure an X slab four and eight voxels wide on both adapters in Vulkan and Chrome. The measured timings, exploded view, and cross-sections are now in the case study and explorer. [X-slab benchmark](development-log.md#measuring-the-x-slab-at-100-and-104-voxels-per-axis)
+
+Next, hold the 104³ field fixed and move one 16-voxel tile band from the tiled interior into the direct X slab. Compare the standard eight-layer slab with the 24-layer slab, using the same starting voxels and timing scopes. Check both partitions for complete coverage and byte equality.
 
 Deployment is deferred during local development.

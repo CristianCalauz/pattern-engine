@@ -188,7 +188,7 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
       <section class="study-growth-boundary" id="halite-beryl-split" aria-labelledby="halite-beryl-split-title">
         <div class="study-section-heading">
           <h3 id="halite-beryl-split-title">Split dispatch on the actual grid</h3>
-          <p>Tiled workgroups update the aligned interior. One direct dispatch updates the remaining voxels in three slabs. Both read from the same source field.</p>
+          <p>Tiled workgroups update the aligned interior. One direct dispatch updates the remaining voxels in up to three slabs. Both read from the same source field.</p>
         </div>
         <div class="study-chart-controls" id="halite-beryl-split-grid-control" hidden>
           <label for="halite-beryl-split-grid">Grid
@@ -198,6 +198,9 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
               </optgroup>
               <optgroup label="96³ boundary" data-archive="halite-beryl-split-96-97-data.json">
                 <option value="96">96³</option><option value="97">97³</option>
+              </optgroup>
+              <optgroup label="X slab only" data-archive="halite-beryl-split-100-104-data.json">
+                <option value="100">100³</option><option value="104">104³</option>
               </optgroup>
             </select>
           </label>
@@ -238,6 +241,7 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
             <div class="study-actions study-beryl-footnote">
               <a class="study-link" href="./halite-beryl-split-data.json" download>Download 63³–65³ reports <span aria-hidden="true">↓</span></a>
               <a class="study-link" href="./halite-beryl-split-96-97-data.json" download>Download 96³–97³ reports <span aria-hidden="true">↓</span></a>
+              <a class="study-link" href="./halite-beryl-split-100-104-data.json" download>Download 100³ and 104³ reports <span aria-hidden="true">↓</span></a>
             </div>
           </article>
         </div>

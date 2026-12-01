@@ -22,6 +22,7 @@ const berylPaddingArchive = 'halite-beryl-browser-padding-data.json';
 const berylSplitStudy = '#halite-beryl-split';
 const berylSplitArchive = 'halite-beryl-split-data.json';
 const berylLargerSplitArchive = 'halite-beryl-split-96-97-data.json';
+const berylXSplitArchive = 'halite-beryl-split-100-104-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -114,6 +115,7 @@ async function auditArchives(origin, links) {
   check(unique.has('/' + berylPaddingArchive), 'The halite–beryl browser padding archive link is missing');
   check(unique.has('/' + berylSplitArchive), 'The halite–beryl split archive link is missing');
   check(unique.has('/' + berylLargerSplitArchive), 'The larger halite–beryl split archive link is missing');
+  check(unique.has('/' + berylXSplitArchive), 'The halite–beryl X-slab archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -453,13 +455,62 @@ async function verifyPreview(origin, send, profile) {
     document.querySelector('#halite-beryl-split-grid')?.value === '97' &&
     document.querySelector('#halite-beryl-split-table').hidden === false
   );
+  await page(() => {
+    const grid = document.querySelector('#halite-beryl-split-grid');
+    grid.value = '100';
+    grid.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  check(await page(() =>
+    document.querySelector('#halite-beryl-split-groups').textContent.includes('313 direct boundary workgroups') &&
+    document.querySelector('#halite-beryl-split button[data-region="x"] small').textContent === '40,000 voxels' &&
+    !document.querySelector('#halite-beryl-split-table').hidden
+  ), 'The 100³ grid did not show the narrower X slab and its timings');
+  await page(() => {
+    const grid = document.querySelector('#halite-beryl-split-grid');
+    grid.value = '104';
+    grid.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click(berylSplitStudy + ' button[data-region="x"]');
+  check(await page(() =>
+    document.querySelector('#halite-beryl-split-groups').textContent.includes('676 direct boundary workgroups') &&
+    document.querySelector('#halite-beryl-split-region').textContent.includes('X 96–103 · Y 0–103 · Z 0–103') &&
+    document.querySelector('#halite-beryl-split button[data-region="y"]').disabled &&
+    document.querySelector('#halite-beryl-split button[data-region="z"]').disabled &&
+    document.querySelector('#halite-beryl-split-rows tr:nth-child(1) td:nth-child(2)[data-fastest] meter')?.value.toFixed(2) === '102.16' &&
+    document.querySelector('#halite-beryl-split-rows tr:nth-child(2) td:nth-child(3)[data-fastest] meter')?.value.toFixed(2) === '90.46' &&
+    !document.querySelector('#halite-beryl-split-table').hidden
+  ), 'The 104³ comparison mixed slab geometry or timing winners');
+  await click(berylSplitStudy + ' a[href="./' + berylXSplitArchive + '"]');
+  await sameBytes(await download(profile, berylXSplitArchive), await Deno.readFile(file(berylXSplitArchive)), berylXSplitArchive);
+  await click('#halite-beryl-split-explorer');
+  await ready('the 104³ split workgroup explorer', () =>
+    location.hash === '#workgroups' && document.querySelector('#workgroup-grid')?.value === '104' &&
+    document.querySelector('#workgroup-split-groups').textContent.includes('676 direct groups for 86,528 boundary voxels')
+  );
+  await page(() => {
+    const axis = document.querySelector('#workgroup-split-axis');
+    axis.value = '0';
+    axis.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await click('#workgroup-split-edge');
+  check(await page(() =>
+    document.querySelector('#workgroup-split-layer').value === '103' &&
+    document.querySelector('#workgroup-split-plane').getAttribute('aria-label').includes('X slab 10,816 voxels') &&
+    document.documentElement.scrollWidth === innerWidth
+  ), 'The 104³ X slice did not show the wider slab at 320 px');
+  await click('#workgroup-split-study');
+  await ready('the 104³ timings from the slice explorer', () =>
+    location.search === '?split-grid=104' && location.hash === '#halite-beryl-split' &&
+    document.querySelector('#halite-beryl-split-grid')?.value === '104' &&
+    document.querySelector('#halite-beryl-split-table').hidden === false
+  );
   await click(berylStudy + ' a[href*="#lab"]');
   await ready('the halite–beryl preview from the study', () => {
     const poster = document.querySelector('#poster');
     return location.hash === '#lab' && document.querySelector('#mineral')?.value === 'halite-beryl' &&
       !poster.hidden && poster.currentSrc.endsWith('/halite-beryl.jpg') && poster.naturalWidth > 0;
   });
-  console.log('The halite–beryl timings, five archives, split diagram, and 97³ slice round trip passed at 320 px.');
+  console.log('The halite–beryl timings, six archives, split diagram, and 97³ and 104³ slice round trips passed at 320 px.');
   return links;
 }
 

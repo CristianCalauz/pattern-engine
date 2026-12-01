@@ -82,7 +82,9 @@ The split benchmark grows the actual 63³, 64³, and 65³ fields from step 96. I
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --direct-boundary
 ```
 
-The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³ in Vulkan and Chrome on both adapters. The case-study grid selector switches between both sweeps, with separate archive downloads. Use `96 97` for odd native repeats and `97 96` for even repeats. [Open the 97³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=97#halite-beryl-split) · [Larger-boundary results](docs/development-log.md#comparing-the-split-at-96-and-97-voxels-per-axis) · [Recorded runs](crystal-web/halite-beryl-split-96-97-data.json)
+The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³ in Vulkan and Chrome on both adapters. The case-study grid selector switches among the measured grids, with separate downloads for each sweep. Use `96 97` for odd native repeats and `97 96` for even repeats. [Open the 97³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=97#halite-beryl-split) · [Larger-boundary results](docs/development-log.md#comparing-the-split-at-96-and-97-voxels-per-axis) · [Recorded runs](crystal-web/halite-beryl-split-96-97-data.json)
+
+The 100³ and 104³ study compares X slabs that are four and eight voxels wide. Both grids align with the tile along Y and Z. Pass `100 104` for odd native repeats and `104 100` for even repeats. [Open the 104³ comparison](http://127.0.0.1:8080/paired-profile-study.html?split-grid=104#halite-beryl-split) · [Explore the 104³ slices](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=104#workgroups) · [Recorded runs](crystal-web/halite-beryl-split-100-104-data.json)
 
 ### Try the portfolio walkthrough
 
@@ -142,6 +144,8 @@ Append `--halite-beryl-padding` to run the fixed-field control. Run repeats `1`,
 Append `--halite-beryl-split` to time all three dispatch paths on the two-mineral field. Repeats `1`, `2`, and `3` rotate the 63³, 64³, and 65³ grids and record coverage, field comparison, and both timing scopes. [Recorded native and Chrome split reports](crystal-web/halite-beryl-split-data.json)
 
 Add `--split-grid=96 --split-grid=97` to the halite–beryl split command for the larger study. Run repeats `1` through `4` separately on each adapter. Odd repeats start at 96³ and even repeats at 97³.
+
+Use `--split-grid=100 --split-grid=104` for the X-slab study, also with four repeats per adapter. Odd repeats start at 100³ and even repeats start at 104³.
 
 Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
 
