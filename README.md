@@ -48,6 +48,16 @@ Below the solver benchmark, **Inspect a GPU workgroup** shows the interior and s
 
 Select **Split dispatch** to slice the aligned tiled interior and the three direct boundary slabs along X, Y, or Z. At 65³, **Show outer layer** moves from the last tiled slice to the edge of the grid. The table compares full tiling and the split by workgroups, lanes, and modeled loads per step. [Explore the split at 65³](http://127.0.0.1:8080/?workgroups=split&workgroup-grid=65#workgroups) · [Measured GPU timings](http://127.0.0.1:8080/paired-profile-study.html#direct-boundary)
 
+### Verify the local walkthrough
+
+After generating the browser package, run the check with the path to your Chrome executable.
+
+```sh
+deno run --allow-net=127.0.0.1 --allow-read=target,crystal-web,dist --allow-write=target --allow-run="/path/to/chrome" verify-portfolio.js "/path/to/chrome"
+```
+
+The check starts its own loopback server on an available port and uses a temporary Chrome profile. It opens the 320 px preview with WebGPU disabled, switches the gallery to the seed stage, opens both playback charts and the archived Halite p95 timeline, and verifies browser downloads. It checks the Wasm response, the 2D prototype redirect, and the bytes of each linked JSON archive. Append `--live` if your Chrome setup supports WebGPU to also verify that the paused chamber opens at the seeds and completes growth in **Fast · direct** mode.
+
 ## Paired-profile performance case study
 
 The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti and integrated Radeon graphics. It covers 33³, 64³, 65³, and 96³ halite fields, a 32 × 2 tile boundary analysis, and voxel differences across adapters. Download the timing reports, readback samples, and empty and copy-only controls or restore an individual recipe in the lab. The charts and downloads work on browsers without WebGPU. [Open the local case study](http://127.0.0.1:8080/paired-profile-study.html) · [GeForce measurements](docs/development-log.md#measuring-matched-fields-for-the-portfolio-case-study) · [Radeon measurements](docs/development-log.md#repeating-the-study-on-integrated-radeon-graphics) · [Readback breakdown](docs/development-log.md#timing-the-queue-and-packed-readback) · [Completion controls](docs/development-log.md#measuring-empty-and-copy-only-submissions)

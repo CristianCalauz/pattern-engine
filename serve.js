@@ -8,7 +8,7 @@ const types = {
   wasm: 'application/wasm',
 };
 
-Deno.serve({ hostname: '127.0.0.1', port: 8080 }, async request => {
+export async function serveAsset(request) {
   const path = new URL(request.url).pathname;
   if (path === '/prototype') return Response.redirect(new URL('/prototype/', request.url));
   const prototype = path.startsWith('/prototype/');
@@ -22,4 +22,8 @@ Deno.serve({ hostname: '127.0.0.1', port: 8080 }, async request => {
     if (error instanceof Deno.errors.NotFound) return new Response('Not found', { status: 404 });
     throw error;
   }
-});
+}
+
+if (import.meta.main) {
+  Deno.serve({ hostname: '127.0.0.1', port: 8080 }, serveAsset);
+}

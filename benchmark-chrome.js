@@ -95,7 +95,7 @@ export async function withBenchmarkChrome(chrome, flags, run) {
       stderr: 'null',
     }).spawn();
     session = await connect(profile);
-    return await run(session.send);
+    return await run(session.send, profile);
   } finally {
     session?.close();
     try {

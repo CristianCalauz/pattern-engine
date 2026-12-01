@@ -208,4 +208,6 @@ The portfolio walkthrough opens the shared chamber at the seeds with a fluorite 
 
 The clean-checkout rehearsal rebuilt WebAssembly, completed the live and captured-frame walkthroughs, and verified all 56 static archive links. It also fixed a late layout shift on direct links to the playback charts. [Clean setup verification](development-log.md#rehearsing-the-clean-checkout)
 
+One local command repeats the captured walkthrough, chart navigation, archive and download checks, with an optional live WebGPU check. [Repeatable walkthrough](development-log.md#making-the-walkthrough-check-repeatable)
+
 Deployment is deferred during local development.
