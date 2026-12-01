@@ -945,21 +945,23 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
         </article>
         <article class="study-chart study-native-boundary" id="shading-corners" aria-labelledby="shading-corners-title">
           <h4 id="shading-corners-title">Reusing voxel corners in surface shading</h4>
-          <p>The shader shares the center sample’s corners with the six offset samples used to compute its normal. Each offset loads four more corners when it crosses into the next voxel.</p>
+          <p>Both variants share the center sample’s corners with the six offset samples used to compute its normal. The fixed-index shader uses a dedicated corner layout for each axis.</p>
           <p id="shading-corners-status" class="study-chart-note" role="status">Loading the shading comparison…</p>
           <div id="shading-corners-results" hidden>
             <div class="study-chart-controls study-boundary-controls">
               <label for="shading-corners-adapter">WebGPU adapter <select id="shading-corners-adapter"></select></label>
               <label for="shading-corners-step">Growth stage <select id="shading-corners-step"></select></label>
               <label for="shading-corners-view">View <select id="shading-corners-view"><option value="all">All saved views</option></select></label>
+              <div class="study-legend" aria-hidden="true"><span class="study-control">Original draw</span><span class="study-fused">Shared planes</span></div>
             </div>
             <p id="shading-corners-reads" class="study-chart-note"></p>
-            <div id="shading-corners-chart" role="group" aria-label="GPU draw time with original shading and shared planes"></div>
+            <div id="shading-corners-chart" role="group" aria-label="GPU draw times for loop-based and fixed-index sharing and their original draws"></div>
             <p id="shading-corners-change" class="study-chart-note" aria-live="polite"></p>
             <p id="shading-corners-pixels" class="study-chart-note"></p>
-            <p class="study-chart-note">Corner requests count shader operations per shaded hit. Draw times are medians across four matched sessions at 960 × 672.</p>
+            <p class="study-chart-note">Corner requests count shader operations per shaded hit. Each variant is paired with its original draws in four sessions at 960 × 672.</p>
           </div>
-          <a class="study-link" href="./shading-corners-data.json" download>Download the footprint totals and paired draw timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./shading-corners-fixed-data.json" download>Download the matched timing pairs <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="./shading-corners-data.json" download>Download the footprint totals and earlier loop timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

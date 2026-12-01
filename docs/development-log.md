@@ -2585,3 +2585,22 @@ Four sessions per adapter paired the original and shared-plane draws in both ord
 Every session median favored the original at each stage. The step-240 surface view added 0.0819 ms on GeForce and 3.138 ms on Radeon. The shared-plane shader remains a benchmark selection.
 
 Chrome verified all 72 chart selections and keyboard navigation at 320 pixels. Switching diagnostic modes preserved counts with padded texture rows, and the optional shader drew one-, two-, and three-mineral fields. The trilinear regression reproduced all 33 GeForce maps. The live walkthrough checked 71 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Using fixed indices for shared shading planes
+
+The fixed-index shader uses one corner layout per axis. For an offset that crosses a cell boundary, it reads the four corners of the new plane and selects fixed array slots from the center and new planes. The seven samples keep the same coordinates, interpolation weights, and corner order. The modeled number of corner requests matches the loop-based shader. A scalar check verified 115,248 fixed corner slots against explicit clamped coordinates across seven grid sizes. [Shading comparison](../crystal-web/paired-profile-study.html#shading-corners) · [Matched timing pairs](../crystal-web/shading-corners-fixed-data.json)
+
+Four fresh Chrome sessions per adapter alternated the order of the two sharing variants. Each variant paired its draws against the original in both draw orders at the eleven saved views and three growth stages. Field fingerprints matched the footprint study. All 1,056 image pairs matched across 681,246,720 pixel comparisons.
+
+| Adapter | Sharing variant | Seeds | Step 96 | Step 240 |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | Loop-based | +0.0187 ms | +0.0239 ms | +0.0241 ms |
+| RTX 5070 Ti | Fixed-index | +0.0021 ms | −0.0002 ms | −0.0020 ms |
+| Integrated Radeon | Loop-based | +1.0261 ms | +1.0170 ms | +1.1646 ms |
+| Integrated Radeon | Fixed-index | +0.0995 ms | −0.0299 ms | +0.0102 ms |
+
+The table shows medians of session medians of paired variant-minus-original draw times. Subtracting the loop-based delta from the fixed-index delta within each session shows that fixed indexing recovered a median 0.027 ms on GeForce and 1.159 ms on Radeon across the step-240 views.
+
+The step-240 surface view saved 0.0026 ms against the original on GeForce, with all four pairs favoring fixed indices. The paired Radeon median saved 0.105 ms, with session changes from −0.242 ms to +0.696 ms. The small and variable changes relative to the original leave fixed-index sharing as a benchmark selection.
+
+Chrome verified all 72 chart selections and keyboard navigation at 320 pixels. The fixed-index renderer drew one-, two-, and three-mineral fields. The standalone loop benchmark reproduced exact images in all 66 frame pairs, and the live walkthrough checked 72 archive links. All 18 Rust tests and 128 Deno tests passed.

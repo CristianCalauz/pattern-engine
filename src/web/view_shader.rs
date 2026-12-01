@@ -12,6 +12,7 @@ pub(super) enum ViewShader {
     CameraBasis,
     VertexCamera,
     ShadingCorners,
+    ShadingCornersFixed,
 }
 
 type ViewUniforms = [f32; 12];
@@ -27,8 +28,9 @@ impl ViewShader {
             "camera-basis" => Ok(Self::CameraBasis),
             "vertex-camera" => Ok(Self::VertexCamera),
             "shading-corners" => Ok(Self::ShadingCorners),
+            "shading-corners-fixed" => Ok(Self::ShadingCornersFixed),
             _ => Err(js(
-                "Expected original, nearest, trilinear, indexed, camera-basis, vertex-camera, or shading-corners view shader.",
+                "Expected original, nearest, trilinear, indexed, camera-basis, vertex-camera, shading-corners, or shading-corners-fixed view shader.",
             )),
         }
     }
@@ -70,7 +72,9 @@ impl ViewShader {
             }
             Self::CameraBasis => return camera_source(),
             Self::VertexCamera => Cow::Owned(vertex_camera_source()?),
-            Self::ShadingCorners => Cow::Owned(shading_corner_source()?),
+            Self::ShadingCorners | Self::ShadingCornersFixed => Cow::Owned(shading_corner_source(
+                matches!(self, Self::ShadingCornersFixed),
+            )?),
         };
         Ok(format!("{VIEW_FIELD_SHADER}\n{view}"))
     }
@@ -109,7 +113,7 @@ impl ViewShader {
     }
 }
 
-fn shading_corner_source() -> Result<String, JsValue> {
+fn shading_corner_source(fixed: bool) -> Result<String, JsValue> {
     let (before, shade) = VIEW_SHADER
         .split_once("fn shade(p: vec3f, direction: vec3f) -> vec3f {")
         .ok_or_else(|| js("Could not locate surface shading."))?;
@@ -121,7 +125,29 @@ fn shading_corner_source() -> Result<String, JsValue> {
         return Err(js("Could not locate the original material sample."));
     }
     let lighting = lighting.replace(MATERIAL, "let parts = proportions(samples.material);");
-    let samples = include_str!("../shaders/view_shading_corners.wgsl");
+    let loop_source = include_str!("../shaders/view_shading_corners.wgsl");
+    let samples = if fixed {
+        const SHADING: &str = "struct ShadingSamples {";
+        let (_, shading) = loop_source
+            .split_once(SHADING)
+            .ok_or_else(|| js("Could not locate the shared shading samples."))?;
+        let mut shading = shading.to_owned();
+        for (axis, index) in [('x', 0), ('y', 1), ('z', 2)] {
+            for sign in ['-', '+'] {
+                let original =
+                    format!("shading_sample(grid_point(p {sign} {axis}), q, {index}u, base)");
+                let fixed = format!("shading_sample_{axis}(grid_point(p {sign} {axis}), q, base)");
+                if shading.matches(&original).count() != 1 {
+                    return Err(js("Could not locate a shading offset sample."));
+                }
+                shading = shading.replace(&original, &fixed);
+            }
+        }
+        let planes = include_str!("../shaders/view_shading_corners_fixed.wgsl");
+        Cow::Owned(format!("{planes}\n{SHADING}{shading}"))
+    } else {
+        Cow::Borrowed(loop_source)
+    };
     Ok(format!(
         "{before}{samples}\nfn shade(p: vec3f, direction: vec3f) -> vec3f {{\n\
          let samples = shading_samples(p);\n\

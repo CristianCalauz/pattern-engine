@@ -10,6 +10,10 @@ export const indexedViewReadModes = ['indexed'];
 export const cameraBasisModes = ['camera-basis'];
 export const vertexCameraModes = ['vertex-camera'];
 export const shadingCornerModes = ['shading-corners'];
+export const fixedShadingModes = [
+  ...shadingCornerModes,
+  'shading-corners-fixed',
+];
 export const viewReadSteps = [0, 96, 240];
 export const viewReadWorkload = {
   ...chamberPassWorkload,
@@ -187,6 +191,7 @@ export function summarizeViewReads(archive) {
       cameraBasisModes,
       vertexCameraModes,
       shadingCornerModes,
+      fixedShadingModes,
     ]
       .some((expected) =>
         Array.isArray(modes) && modes.length === expected.length &&

@@ -236,6 +236,8 @@ All eleven views used more trilinear samples at step 240 on both GPUs. The GeFor
 
 Sharing planes cut the modeled corner requests from 56 to 28.85 per shaded hit in the grown surface view. All 340.6 million pixel comparisons matched. The median paired surface draw at step 240 took 0.082 ms longer on GeForce and 3.138 ms longer on Radeon. [Shading corner experiment](development-log.md#sharing-corner-reads-in-surface-shading)
 
-Next, test fixed-index corner planes for each axis. Compare the GPU draw and pixel parity with the original and the loop-based sharing variant to see whether static indexing improves the trade-off.
+Fixed-index planes recovered almost all of the loop-based shading overhead. The paired draw change at step 240 across all views was −0.002 ms on GeForce and +0.010 ms on Radeon relative to the original. Both variants matched all 681.2 million pixel comparisons. [Fixed-index shading experiment](development-log.md#using-fixed-indices-for-shared-shading-planes)
+
+Next, measure how often successive hit-refinement samples fall in the same interpolation cell. Test reusing that cell’s corners during refinement while preserving hit positions and rendered pixels.
 
 Deployment is deferred during local development.

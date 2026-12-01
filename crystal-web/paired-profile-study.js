@@ -15,7 +15,7 @@ import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
-import { indexedViewReadModes, shadingCornerModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
+import { fixedShadingModes, indexedViewReadModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
 import { summarizeViewReadReplay } from './view-reads-live.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
@@ -1469,19 +1469,27 @@ async function showRayMarch() {
 }
 
 async function showShadingCorners() {
-  const archive = await loadReports('shading-corners-data.json');
+  const [prior, archive] = await Promise.all(
+    ['shading-corners-data.json', 'shading-corners-fixed-data.json'].map(loadReports)
+  );
   summarizeViewReads(archive);
   const { adapters } = archive;
   const { viewport_px: [width, height], views, camera } = viewReadWorkload;
-  if (archive.modes?.[0] !== shadingCornerModes[0] ||
-      adapters.some(({ footprint }) => footprint?.length !== viewReadSteps.length ||
+  if (archive.modes?.join() !== fixedShadingModes.join()) throw new Error('Invalid fixed-index timing archive.');
+  const footprints = adapters.map(({ id, fields }) => {
+    const original = prior.adapters.find(adapter => adapter.id === id);
+    const footprint = original?.footprint;
+    if (viewReadSteps.some(step => fields[step] !== original?.fields[step]) ||
+        footprint?.length !== viewReadSteps.length ||
         footprint.some((stage, index) => stage.step !== viewReadSteps[index] || stage.views?.length !== views.length ||
           stage.views.some((row, view) => row.view !== view ||
             [row.hits, row.distinct, row.requests].some(value => !Number.isInteger(value) || value < 0) ||
             row.hits > width * height || row.distinct < row.hits || row.distinct > row.requests ||
-            row.requests < row.hits * 8 || row.requests > row.hits * 32)))) {
-    throw new Error('Invalid shading footprint archive.');
-  }
+            row.requests < row.hits * 8 || row.requests > row.hits * 32))) {
+      throw new Error('Invalid or unmatched shading footprint archive.');
+    }
+    return footprint;
+  });
   const field = name => el(`shading-corners-${name}`);
   const adapter = field('adapter');
   const step = field('step');
@@ -1494,31 +1502,38 @@ async function showShadingCorners() {
   step.value = '240';
   view.value = String(views.findIndex(({ channel }) => channel === 0));
   const update = () => {
-    const { repeats, footprint } = adapters[adapter.selectedIndex];
+    const { repeats } = adapters[adapter.selectedIndex];
     const stage = Number(step.value);
     const selected = row => view.value === 'all' || row.view === Number(view.value);
-    const frames = repeats.map(run => run.measurements.find(row => row.step === stage).frames.filter(selected));
-    const { views } = footprint.find(row => row.step === stage);
+    const { views } = footprints[adapter.selectedIndex].find(row => row.step === stage);
     const rays = views.filter(selected);
     const sum = key => rays.reduce((total, row) => total + row[key], 0);
     const hits = sum('hits');
     field('reads').textContent = hits
       ? `${number.format(hits)} shaded rays used an average of ${(sum('distinct') / hits).toFixed(2)} distinct corners. The original requests 56 corners per hit. Shared planes request ${(sum('requests') / hits).toFixed(2)} on average.`
       : 'The selected views have no shaded hits at this stage.';
-    const rows = [
-      { label: 'Original', series: 'study-control', key: 'original_ms' },
-      { label: 'Shared planes', series: 'study-fused', key: 'candidate_ms' },
-    ].map(({ label, series, key }) => ({
-      label, series, timing: timingRange(frames.map(session => timingRange(session.map(frame => frame[key])).median)),
+    const modes = fixedShadingModes.map((mode, index) => ({
+      label: index === 0 ? 'Loop-based' : 'Fixed-index',
+      frames: repeats.map(run => run.measurements.find(row => row.mode === mode && row.step === stage).frames.filter(selected)),
     }));
-    const max = Math.max(...rows.map(row => row.timing.max));
-    timingBars(field('chart'), rows, { axisMax: Math.ceil(max * 4) / 4, unit: 'ms', digits: 4 });
-    const paired = timingRange(frames.map(session =>
+    const rows = modes.map(({ label, frames }) => ({
+      label,
+      measurements: [
+        { label: `Original draw paired with ${label}`, series: 'study-control', key: 'original_ms' },
+        { label: `${label} shared planes`, series: 'study-fused', key: 'candidate_ms' },
+      ].map(({ label, series, key }) => ({
+        label, series, ...timingRange(frames.map(session => timingRange(session.map(frame => frame[key])).median)),
+      })),
+    }));
+    const max = Math.max(...rows.flatMap(row => row.measurements.map(timing => timing.max)));
+    chartRows(field('chart'), rows, { axisMax: Math.ceil(max * 4) / 4, unit: 'ms', digits: 4 });
+    const changes = modes.map(({ frames }) => timingRange(frames.map(session =>
       timingRange(session.map(frame => frame.candidate_ms - frame.original_ms)).median
-    )).median;
-    field('change').textContent = `The median paired draw time changed by ${delta.format(paired)} ms.`;
-    const checked = frames.flat().length * width * height;
-    const changed = frames.flat().reduce((total, frame) => total + frame.changed_pixels, 0);
+    )).median);
+    field('change').textContent = `The paired draw changes were ${delta.format(changes[0])} ms for loop-based sharing and ${delta.format(changes[1])} ms for fixed indices.`;
+    const comparisons = modes.flatMap(({ frames }) => frames.flat());
+    const checked = comparisons.length * width * height;
+    const changed = comparisons.reduce((total, frame) => total + frame.changed_pixels, 0);
     field('pixels').textContent = changed
       ? `${number.format(changed)} of ${number.format(checked)} pixel comparisons differed.`
       : `All ${number.format(checked)} pixel comparisons matched byte for byte.`;
