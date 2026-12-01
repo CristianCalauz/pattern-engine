@@ -237,7 +237,12 @@
   color: var(--muted);
   font: 0.76rem var(--mono);
 }
-#ray-march .study-chart-controls select { max-width: 100%; }
+:is(#ray-march, #shading-corners) .study-chart-controls select { max-width: 100%; }
+#shading-corners-chart { --chart-label: clamp(8ch, 24%, 14ch); --chart-value: 11ch; }
+#shading-corners-chart .study-value { white-space: nowrap; }
+@media (max-width: 480px) {
+  #shading-corners-chart .study-ticks span:nth-child(even) { visibility: hidden; }
+}
 .study-ray-march-breakdown :is(th, td) { padding-inline: clamp(4px, 1.2vw, 12px); }
 .study-ray-march-breakdown tbody tr[data-selected] { background: #b8f4cb12; color: var(--mint); }
 .study-split-sweep td { vertical-align: top; }

@@ -11,6 +11,7 @@ pub(super) enum ViewShader {
     Indexed,
     CameraBasis,
     VertexCamera,
+    ShadingCorners,
 }
 
 type ViewUniforms = [f32; 12];
@@ -25,8 +26,9 @@ impl ViewShader {
             "indexed" => Ok(Self::Indexed),
             "camera-basis" => Ok(Self::CameraBasis),
             "vertex-camera" => Ok(Self::VertexCamera),
+            "shading-corners" => Ok(Self::ShadingCorners),
             _ => Err(js(
-                "Expected original, nearest, trilinear, indexed, camera-basis, or vertex-camera view shader.",
+                "Expected original, nearest, trilinear, indexed, camera-basis, vertex-camera, or shading-corners view shader.",
             )),
         }
     }
@@ -68,6 +70,7 @@ impl ViewShader {
             }
             Self::CameraBasis => return camera_source(),
             Self::VertexCamera => Cow::Owned(vertex_camera_source()?),
+            Self::ShadingCorners => Cow::Owned(shading_corner_source()?),
         };
         Ok(format!("{VIEW_FIELD_SHADER}\n{view}"))
     }
@@ -104,6 +107,26 @@ impl ViewShader {
             queue.write_buffer(buffer, 0, bytemuck::cast_slice(uniforms));
         }
     }
+}
+
+fn shading_corner_source() -> Result<String, JsValue> {
+    let (before, shade) = VIEW_SHADER
+        .split_once("fn shade(p: vec3f, direction: vec3f) -> vec3f {")
+        .ok_or_else(|| js("Could not locate surface shading."))?;
+    let (_, lighting) = shade
+        .split_once("    let normal = normalize(gradient - direction * 0.0001);")
+        .ok_or_else(|| js("Could not locate the original surface normal."))?;
+    const MATERIAL: &str = "let parts = proportions(sample_field(p));";
+    if lighting.matches(MATERIAL).count() != 1 {
+        return Err(js("Could not locate the original material sample."));
+    }
+    let lighting = lighting.replace(MATERIAL, "let parts = proportions(samples.material);");
+    let samples = include_str!("../shaders/view_shading_corners.wgsl");
+    Ok(format!(
+        "{before}{samples}\nfn shade(p: vec3f, direction: vec3f) -> vec3f {{\n\
+         let samples = shading_samples(p);\n\
+         let normal = normalize(samples.gradient - direction * 0.0001);{lighting}"
+    ))
 }
 
 fn vertex_camera_source() -> Result<String, JsValue> {

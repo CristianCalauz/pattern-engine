@@ -2566,3 +2566,22 @@ Both GPUs captured the same eleven views at the seeds, step 96, and step 240. Ea
 Refinement and shading accounted for 84.6% of the grown-field trilinear samples in the surface view. Radeon reached nearly the same trilinear total at step 240, with a median surface draw of 7.36 ms compared with 10.38 ms at the seeds. The count comparison identifies likely targets for an isolated shader experiment. [Original draw traces](../crystal-web/vertex-camera-data.json)
 
 Chrome checked all 264 adapter, view, stage, and sample-type selections at 320 pixels. The checks verified colors, exact pixel readings, frame totals, archived draw times, and keyboard selection. The walkthrough checked 70 archive links. The earlier coarse capture reproduced all 33 GeForce maps, and the timed vertex-camera comparison retained pixel parity. All 18 Rust tests and 128 Deno tests passed.
+
+### Sharing corner reads in surface shading
+
+The surface shader samples the refined hit for material color and takes six offset samples for its finite-difference normal. Each original sample asks for eight corners. The variant loads the center corners once. An offset that stays in the same interpolation cell reuses all eight. An offset that crosses a cell boundary reuses a plane of four and reads the next four. Each sample keeps its original interpolation fraction and corner order. [Shading corner comparison](../crystal-web/paired-profile-study.html#shading-corners) · [Footprint totals and paired timings](../crystal-web/shading-corners-data.json)
+
+The footprint diagnostic counted the union of the clamped voxel coordinates at each shaded hit. Each captured word stores the distinct count in its low six bits and the modeled requests in its high bits. A zero word marks a ray that never reached shading. The diagnostic captured 66 maps at the established seed, step-96, and step-240 views across both adapters. Every map reproduced in a second Chrome session. All 4,199,532 shaded rays matched the hit masks from the trilinear diagnostic. A scalar check independently enumerated the corners and verified reuse at 24,500 positions across seven grid sizes.
+
+In the step-240 surface view, both GPUs averaged 23.35 distinct corners and 28.85 requested corners per shaded hit with sharing. The source-level request count fell by 48.5% from 56. On GeForce, 138,083 of 330,481 hits had additional duplicates after clamping.
+
+Four sessions per adapter paired the original and shared-plane draws in both orders at 960 × 672. All 528 image pairs matched across 340,623,360 pixel comparisons. The values below are medians of paired draw changes across the eleven views, calculated as shared planes minus original.
+
+| Adapter | Seeds | Step 96 | Step 240 |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | +0.0185 ms | +0.0188 ms | +0.0285 ms |
+| Integrated Radeon | +0.9820 ms | +1.2568 ms | +1.0543 ms |
+
+Every session median favored the original at each stage. The step-240 surface view added 0.0819 ms on GeForce and 3.138 ms on Radeon. The shared-plane shader remains a benchmark selection.
+
+Chrome verified all 72 chart selections and keyboard navigation at 320 pixels. Switching diagnostic modes preserved counts with padded texture rows, and the optional shader drew one-, two-, and three-mineral fields. The trilinear regression reproduced all 33 GeForce maps. The live walkthrough checked 71 archive links. All 18 Rust tests and 128 Deno tests passed.

@@ -34,6 +34,8 @@ import {
 import {
   captureRayMarch,
   rayMarchCaptureOrder,
+  shadingFootprintCaptureOrder,
+  shadingFootprintEncoding,
   trilinearCaptureOrder,
   trilinearEncoding,
   validateRayMarchRun,
@@ -44,6 +46,7 @@ import {
   indexedViewReadModes,
   measureViewReads,
   scoreViewReads,
+  shadingCornerModes,
   vertexCameraModes,
   viewReadCases,
   viewReadWorkload,
@@ -102,6 +105,12 @@ const comparisonModes = {
     measure: measureViewReads,
     score: (run) => scoreViewReads(run, vertexCameraModes),
   },
+  '--shading-corners': {
+    order: (repeat) => viewReadCases(repeat, shadingCornerModes),
+    workload: viewReadWorkload,
+    measure: measureViewReads,
+    score: (run) => scoreViewReads(run, shadingCornerModes),
+  },
   '--ray-march': {
     order: rayMarchCaptureOrder,
     workload: viewReadWorkload,
@@ -123,6 +132,20 @@ const comparisonModes = {
     },
     timestamps: false,
   },
+  '--shading-footprint': {
+    order: shadingFootprintCaptureOrder,
+    workload: viewReadWorkload,
+    measure: captureRayMarch,
+    score: (run) => {
+      if (run.encoding !== shadingFootprintEncoding) {
+        throw new Error(
+          'The diagnostic did not return a packed shading footprint.',
+        );
+      }
+      return validateRayMarchRun(run);
+    },
+    timestamps: false,
+  },
 };
 const modes = options.filter((option) =>
   Object.hasOwn(comparisonModes, option)
@@ -136,7 +159,7 @@ if (
   options.length !== Number(Boolean(selection)) + modes.length
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera | --ray-march | --trilinear-samples]',
+    'Usage: benchmark-chamber-passes.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--empty-space | --empty-space-reuse | --empty-space-stages | --empty-space-early | --view-reads | --view-reads=indexed | --camera-basis | --vertex-camera | --ray-march | --trilinear-samples | --shading-corners | --shading-footprint]',
   );
 }
 const flags = [

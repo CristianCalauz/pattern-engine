@@ -1,24 +1,26 @@
 import { viewReadSteps, viewReadWorkload } from './view-reads-study.js';
 
 export const rayMarchScale = 160;
-export const rayMarchCaptureOrder = () =>
+const captureOrder = (method, encoding) =>
   viewReadSteps.map((step) => ({
     step,
     viewport_px: viewReadWorkload.viewport_px,
+    method,
+    encoding,
   }));
 
-export const trilinearCaptureOrder = () =>
-  rayMarchCaptureOrder().map((stage) => ({ ...stage, trilinear: true }));
-
 export const trilinearEncoding = 'deflate-packed-u32-le';
+export const shadingFootprintEncoding = 'deflate-shading-footprint-u32-le';
+export const rayMarchCaptureOrder = () => captureOrder('capture_ray_march');
+export const trilinearCaptureOrder = () =>
+  captureOrder('capture_ray_march_breakdown', trilinearEncoding);
+export const shadingFootprintCaptureOrder = () =>
+  captureOrder('capture_shading_footprint', shadingFootprintEncoding);
 
 export async function captureRayMarch(
   { lab, recipe, workload, order, advance },
 ) {
-  const trilinear = order[0].trilinear === true;
-  const method = trilinear
-    ? 'capture_ray_march_breakdown'
-    : 'capture_ray_march';
+  const { method, encoding } = order[0];
   if (typeof lab[method] !== 'function') {
     throw new Error(
       'Build the current browser package to capture ray samples.',
@@ -53,7 +55,7 @@ export async function captureRayMarch(
       const stride = counts.BYTES_PER_ELEMENT;
       const bytes = new Uint8Array(counts.length * stride);
       const data = new DataView(bytes.buffer);
-      const write = trilinear ? data.setUint32 : data.setUint16;
+      const write = stride === 4 ? data.setUint32 : data.setUint16;
       for (let pixel = 0; pixel < counts.length; pixel++) {
         write.call(data, pixel * stride, counts[pixel], true);
       }
@@ -72,9 +74,7 @@ export async function captureRayMarch(
       maps,
     });
   }
-  return trilinear
-    ? { measurements, encoding: 'deflate-packed-u32-le' }
-    : { measurements };
+  return encoding ? { measurements, encoding } : { measurements };
 }
 
 export function validateRayMarchRun(run, workload = run.workload) {
@@ -115,6 +115,26 @@ export async function decodeRayMarchCounts(packed, pixels) {
     counts[pixel] = data.getUint16(pixel * 2, true);
   }
   return counts;
+}
+
+export async function decodeShadingFootprint(packed, pixels) {
+  const data = await inflateCounts(packed, pixels * 4);
+  const distinct = new Uint8Array(pixels);
+  const requests = new Uint8Array(pixels);
+  for (let pixel = 0; pixel < pixels; pixel++) {
+    const word = data.getUint32(pixel * 4, true);
+    if (word === 0) continue;
+    const count = word & 63;
+    const loaded = word >>> 6;
+    if (
+      !count || count > loaded || loaded < 8 || loaded > 32 || loaded % 4 !== 0
+    ) {
+      throw new Error('Invalid shading footprint in a captured ray.');
+    }
+    distinct[pixel] = count;
+    requests[pixel] = loaded;
+  }
+  return { distinct, requests };
 }
 
 export const rayMarchMetrics = [

@@ -10,7 +10,7 @@ mod ray_march;
 mod view_shader;
 use empty_space::{EmptySpaceComparison, EmptySpaceRenderer, WasmEmptySpaceSample};
 use frame_timestamps::FrameTimestamps;
-use ray_march::RayMarchDiagnostic;
+use ray_march::{RayMarchDiagnostic, RayMarchMode};
 use view_shader::ViewShader;
 
 use crate::{
@@ -1194,36 +1194,34 @@ impl Lab {
         channel: u32,
         slice: f32,
     ) -> Result<Vec<u32>, JsValue> {
-        if !matches!(self.experiment, Experiment::Chamber)
-            || ![yaw, pitch, distance, slice]
-                .into_iter()
-                .all(f32::is_finite)
-            || distance <= 0.0
-            || channel > 3
-            || !(-1.0..=1.0).contains(&slice)
-        {
-            return Err(js(
-                "The ray-march diagnostic requires a chamber and a valid view.",
-            ));
-        }
-        let size = [width, height];
-        if self.ray_march_diagnostic.as_ref().map(|target| target.size) != Some(size) {
-            self.ray_march_diagnostic = Some(
-                RayMarchDiagnostic::new(&self.gpu, &self.render_layout, &self.chamber.field, size)
-                    .await?,
-            );
-        }
-        self.ray_march_diagnostic
-            .as_mut()
-            .unwrap()
-            .capture(
-                &self.gpu,
-                &self.chamber.field,
-                [yaw, pitch, distance],
-                channel,
-                slice,
-            )
-            .await
+        self.capture_diagnostic(
+            [width, height],
+            [yaw, pitch, distance],
+            channel,
+            slice,
+            RayMarchMode::Samples,
+        )
+        .await
+    }
+
+    pub async fn capture_shading_footprint(
+        &mut self,
+        width: u32,
+        height: u32,
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        channel: u32,
+        slice: f32,
+    ) -> Result<Vec<u32>, JsValue> {
+        self.capture_diagnostic(
+            [width, height],
+            [yaw, pitch, distance],
+            channel,
+            slice,
+            RayMarchMode::ShadingFootprint,
+        )
+        .await
     }
 
     pub fn begin_frame_timestamps(&mut self, capacity: u32) -> bool {
@@ -2016,6 +2014,48 @@ impl Lab {
 }
 
 impl Lab {
+    async fn capture_diagnostic(
+        &mut self,
+        size: [u32; 2],
+        camera: [f32; 3],
+        channel: u32,
+        slice: f32,
+        mode: RayMarchMode,
+    ) -> Result<Vec<u32>, JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber)
+            || !camera.into_iter().all(f32::is_finite)
+            || camera[2] <= 0.0
+            || channel > 3
+            || !(-1.0..=1.0).contains(&slice)
+        {
+            return Err(js(
+                "The ray-march diagnostic requires a chamber and a valid view.",
+            ));
+        }
+        if self
+            .ray_march_diagnostic
+            .as_ref()
+            .map(|target| (target.size, target.mode))
+            != Some((size, mode))
+        {
+            self.ray_march_diagnostic = Some(
+                RayMarchDiagnostic::new(
+                    &self.gpu,
+                    &self.render_layout,
+                    &self.chamber.field,
+                    size,
+                    mode,
+                )
+                .await?,
+            );
+        }
+        self.ray_march_diagnostic
+            .as_mut()
+            .unwrap()
+            .capture(&self.gpu, &self.chamber.field, camera, channel, slice)
+            .await
+    }
+
     fn halite_scene(&self) -> &Scene {
         self.halite_override.as_ref().unwrap_or(&self.single)
     }

@@ -8,8 +8,15 @@ use super::{VIEW_FIELD_SHADER, VIEW_SHADER, js, view_pipeline, view_uniforms, vo
 
 pub(super) const COARSE_MASK: u32 = (1 << 9) - 1;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RayMarchMode {
+    Samples,
+    ShadingFootprint,
+}
+
 pub(super) struct RayMarchDiagnostic {
     pub(super) size: [u32; 2],
+    pub(super) mode: RayMarchMode,
     view: wgpu::Buffer,
     target: wgpu::Texture,
     readback: wgpu::Buffer,
@@ -18,7 +25,7 @@ pub(super) struct RayMarchDiagnostic {
     groups: [wgpu::BindGroup; 2],
 }
 
-fn diagnostic_shader() -> Result<String, JsValue> {
+fn diagnostic_shader(mode: RayMarchMode) -> Result<String, JsValue> {
     const CRYSTAL: &str =
         "@fragment fn crystal(@builtin(position) pixel: vec4f) -> @location(0) vec4f {";
     const SAMPLE: &str = "// Empty-space experiment guard.";
@@ -43,6 +50,58 @@ fn diagnostic_shader() -> Result<String, JsValue> {
         ));
     }
     // Coarse, cut plane, detection, refinement, and shading occupy 9, 1, 9, 3, and 3 bits.
+    let body = match mode {
+        RayMarchMode::Samples => Cow::Owned(count_sample_sites(body)?),
+        RayMarchMode::ShadingFootprint => Cow::Borrowed(body),
+    };
+    let helpers = match mode {
+        RayMarchMode::Samples => {
+            "fn counted_sample(p: vec3f, count: ptr<function, u32>, shift: u32) -> vec4f {\n\
+            *count += 1u << shift;\n    return sample_field(p);\n}"
+        }
+        RayMarchMode::ShadingFootprint => include_str!("../shaders/view_shading_footprint.wgsl"),
+    };
+    let mut source = format!(
+        "{VIEW_FIELD_SHADER}\n{prelude}\n{helpers}\n\
+         @fragment fn count_ray_samples(@builtin(position) pixel: vec4f) -> @location(0) u32 {{\n    var sample_count = 0u;\n"
+    );
+    for line in body.lines() {
+        if let Some((prefix, value)) = line.split_once("return vec4f(") {
+            let (value, suffix) = value
+                .rsplit_once(';')
+                .ok_or_else(|| js("Could not find the end of the fragment return."))?;
+            let hit = value.strip_prefix("shade(");
+            source.push_str(prefix);
+            match mode {
+                RayMarchMode::Samples => {
+                    if hit.is_some() {
+                        source.push_str("sample_count += 7u << 22u;\n            ");
+                    }
+                    source.push_str("return sample_count;");
+                }
+                RayMarchMode::ShadingFootprint => {
+                    if let Some(hit) = hit {
+                        let p = hit
+                            .strip_suffix(", direction), 1)")
+                            .ok_or_else(|| js("Could not locate the refined hit position."))?;
+                        source.push_str(&format!("return shading_footprint({p});"));
+                    } else {
+                        source.push_str("return 0u;");
+                    }
+                }
+            }
+            source.push_str(suffix);
+        } else if line.trim() == SAMPLE && mode == RayMarchMode::Samples {
+            source.push_str("        sample_count += 1u;");
+        } else {
+            source.push_str(line);
+        }
+        source.push('\n');
+    }
+    Ok(source)
+}
+
+fn count_sample_sites(body: &str) -> Result<String, JsValue> {
     let mut body = body.to_owned();
     for (original, counted) in [
         (
@@ -63,31 +122,7 @@ fn diagnostic_shader() -> Result<String, JsValue> {
         }
         body = body.replace(original, counted);
     }
-    let mut source = format!(
-        "{VIEW_FIELD_SHADER}\n{prelude}\n\
-         fn counted_sample(p: vec3f, count: ptr<function, u32>, shift: u32) -> vec4f {{\n\
-             *count += 1u << shift;\n    return sample_field(p);\n}}\n\
-         @fragment fn count_ray_samples(@builtin(position) pixel: vec4f) -> @location(0) u32 {{\n    var sample_count = 0u;\n"
-    );
-    for line in body.lines() {
-        if let Some((prefix, value)) = line.split_once("return vec4f(") {
-            let (_, suffix) = value
-                .rsplit_once(';')
-                .ok_or_else(|| js("Could not find the end of the fragment return."))?;
-            if value.starts_with("shade(") {
-                source.push_str("            sample_count += 7u << 22u;\n");
-            }
-            source.push_str(prefix);
-            source.push_str("return sample_count;");
-            source.push_str(suffix);
-        } else if line.trim() == SAMPLE {
-            source.push_str("        sample_count += 1u;");
-        } else {
-            source.push_str(line);
-        }
-        source.push('\n');
-    }
-    Ok(source)
+    Ok(body)
 }
 
 impl RayMarchDiagnostic {
@@ -96,6 +131,7 @@ impl RayMarchDiagnostic {
         layout: &wgpu::BindGroupLayout,
         field: &Field,
         size: [u32; 2],
+        mode: RayMarchMode,
     ) -> Result<Self, JsValue> {
         let device = &gpu.device;
         let [width, height] = size;
@@ -113,7 +149,7 @@ impl RayMarchDiagnostic {
                 "The diagnostic framebuffer exceeds the readback buffer limit.",
             ));
         }
-        let source = diagnostic_shader()?;
+        let source = diagnostic_shader(mode)?;
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let view = gpu::buffer(
             device,
@@ -160,6 +196,7 @@ impl RayMarchDiagnostic {
         }
         Ok(Self {
             size,
+            mode,
             view,
             target,
             readback,

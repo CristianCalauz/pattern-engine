@@ -9,6 +9,7 @@ export const viewReadModes = ['nearest', 'trilinear'];
 export const indexedViewReadModes = ['indexed'];
 export const cameraBasisModes = ['camera-basis'];
 export const vertexCameraModes = ['vertex-camera'];
+export const shadingCornerModes = ['shading-corners'];
 export const viewReadSteps = [0, 96, 240];
 export const viewReadWorkload = {
   ...chamberPassWorkload,
@@ -180,7 +181,13 @@ export function summarizeViewReads(archive) {
     archive?.format !== 'pattern-engine-view-reads' ||
     archive.schema_version !== 1 ||
     !archive.adapters?.length ||
-    ![viewReadModes, indexedViewReadModes, cameraBasisModes, vertexCameraModes]
+    ![
+      viewReadModes,
+      indexedViewReadModes,
+      cameraBasisModes,
+      vertexCameraModes,
+      shadingCornerModes,
+    ]
       .some((expected) =>
         Array.isArray(modes) && modes.length === expected.length &&
         expected.every((mode, index) => modes[index] === mode)

@@ -234,6 +234,8 @@ The ray-march heatmaps show 47–85% fewer coarse samples at step 240 across all
 
 All eleven views used more trilinear samples at step 240 on both GPUs. The GeForce surface view rose from 0.42 million to 5.47 million trilinear samples, with refinement and shading accounting for 84.6% of the grown total. The diagnostic shows these counts beside the coarse work and matched draw times. [Trilinear sample breakdown](development-log.md#counting-trilinear-work-by-draw-stage)
 
-Next, measure how many distinct voxel corners the seven shading samples need. Test sharing overlapping loads while preserving the current interpolation and surface normals.
+Sharing planes cut the modeled corner requests from 56 to 28.85 per shaded hit in the grown surface view. All 340.6 million pixel comparisons matched. The median paired surface draw at step 240 took 0.082 ms longer on GeForce and 3.138 ms longer on Radeon. [Shading corner experiment](development-log.md#sharing-corner-reads-in-surface-shading)
+
+Next, test fixed-index corner planes for each axis. Compare the GPU draw and pixel parity with the original and the loop-based sharing variant to see whether static indexing improves the trade-off.
 
 Deployment is deferred during local development.
