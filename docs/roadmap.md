@@ -244,6 +244,8 @@ The 120 Hz replay with the refinement cache gained a median 4.0 steps/s on Radeo
 
 The step-240 replay verified the same starting field and exact ending fields on both adapters. On Radeon, the second renderer always completed more growth and the cache raised the median matched slice p95 by 0.90 ms. GeForce stayed near the schedule ceiling. [Mature refinement replay](development-log.md#replaying-the-refinement-cache-from-step-240)
 
-Next, pair the original renderer with itself in the same step-240 replay to measure how much run order affects Radeon growth and slice response.
+With the same original shader in both step-240 runs, Radeon’s second run gained growth in one of four pairs. Its median second-minus-first change was −2.83 steps/s and −1.00 ms for matched slice p95. The earlier original/cache runs gained 14.33 steps/s from first to second. [Run-order control](development-log.md#measuring-run-order-with-the-original-renderer)
+
+Next, interleave original/original controls with original/cache pairs in one Radeon replay campaign. Balance the cache’s run position and compare the growth and slice-response changes across pairs.
 
 Deployment is deferred during local development.

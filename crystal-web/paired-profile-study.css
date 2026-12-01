@@ -239,7 +239,11 @@
 }
 :is(#ray-march, #shading-corners, #refinement-cache) .study-chart-controls select { max-width: 100%; }
 :is(#shading-corners-chart, #refinement-cache-chart) { --chart-label: clamp(8ch, 24%, 14ch); --chart-value: 11ch; }
-:is(#view-reads-live-chart, #refinement-cache-live-chart, #refinement-cache-mature-chart) { --chart-label: clamp(10ch, 24%, 17ch); --chart-value: 12ch; }
+:is(#view-reads-live-chart, #refinement-cache-live-chart, #refinement-cache-mature-chart, #refinement-order-control-chart) { --chart-label: clamp(10ch, 24%, 17ch); --chart-value: 12ch; }
+@media (min-width: 481px) {
+  #refinement-order-control-chart { --chart-value: 15ch; }
+  #refinement-order-control-chart .study-value { white-space: nowrap; }
+}
 :is(#shading-corners-chart, #refinement-cache-chart) .study-value { white-space: nowrap; }
 @media (max-width: 480px) {
   :is(#shading-corners-chart, #refinement-cache-chart) .study-ticks span:nth-child(even) { visibility: hidden; }

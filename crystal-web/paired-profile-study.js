@@ -16,7 +16,7 @@ import { summarizeEmptySpaceStudy } from './empty-space-benchmark.js';
 import { earlyEmptySpaceWorkload, summarizeEarlyEmptySpace } from './empty-space-early.js';
 import { summarizeEmptySpaceFixed } from './empty-space-fixed.js';
 import { fixedShadingModes, indexedViewReadModes, refinementCacheModes, summarizeViewReads, viewReadModes, viewReadSteps, viewReadWorkload } from './view-reads-study.js';
-import { summarizeMatureRefinementReplay, summarizeViewReadReplay } from './view-reads-live.js';
+import { summarizeMatureRefinementReplay, summarizeOriginalOrderReplay, summarizeViewReadReplay } from './view-reads-live.js';
 import { summarizeEmptySpaceLive } from './empty-space-live.js';
 import { emptySpaceReuseCount, emptySpaceReuseInputs, summarizeEmptySpaceReuse } from './empty-space-reuse.js';
 import { emptySpaceStages, stageDrawTimings, summarizeEmptySpaceStages } from './empty-space-stages.js';
@@ -1259,22 +1259,22 @@ async function showViewReads() {
   field('results').hidden = false;
 }
 
-async function showViewReadsLive(id, cacheLabel, summarize = summarizeViewReadReplay) {
+async function showViewReadsLive(id, labels, summarize = summarizeViewReadReplay) {
   const adapters = summarize(await loadReports(`${id}-data.json`));
   const field = name => el(`${id}-${name}`);
   const adapter = field('adapter');
   const metric = field('metric');
   const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
-  for (const { id, label } of adapters) adapter.add(new Option(label, id));
+  for (const { id, label } of adapters) adapter?.add(new Option(label, id));
   const update = () => {
-    const { sessions, mode } = adapters[adapter.selectedIndex];
+    const { sessions, mode } = adapters[adapter?.selectedIndex ?? 0];
     const key = metric.value;
     const pairs = sessions.map(({ timings }) => [timings.original[key], timings[mode][key]])
       .filter(row => row.every(Number.isFinite));
     const unit = { throughput: 'steps/s', inputs: 'requests' }[key] ?? 'ms';
     if (pairs.length) {
       const axisMax = Math.max(4, Math.ceil(Math.max(...pairs.flat()) / 4) * 4);
-      timingBars(field('chart'), ['Original', cacheLabel].map((label, index) => ({
+      timingBars(field('chart'), labels.map((label, index) => ({
         label, series: index ? 'study-fused' : 'study-control',
         timing: timingRange(pairs.map(pair => pair[index])),
       })), { axisMax, unit, digits: 2 });
@@ -1286,10 +1286,34 @@ async function showViewReadsLive(id, cacheLabel, summarize = summarizeViewReadRe
     const matched = sessions.reduce((sum, row) => sum + row.jointInputs, 0);
     field('matches').textContent = `${matched} slice requests completed in both runs across ${sessions.length} sessions.`;
   };
-  for (const select of [adapter, metric]) select.addEventListener('change', update);
+  for (const select of [adapter, metric]) select?.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;
+}
+
+async function showOriginalOrderControl() {
+  const id = 'refinement-order-control';
+  const prior = await loadReports('refinement-cache-mature-data.json');
+  const { sessions } = summarizeMatureRefinementReplay(prior).find(adapter => adapter.id === 'radeon');
+  const { repeats } = prior.adapters.find(adapter => adapter.id === 'radeon');
+  await showViewReadsLive(id, ['First run', 'Second run'], summarizeOriginalOrderReplay);
+  const metric = el(`${id}-metric`);
+  const output = el(`${id}-prior`);
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', maximumFractionDigits: 2 });
+  const update = () => {
+    const key = metric.value;
+    const paired = sessions.flatMap(({ timings }, index) => {
+      const [first, second] = repeats[index].measurements.map(row => timings[row.path][key]);
+      return Number.isFinite(first) && Number.isFinite(second) ? [second - first] : [];
+    });
+    const unit = { throughput: 'steps/s', inputs: 'requests' }[key] ?? 'ms';
+    output.textContent = paired.length
+      ? `In the earlier cache comparison, the median change from first to second was ${signed.format(timingRange(paired).median)} ${unit}.`
+      : '';
+  };
+  metric.addEventListener('change', update);
+  update();
 }
 
 async function showCameraBasis() {
@@ -2341,13 +2365,14 @@ loadLinkedStudy('empty-space-early', showEarlyEmptySpace, 'Could not load the ea
 loadLinkedStudy('empty-space-live', showEmptySpaceLive, 'Could not load the playback comparison.');
 loadLinkedStudy('empty-space-fixed', showEmptySpaceFixed, 'Could not load the startup and 120 Hz comparison.');
 loadLinkedStudy('view-reads', showViewReads, 'Could not load the field-read comparison.');
-loadLinkedStudy('view-reads-live', () => showViewReadsLive('view-reads-live', 'Nearest cache'), 'Could not load the field-read startup and playback results.');
+loadLinkedStudy('view-reads-live', () => showViewReadsLive('view-reads-live', ['Original', 'Nearest cache']), 'Could not load the field-read startup and playback results.');
 loadLinkedStudy('camera-basis', showCameraBasis, 'Could not load the camera-basis comparison.');
 loadLinkedStudy('ray-march', showRayMarch, 'Could not load the ray-march diagnostic.');
 loadLinkedStudy('shading-corners', showShadingCorners, 'Could not load the shading corner comparison.');
 loadLinkedStudy('refinement-cache', showRefinementCache, 'Could not load the hit-refinement comparison.');
-loadLinkedStudy('refinement-cache-live', () => showViewReadsLive('refinement-cache-live', 'Refinement cache'), 'Could not load the refinement startup and playback results.');
-loadLinkedStudy('refinement-cache-mature', () => showViewReadsLive('refinement-cache-mature', 'Refinement cache', summarizeMatureRefinementReplay), 'Could not load the step-240 replay results.');
+loadLinkedStudy('refinement-cache-live', () => showViewReadsLive('refinement-cache-live', ['Original', 'Refinement cache']), 'Could not load the refinement startup and playback results.');
+loadLinkedStudy('refinement-cache-mature', () => showViewReadsLive('refinement-cache-mature', ['Original', 'Refinement cache'], summarizeMatureRefinementReplay), 'Could not load the step-240 replay results.');
+loadLinkedStudy('refinement-order-control', showOriginalOrderControl, 'Could not load the run-order control.');
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

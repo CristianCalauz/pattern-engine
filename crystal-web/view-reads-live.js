@@ -11,6 +11,7 @@ import { refinementCacheModes, viewReadModes } from './view-reads-study.js';
 
 const liveViewReadModes = [...viewReadModes, ...refinementCacheModes];
 export const refinementReplayStep = 240;
+export const originalOrderReplayMode = 'original-repeat';
 
 export const isViewReadModeFlag = (option) =>
   liveViewReadModes.some((mode) => option === `--view-reads=${mode}`);
@@ -26,16 +27,19 @@ export const viewReadReplayWorkload = (mode, startStep = 0) => ({
 });
 
 export function viewReadReplayOrder(repeat, mode) {
+  if (mode === originalOrderReplayMode) return ['original', mode];
   return repeat % 2 ? ['original', mode] : [mode, 'original'];
 }
 
 export function scoreViewReadReplay(run, startStep = 0) {
   const mode = run.workload?.view_reads;
+  const allowed = startStep === 0
+    ? liveViewReadModes
+    : startStep === refinementReplayStep
+    ? [...refinementCacheModes, originalOrderReplayMode]
+    : [];
   if (
-    !liveViewReadModes.includes(mode) ||
-    (startStep !== 0 &&
-      (startStep !== refinementReplayStep ||
-        !refinementCacheModes.includes(mode))) ||
+    !allowed.includes(mode) ||
     !liveDispatchRepeats.includes(run.repeat) ||
     !run.environment?.adapter?.vendor ||
     run.environment.adapter.isFallbackAdapter
@@ -115,13 +119,28 @@ export function summarizeViewReadReplay(archive) {
 }
 
 export function summarizeMatureRefinementReplay(archive) {
-  const mode = archive?.mode;
+  return summarizeMatureReplay(
+    archive,
+    'pattern-engine-mature-refinement-replay',
+    refinementCacheModes[0],
+  );
+}
+
+export function summarizeOriginalOrderReplay(archive) {
+  return summarizeMatureReplay(
+    archive,
+    'pattern-engine-original-order-replay',
+    originalOrderReplayMode,
+  );
+}
+
+function summarizeMatureReplay(archive, format, mode) {
   if (
-    archive?.format !== 'pattern-engine-mature-refinement-replay' ||
+    archive?.format !== format ||
     archive.schema_version !== 1 ||
     archive.start_step !== refinementReplayStep ||
-    !refinementCacheModes.includes(mode) || !archive.adapters?.length
-  ) throw new Error('Invalid mature refinement replay archive.');
+    archive.mode !== mode || !archive.adapters?.length
+  ) throw new Error('Invalid mature replay archive.');
   return archive.adapters.map(({ id, label, start_sha256, repeats }) => {
     if (
       repeats?.length !== liveDispatchRepeats.length ||

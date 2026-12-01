@@ -2651,3 +2651,18 @@ The table shows medians of paired cache-minus-original changes. GeForce stayed n
 The cache remains a benchmark selection. The Radeon throughput pattern makes run order a useful control for the next replay.
 
 Chrome verified all 28 seed and mature replay chart selections and keyboard navigation at 320 pixels. The mature archive validator rejected an incorrect start step, a changed starting fingerprint, and a changed ending field. A seed-start regression matched its archived field, and the live walkthrough checked 75 archive links. All 18 Rust tests and 128 Deno tests passed.
+
+### Measuring run order with the original renderer
+
+Four Radeon control pairs ran the original shader twice. Each pair used a fresh Chrome profile and two lab instances with the same 32-frame warm-up, step-240 reset, 960 × 672 viewport, and six-second 120 Hz replay as the cache comparison. All eight starting fields matched the archived checkpoint and all eight ending fields matched direct growth. [Run-order comparison](../crystal-web/paired-profile-study.html#refinement-order-control) · [Raw control traces](../crystal-web/refinement-order-control-data.json)
+
+| Median paired second-minus-first change | Same shader | Earlier original/cache pairs |
+| --- | ---: | ---: |
+| Completed growth | −2.83 steps/s | +14.33 steps/s |
+| Frame p95 | −0.10 ms | −0.15 ms |
+| Matched slice p95 | −1.00 ms | −0.90 ms |
+| Completed slice requests | 0 | −1 |
+
+The second run completed more growth in one same-shader pair, with changes of +2.00, −1.67, −10.00, and −4.00 steps/s. The earlier original/cache pairs all favored the second run for growth. Across 160 jointly completed slice requests in the control, per-pair p95 changes ranged from −1.60 to +3.60 ms. The original renderer alone showed mixed second-run changes, so the next comparison will interleave the control and shader pairs to measure both under the same campaign.
+
+Chrome checked all 32 replay chart selections and keyboard navigation at 320 pixels. The archive rejected a different renderer label, reversed run order, and a changed ending field. The existing mature original/cache replay matched its starting field and passed ending-field checks. The live walkthrough checked 76 archive links. All 18 Rust tests and 128 Deno tests passed.

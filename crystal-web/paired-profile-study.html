@@ -1027,6 +1027,28 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">The starting field matches the offscreen benchmark. Every ending field matches direct growth at its final step.</p>
           </div>
           <a class="study-link" href="./refinement-cache-mature-data.json" download>Download the step-240 replay traces <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#refinement-order-control">Compare run order with the same shader <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="refinement-order-control" aria-labelledby="refinement-order-control-title">
+          <h4 id="refinement-order-control-title">Run order with the original renderer</h4>
+          <p>Each Radeon pair runs the original shader twice from the same step-240 field. Both runs use the same 120 Hz schedule and 72 slice requests.</p>
+          <p id="refinement-order-control-status" class="study-chart-note" role="status">Loading the run-order control…</p>
+          <div id="refinement-order-control-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="refinement-order-control-metric">Metric <select id="refinement-order-control-metric">
+                <option value="throughput">Completed growth per second</option>
+                <option value="frameP95">Frame completion p95</option>
+                <option value="matchedSliceP95">Matched slice response p95</option>
+                <option value="inputs">Completed slice requests</option>
+              </select></label>
+            </div>
+            <div id="refinement-order-control-chart" role="group" aria-label="First and second runs of the original renderer on Radeon"></div>
+            <p id="refinement-order-control-change" class="study-chart-note" aria-live="polite"></p>
+            <p id="refinement-order-control-prior" class="study-chart-note"></p>
+            <p id="refinement-order-control-matches" class="study-chart-note"></p>
+            <p class="study-chart-note">The archive verifies each starting field against the step-240 checkpoint and each ending field against direct growth.</p>
+          </div>
+          <a class="study-link" href="./refinement-order-control-data.json" download>Download the same-shader replay traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

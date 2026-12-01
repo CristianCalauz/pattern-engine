@@ -7,6 +7,7 @@ import {
 import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
   isViewReadModeFlag,
+  originalOrderReplayMode,
   refinementReplayStep,
   scoreViewReadReplay,
   viewReadReplayOrder,
@@ -30,22 +31,27 @@ const selections = options.filter((option) =>
 const [selection] = selections;
 const sweep = options.includes('--sweep');
 const early = options.includes('--empty-space-120');
+const orderControl = options.includes('--original-order-control');
 const readOptions = options.filter(isViewReadModeFlag);
-const viewReads = readOptions[0]?.split('=')[1];
+const viewReads = orderControl
+  ? originalOrderReplayMode
+  : readOptions[0]?.split('=')[1];
 const mature = options.includes(`--start-step=${refinementReplayStep}`);
-const viewReadStart = mature ? refinementReplayStep : 0;
+const viewReadStart = mature || orderControl ? refinementReplayStep : 0;
 const repeats = early ? chamberPlaybackRepeats : liveDispatchRepeats;
 if (
   !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
-  Number(sweep) + Number(early) + readOptions.length > 1 ||
+  Number(sweep) + Number(early) + Number(orderControl) + readOptions.length >
+    1 ||
   (mature && viewReads !== 'refinement-cache') ||
   selections.length > 1 ||
   options.length !==
-    selections.length + Number(sweep) + Number(early) + readOptions.length +
+    selections.length + Number(sweep) + Number(early) + Number(orderControl) +
+      readOptions.length +
       Number(mature)
 ) {
   throw new Error(
-    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240]]',
+    'Usage: benchmark-live-dispatch.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--sweep | --empty-space-120 | --view-reads=MODE [--start-step=240] | --original-order-control]',
   );
 }
 
@@ -280,6 +286,9 @@ async function measure(workload, plan, order) {
       document.body.append(canvas);
       const scene = { canvas };
       scenes.push(scene);
+      // The order control keeps two trace labels for the same original renderer.
+      const viewShader = viewReads &&
+        (path === 'original-repeat' ? 'original' : path);
       const lab = scene.lab = await create_lab(
         canvas,
         halite,
@@ -289,7 +298,7 @@ async function measure(workload, plan, order) {
         calcite,
         fluorite,
         edge,
-        viewReads ? path : undefined,
+        viewShader,
       );
       if (!adapterInfo?.vendor || adapterInfo.isFallbackAdapter) {
         throw new Error('A hardware WebGPU adapter is required.');
