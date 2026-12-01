@@ -41,6 +41,12 @@ import {
   targetGridOrder,
 } from './crystal-web/calibration-target.js';
 import {
+  scoreSnapshotRun,
+  snapshotGridOrder,
+  snapshotPicks,
+  snapshotRequestOrder,
+} from './crystal-web/calibration-snapshot.js';
+import {
   confirmationPicks,
   scoreConfirmationRun,
 } from './crystal-web/calibration-confirmation.js';
@@ -63,6 +69,7 @@ const calibrationOrder = options.includes('--calibration-order');
 const sampleComparison = options.includes('--calibration-samples');
 const confirmationComparison = options.includes('--calibration-confirmation');
 const targetCalibration = options.includes('--calibration-target');
+const snapshotCalibration = options.includes('--calibration-snapshot');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -71,10 +78,12 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
   Number(calibrationSetup) + Number(calibrationFixture) +
   Number(calibrationOrder) + Number(sampleComparison) +
-  Number(confirmationComparison) + Number(targetCalibration);
+  Number(confirmationComparison) + Number(targetCalibration) +
+  Number(snapshotCalibration);
 const validRepeat = sampleComparison || confirmationComparison
   ? /^[1-6]$/
-  : calibrationFixture || calibrationOrder || targetCalibration
+  : calibrationFixture || calibrationOrder || targetCalibration ||
+      snapshotCalibration
   ? /^[1-4]$/
   : /^[1-3]$/;
 if (
@@ -84,7 +93,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot]',
   );
 }
 
@@ -342,6 +351,24 @@ async function setup() {
         () => lab.calibrate_chamber_confirmation(baseline, minimumLead),
         true,
       );
+    globalThis.measureSnapshotPair = async (size, order) => {
+      const source = await lab.prepare_calibration_source(size);
+      try {
+        const pair = { grid_edge: size, order };
+        for (const method of order) {
+          pair[method] = method === 'scalar'
+            ? await globalThis.measureSampleBudget(size, 3)
+            : await measureFingerprintedProbe(
+              size,
+              () => lab.calibrate_resident_chamber(source),
+            );
+        }
+        pair.source_after_sha256 = await lab.calibration_source_sha256(source);
+        return pair;
+      } finally {
+        source.free();
+      }
+    };
     return {
       experiment,
       field: 'grown',
@@ -475,7 +502,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
-  if (targetCalibration) {
+  if (targetCalibration || snapshotCalibration) {
     const [baselineEdge, secondaryEdge] = sizeCalibrationEdges;
     const warmupEdge = 12;
     console.error(`Repeat ${repeat} · warm pipelines at ${warmupEdge}³`);
@@ -500,9 +527,30 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       ),
       settings.protocol,
     );
-    const order = targetGridOrder(Number(repeat));
+    const order = (snapshotCalibration ? snapshotGridOrder : targetGridOrder)(
+      Number(repeat),
+    );
     const targets = [];
     for (const edge of order) {
+      if (snapshotCalibration) {
+        const requestOrder = snapshotRequestOrder(Number(repeat));
+        console.error(
+          `Repeat ${repeat} · ${edge}³ · ${requestOrder.join(' then ')}`,
+        );
+        const measured = await evaluate(
+          `measureSnapshotPair(${edge}, ${JSON.stringify(requestOrder)})`,
+        );
+        const pair = {
+          ...measured,
+          scalar: validatedSplitGrid(measured.scalar, settings.protocol),
+          resident: validatedSplitGrid(measured.resident, settings.protocol),
+        };
+        targets.push({
+          ...pair,
+          predictions: snapshotPicks(baseline, secondary, pair),
+        });
+        continue;
+      }
       console.error(`Repeat ${repeat} · ${edge}³ · target probe`);
       const probe = validatedSplitGrid(
         await evaluate(`measureSampleBudget(${edge}, 3)`),
@@ -537,10 +585,10 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       },
       baseline,
       secondary,
-      targets,
+      ...(snapshotCalibration ? { pairs: targets } : { targets }),
       references,
     };
-    scoreTargetCalibrationRun(run);
+    (snapshotCalibration ? scoreSnapshotRun : scoreTargetCalibrationRun)(run);
     return run;
   }
   if (sampleComparison || confirmationComparison) {

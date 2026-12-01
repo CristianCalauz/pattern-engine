@@ -186,6 +186,8 @@ Same-field confirmation raised GeForce from 60 to 66 fastest picks out of 72, ma
 
 At the target grid, the short probe picked the fastest path in 23 of 24 GeForce cases and 18 of 24 Radeon cases. Confirmed transfer scored 24 and 16, respectively. Radeon’s 48³ case with separated timing ranges needed an estimated 18,648 growth steps to repay the local probe. [Target-grid study](development-log.md#calibrating-on-the-target-grid)
 
-**Measure a probe from a GPU-resident snapshot.** Time calibration on an already initialized target field and compare its wall time, accuracy, and estimated payback with rebuilding the scalar fixture.
+A probe copied from a GPU-resident field saved a median of 940 ms on GeForce and 932 ms on Radeon. The snapshot and scalar probes agreed in all 16 GeForce cases and 11 of 16 Radeon cases. [Snapshot study](development-log.md#calibrating-from-a-resident-gpu-snapshot)
+
+**Test snapshot calibration on chamber playback states.** Capture paused GPU-grown fields at several steps and compare the short-probe picks with fresh reference runs as the chamber develops.
 
 Deployment is deferred during local development.

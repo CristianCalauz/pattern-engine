@@ -74,7 +74,7 @@ async fn yield_to_browser() {
     let _ = wasm_bindgen_futures::JsFuture::from(task).await;
 }
 
-async fn grow_benchmark_field<C>(
+pub(crate) async fn grow_benchmark_field<C>(
     field: &mut Vec<C>,
     scratch: &mut Vec<C>,
     advance: impl Fn(&mut Vec<C>, &mut Vec<C>, u32),
@@ -278,7 +278,7 @@ pub async fn measure_chamber_dispatch_padding(
     let timings = measure_dispatches(
         gpu,
         &mut Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
-        |_| &initial,
+        |_| SampleSource::Host(&initial),
         &dispatches,
         Sampling::standard(TUNING_SAMPLES),
         |i, output| {
@@ -405,6 +405,7 @@ async fn measure_boundary_fields(
                 ChamberModel::new(size, DEFAULT_TURN)?,
                 TUNING_SAMPLES,
                 BoundaryPreparation::Scalar,
+                None,
             )
             .await?,
         );
@@ -418,13 +419,21 @@ pub(crate) async fn measure_boundary_field(
     model: ChamberModel,
     sample_count: usize,
     preparation: BoundaryPreparation,
+    resident: Option<(&Field, [Inventory; 3])>,
 ) -> Result<BoundaryBenchmark, String> {
     let started = Instant::now();
     let size = model.size();
-    let mut initial = model.seed(chamber::DEFAULT_LEVELS)?;
-    let totals = chamber::inventories(&initial);
+    let (mut initial, totals, snapshot) = if let Some((source, totals)) = resident {
+        let (snapshot, cells) = source.snapshot_as(gpu).await?;
+        (cells, totals, Some(snapshot))
+    } else {
+        let cells = model.seed(chamber::DEFAULT_LEVELS)?;
+        let totals = chamber::inventories(&cells);
+        (cells, totals, None)
+    };
     let mut scratch = vec![ChamberCell::default(); initial.len()];
     let prepared_field = match preparation {
+        _ if snapshot.is_some() => None,
         #[cfg(target_arch = "wasm32")]
         BoundaryPreparation::CompareGpu => {
             let mut field = Field::from_model::<ChamberCell>(gpu, size, &model);
@@ -460,10 +469,14 @@ pub(crate) async fn measure_boundary_field(
             solid: f32::NAN,
         }; 3],
     );
-    field.upload(gpu, &initial);
+    let input = |_: &ComputeKernel| match &snapshot {
+        Some(snapshot) => SampleSource::Snapshot(snapshot),
+        None => SampleSource::Host(initial.as_slice()),
+    };
     gpu.queue
         .write_buffer(&field.buffers[1], 0, bytemuck::cast_slice(&scratch));
     let mut encoder = gpu.encoder("Check chamber partition coverage");
+    input(tiled).restore(gpu, &mut field, Some(&mut encoder));
     field.encode_chamber_partition(&mut encoder, tiled, boundary, partition, 1, None);
     gpu.queue.submit([encoder.finish()]);
     let covered = field.read_as(gpu).await?;
@@ -540,15 +553,8 @@ pub(crate) async fn measure_boundary_field(
         }
         _ => Sampling::standard(sample_count),
     };
-    let dispatch_timings = measure_dispatches(
-        gpu,
-        &mut field,
-        |_| &initial,
-        &dispatches,
-        sampling,
-        &mut validate,
-    )
-    .await?;
+    let dispatch_timings =
+        measure_dispatches(gpu, &mut field, input, &dispatches, sampling, &mut validate).await?;
     #[cfg(target_arch = "wasm32")]
     let confirmation = if let BoundaryPreparation::Confirm {
         baseline,
@@ -572,7 +578,7 @@ pub(crate) async fn measure_boundary_field(
             let repeat = measure_dispatches(
                 gpu,
                 &mut field,
-                |_| &initial,
+                input,
                 &dispatches,
                 Sampling::standard(sample_count),
                 &mut validate,
@@ -847,7 +853,7 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
     let timings = measure_dispatches(
         gpu,
         &mut field,
-        input,
+        |kernel| SampleSource::Host(input(kernel)),
         &dispatches,
         Sampling::standard(sample_count),
         |i, output| validate(kernels[i], output),
@@ -914,10 +920,34 @@ impl Sampling {
     }
 }
 
+enum SampleSource<'a, C> {
+    Host(&'a [C]),
+    Snapshot(&'a wgpu::Buffer),
+}
+
+impl<C: bytemuck::Pod> SampleSource<'_, C> {
+    fn restore(self, gpu: &Gpu, field: &mut Field, encoder: Option<&mut wgpu::CommandEncoder>) {
+        match (self, encoder) {
+            (Self::Host(cells), encoder) => {
+                field.upload(gpu, cells);
+                if encoder.is_none() {
+                    gpu.queue.submit([]);
+                }
+            }
+            (Self::Snapshot(snapshot), Some(encoder)) => field.restore_snapshot(encoder, snapshot),
+            (Self::Snapshot(snapshot), None) => {
+                let mut encoder = gpu.encoder("Restore calibration snapshot");
+                field.restore_snapshot(&mut encoder, snapshot);
+                gpu.queue.submit([encoder.finish()]);
+            }
+        }
+    }
+}
+
 async fn measure_dispatches<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
     field: &mut Field,
-    input: impl Fn(&ComputeKernel) -> &'a [C],
+    input: impl Fn(&ComputeKernel) -> SampleSource<'a, C>,
     dispatches: &[GrowthDispatch<'_>],
     Sampling { warmup, samples }: Sampling,
     mut validate: impl FnMut(usize, &[C]) -> Result<(f32, f64), String>,
@@ -937,8 +967,7 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
         for order in 0..count {
             let i = (order + offset) % count;
             let dispatch = &dispatches[i];
-            field.upload(gpu, input(dispatch.input_kernel()));
-            gpu.queue.submit([]);
+            input(dispatch.input_kernel()).restore(gpu, field, None);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
             dispatch.encode(field, &mut encoder, timer.as_ref().map(Timer::writes));
@@ -961,8 +990,8 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     // Compare every kernel on a separate run after the timed samples.
     let mut results = Vec::with_capacity(count);
     for (i, dispatch) in dispatches.iter().enumerate() {
-        field.upload(gpu, input(dispatch.input_kernel()));
         let mut encoder = gpu.encoder("Validate timed kernel");
+        input(dispatch.input_kernel()).restore(gpu, field, Some(&mut encoder));
         dispatch.encode(field, &mut encoder, None);
         gpu.queue.submit([encoder.finish()]);
         let output = field.read_as(gpu).await?;

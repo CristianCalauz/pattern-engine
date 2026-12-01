@@ -2164,3 +2164,20 @@ On GeForce, the target probe matched the confirmed choice by median GPU time in 
 All 112 archived requests passed their coverage, scalar field, and inventory checks. All 48 target and reference pairs matched starting-field fingerprints, and the split outputs matched full tiling byte for byte.
 
 Chrome matched all six case-study views to the raw picks, wall times, and payback estimates. Keyboard navigation, the download, and the 320-pixel layout passed with WebGPU disabled. The previous confirmation runner retained its report format. All 18 Rust tests and 109 Deno tests passed.
+
+### Calibrating from a resident GPU snapshot
+
+Each session warms the pipelines and records the confirmed transfer choice. For each of 26³, 48³, 49³, and 63³, the runner installs the step-96 scalar bytes in a GPU field before either probe’s clock starts. The scalar probe reconstructs that field. The snapshot probe copies the initialized buffer and reads the copy once to build the 24-step scalar reference. It restores each sample from the snapshot with a GPU buffer copy. Coverage, output error, inventory, and split agreement are checked in both paths. [Snapshot study](../crystal-web/paired-profile-study.html#calibration-snapshot) · [Raw paired reports](../crystal-web/calibration-snapshot-data.json)
+
+Four fresh Chrome sessions per adapter alternate the paired request order and rotate the four grid sizes. Both probes take one warm-up and three timed samples per path. After recording all choices, the runner requests eleven fresh samples on separately rebuilt scalar fields in reverse order. Every pair requires matching fingerprints for both probes, the reference input, and the original resident source after timing. Payback uses the same cached-transfer assumption and GPU-pass estimate as the target-grid study.
+
+| Adapter | Scalar median | Snapshot median | Median paired saving | Fastest picks, scalar / snapshot / transfer |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 1.32 s | 377 ms | 940 ms | 16 / 16 / 16 of 16 |
+| Integrated Radeon | 1.49 s | 564 ms | 932 ms | 13 / 14 / 12 of 16 |
+
+At 48³, the median field preparation stage went from about 894 ms on both adapters to 8 ms on GeForce and 11 ms on Radeon. The 24-step scalar reference still took 215 ms on GeForce and 216 ms on Radeon with the snapshot. The two probes chose the same path in 16 of 16 GeForce cases and 11 of 16 Radeon cases.
+
+On Radeon at 48³, both methods picked the faster path in one session where they differed from the cached transfer. The shorter probe cut estimated payback in that same case from 17,640 to 6,672 steps. The observed reference timing ranges overlapped, so the estimate uses the difference in medians. All 112 archived requests passed coverage, field, and inventory checks. Split outputs matched full tiling byte for byte, and all 32 resident source fingerprints matched after timing.
+
+Chrome matched both case-study views to the raw picks, probe times, and payback estimates. It checked keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The target-grid runner retained its report format. The native Vulkan split benchmark at 48³ and chamber benchmark at 26³ passed, along with all 18 Rust tests and 111 Deno tests.

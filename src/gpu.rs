@@ -1158,6 +1158,15 @@ impl Field {
             .write_buffer(&self.buffers[0], 0, bytemuck::cast_slice(initial));
     }
 
+    pub(crate) fn restore_snapshot(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::Buffer,
+    ) {
+        self.index = 0;
+        encoder.copy_buffer_to_buffer(source, 0, &self.buffers[0], 0, self.bytes);
+    }
+
     pub fn encode(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -1235,6 +1244,28 @@ impl Field {
     }
 
     pub(crate) async fn read_as<C: bytemuck::Pod>(&self, gpu: &Gpu) -> Result<Vec<C>, String> {
+        self.read_with_snapshot(gpu, None).await
+    }
+
+    pub(crate) async fn snapshot_as<C: bytemuck::Pod>(
+        &self,
+        gpu: &Gpu,
+    ) -> Result<(wgpu::Buffer, Vec<C>), String> {
+        let snapshot = buffer(
+            &gpu.device,
+            "Calibration snapshot",
+            self.bytes,
+            wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+        );
+        let cells = self.read_with_snapshot(gpu, Some(&snapshot)).await?;
+        Ok((snapshot, cells))
+    }
+
+    async fn read_with_snapshot<C: bytemuck::Pod>(
+        &self,
+        gpu: &Gpu,
+        snapshot: Option<&wgpu::Buffer>,
+    ) -> Result<Vec<C>, String> {
         assert_eq!(
             self.bytes as usize,
             (self.size as usize).pow(3) * size_of::<C>()
@@ -1246,7 +1277,11 @@ impl Field {
             wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         );
         let mut encoder = gpu.encoder("Check GPU field");
-        encoder.copy_buffer_to_buffer(&self.buffers[self.index], 0, &out, 0, self.bytes);
+        let source = &self.buffers[self.index];
+        if let Some(snapshot) = snapshot {
+            encoder.copy_buffer_to_buffer(source, 0, snapshot, 0, self.bytes);
+        }
+        encoder.copy_buffer_to_buffer(snapshot.unwrap_or(source), 0, &out, 0, self.bytes);
         gpu.queue.submit([encoder.finish()]);
         let bytes = gpu.map_bytes(&out).await?;
         let cells = bytes

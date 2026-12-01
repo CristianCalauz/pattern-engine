@@ -1293,6 +1293,7 @@ impl Lab {
             size,
             benchmark::TUNING_SAMPLES,
             benchmark::BoundaryPreparation::Scalar,
+            None,
         )
         .await
     }
@@ -1305,6 +1306,7 @@ impl Lab {
             size,
             benchmark::CALIBRATION_SAMPLES,
             benchmark::BoundaryPreparation::Scalar,
+            None,
         )
         .await
     }
@@ -1319,7 +1321,7 @@ impl Lab {
         } else {
             benchmark::BoundaryPreparation::CompareScalar
         };
-        self.measure_chamber_split(size, benchmark::CALIBRATION_SAMPLES, preparation)
+        self.measure_chamber_split(size, benchmark::CALIBRATION_SAMPLES, preparation, None)
             .await
     }
 
@@ -1340,6 +1342,7 @@ impl Lab {
                 warmup_rounds,
                 previous_growth,
             },
+            None,
         )
         .await
     }
@@ -1359,6 +1362,7 @@ impl Lab {
             size.unwrap_or(33),
             sample_count,
             benchmark::BoundaryPreparation::CompareScalar,
+            None,
         )
         .await
     }
@@ -1384,8 +1388,66 @@ impl Lab {
                 baseline,
                 minimum_lead,
             },
+            None,
         )
         .await
+    }
+
+    pub async fn prepare_calibration_source(
+        &self,
+        size: u32,
+    ) -> Result<WasmCalibrationSource, JsValue> {
+        let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
+        let mut initial = model.seed(chamber::DEFAULT_LEVELS).map_err(js)?;
+        let totals = chamber::inventories(&initial);
+        let mut scratch = vec![ChamberCell::default(); initial.len()];
+        benchmark::grow_benchmark_field(&mut initial, &mut scratch, |field, scratch, steps| {
+            model.advance(field, scratch, steps);
+        })
+        .await;
+        chamber::measure(totals, &initial).map_err(js)?;
+        let mut field = Field::from_model::<ChamberCell>(&self.gpu, size, &model);
+        field.upload(&self.gpu, &initial);
+        self.gpu.queue.submit([]);
+        self.gpu.finish().await.map_err(js)?;
+        Ok(WasmCalibrationSource {
+            device: self.gpu.device.clone(),
+            field,
+            totals,
+        })
+    }
+
+    pub async fn calibrate_resident_chamber(
+        &mut self,
+        source: &WasmCalibrationSource,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        if self.gpu.device != source.device {
+            return Err(js("Calibration source belongs to a different GPU device."));
+        }
+        self.measure_chamber_split(
+            source.field.size,
+            benchmark::CALIBRATION_SAMPLES,
+            benchmark::BoundaryPreparation::CompareScalar,
+            Some(source),
+        )
+        .await
+    }
+
+    pub async fn calibration_source_sha256(
+        &self,
+        source: &WasmCalibrationSource,
+    ) -> Result<String, JsValue> {
+        if self.gpu.device != source.device {
+            return Err(js("Calibration source belongs to a different GPU device."));
+        }
+        let cells = source
+            .field
+            .read_as::<ChamberCell>(&self.gpu)
+            .await
+            .map_err(js)?;
+        attachment_profile::browser::field_sha256(bytemuck::cast_slice(&cells))
+            .await
+            .ok_or_else(|| js("Could not fingerprint the resident calibration source."))
     }
 
     async fn measure_chamber_split(
@@ -1393,6 +1455,7 @@ impl Lab {
         size: u32,
         sample_count: usize,
         preparation: benchmark::BoundaryPreparation,
+        source: Option<&WasmCalibrationSource>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
         let started = web_time::Instant::now();
@@ -1419,6 +1482,7 @@ impl Lab {
             model,
             sample_count,
             preparation,
+            source.map(|source| (&source.field, source.totals)),
         )
         .await
         .map_err(js)?;
@@ -1739,6 +1803,13 @@ fn benchmark_measurements(samples: [benchmark::Measurement; 3]) -> js_sys::Array
         list.push(&WasmMeasurement::from(sample).into());
     }
     list
+}
+
+#[wasm_bindgen]
+pub struct WasmCalibrationSource {
+    device: wgpu::Device,
+    field: Field,
+    totals: [Inventory; 3],
 }
 
 #[wasm_bindgen]

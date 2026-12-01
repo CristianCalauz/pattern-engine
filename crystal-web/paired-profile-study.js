@@ -5,6 +5,7 @@ import { summarizeProbeOrder } from './calibration-order.js';
 import { summarizeSampleBudgets } from './calibration-samples.js';
 import { summarizeConfirmations } from './calibration-confirmation.js';
 import { summarizeTargetCalibration, targetTransferMethods } from './calibration-target.js';
+import { summarizeSnapshots } from './calibration-snapshot.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -618,6 +619,42 @@ async function showTargetCalibration() {
   };
   adapter.addEventListener('change', update);
   method.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showSnapshots() {
+  const datasets = summarizeSnapshots(await loadReports('calibration-snapshot-data.json'));
+  const field = name => el(`calibration-snapshot-${name}`);
+  const adapter = field('adapter');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 });
+  const full = new Intl.NumberFormat('en');
+  const update = () => {
+    const { grids, results, total, agreement, transferHits, savedMs } = datasets[adapter.selectedIndex];
+    for (const method of ['scalar', 'resident']) field(method).textContent = `${results[method].hits} / ${total}`;
+    const relation = savedMs >= 0 ? 'less' : 'more';
+    field('savings').textContent = `The snapshot took a median of ${startupTime(Math.abs(savedMs))} ${relation} in paired requests. The two probes chose the same path in ${agreement} of ${total} cases. Confirmed transfer found the fastest path in ${transferHits} of ${total}.`;
+    field('rows').replaceChildren(...grids.map(grid => {
+      const row = element('tr');
+      const title = element('th', `${grid.edge}³`);
+      title.scope = 'row';
+      row.append(title, ...['scalar', 'resident'].map(method => {
+        const { wall, hits, medianSteps, faster } = grid.results[method];
+        const cell = element('td');
+        cell.append(element('strong', startupTime(wall)), element('small', `${hits}/${grid.total} fastest`));
+        if (medianSteps !== null) {
+          const estimate = element('small', `${compact.format(medianSteps)} steps · ${faster}/${grid.total} faster`);
+          estimate.title = `${full.format(medianSteps)} steps`;
+          cell.append(estimate);
+        }
+        return cell;
+      }));
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;
@@ -1278,6 +1315,9 @@ showConfirmations().catch(() => {
 });
 showTargetCalibration().catch(() => {
   el('calibration-target-status').textContent = 'Could not load the target-grid measurements.';
+});
+showSnapshots().catch(() => {
+  el('calibration-snapshot-status').textContent = 'Could not load the snapshot measurements.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

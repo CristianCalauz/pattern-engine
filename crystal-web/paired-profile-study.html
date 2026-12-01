@@ -469,6 +469,29 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Payback uses the median step estimate from cases where the target choice saved GPU time. It assumes the transferred choice is cached and that the measured savings per 24 growth steps persist.</p>
           </div>
           <a class="study-link" href="./calibration-target-data.json" download>Download target probes and reference timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-snapshot">Calibrate from a resident snapshot <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-snapshot" aria-labelledby="calibration-snapshot-title">
+          <h4 id="calibration-snapshot-title">Calibrating from a GPU snapshot</h4>
+          <p>A timed snapshot probe copies an already initialized GPU field. The paired scalar probe rebuilds those same bytes. Both use an independent eleven-sample run to score their choices.</p>
+          <p id="calibration-snapshot-status" class="study-chart-note" role="status">Loading snapshot timings…</p>
+          <div id="calibration-snapshot-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-snapshot-adapter">WebGPU adapter <select id="calibration-snapshot-adapter"></select></label>
+            </div>
+            <dl class="study-startup-totals" aria-label="Fastest choices in the independent reference runs" aria-live="polite">
+              <div class="study-separate"><dt>Scalar fastest picks</dt><dd id="calibration-snapshot-scalar"></dd></div>
+              <div class="study-fused"><dt>Snapshot fastest picks</dt><dd id="calibration-snapshot-resident"></dd></div>
+            </dl>
+            <p id="calibration-snapshot-savings" class="study-chart-note"></p>
+            <table class="study-table study-split-sweep">
+              <caption class="sr-only">Median probe wall time, accuracy, and estimated payback by grid and input</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Rebuilt field</th><th scope="col">GPU snapshot</th></tr></thead>
+              <tbody id="calibration-snapshot-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Payback is the median estimated growth steps among cases that beat the cached confirmed transfer. It assumes the measured GPU savings per 24 steps persist.</p>
+          </div>
+          <a class="study-link" href="./calibration-snapshot-data.json" download>Download snapshot and reference timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

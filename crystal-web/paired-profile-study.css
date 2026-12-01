@@ -216,6 +216,7 @@
 #calibration-confirmation-results { max-width: 760px; }
 #calibration-confirmation-results .study-table :is(th, td) { padding-inline: clamp(4px, 0.9vw, 10px); }
 #calibration-target-results { max-width: 760px; }
+#calibration-snapshot-results { max-width: 760px; }
 #calibration-setup-chart { --chart-label: clamp(11ch, 29%, 22ch); }
 @media (max-width: 480px) {
   #calibration-setup-chart .study-ticks span:nth-child(even) { visibility: hidden; }
