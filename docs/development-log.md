@@ -1918,3 +1918,16 @@ The startup median uses two fresh processes per compiler on the integrated Radeo
 FXC reached the direct chamber pipeline in about one second and paid the tiled compilation cost when the benchmark needed it. The direct startup runs ranged from 1.036 to 1.115 s for FXC and 0.926 to 1.055 s for DXC. The first-benchmark preparation times come from single runs. Creating the tiled chamber pipeline took 532.576 s of the FXC preparation time. Both 65³ benchmarks passed coverage, CPU, and inventory checks, and each split field matched its fully tiled field byte for byte.
 
 A Vulkan check ran two benchmarks in one native session. The first built both optional pipelines, and the second reused them. Chrome matched the case study table to both archives, verified keyboard navigation and the report download, and rendered the table at 320 pixels with WebGPU disabled. The rebuilt WebGPU lab passed its live chamber boundary sweep. All 18 Rust and 87 Deno tests passed.
+
+### Loading tiled growth when the browser benchmarks
+
+The browser builds three direct pipelines at startup for live growth and matched growth trials. Halite, calcite, and fluorite share the single-mineral shader. The two-mineral and three-mineral chambers each use their own shader. A solver benchmark prepares its corresponding tiled pipeline from the existing shader module before timing any samples. The lab caches each pipeline only after its WebGPU validation scope completes successfully. One benchmark holds the lab for the duration of the comparison, so a sweep shares the cache and a failed compilation can be retried. The native split benchmark uses the same validation and caching code.
+
+A Chrome 158 check counted the WebGPU growth pipeline creations while opening a 64³ chamber on the integrated Radeon. Each build ran in three fresh browser sessions. Wall time starts after loading Wasm and ends when `create_lab` returns. The three eager runs came first, and the two wall-time ranges overlap.
+
+| Browser build | Direct pipelines at startup | Tiled pipelines at startup | Wall time in seconds |
+| --- | ---: | ---: | --- |
+| Eager | 3 | 3 | 2.398, 2.155, 2.910 |
+| Deferred | 3 | 0 | 2.583, 2.628, 2.572 |
+
+Checks on the Radeon and RTX 5070 Ti ran live growth for all five experiment choices and matched chamber trials with zero tiled pipeline creations. The first benchmark for each model created one tiled pipeline. Calcite and fluorite reused halite’s pipeline, and a second chamber benchmark reused its first. Injecting an invalid mixed pipeline entry point caused the benchmark to reject, after which direct growth continued and the next benchmark successfully rebuilt the tiled pipeline. All five experiment choices passed benchmark validation on both GPUs. The live 63³, 64³, and 65³ chamber sweep on the RTX 5070 Ti created one tiled pipeline and validated all three grids. Native Vulkan mixed, chamber, and split benchmarks passed, along with all 18 Rust and 87 Deno tests.

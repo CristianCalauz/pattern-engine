@@ -276,9 +276,9 @@ async fn run() -> Result<(), String> {
     for grid in grids {
         let start = benchmark::StartingField::Fresh;
         let results = if let Some(kernels) = &chamber_kernels {
-            benchmark::run_chamber(&gpu, grid, kernels, start).await?
+            benchmark::run_chamber(&gpu, grid, kernels.each_ref(), start).await?
         } else if let Some(kernels) = &mixed_kernels {
-            benchmark::run_mixed(&gpu, grid, kernels, start).await?
+            benchmark::run_mixed(&gpu, grid, kernels.each_ref(), start).await?
         } else {
             benchmark::run(&gpu, grid, mineral, start).await?
         };

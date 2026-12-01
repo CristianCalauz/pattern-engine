@@ -14,7 +14,7 @@ use crate::{
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
     competition,
-    gpu::{self, ComputeKernel, Field, Gpu, buffer_binding, entry},
+    gpu::{self, Field, Gpu, GrowthKernels, buffer_binding, entry},
     mixed::{self, Inventory, MixedCell, MixedModel},
     model::{DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, SeedLayout},
 };
@@ -123,10 +123,10 @@ pub struct Lab {
     halite_override: Option<Scene>,
     halite_transport: [f32; 2],
     mixed: Scene,
-    mixed_kernels: [ComputeKernel; 2],
+    mixed_growth: GrowthKernels,
     mixed_initial: [Inventory; 2],
     chamber: Scene,
-    chamber_kernels: [ComputeKernel; 2],
+    chamber_growth: GrowthKernels,
     chamber_initial: [Inventory; 3],
     experiment: Experiment,
     config: wgpu::SurfaceConfiguration,
@@ -396,9 +396,8 @@ pub async fn create_lab(
     let surface = host
         .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
         .map_err(js)?;
-    let gpu = Gpu::open(&host, Some(&surface)).await.map_err(js)?;
-    let mixed_kernels = gpu.mixed_kernels().await.map_err(js)?;
-    let chamber_kernels = gpu.chamber_kernels().await.map_err(js)?;
+    let gpu = Gpu::open_for_lab(&host, &surface).await.map_err(js)?;
+    let [mixed_growth, chamber_growth] = gpu.shared_direct_kernels().await.map_err(js)?;
     let field = Field::new(&gpu, halite);
     let mixed_field =
         Field::from_model::<MixedCell>(&gpu, size, &MixedModel::new(size, rotation).map_err(js)?);
@@ -504,10 +503,10 @@ pub async fn create_lab(
         halite_override: None,
         halite_transport: [halite.diffusion(), halite.saturation()],
         mixed,
-        mixed_kernels,
+        mixed_growth,
         mixed_initial: [Inventory::default(); 2],
         chamber,
-        chamber_kernels,
+        chamber_growth,
         chamber_initial: [Inventory::default(); 3],
         experiment: Experiment::Single(Mineral::Halite),
         config,
@@ -622,7 +621,7 @@ impl Lab {
     }
 
     pub fn tiled_workgroup(&self) -> String {
-        self.gpu.tiled().workgroup_label()
+        gpu::tiled_workgroup_label()
     }
 
     pub fn reset(
@@ -831,8 +830,8 @@ impl Lab {
                 Experiment::Single(mineral) => {
                     (&mut self.single, self.gpu.direct(), mineral as u32)
                 }
-                Experiment::Mixed => (&mut self.mixed, &self.mixed_kernels[0], 3),
-                Experiment::Chamber => (&mut self.chamber, &self.chamber_kernels[0], 4),
+                Experiment::Mixed => (&mut self.mixed, &self.mixed_growth.direct, 3),
+                Experiment::Chamber => (&mut self.chamber, &self.chamber_growth.direct, 4),
             };
             scene.field.encode(
                 &mut encoder,
@@ -1252,7 +1251,7 @@ impl Lab {
     }
 
     pub async fn benchmark(
-        &self,
+        &mut self,
         size: u32,
         mineral: String,
         grown: Option<bool>,
@@ -1264,11 +1263,27 @@ impl Lab {
             benchmark::StartingField::Fresh
         };
         let report = match mineral.as_str() {
-            "mixed" => benchmark::run_mixed(&self.gpu, size, &self.mixed_kernels, start).await,
-            "chamber" => {
-                benchmark::run_chamber(&self.gpu, size, &self.chamber_kernels, start).await
+            "mixed" => {
+                let kernels = self
+                    .gpu
+                    .prepare_growth_pair(&mut self.mixed_growth)
+                    .await
+                    .map_err(js)?;
+                benchmark::run_mixed(&self.gpu, size, kernels, start).await
             }
-            _ => benchmark::run(&self.gpu, size, selected_mineral(&mineral)?, start).await,
+            "chamber" => {
+                let kernels = self
+                    .gpu
+                    .prepare_growth_pair(&mut self.chamber_growth)
+                    .await
+                    .map_err(js)?;
+                benchmark::run_chamber(&self.gpu, size, kernels, start).await
+            }
+            _ => {
+                let mineral = selected_mineral(&mineral)?;
+                self.gpu.prepare_single_tiled().await.map_err(js)?;
+                benchmark::run(&self.gpu, size, mineral, start).await
+            }
         }
         .map_err(js)?;
         let list = js_sys::Array::new();
@@ -1379,7 +1394,7 @@ impl Lab {
                 let initial = model.seed([salt, calcite]).map_err(js)?;
                 let trials = competition::compare_shared(
                     &self.gpu,
-                    &self.mixed_kernels[0],
+                    &self.mixed_growth.direct,
                     &model,
                     size,
                     bytemuck::cast_slice(&initial),
@@ -1394,7 +1409,7 @@ impl Lab {
                 let initial = model.seed([salt, calcite, fluorite]).map_err(js)?;
                 let trials = competition::compare_shared(
                     &self.gpu,
-                    &self.chamber_kernels[0],
+                    &self.chamber_growth.direct,
                     &model,
                     size,
                     &initial,

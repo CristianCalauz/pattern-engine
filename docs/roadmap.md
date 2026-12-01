@@ -156,6 +156,8 @@ The startup study times adapter and device setup and each of the five growth pip
 
 The native chamber benchmark starts with the direct pipeline and prepares the tiled and boundary pipelines on its first benchmark request. The case study reports eager startup, direct readiness, and deferred preparation separately. [Direct-first startup](development-log.md#starting-with-direct-chamber-growth)
 
-**Defer tiled pipelines in the browser.** Keep the direct kernels ready for live growth and prepare each experiment’s tiled pipeline on its first benchmark request.
+The browser keeps the three direct growth pipelines ready for live growth and trials. The first solver comparison for each model prepares and validates its tiled pipeline, then reuses it across benchmark grids. [Browser pipeline startup](development-log.md#loading-tiled-growth-when-the-browser-benchmarks)
+
+**Measure first-benchmark preparation in Chrome.** Record the host time for the first tiled pipeline request and the cost of reuse, alongside the existing GPU execution timings.
 
 Deployment is deferred during local development.

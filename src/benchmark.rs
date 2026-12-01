@@ -103,7 +103,7 @@ pub async fn run(
 pub async fn run_mixed(
     gpu: &Gpu,
     size: u32,
-    kernels: &[ComputeKernel; 2],
+    kernels: [&ComputeKernel; 2],
     start: StartingField,
 ) -> Result<Benchmark, String> {
     let model = MixedModel::new(size, DEFAULT_TURN)?;
@@ -114,7 +114,7 @@ pub async fn run_mixed(
         Field::from_model::<MixedCell>(gpu, size, &model),
         initial,
         start,
-        [&kernels[0], &kernels[1]],
+        kernels,
         |source, scratch, steps| model.advance(source, scratch, steps),
         |reference, output| validate_mixed(totals, reference, output),
     )
@@ -124,7 +124,7 @@ pub async fn run_mixed(
 pub async fn run_chamber(
     gpu: &Gpu,
     size: u32,
-    kernels: &[ComputeKernel; 2],
+    kernels: [&ComputeKernel; 2],
     start: StartingField,
 ) -> Result<Benchmark, String> {
     let model = ChamberModel::new(size, DEFAULT_TURN)?;
@@ -135,7 +135,7 @@ pub async fn run_chamber(
         Field::from_model::<ChamberCell>(gpu, size, &model),
         initial,
         start,
-        [&kernels[0], &kernels[1]],
+        kernels,
         |source, scratch, steps| model.advance(source, scratch, steps),
         |reference, output| validate_chamber(totals, reference, output),
     )
