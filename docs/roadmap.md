@@ -164,6 +164,8 @@ Live benchmark cards show whether each grid’s run built or reused the tiled pi
 
 The Chrome split benchmark uses the native dispatch encoder and validates the full output against the browser’s tiled kernel and the scalar reference. It adds controls for a boundary-only grid, an aligned grid, and a grid with only an X boundary slab. [WebGPU split benchmark](development-log.md#validating-the-split-chamber-dispatch-in-webgpu)
 
-**Expose the split chamber path in the live benchmark.** Let visitors run the validated three-path comparison on their own device and record the result so it can be compared with another run.
+The live three-mineral benchmark compares direct, fully tiled, and split growth from step 96. Its downloads record both pipeline timings, dispatch coverage, and the match against full tiling. Saved split runs compare with matching live runs. [Live split benchmark](development-log.md#running-the-split-comparison-in-the-live-chamber)
+
+**Find where split dispatch pays off.** Measure the three paths across more aligned and partial grids and compare the measured break-even points with the modeled load counts on both GPUs.
 
 Deployment is deferred during local development.

@@ -788,13 +788,15 @@
           <div class="bench-controls">
             <label>Grid set<select id="bench-grid-set" disabled><option value="scaling">Scaling</option><option value="boundary">Tile boundary</option></select></label>
             <label>Grid edge<select id="bench-size" disabled><option value="33">33³</option><option value="64" selected>64³</option><option value="96">96³</option></select></label>
-            <label>Starting field<select id="bench-start" disabled><option value="fresh">Fresh seed</option><option value="grown">Pre-grown</option></select></label>
+            <label id="bench-start-control">Starting field<select id="bench-start" disabled><option value="fresh">Fresh seed</option><option value="grown">Pre-grown</option></select></label>
+            <label id="bench-dispatch-control" hidden>Benchmark paths<select id="bench-dispatch" disabled><option value="standard">Standard</option><option value="split">Split dispatch</option></select></label>
             <button type="button" id="run" class="primary" disabled>Run benchmark</button>
             <button type="button" id="run-sweep" disabled>Run scaling sweep</button>
           </div>
         </div>
         <p class="bench-status" id="bench-status" role="status">Run the benchmark to compare this device’s results.</p>
         <p class="bench-study" id="bench-boundary-study" hidden><a href="./paired-profile-study.html#growth-boundary">See the recorded three-mineral boundary study <span aria-hidden="true">↗</span></a></p>
+        <p class="bench-study" id="bench-split-study" hidden><a href="./paired-profile-study.html#browser-split">See the recorded split measurements <span aria-hidden="true">↗</span></a></p>
         <div id="results" hidden>
           <div class="result-heading"><strong>Median wall time</strong><span id="workload"></span></div>
           <div id="bench-reports" class="bench-reports"></div>
@@ -803,8 +805,10 @@
           <section class="bench-report">
             <header><h4></h4><span class="bench-step"></span></header>
             <dl class="bench-pipeline" hidden><dt>Tiled pipeline</dt><dd></dd></dl>
+            <dl class="bench-boundary-pipeline" hidden><dt>Boundary pipeline</dt><dd></dd></dl>
             <div class="rows"></div>
             <p class="validation"></p>
+            <p class="bench-split-validation" hidden></p>
           </section>
         </template>
         <section class="bench-scaling" id="bench-scaling" aria-labelledby="scaling-title" hidden>
@@ -827,10 +831,12 @@
             <section class="scaling-grid">
               <header><h4></h4><span class="scaling-workload"></span><span class="scaling-tile" hidden></span></header>
               <dl class="bench-pipeline" hidden><dt>Tiled pipeline</dt><dd></dd></dl>
+              <dl class="bench-boundary-pipeline" hidden><dt>Boundary pipeline</dt><dd></dd></dl>
               <p class="scaling-empty"></p>
               <div class="scaling-axis" aria-hidden="true"><span>0</span><span></span><span></span></div>
               <ul class="scaling-series" role="list" aria-label="Timing in milliseconds"></ul>
               <p class="validation failed" hidden>Validation failed for this run.</p>
+              <p class="bench-split-validation" hidden></p>
             </section>
           </template>
           <template id="scaling-series-template">
@@ -851,7 +857,7 @@
           <p class="scaling-note" id="comparison-legend" hidden>Median saved → this device. Signed change is this device minus saved.</p>
           <div class="scaling-grids" id="comparison-grids"></div>
         </section>
-        <details><summary>How timing works</summary><p>Both starting fields use one seed per mineral with fixed dissolved levels and orientation. Pre-grown uses the CPU field after 96 growth steps. Each path starts from the same snapshot for one warm-up and five samples. GPU wall time covers submission through completion, with separate GPU pass times when available. The tiled pipeline time measures creation through validation or a cache lookup before solver samples. Field preparation, readback, and rendering are also outside the solver measurement. Both GPU results are checked against the CPU output and the original inventory for each mineral.</p></details>
+        <details><summary>How timing works</summary><p>Both starting fields use one seed per mineral with fixed dissolved levels and orientation. Pre-grown uses the CPU field after 96 growth steps. Each path starts from the same snapshot for one warm-up and five samples. Split dispatch uses the pre-grown three-mineral chamber and eleven samples per path. GPU wall time covers submission through completion, with separate GPU pass times when available. Pipeline preparation time measures creation through validation or a cache lookup before solver samples. Field preparation, readback, and rendering are also outside the solver measurement. GPU results are checked against the CPU output and the original inventory for each mineral. Split dispatch also checks voxel coverage and compares the result with full tiling.</p></details>
       </div>
       <section id="workgroups" class="panel workgroup-panel" aria-labelledby="workgroup-title">
         <h3 id="workgroup-title">Inspect a GPU workgroup</h3>

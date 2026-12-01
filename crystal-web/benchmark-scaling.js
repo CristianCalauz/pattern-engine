@@ -16,12 +16,25 @@ export function renderPipelinePreparation(record, pipeline) {
   } · ${elapsed}`;
 }
 
+export function renderSplitValidation(record, partition) {
+  record.hidden = !partition;
+  if (!partition) return;
+  const comparison = partition.split_matches_tiled_bytes
+    ? 'Matches full tiling byte for byte'
+    : `Max difference from full tiling ${
+      partition.max_split_to_tiled_error.toExponential(2)
+    }`;
+  record.textContent = `Coverage passed · ${
+    tick.format(partition.boundary_voxels)
+  } boundary voxels · ${comparison}`;
+}
+
 function axisLimit(largest) {
   const scale = 10 ** Math.floor(Math.log10(largest));
   return Math.max(largest, Math.ceil(largest / scale) * scale);
 }
 
-export function createScalingChart(section, labels) {
+export function createScalingChart(section) {
   const gridTemplate = section.querySelector('#scaling-grid-template');
   const seriesTemplate = section.querySelector('#scaling-series-template');
   const selection = section.querySelector('#scaling-selection');
@@ -31,23 +44,25 @@ export function createScalingChart(section, labels) {
   const passButton = section.querySelector('#scaling-pass');
   let preferPasses;
   let reports;
-  let showTileLoads;
+  let settings;
 
   function render() {
+    const { paths, sampleCount, tileLoads } = settings;
     const measured = reports.some((report) => report.results);
     const hasPassTimes = reports.some((report) =>
       report.results?.some((result) => result.min_pass_ms != null)
     );
-    const passes = hasPassTimes && (preferPasses ?? showTileLoads);
+    const prefersGpuTime = tileLoads || paths[0].id !== 'cpu-scalar';
+    const passes = hasPassTimes && (preferPasses ?? prefersGpuTime);
     passButton.disabled = !hasPassTimes;
     wallButton.setAttribute('aria-pressed', String(!passes));
     passButton.setAttribute('aria-pressed', String(passes));
 
     note.textContent = measured
-      ? 'All grids share a time scale. Bars show medians and whiskers span five samples.' +
+      ? `All grids share a time scale. Bars show medians and whiskers span ${sampleCount} samples.` +
         (hasPassTimes ? '' : ' GPU pass timing is unavailable for these runs.')
       : 'Run the benchmark at a grid size to add its timings.';
-    if (showTileLoads) {
+    if (tileLoads) {
       note.textContent += ' Modeled loads count voxel requests before caching.';
     }
     const timings = reports.map(({ results }) =>
@@ -71,7 +86,7 @@ export function createScalingChart(section, labels) {
       card.querySelector('.scaling-workload').textContent = `${
         tick.format(workload)
       } voxel updates`;
-      if (showTileLoads) {
+      if (tileLoads) {
         const { tiled, updates } = growthDispatch(size);
         const tile = card.querySelector('.scaling-tile');
         tile.textContent = `Tiled · ${tick.format(tiled.total)} groups · ${
@@ -82,6 +97,14 @@ export function createScalingChart(section, labels) {
       renderPipelinePreparation(
         card.querySelector('.bench-pipeline'),
         pipeline,
+      );
+      renderPipelinePreparation(
+        card.querySelector('.bench-boundary-pipeline'),
+        report.boundaryPipeline,
+      );
+      renderSplitValidation(
+        card.querySelector('.bench-split-validation'),
+        report.partition,
       );
       const axis = card.querySelector('.scaling-axis');
       const series = card.querySelector('.scaling-series');
@@ -103,8 +126,8 @@ export function createScalingChart(section, labels) {
 
       for (const { i, median, min, max } of rows) {
         const row = seriesTemplate.content.firstElementChild.cloneNode(true);
-        row.dataset.path = String(i);
-        row.querySelector('.scaling-time span').textContent = labels[i];
+        row.dataset.path = paths[i].id;
+        row.querySelector('.scaling-time span').textContent = paths[i].label;
         row.querySelector('strong').textContent = `${median.toFixed(2)} ms`;
         row.querySelector('small').textContent = `Range ${min.toFixed(2)}–${
           max.toFixed(2)
@@ -128,11 +151,14 @@ export function createScalingChart(section, labels) {
 
   wallButton.addEventListener('click', () => setPasses(false));
   passButton.addEventListener('click', () => setPasses(true));
-  return (experiment, field, next, tileLoads = false) => {
-    if (showTileLoads !== tileLoads) preferPasses = undefined;
+  return (workload, next, display) => {
+    if (
+      settings?.tileLoads !== display.tileLoads ||
+      settings?.paths !== display.paths
+    ) preferPasses = undefined;
     reports = next;
-    showTileLoads = tileLoads;
-    selection.textContent = `${experiment} · ${field}`;
+    settings = display;
+    selection.textContent = workload;
     render();
     section.hidden = false;
   };

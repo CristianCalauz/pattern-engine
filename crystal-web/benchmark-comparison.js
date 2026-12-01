@@ -1,3 +1,5 @@
+import { benchmarkMode } from './benchmark-file.js';
+
 function time(value) {
   return value > 0 && value < 0.005 ? value.toPrecision(2) : value.toFixed(2);
 }
@@ -74,7 +76,9 @@ export function renderBenchmarkComparison(
     grid.problem === 'Awaiting local benchmark.'
   );
   const prompt = awaiting
-    ? ' Select the saved experiment, starting field, and grid set to measure more grids.'
+    ? benchmarkMode(benchmark) === 'split'
+      ? ' Choose the three-mineral chamber, Split dispatch, and the saved grid set to measure more grids.'
+      : ' Select the saved experiment, starting field, and grid set to measure more grids.'
     : '';
   section.querySelector('#comparison-coverage').textContent = problem ??
     `${compared} of ${grids.length} saved grids compared.${prompt}`;

@@ -24,6 +24,7 @@ const input = {
     steps: 24,
     grown_steps: 96,
     sample_count: 5,
+    split_sample_count: 11,
     rotation_degrees: 18,
     field_tolerance: 2e-4,
     inventory_tolerance: 2e-6,
@@ -188,8 +189,8 @@ Deno.test('benchmark import accepts the saved schema and validates ranges, grids
   );
   expectBadFile('{broken', 'valid JSON');
   expectBadFile(
-    JSON.stringify({ ...valid, schema_version: 2 }),
-    'schema version 1',
+    JSON.stringify({ ...valid, schema_version: 3 }),
+    'schema version 1 or 2',
   );
   expectBadFile(
     JSON.stringify({ ...valid, grids: [...valid.grids, ...valid.grids] }),
@@ -204,6 +205,86 @@ Deno.test('benchmark import accepts the saved schema and validates ranges, grids
   expectBadFile(JSON.stringify(inconsistent), 'grid measurements');
   delete valid.workload.initial_dissolved_levels.fluorite;
   expectBadFile(JSON.stringify(valid), 'benchmark settings');
+});
+
+function splitBenchmark() {
+  const grid = {
+    ...input.grids[1],
+    size: 65,
+    workload: 65 ** 3 * 24,
+    workgroups: ['32×2×2', '16×4×4', '128×1×1'],
+    results: [common, input.grids[1].results[1], common],
+    pipeline: { host_time_ms: 81.401, reused: false },
+    boundaryPipeline: { host_time_ms: 0, reused: true },
+    partition: {
+      coverage_validated: true,
+      interior_groups: [4, 16, 16],
+      boundary_groups: 98,
+      boundary_voxels: 12481,
+      max_split_to_tiled_error: 0,
+      split_matches_tiled_bytes: true,
+    },
+  };
+  return createBenchmarkFile({ ...input, mode: 'split', grids: [grid] });
+}
+
+Deno.test('split reports preserve the three GPU paths, scope, and coverage evidence', () => {
+  const data = splitBenchmark();
+  const [grid] = parseBenchmarkFile(JSON.stringify(data)).grids;
+  assert(
+    data.schema_version === 2 && data.timing.measured_samples === 11,
+    'Wrong split protocol',
+  );
+  assert(
+    grid.measurements.map((row) => row.implementation).join() ===
+        'gpu-direct,gpu-tiled,gpu-split' &&
+      grid.measurements[1].gpu_pass_time_ms.median === passMedian &&
+      grid.split_dispatch.split_matches_tiled_bytes &&
+      grid.split_dispatch.boundary_voxels === 12481 &&
+      grid.boundary_pipeline_preparation.reused,
+    'Lost split timing or validation evidence',
+  );
+  const invalidGeometry = structuredClone(data);
+  invalidGeometry.grids[0].split_dispatch.boundary_groups = 97;
+  expectBadFile(JSON.stringify(invalidGeometry), 'split dispatch validation');
+  const invalidDifference = structuredClone(data);
+  invalidDifference.grids[0].split_dispatch.max_split_to_tiled_error = 1e-6;
+  expectBadFile(JSON.stringify(invalidDifference), 'split dispatch validation');
+  const wrongPath = structuredClone(data);
+  wrongPath.grids[0].measurements[0].implementation = 'cpu-scalar';
+  expectBadFile(JSON.stringify(wrongPath), 'grid measurements');
+  const wrongField = structuredClone(data);
+  wrongField.workload.starting_field = 'fresh';
+  expectBadFile(JSON.stringify(wrongField), 'benchmark settings');
+});
+
+Deno.test('split reports compare all GPU paths only with matching split runs', () => {
+  const saved = splitBenchmark();
+  const local = splitBenchmark();
+  local.grids[0].measurements[2].wall_time_ms.median = 12.5;
+  const [grid] = compareBenchmarkFiles(saved, local).grids;
+  assert(
+    grid.rows.every((row) => row.gpu) &&
+      grid.rows[2].label === 'GPU split' &&
+      grid.rows[2].wall.change === 12.5 - wallMedian,
+    'Wrong split comparison',
+  );
+  assert(
+    compareBenchmarkFiles(saved, benchmark()).problem.includes('dispatch mode'),
+    'Mixed dispatch modes',
+  );
+  local.grids[0].measurements[1].workgroup = '8×4×4';
+  assert(
+    compareBenchmarkFiles(saved, local).grids[0].rows[2].problem.includes(
+      'Workgroup',
+    ),
+    'Ignored changed interior tiling',
+  );
+  local.timing.measured_samples = 5;
+  assert(
+    compareBenchmarkFiles(saved, local).problem.includes('timing'),
+    'Compared different sample counts',
+  );
 });
 
 Deno.test('comparison uses unrounded signed medians and requires timestamps on both runs', () => {

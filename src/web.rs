@@ -81,6 +81,7 @@ pub struct WasmBenchmarkProtocol {
     pub steps: u32,
     pub grown_steps: u32,
     pub sample_count: usize,
+    pub split_sample_count: usize,
     pub rotation_degrees: f32,
     pub field_tolerance: f32,
     pub inventory_tolerance: f64,
@@ -92,6 +93,7 @@ pub fn benchmark_protocol() -> WasmBenchmarkProtocol {
         steps: benchmark::STEPS,
         grown_steps: benchmark::GROWN_STEPS,
         sample_count: benchmark::SAMPLES,
+        split_sample_count: benchmark::TUNING_SAMPLES,
         rotation_degrees: DEFAULT_TURN,
         field_tolerance: benchmark::FIELD_TOLERANCE,
         inventory_tolerance: benchmark::MASS_TOLERANCE,
@@ -1289,14 +1291,17 @@ impl Lab {
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
         self.gpu.finish().await.map_err(js)?;
-        let ([direct, tiled], _) = self
+        let ([direct, tiled], tiled_preparation) = self
             .gpu
-            .prepare_growth_pair(&mut self.chamber_growth, false)
+            .prepare_growth_pair(&mut self.chamber_growth, true)
             .await
             .map_err(js)?;
-        if self.chamber_boundary.is_none() {
+        let started = web_time::Instant::now();
+        let boundary_reused = self.chamber_boundary.is_some();
+        if !boundary_reused {
             self.chamber_boundary = Some(self.gpu.chamber_boundary_kernel().await.map_err(js)?);
         }
+        let boundary_ms = started.elapsed().as_secs_f64() * 1000.0;
         let boundary = self
             .chamber_boundary
             .as_ref()
@@ -1304,7 +1309,20 @@ impl Lab {
         let report = benchmark::measure_boundary_field(&self.gpu, [direct, tiled, boundary], model)
             .await
             .map_err(js)?;
-        Ok(report.into())
+        let tiled_preparation = tiled_preparation.expect("pipeline timing requested");
+        Ok(WasmChamberSplitBenchmark {
+            boundary_groups: report.boundary_groups,
+            boundary_voxels: report.boundary_voxels,
+            split_to_tiled_error: report.split_to_tiled_error,
+            split_matches_tiled: report.split_matches_tiled,
+            tiled_preparation_ms: tiled_preparation.host_ms,
+            tiled_pipeline_reused: tiled_preparation.reused,
+            boundary_preparation_ms: boundary_ms,
+            boundary_pipeline_reused: boundary_reused,
+            interior_groups: report.interior_groups,
+            boundary_workgroup: report.boundary_workgroup,
+            measurements: benchmark_measurements(report.comparisons),
+        })
     }
 
     async fn benchmark_report(
@@ -1607,6 +1625,10 @@ pub struct WasmChamberSplitBenchmark {
     pub boundary_voxels: u32,
     pub split_to_tiled_error: f32,
     pub split_matches_tiled: bool,
+    pub tiled_preparation_ms: f64,
+    pub tiled_pipeline_reused: bool,
+    pub boundary_preparation_ms: f64,
+    pub boundary_pipeline_reused: bool,
     interior_groups: [u32; 3],
     boundary_workgroup: String,
     measurements: js_sys::Array,
@@ -1628,20 +1650,6 @@ impl WasmChamberSplitBenchmark {
 
     pub fn measurements(&self) -> js_sys::Array {
         self.measurements.clone()
-    }
-}
-
-impl From<benchmark::BoundaryBenchmark> for WasmChamberSplitBenchmark {
-    fn from(report: benchmark::BoundaryBenchmark) -> Self {
-        Self {
-            boundary_groups: report.boundary_groups,
-            boundary_voxels: report.boundary_voxels,
-            split_to_tiled_error: report.split_to_tiled_error,
-            split_matches_tiled: report.split_matches_tiled,
-            interior_groups: report.interior_groups,
-            boundary_workgroup: report.boundary_workgroup,
-            measurements: benchmark_measurements(report.comparisons),
-        }
     }
 }
 

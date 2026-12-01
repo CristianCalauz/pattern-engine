@@ -3,8 +3,8 @@ import { mountAttachmentBenchmark, mountPairedProfileBenchmark } from './attachm
 import { attachmentLayer, createAttachmentPlot, layerHeight } from './attachment-profile.js';
 import { batchReplayRuns, loadBatchReplay, renderBatchReplay } from './batch-replay.js';
 import { renderBenchmarkComparison, renderPairedProfileComparison } from './benchmark-comparison.js';
-import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile } from './benchmark-file.js';
-import { createScalingChart, renderPipelinePreparation } from './benchmark-scaling.js';
+import { benchmarkMode, compareBenchmarkFiles, createBenchmarkFile, parseBenchmarkFile, pathsForBenchmark } from './benchmark-file.js';
+import { createScalingChart, renderPipelinePreparation, renderSplitValidation } from './benchmark-scaling.js';
 import { burstComparisonFileLimit, burstComparisonFormat, createBurstComparisonFile, readBurstComparisonFile } from './burst-comparison-file.js';
 import { burstPlaybackSetupMatches, compareBurstOrders } from './burst-paired-metrics.js';
 import { createBurstRequestComparison, renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
@@ -129,6 +129,7 @@ mountPairedProfileBenchmark(el('paired-profile-benchmark'), el('compare-profile-
 const grid = el('bench-size');
 const benchmarkGridSet = el('bench-grid-set');
 const startingField = el('bench-start');
+const benchmarkDispatch = el('bench-dispatch');
 const benchStatus = el('bench-status');
 const downloadBenchmark = el('download-benchmark');
 const loadBenchmark = el('load-benchmark');
@@ -147,7 +148,8 @@ const benchmarkGridSets = {
   boundary: { edges: growthBoundaryEdges, sweepLabel: 'Run boundary sweep', chartTitle: 'Timing at the tile boundary' },
 };
 const benchmarkEdges = [...new Set(Object.values(benchmarkGridSets).flatMap(({ edges }) => edges))].sort((a, b) => a - b);
-const boundaryPreset = pageOptions.get('benchmark') === 'boundary';
+const splitPreset = pageOptions.get('benchmark') === 'split';
+const boundaryPreset = splitPreset || pageOptions.get('benchmark') === 'boundary';
 if (boundaryPreset) {
   benchmarkGridSet.value = 'boundary';
   startingField.value = 'grown';
@@ -156,6 +158,7 @@ if (boundaryPreset || pageOptions.get('experiment') === 'chamber') {
   mineral.value = 'chamber';
   layout.value = layouts.chamber;
 }
+if (splitPreset) benchmarkDispatch.value = 'split';
 const minerals = {
   halite: {
     name: 'Halite', formula: 'NaCl', habit: 'Three perpendicular pairs of faces make up the cubic seed. The lattice view shows alternating sodium and chloride ions.',
@@ -274,7 +277,15 @@ function status() {
 function updateControls() {
   const busy = Boolean(activity) || Boolean(playbackCapture);
   const disabled = !lab || busy;
-  controls.disabled = run.disabled = runSweep.disabled = grid.disabled = benchmarkGridSet.disabled = startingField.disabled = disabled;
+  controls.disabled = run.disabled = runSweep.disabled = grid.disabled = benchmarkGridSet.disabled = disabled;
+  const chamberSelected = mineral.value === 'chamber';
+  const split = selectedBenchmarkMode() === 'split';
+  el('bench-dispatch-control').hidden = !chamberSelected;
+  benchmarkDispatch.disabled = disabled || !chamberSelected;
+  el('bench-start-control').hidden = split;
+  startingField.disabled = disabled || split;
+  el('bench-boundary-study').hidden = benchmarkGridSet.value !== 'boundary' || split;
+  el('bench-split-study').hidden = !split;
   const halite = mineral.value === 'halite';
   capturePanel.hidden = !halite;
   recordPlayback.disabled = disabled || !halite || viewedTrial() !== undefined;
@@ -1355,6 +1366,10 @@ liveGrid.addEventListener('change', async () => {
 grid.addEventListener('change', showBenchmark);
 benchmarkGridSet.addEventListener('change', selectBenchmarkGridSet);
 startingField.addEventListener('change', showBenchmark);
+benchmarkDispatch.addEventListener('change', () => {
+  updateControls();
+  showBenchmark();
+});
 function changeSlice() {
   if (growing && cut && adaptiveBurstPolicy(growthBatch.value)) adaptiveGrowth.observeSlice(performance.now());
   clearSampling();
@@ -1949,9 +1964,25 @@ function updateMaterial() {
   updateLabels();
 }
 
-const labels = benchmarkPaths.map(path => path.label);
 const benchmarkFields = { fresh: 'Fresh seed', grown: 'Pre-grown' };
-const showScalingChart = createScalingChart(el('bench-scaling'), labels);
+const showScalingChart = createScalingChart(el('bench-scaling'));
+
+function selectedBenchmarkMode() {
+  return mineral.value === 'chamber' ? benchmarkDispatch.value : 'standard';
+}
+
+function selectedBenchmarkField(mode) {
+  return mode === 'split' ? 'grown' : startingField.value;
+}
+
+function benchmarkKey(experiment, mode, size) {
+  return `${experiment}/${mode}/${size}`;
+}
+
+function benchmarkWorkload(experiment, field, mode) {
+  const label = `${minerals[experiment].name} · ${benchmarkFields[field]}`;
+  return mode === 'split' ? `${label} · Split dispatch` : label;
+}
 
 function selectBenchmarkGridSet() {
   const selection = benchmarkGridSet.value;
@@ -1964,50 +1995,60 @@ function selectBenchmarkGridSet() {
   runSweep.classList.toggle('primary', boundary);
   runSweep.textContent = sweepLabel;
   el('scaling-title').textContent = chartTitle;
-  el('bench-boundary-study').hidden = !boundary;
+  el('bench-boundary-study').hidden = !boundary || selectedBenchmarkMode() === 'split';
   if (lab) showBenchmark();
 }
 
-function benchmarkGrids(experiment, field, edges = benchmarkGridSets[benchmarkGridSet.value].edges) {
+function benchmarkGrids(experiment, field, mode, edges = benchmarkGridSets[benchmarkGridSet.value].edges) {
   return edges.map(size => {
-    const report = benchmarkReports.get(`${experiment}/${size}`);
+    const report = benchmarkReports.get(benchmarkKey(experiment, mode, size));
     const measurement = report?.fields[field];
     return {
       size,
       workload: size ** 3 * benchmarkProtocol.steps,
       results: measurement?.samples,
       pipeline: measurement?.pipeline,
+      boundaryPipeline: measurement?.boundaryPipeline,
+      partition: measurement?.partition,
       measuredAt: measurement?.measuredAt,
-      workgroups: report?.workgroups,
+      workgroups: measurement?.workgroups,
     };
   });
 }
 
 function updateBenchmarkDownload() {
+  const mode = selectedBenchmarkMode();
   downloadBenchmark.disabled = !lab || Boolean(activity) ||
-    !benchmarkGrids(mineral.value, startingField.value).some(grid => grid.results);
+    !benchmarkGrids(mineral.value, selectedBenchmarkField(mode), mode).some(grid => grid.results);
 }
 
 function showBenchmarkScaling() {
   if (!lab) return;
   const experiment = mineral.value;
-  const field = startingField.value;
-  showScalingChart(minerals[experiment].name, benchmarkFields[field], benchmarkGrids(experiment, field),
-    benchmarkGridSet.value === 'boundary');
+  const mode = selectedBenchmarkMode();
+  const field = selectedBenchmarkField(mode);
+  showScalingChart(benchmarkWorkload(experiment, field, mode), benchmarkGrids(experiment, field, mode), {
+    paths: pathsForBenchmark(mode),
+    sampleCount: mode === 'split' ? benchmarkProtocol.split_sample_count : benchmarkProtocol.sample_count,
+    tileLoads: benchmarkGridSet.value === 'boundary',
+  });
   updateBenchmarkDownload();
 }
 
 function showBenchmark() {
+  const mode = selectedBenchmarkMode();
   const report = renderBenchmarkSelection();
   benchStatus.textContent = report
     ? `${minerals[mineral.value].name} · ${report.size}³ grid · ${report.lastMeasured} measured`
+    : mode === 'split' ? 'Compare direct, tiled, and split dispatch on a pre-grown chamber.'
     : 'Run the benchmark to compare this device’s results.';
 }
 
 function renderBenchmarkSelection() {
-  const report = benchmarkReports.get(`${mineral.value}/${grid.value}`);
+  const mode = selectedBenchmarkMode();
+  const report = benchmarkReports.get(benchmarkKey(mineral.value, mode, grid.value));
   if (report) {
-    renderBenchmark(report);
+    renderBenchmark(report, pathsForBenchmark(mode));
   } else {
     el('results').hidden = true;
     el('bench-reports').replaceChildren();
@@ -2016,18 +2057,21 @@ function renderBenchmarkSelection() {
   return report;
 }
 
-function reportCard(field, { samples: results, pipeline }, workload, longest, workgroups) {
+function reportCard(field, { samples: results, pipeline, boundaryPipeline, partition, workgroups }, workload, longest, paths) {
   const card = el('bench-report-template').content.firstElementChild.cloneNode(true);
   card.dataset.field = field;
   card.querySelector('h4').textContent = benchmarkFields[field];
   card.querySelector('.bench-step').textContent = `Step ${field === 'grown' ? benchmarkProtocol.grown_steps : 0}`;
   const list = card.querySelector('.rows');
   renderPipelinePreparation(card.querySelector('.bench-pipeline'), pipeline);
+  renderPipelinePreparation(card.querySelector('.bench-boundary-pipeline'), boundaryPipeline);
+  renderSplitValidation(card.querySelector('.bench-split-validation'), partition);
   for (const [i, result] of results.entries()) {
     const row = document.createElement('div');
     row.className = 'row';
+    row.dataset.path = paths[i].id;
     const label = document.createElement('span');
-    label.textContent = labels[i];
+    label.textContent = paths[i].label;
     const track = document.createElement('div');
     track.className = 'track';
     track.setAttribute('aria-hidden', 'true');
@@ -2038,7 +2082,9 @@ function reportCard(field, { samples: results, pipeline }, workload, longest, wo
     time.value = `${result.median_ms.toFixed(2)} ms`;
     const details = document.createElement('small');
     const speed = result.median_ms ? `${(workload / result.median_ms / 1000).toFixed(1)} M voxels/s` : 'Below timer resolution';
-    const workgroup = workgroups[i] ? `${workgroups[i]} group · ` : '';
+    const workgroup = paths[i].id === 'gpu-split'
+      ? (partition.boundary_groups ? `${workgroups[1]} interior · ${workgroups[i]} boundary · ` : `${workgroups[1]} tiled group · `)
+      : workgroups[i] ? `${workgroups[i]} group · ` : '';
     details.textContent = `${workgroup}${speed} · range ${result.min_ms.toFixed(2)}–${result.max_ms.toFixed(2)} ms` +
       (result.pass_ms == null ? '' : ` · GPU pass ${result.pass_ms.toFixed(2)} ms`);
     row.append(label, track, time, details);
@@ -2053,12 +2099,12 @@ function reportCard(field, { samples: results, pipeline }, workload, longest, wo
   return card;
 }
 
-function renderBenchmark({ size, fields, workgroups }) {
+function renderBenchmark({ size, fields }, paths) {
   const workload = size ** 3 * benchmarkProtocol.steps;
   const longest = Math.max(...Object.values(fields).flatMap(({ samples }) => samples.map(result => result.median_ms)));
   const cards = Object.keys(benchmarkFields)
     .filter(field => fields[field])
-    .map(field => reportCard(field, fields[field], workload, longest, workgroups));
+    .map(field => reportCard(field, fields[field], workload, longest, paths));
   el('workload').textContent = `${format.format(workload)} voxel updates per sample`;
   el('bench-reports').replaceChildren(...cards);
   el('results').hidden = false;
@@ -2085,8 +2131,10 @@ async function analyze(label, work) {
   }
 }
 
-async function measureBenchmark(active, size, experiment, field) {
-  const report = await active.benchmark_with_pipeline_timing(size, experiment, field === 'grown');
+async function measureBenchmark(active, size, experiment, field, mode) {
+  const split = mode === 'split';
+  const report = split ? await active.benchmark_chamber_split(size)
+    : await active.benchmark_with_pipeline_timing(size, experiment, field === 'grown');
   const results = report.measurements();
   try {
     const samples = results.map(result => {
@@ -2099,6 +2147,19 @@ async function measureBenchmark(active, size, experiment, field) {
         host_time_ms: report.tiled_preparation_ms,
         reused: report.tiled_pipeline_reused,
       },
+      workgroups: split ? [active.direct_workgroup(), active.tiled_workgroup(), report.boundary_workgroup()]
+        : [null, active.direct_workgroup(), active.tiled_workgroup()],
+      ...(split && {
+        boundaryPipeline: { host_time_ms: report.boundary_preparation_ms, reused: report.boundary_pipeline_reused },
+        partition: {
+          coverage_validated: true,
+          interior_groups: Array.from(report.interior_groups()),
+          boundary_groups: report.boundary_groups,
+          boundary_voxels: report.boundary_voxels,
+          max_split_to_tiled_error: report.split_to_tiled_error,
+          split_matches_tiled_bytes: report.split_matches_tiled,
+        },
+      }),
       measuredAt: new Date().toISOString(),
     };
   } finally {
@@ -2359,12 +2420,11 @@ clearPairedProfile.addEventListener('click', () => {
   loadPairedProfile.focus();
 });
 
-function cacheBenchmark(active, size, experiment, field, measurement) {
-  const key = `${experiment}/${size}`;
+function cacheBenchmark(size, experiment, field, mode, measurement) {
+  const key = benchmarkKey(experiment, mode, size);
   const report = benchmarkReports.get(key) ?? {
     size,
     fields: {},
-    workgroups: [null, active.direct_workgroup(), active.tiled_workgroup()],
   };
   report.fields[field] = measurement;
   report.lastMeasured = benchmarkFields[field];
@@ -2376,15 +2436,16 @@ run.addEventListener('click', async () => {
   if (run.disabled) return;
   const size = Number(grid.value);
   const experiment = mineral.value;
-  const field = startingField.value;
+  const mode = selectedBenchmarkMode();
+  const field = selectedBenchmarkField(mode);
   showBenchmark();
   benchStatus.textContent = field === 'grown'
     ? `Preparing and measuring the pre-grown field on ${size}³ voxels…`
     : `Measuring the fresh field on ${size}³ voxels…`;
   try {
     await analyze('Measuring solver', async active => {
-      const measurement = await measureBenchmark(active, size, experiment, field);
-      cacheBenchmark(active, size, experiment, field, measurement);
+      const measurement = await measureBenchmark(active, size, experiment, field, mode);
+      cacheBenchmark(size, experiment, field, mode, measurement);
       showBenchmark();
     });
   } catch (error) {
@@ -2395,8 +2456,9 @@ run.addEventListener('click', async () => {
 runSweep.addEventListener('click', async () => {
   if (runSweep.disabled) return;
   const experiment = mineral.value;
-  const field = startingField.value;
-  const workload = `${minerals[experiment].name} · ${benchmarkFields[field]}`;
+  const mode = selectedBenchmarkMode();
+  const field = selectedBenchmarkField(mode);
+  const workload = benchmarkWorkload(experiment, field, mode);
   const { edges: sizes } = benchmarkGridSets[benchmarkGridSet.value];
   const failed = [];
   let validated = 0;
@@ -2410,9 +2472,9 @@ runSweep.addEventListener('click', async () => {
       for (const [i, size] of sizes.entries()) {
         current = size;
         benchStatus.textContent = `${workload} · ${measuring} ${size}³ (${i + 1} of ${sizes.length})…`;
-        const measurement = await measureBenchmark(active, size, experiment, field);
+        const measurement = await measureBenchmark(active, size, experiment, field, mode);
         if (measurement.samples.every(result => result.valid)) {
-          cacheBenchmark(active, size, experiment, field, measurement);
+          cacheBenchmark(size, experiment, field, mode, measurement);
           validated += 1;
           renderBenchmarkSelection();
         } else {
@@ -2429,13 +2491,13 @@ runSweep.addEventListener('click', async () => {
   benchStatus.textContent = `${workload} · ${outcome} ${validated} of ${sizes.length} grids validated.${validation}${reason}`;
 });
 
-function currentBenchmarkFile(experiment, field, edges) {
+function currentBenchmarkFile(experiment, field, mode, edges) {
   const values = benchmarkSeedLevels(experiment);
   return createBenchmarkFile({
-    experiment, field, values,
+    experiment, field, mode, values,
     adapter: lab.adapter(),
     protocol: benchmarkProtocol,
-    grids: benchmarkGrids(experiment, field, edges),
+    grids: benchmarkGrids(experiment, field, mode, edges),
   });
 }
 
@@ -2445,17 +2507,20 @@ function showSavedBenchmark() {
     return;
   }
   const { experiment, starting_field: field } = savedBenchmark.workload;
-  const workload = `${minerals[experiment].name} · ${benchmarkFields[field]}`;
-  const comparison = compareBenchmarkFiles(savedBenchmark, currentBenchmarkFile(experiment, field, benchmarkEdges));
+  const mode = benchmarkMode(savedBenchmark);
+  const workload = benchmarkWorkload(experiment, field, mode);
+  const comparison = compareBenchmarkFiles(savedBenchmark, currentBenchmarkFile(experiment, field, mode, benchmarkEdges));
   renderBenchmarkComparison(benchmarkComparison, savedBenchmark, workload, comparison);
 }
 
 downloadBenchmark.addEventListener('click', () => {
   if (downloadBenchmark.disabled) return;
   const experiment = mineral.value;
-  const field = startingField.value;
+  const mode = selectedBenchmarkMode();
+  const field = selectedBenchmarkField(mode);
   const boundary = benchmarkGridSet.value === 'boundary' ? '-boundary' : '';
-  downloadJson(`pattern-engine-${experiment}-${field}${boundary}-benchmark.json`, currentBenchmarkFile(experiment, field));
+  const dispatch = mode === 'split' ? '-split' : '';
+  downloadJson(`pattern-engine-${experiment}-${field}${boundary}${dispatch}-benchmark.json`, currentBenchmarkFile(experiment, field, mode));
 });
 
 function showBenchmarkFileStatus(message) {
@@ -2730,8 +2795,8 @@ async function start() {
     profileSampleCount = engine.profile_sample_count();
     const protocol = engine.benchmark_protocol();
     try {
-      const { steps, grown_steps, sample_count, rotation_degrees, field_tolerance, inventory_tolerance } = protocol;
-      benchmarkProtocol = { steps, grown_steps, sample_count, rotation_degrees, field_tolerance, inventory_tolerance };
+      const { steps, grown_steps, sample_count, split_sample_count, rotation_degrees, field_tolerance, inventory_tolerance } = protocol;
+      benchmarkProtocol = { steps, grown_steps, sample_count, split_sample_count, rotation_degrees, field_tolerance, inventory_tolerance };
     } finally {
       protocol.free();
     }
