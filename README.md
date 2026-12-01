@@ -29,6 +29,8 @@ In the **Growth chamber**, choose **Halite grid** to start a fresh 64³, 96³, 1
 
 The case study compares separate and fused GPU passes on a GeForce RTX 5070 Ti and integrated Radeon graphics. It covers 33³, 64³, 65³, and 96³ halite fields, a 32 × 2 tile boundary analysis, and voxel differences across adapters. Download the timing reports, readback samples, and empty and copy-only controls or restore an individual recipe in the lab. The charts and downloads work on browsers without WebGPU. [Open the local case study](http://127.0.0.1:8080/paired-profile-study.html) · [GeForce measurements](docs/development-log.md#measuring-matched-fields-for-the-portfolio-case-study) · [Radeon measurements](docs/development-log.md#repeating-the-study-on-integrated-radeon-graphics) · [Readback breakdown](docs/development-log.md#timing-the-queue-and-packed-readback) · [Completion controls](docs/development-log.md#measuring-empty-and-copy-only-submissions)
 
+The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
+
 ### Reproduce the readback breakdown
 
 Save a paired-profile run with a field fingerprint from the case study or lab, and leave the local server running. The runner starts an isolated Chrome session, restores that field for each run, and compares immediate mapping with mapping after the queue-completion callback. It checks the fingerprint and scalar validation before printing sample timings as JSON.

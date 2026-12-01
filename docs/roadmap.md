@@ -124,6 +124,8 @@ The four-step study repeats the timestamp overhead comparison at both cadences. 
 
 The Growth frames sequence aligns requests with fixed growth batches, half with a GPU-resident chart update. The overhead study matches all 320 targets and shows a separate timing comparison for each frame type. [Growth-frame experiment](development-log.md#targeting-growth-and-chart-frames)
 
-**Summarize the scheduling tradeoffs.** Bring the growth batching, chart cadence, and instrumentation results into one performance overview with links to the supporting comparisons and raw traces.
+The case study opens with a scheduling overview covering fixed and adaptive growth batches, chart cadence under burst input, and timestamp overhead on matching frame work. Readers can open the supporting plots or download each raw archive from the overview. [Scheduling overview](development-log.md#summarizing-the-scheduling-tradeoffs)
+
+**Guide readers through a scheduling replay.** Make one documented Halite batch comparison easy to reproduce from the case study in the live lab.
 
 Deployment is deferred during local development.

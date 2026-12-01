@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a18">
-  <meta name="description" content="A WebGPU benchmark of halite growth profiling on discrete GeForce and integrated Radeon graphics.">
+  <meta name="description" content="A WebGPU case study of halite growth, profiling kernels, and browser scheduling on GeForce and integrated Radeon graphics.">
   <title>Profiling halite growth · Pattern Engine</title>
   <link rel="icon" href="./specimen.jpg" type="image/jpeg">
   <link rel="stylesheet" href="./style.css">
@@ -19,6 +19,7 @@
   <header class="site-bar wrap">
     <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Pattern Engine</a>
     <nav aria-label="Page sections">
+      <a href="#scheduling">Scheduling</a>
       <a href="#results">Results</a>
       <a href="#readback">Readback</a>
       <a href="#completion">Controls</a>
@@ -33,13 +34,86 @@
       <div class="study-intro">
         <p class="eyebrow">Halite · WebGPU case study</p>
         <h1 id="study-title">Profiling<br><em>halite growth</em></h1>
-        <p>Two GPU algorithms measure where crystals can grow and how dissolved salt moves. This experiment follows the cost of those profiles from the compute passes to the browser.</p>
-        <a class="study-link" href="#results">Explore the measurements <span aria-hidden="true">↓</span></a>
+        <p>Two GPU algorithms measure where crystals can grow and how dissolved salt moves. The case study follows that work from the compute passes to live growth and slice interaction in the browser.</p>
+        <a class="study-link" href="#scheduling">Explore the measurements <span aria-hidden="true">↓</span></a>
       </div>
       <figure class="study-specimen">
         <img src="./paired-profile-halite.jpg" alt="A rendered cluster of halite crystals with gold facets and deep grooves" width="468" height="468" fetchpriority="high">
         <figcaption>Halite on GeForce RTX <span>65³ grid · step 96</span></figcaption>
       </figure>
+    </section>
+
+    <section class="study-section" id="scheduling" aria-labelledby="scheduling-title">
+      <div class="study-section-heading">
+        <h2 id="scheduling-title">Scheduling growth<br>in the browser</h2>
+        <p>Growth, chart updates, and slice redraws share a GPU queue. Matched experiments on the RTX 5070 Ti and integrated Radeon measured growth throughput, slice latency, and the cost of recording timestamps.</p>
+      </div>
+      <article class="study-scheduling-row" id="scheduling-batches" aria-labelledby="scheduling-batches-title">
+        <div class="study-scheduling-copy">
+          <h3 id="scheduling-batches-title">Growth batch size</h3>
+          <p>Adaptive cut Radeon’s median slice p95 from 143.5 to 39.5 ms at the cost of growth throughput. On GeForce, eight-step batches sustained 160 steps/s at a median p95 of 19.9 ms.</p>
+          <div class="study-actions">
+            <a class="study-link" href="#slice-response">Batch comparison <span aria-hidden="true">↘</span></a>
+            <a class="study-link" href="./slice-response-study-data.json" download>32 batch captures <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <div class="study-scheduling-data">
+          <table class="study-table">
+            <caption>Eight steps → Adaptive <small>160³ · 250 ms chart · four captures per setting</small></caption>
+            <thead><tr><th scope="col">Adapter</th><th scope="col">Growth<br>(steps/s)</th><th scope="col">Slice p95<br>(ms)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">GeForce</th><td>160.0 → <strong>150.0</strong></td><td>19.9 → <strong>20.3</strong></td></tr>
+              <tr><th scope="row">Radeon</th><td>104.7 → <strong>45.0</strong></td><td>143.5 → <strong>39.5</strong></td></tr>
+            </tbody>
+          </table>
+          <p class="study-chart-note">Slice p95 is the 95th-percentile input-to-completion time for completed requests.</p>
+        </div>
+      </article>
+      <article class="study-scheduling-row" id="scheduling-cadence" aria-labelledby="scheduling-cadence-title">
+        <div class="study-scheduling-copy">
+          <h3 id="scheduling-cadence-title">Chart cadence</h3>
+          <p>The frame-time gate uses a one-step batch during a burst after a slow frame. It lowered Radeon’s p95 at all three intervals, with throughput ranges overlapping Adaptive’s. GeForce sustained 150 steps/s with zero capped batches.</p>
+          <div class="study-actions">
+            <a class="study-link" href="#burst-cadence-method">Cadence comparison <span aria-hidden="true">↘</span></a>
+            <a class="study-link" href="./burst-cadence-study-data.json" download>54 cadence captures <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <div class="study-scheduling-data">
+          <table class="study-table">
+            <caption>Adaptive → Frame-time gate <small>128³ · 72-input bursts · three captures per setting</small></caption>
+            <thead><tr><th scope="col">Chart interval</th><th scope="col">Chart updates/s</th><th scope="col">Radeon p95<br>(ms)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">125 ms</th><td><span class="study-cadence-rate"><meter value="6.5" max="8" aria-hidden="true"></meter>6.5</span></td><td>44.1 → <strong>24.9</strong></td></tr>
+              <tr><th scope="row">250 ms</th><td><span class="study-cadence-rate"><meter value="3.7" max="8" aria-hidden="true"></meter>3.7</span></td><td>40.3 → <strong>22.6</strong></td></tr>
+              <tr><th scope="row">500 ms</th><td><span class="study-cadence-rate"><meter value="1.8" max="8" aria-hidden="true"></meter>1.8</span></td><td>41.4 → <strong>23.9</strong></td></tr>
+            </tbody>
+          </table>
+          <p class="study-chart-note">Median chart rates matched across both adapters and all three tested policies.</p>
+        </div>
+      </article>
+      <article class="study-scheduling-row" id="scheduling-timestamps" aria-labelledby="scheduling-timestamps-title">
+        <div class="study-scheduling-copy">
+          <h3 id="scheduling-timestamps-title">Timestamp overhead</h3>
+          <p>All 320 targeted frames matched by growth steps and chart sampling. Radeon chart frames at 500 ms had the largest median increase. Repeat medians varied in sign for every setting.</p>
+          <div class="study-actions">
+            <a class="study-link" href="#growth-timestamp-method">Timestamp comparison <span aria-hidden="true">↘</span></a>
+            <a class="study-link" href="./burst-timestamp-growth-data.json" download>32 timestamp captures <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <div class="study-scheduling-data">
+          <table class="study-table">
+            <caption>Completion time change with timestamps (ms) <small>128³ · four-step batches · four pairs per setting</small></caption>
+            <thead><tr><th scope="col">Adapter</th><th scope="col">Growth</th><th scope="col">Growth + chart</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">GeForce <small>125 ms</small></th><td>+0.07 <small>−0.35 to +0.60</small></td><td>−0.02 <small>−0.05 to +0.30</small></td></tr>
+              <tr><th scope="row">GeForce <small>500 ms</small></th><td>+0.50 <small>−0.20 to +1.45</small></td><td>+0.23 <small>−0.35 to +1.30</small></td></tr>
+              <tr><th scope="row">Radeon <small>125 ms</small></th><td>−0.13 <small>−0.50 to +1.30</small></td><td>0.00 <small>−0.90 to +0.80</small></td></tr>
+              <tr><th scope="row">Radeon <small>500 ms</small></th><td>+0.12 <small>−0.75 to +1.45</small></td><td>+0.85 <small>−0.40 to +2.40</small></td></tr>
+            </tbody>
+          </table>
+          <p class="study-chart-note">Timings span submission to browser completion. Each cell shows the median and range of the pair medians.</p>
+        </div>
+      </article>
     </section>
 
     <section class="study-section" id="results" aria-labelledby="results-title">
@@ -559,7 +633,7 @@
       </details>
       <details class="study-chart study-experiment" id="burst-cadence-experiment">
         <summary>How chart cadence affects the burst gate</summary>
-        <p>On Radeon, the gate completed a median of 15 one-step batches at 1.8 Hz and 17 at 6.5 Hz. It lowered median p95 by 17.5–19.2 ms compared with Adaptive across the three intervals.</p>
+        <p id="burst-cadence-method">On Radeon, the gate completed a median of 15 one-step batches at 1.8 Hz and 17 at 6.5 Hz. It lowered median p95 by 17.5–19.2 ms compared with Adaptive across the three intervals.</p>
         <p>The 128³ chamber uses the same GPU-resident chart at each interval. Bars show the median of three captures and whiskers span their range. P95 uses completed slice inputs.</p>
         <p id="burst-cadence-status" role="status" hidden>Loading chart cadence captures…</p>
         <div id="burst-cadence-results" hidden>
@@ -846,7 +920,7 @@
       </details>
       <details class="study-chart study-experiment" id="burst-paired-growth-experiment">
         <summary>Timestamp overhead on growth and chart frames</summary>
-        <p>Each run targets ten four-step growth frames without a chart sample and ten that update the GPU-resident chart. Each dot is one pair’s median submission-to-completion change with timestamps on. Diamonds show the median across pairs on the same millisecond scale.</p>
+        <p id="growth-timestamp-method">Each run targets ten four-step growth frames without a chart sample and ten that update the GPU-resident chart. Each dot is one pair’s median submission-to-completion change with timestamps on. Diamonds show the median across pairs on the same millisecond scale.</p>
         <p id="burst-paired-growth-status" role="status" hidden></p>
         <div id="burst-paired-growth-results" hidden>
           <div class="study-chart-controls study-burst-picker">

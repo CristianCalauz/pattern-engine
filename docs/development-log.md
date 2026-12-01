@@ -1724,3 +1724,11 @@ Each measurement is the change in browser submission-to-completion time with tim
 All 320 targets matched across the paired runs, including 160 with a chart sample. The corresponding timestamped frames all recorded a positive GPU span. Radeon chart frames at 500 ms had the largest median increase and the widest range. Three of those four pairs took longer with timestamps enabled. Every adapter, interval, and frame type had at least one positive and one negative repeat median.
 
 Chrome independently checked all 32 plotted values and the coverage counts against the raw traces, with keyboard selection at 320 px and the archive download available without WebGPU. The runner reopened and replayed both a measured Growth frames capture and an earlier burst capture. All 83 Deno tests passed.
+
+### Summarizing the scheduling tradeoffs
+
+The case study now opens with three scheduling decisions. The 160³ batch comparison shows the throughput and p95 tradeoff between eight-step and Adaptive growth on each GPU. The 128³ cadence sweep shows actual chart update rates and the Radeon frame-time gate’s p95 change at 125, 250, and 500 ms. The timestamp comparison keeps the median and repeat range visible for each adapter, interval, and kind of growth frame. Each table names its workload and repeat count and links to its detailed plots and full capture archive. [Scheduling overview](../crystal-web/paired-profile-study.html#scheduling)
+
+The overview renders directly from HTML. Its comparison links open the existing charts, including the collapsed cadence and timestamp experiments. The values retain their original timing boundaries. Batch and cadence p95 measure from slice input to completion. Timestamp overhead measures from queue submission to the browser completion callback.
+
+Chrome independently recalculated all 41 displayed values from the three archives. It verified keyboard access to the comparisons and checked that all three downloads matched the original files without WebGPU. The overview fit at 320, 768, 1024, and 1440 px. All 83 Deno tests passed.
