@@ -103,6 +103,8 @@ const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
+const splitGridOptions = options.filter((option) => /^--split-grid=\d+$/.test(option));
+const splitGridEdges = splitGridOptions.map((option) => Number(option.slice('--split-grid='.length)));
 const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibration) + Number(sizeCalibration) + Number(marginCalibration) +
   Number(calibrationSetup) + Number(calibrationFixture) +
@@ -115,17 +117,20 @@ const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
-        snapshotCalibration || reuseCalibration || recipeReuse
+        snapshotCalibration || reuseCalibration || recipeReuse || splitGridOptions.length > 0
     ? /^[1-4]$/
     : /^[1-3]$/;
 if (
   !chrome || !adapter?.trim() ||
   !validRepeat.test(repeat) ||
   adapterSelections.length > 1 || modeCount > 1 ||
-  options.length !== adapterSelections.length + modeCount
+  options.length !== adapterSelections.length + splitGridOptions.length + modeCount ||
+  (splitGridEdges.length > 0 && !haliteBerylSplit) ||
+  new Set(splitGridEdges).size !== splitGridEdges.length ||
+  splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -1367,7 +1372,9 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (split || splitSweep || haliteBerylSplit) {
     const grids = [];
     let measuredSamples;
-    const edges = splitSweep
+    const edges = splitGridEdges.length
+      ? splitGridEdges.map((_, i) => splitGridEdges[(i + offset) % splitGridEdges.length])
+      : splitSweep
       ? splitSweepOrder(Number(repeat))
       : [...rotate(growthBoundaryEdges), ...(haliteBerylSplit ? [] : splitControls)];
     for (const edge of edges) {

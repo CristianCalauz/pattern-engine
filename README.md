@@ -82,6 +82,8 @@ The split benchmark grows the actual 63³, 64³, and 65³ fields from step 96. I
 cargo run --locked --release --bin crystal-bench -- --halite-beryl --direct-boundary
 ```
 
+The larger-boundary study repeats the same comparison at pre-grown 96³ and 97³ in Vulkan and Chrome on both adapters. Use `96 97` for odd native repeats and `97 96` for even repeats. [Larger-boundary results](docs/development-log.md#comparing-the-split-at-96-and-97-voxels-per-axis) · [Recorded runs](crystal-web/halite-beryl-split-96-97-data.json)
+
 ### Try the portfolio walkthrough
 
 1. Select **Follow the walkthrough**, then **Explore the shared chamber**. The guide opens at the seeds with the fluorite cutaway selected. Use **Play** and move **Slice height** to see the minerals and dissolved field change. [Portfolio walkthrough](http://127.0.0.1:8080/#walkthrough)
@@ -138,6 +140,8 @@ Append `--halite-beryl` to repeat the two-mineral browser sweep. This mode uses 
 Append `--halite-beryl-padding` to run the fixed-field control. Run repeats `1`, `2`, and `3` separately for each adapter. The report checks the dispatch geometry, the 24-step result against Rust, and byte equality between the normal and padded results. [Recorded Chrome padding reports](crystal-web/halite-beryl-browser-padding-data.json)
 
 Append `--halite-beryl-split` to time all three dispatch paths on the two-mineral field. Repeats `1`, `2`, and `3` rotate the 63³, 64³, and 65³ grids and record coverage, field comparison, and both timing scopes. [Recorded native and Chrome split reports](crystal-web/halite-beryl-split-data.json)
+
+Add `--split-grid=96 --split-grid=97` to the halite–beryl split command for the larger study. Run repeats `1` through `4` separately on each adapter. Odd repeats start at 96³ and even repeats at 97³.
 
 Append `--pipeline-preparation` to run each model twice on a pre-grown 65³ field. The first request creates and validates its tiled pipeline. The repeat uses the cached pipeline. Each JSON report records host preparation and GPU execution independently. Use repeats `1`, `2`, and `3` to rotate the model order across fresh Chrome sessions. [Browser pipeline results](http://127.0.0.1:8080/paired-profile-study.html#browser-pipeline-preparation) · [Raw reports](crystal-web/browser-pipeline-preparation-data.json)
 

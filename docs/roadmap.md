@@ -278,6 +278,8 @@ The split benchmark reuses the three-slab boundary kernel for halite and beryl. 
 
 The case study links the padding control to an exploded view of the split interior and slabs. The shared grid selector drives the geometry and the validated direct, tiled, and split timings on both adapters. [Interactive split comparison](development-log.md#showing-the-split-partition-and-measured-trade-offs)
 
-Next, compare direct, tiled, and split dispatch on pre-grown 96³ and 97³ halite–beryl fields. Test whether the 65³ timing differences carry across the next aligned boundary on both adapters.
+The 96³ and 97³ halite–beryl sweep adds four repeats on each GPU in Vulkan and Chrome. At 97³ the split gained over tiling on Radeon Vulkan and GeForce Chrome, matching the direction of the 65³ results. All 32 split fields matched their tiled controls byte for byte. [Larger-boundary benchmark](development-log.md#comparing-the-split-at-96-and-97-voxels-per-axis)
+
+Next, add the 96³ and 97³ runs to the split case study and voxel-slice explorer. Let visitors compare both aligned boundaries and see where whole-grid direct reads still win.
 
 Deployment is deferred during local development.

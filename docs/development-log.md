@@ -2923,3 +2923,30 @@ The case study links the fixed-field control to the split benchmark on the actua
 The timing table switches between Radeon and GeForce and between GPU pass and wall-clock time. It marks the fastest path in each runtime and derives the split change from paired repeats. The archive reader requires the expected grid order, partition geometry, validated coverage, and byte equality across all 36 split fields. The diagram uses the same partition calculations as the workgroup explorer.
 
 Chrome verified the drawn regions, keyboard selection, and table layout at 320, 768, and 1365 pixels. The diagram stayed interactive with the timing archive blocked. The walkthrough downloaded the split reports byte for byte, checked all 83 archive links, opened the matching voxel slices, and passed the live replays and sweep. All 139 Deno tests passed.
+
+### Comparing the split at 96 and 97 voxels per axis
+
+The larger split benchmark uses the same two-mineral recipe, scalar step-96 preparation, and 24-step samples as the 63³–65³ study. Each adapter ran four repeats on native Vulkan and four on Chrome. Each runtime started with 96³ twice and 97³ twice. Adapter and runtime order were balanced. Every path used one warm-up and 11 timed samples. The native binary and browser Wasm package are the builds used for the earlier split study. [Recorded larger-grid runs](../crystal-web/halite-beryl-split-96-97-data.json)
+
+At 96³ the split uses one dispatch of 3,456 tiled workgroups. At 97³ it adds 219 direct workgroups for the 27,937 boundary voxels. The model counts 2,380,000 voxel requests per step for full tiling and 2,075,623 for the split, a 12.8% reduction before hardware caching. At 65³ the modeled reduction was 18.0%.
+
+GPU times are medians of the four repeat medians in milliseconds. The last column takes the median of the split change relative to full tiling within each repeat.
+
+| Adapter and runtime | Grid | Direct | Tiled | Split | Paired split change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Radeon Vulkan | 96³ | 84.551 | 321.484 | 321.407 | −0.07% |
+| Radeon Vulkan | 97³ | 88.656 | 397.500 | 335.820 | −15.52% |
+| Radeon Chrome | 96³ | 77.238 | 67.112 | 67.177 | +0.11% |
+| Radeon Chrome | 97³ | 89.500 | 79.053 | 81.734 | +3.29% |
+| RTX 5070 Ti Vulkan | 96³ | 0.5622 | 0.6404 | 0.6430 | +0.41% |
+| RTX 5070 Ti Vulkan | 97³ | 0.6219 | 0.6755 | 0.7326 | +8.41% |
+| RTX 5070 Ti Chrome | 96³ | 0.5124 | 0.6323 | 0.6329 | +0.04% |
+| RTX 5070 Ti Chrome | 97³ | 0.6069 | 0.7434 | 0.6955 | −6.45% |
+
+At aligned 96³, the tiled and split GPU sample ranges overlapped in all 16 comparisons. At 97³, every repeat kept the direction observed at 65³ for its adapter and runtime. Radeon Vulkan's paired GPU reduction was 15.52%, down from 21.95% at 65³. GeForce Chrome's reduction rose from 3.40% to 6.45%. Direct had the lowest 97³ GPU median on native Vulkan on both adapters and on GeForce Chrome. Full tiling led on Radeon Chrome.
+
+Radeon Vulkan's split wall time fell by a paired median of 15.18% at 97³. On GeForce Chrome, wall-clock changes ranged from −7.84% to +19.15% across the four repeats, with overlapping sample ranges. The archive retains those wall measurements separately from GPU pass times.
+
+All 32 split outputs were byte-identical to full tiling. Across the 96 timing rows, the maximum absolute difference from Rust was 3.576 × 10⁻⁷ and the largest relative inventory drift was 6.908 × 10⁻⁹.
+
+The Chrome runner accepts explicit split grid edges and rejects duplicate or out-of-range edges. The default 63³–65³ sweep still validated. The server returned the 16-run archive byte for byte. All 139 Deno tests passed.
