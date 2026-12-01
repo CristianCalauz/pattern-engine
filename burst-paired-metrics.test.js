@@ -6,6 +6,7 @@ import {
   burstPlaybackSetupMatches,
   compareBurstOrders,
   compareBurstPair,
+  compareBurstRequest,
   pairedBurstRuns,
   summarizeBurstDeltas,
 } from './crystal-web/burst-paired-metrics.js';
@@ -169,5 +170,76 @@ Deno.test('burst run orders reject partial pairs, repeated order, and changes be
     throw new Error(
       'An incomplete or mismatched replay comparison was accepted',
     );
+  }
+});
+
+function request(at, delivered, submitted, ready) {
+  return {
+    scheduled_ms: at,
+    slice_percent: 18,
+    input_ms: delivered,
+    frame_submitted_ms: submitted,
+    frame_ready_ms: ready,
+  };
+}
+
+Deno.test('paired requests use the schedule index and separate delivery delay from response', () => {
+  const pair = {
+    combined: {
+      slice_inputs: [
+        request(130, 130, null, null),
+        request(142, 143, 145, 155),
+      ],
+    },
+    ordinary: {
+      slice_inputs: [
+        request(130, 130, null, null),
+        request(142, 150, 151, 157),
+      ],
+    },
+  };
+  const { combined, ordinary, responseDelta } = compareBurstRequest(pair, 1);
+  if (
+    combined.outcome !== 'completed' || ordinary.outcome !== 'completed' ||
+    combined.scheduleDelay !== 1 || ordinary.scheduleDelay !== 8 ||
+    combined.beforeSubmission !== 2 || ordinary.beforeSubmission !== 1 ||
+    combined.afterSubmission !== 10 || ordinary.afterSubmission !== 6 ||
+    combined.response !== 12 || ordinary.response !== 7 ||
+    responseDelta !== -5
+  ) {
+    throw new Error('Request timing used the wrong input or clock interval');
+  }
+});
+
+Deno.test('paired requests retain partial timings and distinguish unfinished outcomes', () => {
+  const pair = {
+    combined: {
+      slice_inputs: [
+        request(130, 130, null, null),
+        request(142, 142, 145, null),
+      ],
+    },
+    ordinary: {
+      slice_inputs: [
+        request(130, 130, 131, 135),
+        request(142, 145, null, null),
+      ],
+    },
+  };
+  const first = compareBurstRequest(pair, 0);
+  const last = compareBurstRequest(pair, 1);
+  if (
+    first.combined.outcome !== 'superseded' ||
+    first.combined.beforeSubmission !== null || first.ordinary.response !== 5 ||
+    first.responseDelta !== null ||
+    last.combined.outcome !== 'awaiting completion' ||
+    last.combined.beforeSubmission !== 3 ||
+    last.combined.afterSubmission !== null || last.combined.response !== null ||
+    last.ordinary.outcome !== 'awaiting submission' ||
+    last.ordinary.scheduleDelay !== 3 ||
+    last.ordinary.beforeSubmission !== null ||
+    last.responseDelta !== null
+  ) {
+    throw new Error('An unfinished request was assigned a completion timing');
   }
 });

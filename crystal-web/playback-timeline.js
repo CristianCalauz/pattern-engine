@@ -9,6 +9,7 @@ import {
   playbackGateDecisions,
   sliceFrameWait,
 } from './playback-frame-trace.js';
+import { burstSliceOutcome } from './slice-playback.js';
 
 const zoomContextMs = 200;
 const minZoomMs = 500;
@@ -64,12 +65,6 @@ const unfinishedMessages = {
   'awaiting completion':
     'The recording ended before the submitted frame completed.',
 };
-
-function burstOutcome(input, index, length) {
-  if (input.frame_ready_ms !== null) return;
-  if (input.frame_submitted_ms !== null) return 'awaiting completion';
-  return index < length - 1 ? 'superseded' : 'awaiting submission';
-}
 
 function inputLabel(input, index) {
   const ready = input.frame_ready_ms;
@@ -398,7 +393,7 @@ export function createPlaybackTimeline(target) {
               ? input.frame_submitted_ms
               : null,
             outcome: burst
-              ? burstOutcome(input, index, list.length)
+              ? burstSliceOutcome(input, index, list.length)
               : undefined,
           }))
           : [];

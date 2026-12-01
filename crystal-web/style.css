@@ -105,7 +105,11 @@ h1 em { color: var(--amber); }
 .playback-pair-result table { table-layout: auto; }
 .playback-pair-result :is(thead th:not(:first-child), td) { text-align: right; white-space: nowrap; }
 .playback-pair-result #playback-order-result thead th { white-space: normal; }
-.playback-p95 {
+.playback-request-comparison { margin-block: 12px; }
+.playback-request-comparison select { max-width: 100%; }
+.playback-request-comparison .playback-timeline-link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: inherit; }
+.playback-request-comparison output { display: block; margin-top: 7px; color: var(--muted); }
+.playback-p95, .playback-timeline-link {
   min-height: 24px;
   border: 0;
   padding: 0;
@@ -568,11 +572,13 @@ footer { margin-top: 60px; border-top: 1px solid var(--line); padding: 20px 0; d
   .site-bar { flex-wrap: wrap; justify-content: flex-start; gap: 9px; padding-block: 13px; }
   nav { width: 100%; gap: 18px; }
   h1 { font-size: clamp(3.25rem, 12.1vw, 4.35rem); }
+  #growth-batch-control { grid-column: 1 / -1; }
   .benchmark-bar { display: grid; }
   .playback-capture thead th:first-child { width: 42%; }
   .playback-pair-result thead th:first-child { width: auto; }
   .playback-pair-result table { font-size: 0.73rem; }
   .playback-pair-result th, .playback-pair-result td { padding-inline: 3px; }
+  .playback-pair-result .playback-request-comparison table { table-layout: fixed; }
   .row { grid-template-columns: 83px minmax(10px, 1fr) 76px; gap: 3px 7px; font-size: 0.85rem; }
   .row > output { font-size: 0.79rem; }
   .bench-report .row small { grid-column: 1 / -1; }

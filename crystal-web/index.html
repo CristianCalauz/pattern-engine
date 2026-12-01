@@ -118,6 +118,18 @@
                 <thead><tr><th scope="col">Metric</th><th scope="col">Combined</th><th scope="col">Ordinary</th><th scope="col">Change</th></tr></thead>
                 <tbody id="playback-pair-rows"></tbody>
               </table>
+              <details class="playback-request-comparison" id="playback-request-comparison">
+                <summary>Compare slice requests</summary>
+                <label class="playback-slice-sequence" for="playback-request-choice">Scheduled request
+                  <select id="playback-request-choice"></select>
+                </label>
+                <table>
+                  <caption class="sr-only">Timing and outcome for the selected request</caption>
+                  <thead><tr><th scope="col">Measurement</th><th scope="col">Combined</th><th scope="col">Ordinary</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <output hidden></output>
+              </details>
               <div class="playback-capture-actions">
                 <button id="download-playback-comparison" type="button">Download comparison</button>
                 <button id="download-playback-pair-combined" type="button">Download combined capture</button>

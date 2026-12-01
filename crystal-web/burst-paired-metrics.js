@@ -6,6 +6,7 @@ import {
   playbackCapturesMatch,
   playbackSliceProtocol,
 } from './playback-capture.js';
+import { burstSliceOutcome } from './slice-playback.js';
 
 export const burstPairMetrics = [
   {
@@ -79,6 +80,34 @@ export function compareBurstOrders(reports) {
     throw new Error('Both run orders must use the same replay settings.');
   }
   return { combinedFirst, ordinaryFirst };
+}
+
+function burstRequestTimings({ slice_inputs: inputs }, index) {
+  const input = inputs[index];
+  const { scheduled_ms, input_ms, frame_submitted_ms, frame_ready_ms } = input;
+  return {
+    outcome: burstSliceOutcome(input, index, inputs.length),
+    scheduleDelay: input_ms - scheduled_ms,
+    beforeSubmission: frame_submitted_ms === null
+      ? null
+      : frame_submitted_ms - input_ms,
+    afterSubmission: frame_ready_ms === null
+      ? null
+      : frame_ready_ms - frame_submitted_ms,
+    response: frame_ready_ms === null ? null : frame_ready_ms - input_ms,
+  };
+}
+
+export function compareBurstRequest(pair, index) {
+  const combined = burstRequestTimings(pair.combined, index);
+  const ordinary = burstRequestTimings(pair.ordinary, index);
+  return {
+    combined,
+    ordinary,
+    responseDelta: combined.response === null || ordinary.response === null
+      ? null
+      : ordinary.response - combined.response,
+  };
 }
 
 export function pairedBurstRuns(blocks) {

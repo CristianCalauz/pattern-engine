@@ -6,7 +6,7 @@ import { benchmarkPaths, compareBenchmarkFiles, createBenchmarkFile, parseBenchm
 import { createScalingChart } from './benchmark-scaling.js';
 import { burstComparisonFileLimit, burstComparisonFormat, createBurstComparisonFile, readBurstComparisonFile } from './burst-comparison-file.js';
 import { burstPlaybackSetupMatches, compareBurstOrders } from './burst-paired-metrics.js';
-import { renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
+import { createBurstRequestComparison, renderBurstOrderRows, renderBurstPairRows } from './burst-paired-view.js';
 import { downloadJson } from './download-json.js';
 import { createProfilePlot } from './line-profile.js';
 import { comparePairedProfileFiles, createPairedProfileFile, parsePairedProfileFile } from './paired-profile-file.js';
@@ -76,6 +76,7 @@ const applyPlaybackCapture = el('apply-playback-capture');
 const comparePlaybackGates = el('compare-playback-gates');
 const comparePlaybackOrders = el('compare-playback-orders');
 const playbackResultOrder = el('playback-result-order');
+const burstRequestComparison = createBurstRequestComparison(el('playback-request-comparison'), inspectPlaybackInput);
 const clearPlaybackCapture = el('clear-playback-capture');
 const playbackCaptureFile = el('playback-capture-file');
 const captureFileStatus = el('playback-capture-file-status');
@@ -471,7 +472,7 @@ function showPlaybackCaptures() {
   el('apply-playback-help').hidden = !savedPlaybackCapture;
   el('playback-size-option').hidden = !savedPlaybackCapture;
   updateSavedPlaybackControls();
-  recordedPlaybackChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report, inspectPlaybackP95);
+  recordedPlaybackChoices = renderPlaybackCaptures(el('playback-capture-results'), playbackCaptures, savedPlaybackCapture?.report, inspectPlaybackInput);
   updatePlaybackTimelineChoices();
 }
 
@@ -508,7 +509,9 @@ function selectedBurstPair() {
 
 function showSelectedBurstPair() {
   const pair = selectedBurstPair();
-  if (pair) renderBurstPairRows(el('playback-pair-rows'), pair, inspectPlaybackP95);
+  if (!pair) return;
+  renderBurstPairRows(el('playback-pair-rows'), pair, inspectPlaybackInput);
+  burstRequestComparison.show(pair);
 }
 
 function showCompletedBurstComparison(comparison) {
@@ -578,7 +581,7 @@ function showPlaybackTimeline(inputIndex) {
   playbackTimeline.show(report, inputIndex, { inspect: inputIndex !== undefined });
 }
 
-function inspectPlaybackP95(report, inputIndex) {
+function inspectPlaybackInput(report, inputIndex) {
   const choice = playbackTimelineChoices.findIndex((column) => column.report === report);
   if (choice < 0) return;
   playbackTimelineChoice.selectedIndex = choice;

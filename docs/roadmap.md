@@ -100,6 +100,8 @@ Full gate comparisons save as one JSON file with the ordered captures. The lab c
 
 The lab opens either gate’s p95 input directly in the timeline, with all runs available in the capture picker. The same inspection works for saved comparisons in the preview. [Gate comparison timelines](development-log.md#inspecting-gate-comparison-runs)
 
-**Compare the same burst request across gates.** Match requests by their scheduled position and show how the two policies handled each input in the selected pair.
+The paired comparison matches slice requests by their scheduled position. The lab shows delivery delay, submission and completion timings, and each gate’s outcome for the selected request. [Matched slice requests](development-log.md#matching-slice-requests-across-burst-gates)
+
+**Summarize matched request outcomes.** Count which scheduled requests completed under both gates, only one gate, or neither in the selected pair.
 
 Deployment is deferred during local development.

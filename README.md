@@ -111,6 +111,8 @@ Use **Download comparison** to save every run in one JSON file. Open it with **L
 
 In a live or reopened gate comparison, select either gate’s p95 value to see the recorded slice input in **Capture timeline**. Its **Capture** picker lists all runs in execution order. For traced runs, the timeline shows the chamber frames and the evidence behind each burst cap. [Gate comparison timelines](docs/development-log.md#inspecting-gate-comparison-runs)
 
+Open **Compare slice requests** to choose the same scheduled request for both gates. The table shows each outcome, the delay before the input arrived, and the frame timing through completion. Select an outcome to open that request in its run’s timeline. [Matched slice requests](docs/development-log.md#matching-slice-requests-across-burst-gates)
+
 The lab’s capture table shows both intervals for each run’s p95 slice input. Matched captures with submission timestamps also show the signed changes side by side with growth throughput. [Comparing submission timing in the lab](docs/development-log.md#comparing-submission-timing-in-the-lab)
 
 Select a p95 value in the lab’s comparison table to open its capture timeline and zoom to the input that produced it. [Inspecting p95 from the comparison](docs/development-log.md#opening-the-p95-input-from-the-lab-table)

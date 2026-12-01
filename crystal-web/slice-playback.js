@@ -27,6 +27,12 @@ export function burstSlicePlan(duration) {
   return inputs;
 }
 
+export function burstSliceOutcome(input, index, length) {
+  if (input.frame_ready_ms !== null) return 'completed';
+  if (input.frame_submitted_ms !== null) return 'awaiting completion';
+  return index < length - 1 ? 'superseded' : 'awaiting submission';
+}
+
 export function rankedSliceResponses(inputs) {
   const responses = [];
   for (const [index, input] of inputs.entries()) {

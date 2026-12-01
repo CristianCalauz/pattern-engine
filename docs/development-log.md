@@ -1566,3 +1566,11 @@ The paired gate table opens the recorded input behind each p95 response. It uses
 The capture picker shows comparison runs in execution order next to the individual captures. It can open a run with no completed inputs, where the p95 cell shows a dash. Changing **Inspect pair** keeps the timeline’s current selection. Both live and reopened comparisons use the same timeline. [Lab playback panel](../crystal-web/index.html#playback-capture)
 
 Chrome checked both timeline links in a fresh Radeon comparison and matched their selected inputs, response phases, and cap decisions to the downloaded runs. With WebGPU disabled, it checked all four saved runs, an untraced run with no completed inputs, keyboard focus, and the expanded timeline at 320 px. All 69 Deno tests passed.
+
+### Matching slice requests across burst gates
+
+**Compare slice requests** lines up the same position in the 72-request schedule for both runs. The picker shows the request number, slice height, and scheduled time. Switching run order holds that scheduled request in view. The table separates the delay from scheduled time to actual input from the recorded response, which starts at the actual input. It reports the signed difference in total response when both gates completed the request.
+
+A superseded request has no submission or completion time. A frame still pending at the deadline can retain its input-to-submission time. Select either outcome to inspect the same input in that run’s timeline. The lab derives these measurements from the captures in both live and reopened comparisons. [Lab playback panel](../crystal-web/index.html#playback-capture)
+
+Chrome checked the displayed timings against a fresh Radeon pair and saved comparisons opened without WebGPU. It verified all four outcomes, selection across run orders, and keyboard navigation into each timeline. The request table wraps long outcomes at 320 px, where the growth batch selector now spans the control grid. All 71 Deno tests passed.
