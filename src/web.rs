@@ -133,6 +133,7 @@ pub struct Lab {
     chamber_growth: GrowthKernels,
     chamber_boundary: Option<ComputeKernel>,
     chamber_initial: [Inventory; 3],
+    chamber_model: ChamberModel,
     experiment: Experiment,
     config: wgpu::SurfaceConfiguration,
     pipeline: wgpu::RenderPipeline,
@@ -406,11 +407,8 @@ pub async fn create_lab(
     let field = Field::new(&gpu, halite);
     let mixed_field =
         Field::from_model::<MixedCell>(&gpu, size, &MixedModel::new(size, rotation).map_err(js)?);
-    let chamber_field = Field::from_model::<ChamberCell>(
-        &gpu,
-        size,
-        &ChamberModel::new(size, rotation).map_err(js)?,
-    );
+    let chamber_model = ChamberModel::new(size, rotation).map_err(js)?;
+    let chamber_field = Field::from_model::<ChamberCell>(&gpu, size, &chamber_model);
 
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let config = surface
@@ -514,6 +512,7 @@ pub async fn create_lab(
         chamber_growth,
         chamber_boundary: None,
         chamber_initial: [Inventory::default(); 3],
+        chamber_model,
         experiment: Experiment::Single(Mineral::Halite),
         config,
         pipeline,
@@ -655,6 +654,7 @@ impl Lab {
                     .seed([salt, calcite_level, fluorite_level])
                     .map_err(js)?;
                 self.chamber_initial = chamber::inventories(&initial);
+                self.chamber_model = model;
                 self.chamber.field.set_model(&self.gpu, &model);
                 self.chamber.field.upload(&self.gpu, &initial);
                 Experiment::Chamber
@@ -694,31 +694,28 @@ impl Lab {
                 "Select the live halite chamber to advance the saved field.",
             ));
         }
-        if !(1..=MAX_STEPS_PER_SUBMISSION).contains(&steps) {
-            return Err(js(format!(
-                "Submit between 1 and {MAX_STEPS_PER_SUBMISSION} growth steps."
-            )));
+        advance_playback_field(
+            &self.gpu,
+            &mut self
+                .halite_override
+                .as_mut()
+                .unwrap_or(&mut self.single)
+                .field,
+            self.gpu.direct(),
+            steps,
+        )
+    }
+
+    pub fn advance_chamber(&mut self, steps: u32) -> Result<js_sys::Promise, JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber) {
+            return Err(js("Select the three-mineral chamber to advance growth."));
         }
-        let scope = self
-            .gpu
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
-        let mut encoder = self.gpu.encoder("Advance restored halite");
-        self.halite_override
-            .as_mut()
-            .unwrap_or(&mut self.single)
-            .field
-            .encode(&mut encoder, self.gpu.direct(), steps, None);
-        self.gpu.queue.submit([encoder.finish()]);
-        let validation = scope.pop();
-        let submitted = self.gpu.submitted_work();
-        Ok(future_to_promise(async move {
-            submitted.await.map_err(js)?;
-            if let Some(error) = validation.await {
-                return Err(js(error));
-            }
-            Ok(JsValue::UNDEFINED)
-        }))
+        advance_playback_field(
+            &self.gpu,
+            &mut self.chamber.field,
+            &self.chamber_growth.direct,
+            steps,
+        )
     }
 
     pub fn frame(
@@ -1428,7 +1425,7 @@ impl Lab {
             source.field.size,
             benchmark::CALIBRATION_SAMPLES,
             benchmark::BoundaryPreparation::CompareScalar,
-            Some(source),
+            Some(ChamberProbeSource::Prepared(source)),
         )
         .await
     }
@@ -1450,14 +1447,73 @@ impl Lab {
             .ok_or_else(|| js("Could not fingerprint the resident calibration source."))
     }
 
+    pub async fn calibrate_paused_chamber(
+        &mut self,
+        sample_count: usize,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber) {
+            return Err(js(
+                "Select the three-mineral chamber to calibrate its paused field.",
+            ));
+        }
+        if !matches!(
+            sample_count,
+            benchmark::CALIBRATION_SAMPLES | benchmark::TUNING_SAMPLES
+        ) {
+            return Err(js("Use three or eleven timed samples for this comparison."));
+        }
+        self.measure_chamber_split(
+            self.chamber.field.size,
+            sample_count,
+            benchmark::BoundaryPreparation::CompareScalar,
+            Some(ChamberProbeSource::Paused),
+        )
+        .await
+    }
+
+    pub async fn chamber_calibration_state(&self) -> Result<WasmChamberCalibrationState, JsValue> {
+        if !matches!(self.experiment, Experiment::Chamber) {
+            return Err(js(
+                "Select the three-mineral chamber to inspect its paused field.",
+            ));
+        }
+        let cells = self
+            .chamber
+            .field
+            .read_as::<ChamberCell>(&self.gpu)
+            .await
+            .map_err(js)?;
+        let (inventory, _) = chamber::measure(self.chamber_initial, &cells).map_err(js)?;
+        // The inventory check permits floating-point rounding at the solid capacity.
+        let solid_fraction =
+            (inventory.iter().map(|phase| phase.solid).sum::<f64>() / cells.len() as f64).min(1.0);
+        let fingerprint = attachment_profile::browser::field_sha256(bytemuck::cast_slice(&cells))
+            .await
+            .ok_or_else(|| js("Could not fingerprint the paused chamber."))?;
+        Ok(WasmChamberCalibrationState {
+            solid_fraction,
+            fingerprint,
+        })
+    }
+
     async fn measure_chamber_split(
         &mut self,
         size: u32,
         sample_count: usize,
         preparation: benchmark::BoundaryPreparation,
-        source: Option<&WasmCalibrationSource>,
+        source: Option<ChamberProbeSource<'_>>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
-        let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
+        let (model, resident) = match source {
+            Some(ChamberProbeSource::Paused) => (
+                self.chamber_model,
+                Some((&self.chamber.field, self.chamber_initial)),
+            ),
+            Some(ChamberProbeSource::Prepared(source)) => (
+                ChamberModel::new(size, DEFAULT_TURN).map_err(js)?,
+                Some((&source.field, source.totals)),
+            ),
+            None => (ChamberModel::new(size, DEFAULT_TURN).map_err(js)?, None),
+        };
         let started = web_time::Instant::now();
         self.gpu.finish().await.map_err(js)?;
         let queue_drain_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -1482,7 +1538,7 @@ impl Lab {
             model,
             sample_count,
             preparation,
-            source.map(|source| (&source.field, source.totals)),
+            resident,
         )
         .await
         .map_err(js)?;
@@ -1805,11 +1861,55 @@ fn benchmark_measurements(samples: [benchmark::Measurement; 3]) -> js_sys::Array
     list
 }
 
+fn advance_playback_field(
+    gpu: &Gpu,
+    field: &mut Field,
+    kernel: &ComputeKernel,
+    steps: u32,
+) -> Result<js_sys::Promise, JsValue> {
+    if !(1..=MAX_STEPS_PER_SUBMISSION).contains(&steps) {
+        return Err(js(format!(
+            "Submit between 1 and {MAX_STEPS_PER_SUBMISSION} growth steps."
+        )));
+    }
+    let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let mut encoder = gpu.encoder("Advance playback field");
+    field.encode(&mut encoder, kernel, steps, None);
+    gpu.queue.submit([encoder.finish()]);
+    let validation = scope.pop();
+    let submitted = gpu.submitted_work();
+    Ok(future_to_promise(async move {
+        submitted.await.map_err(js)?;
+        if let Some(error) = validation.await {
+            return Err(js(error));
+        }
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+enum ChamberProbeSource<'a> {
+    Prepared(&'a WasmCalibrationSource),
+    Paused,
+}
+
 #[wasm_bindgen]
 pub struct WasmCalibrationSource {
     device: wgpu::Device,
     field: Field,
     totals: [Inventory; 3],
+}
+
+#[wasm_bindgen]
+pub struct WasmChamberCalibrationState {
+    pub solid_fraction: f64,
+    fingerprint: String,
+}
+
+#[wasm_bindgen]
+impl WasmChamberCalibrationState {
+    pub fn field_sha256(&self) -> String {
+        self.fingerprint.clone()
+    }
 }
 
 #[wasm_bindgen]

@@ -492,6 +492,30 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
             <p class="study-chart-note">Payback is the median estimated growth steps among cases that beat the cached confirmed transfer. It assumes the measured GPU savings per 24 steps persist.</p>
           </div>
           <a class="study-link" href="./calibration-snapshot-data.json" download>Download snapshot and reference timings <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#calibration-playback">Test picks as the chamber grows <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="calibration-playback" aria-labelledby="calibration-playback-title">
+          <h4 id="calibration-playback-title">Does a dispatch pick last as crystals grow?</h4>
+          <p>At each pause, a three-sample probe picks a path from the live GPU field. A separate eleven-sample reference scores that pick and the one carried forward from step 0.</p>
+          <p id="calibration-playback-status" class="study-chart-note" role="status">Loading chamber checkpoint timings…</p>
+          <div id="calibration-playback-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="calibration-playback-adapter">WebGPU adapter <select id="calibration-playback-adapter"></select></label>
+              <label for="calibration-playback-grid">Grid <select id="calibration-playback-grid"></select></label>
+            </div>
+            <dl class="study-startup-totals" aria-label="Fastest picks after step zero" aria-live="polite">
+              <div class="study-separate"><dt>Reuse step 0</dt><dd id="calibration-playback-early"></dd></div>
+              <div class="study-fused"><dt>Probe each pause</dt><dd id="calibration-playback-local"></dd></div>
+            </dl>
+            <p id="calibration-playback-summary" class="study-chart-note"></p>
+            <table class="study-table study-split-sweep">
+              <caption class="sr-only">Fastest picks, worst extra GPU time, and median solid fraction at each checkpoint</caption>
+              <thead><tr><th scope="col">Step</th><th scope="col">Reuse step 0</th><th scope="col">Probe each pause</th></tr></thead>
+              <tbody id="calibration-playback-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Each probe uses a snapshot copy. The source field’s fingerprint must match both timed inputs after the calls finish.</p>
+          </div>
+          <a class="study-link" href="./calibration-playback-data.json" download>Download chamber checkpoints and timings <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

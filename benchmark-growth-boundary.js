@@ -47,6 +47,12 @@ import {
   snapshotRequestOrder,
 } from './crystal-web/calibration-snapshot.js';
 import {
+  playbackCalibrationPicks,
+  playbackCalibrationSteps,
+  playbackGridOrder,
+  scorePlaybackRun,
+} from './crystal-web/calibration-playback.js';
+import {
   confirmationPicks,
   scoreConfirmationRun,
 } from './crystal-web/calibration-confirmation.js';
@@ -70,6 +76,7 @@ const sampleComparison = options.includes('--calibration-samples');
 const confirmationComparison = options.includes('--calibration-confirmation');
 const targetCalibration = options.includes('--calibration-target');
 const snapshotCalibration = options.includes('--calibration-snapshot');
+const playbackCalibration = options.includes('--calibration-playback');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
@@ -79,7 +86,7 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(calibrationSetup) + Number(calibrationFixture) +
   Number(calibrationOrder) + Number(sampleComparison) +
   Number(confirmationComparison) + Number(targetCalibration) +
-  Number(snapshotCalibration);
+  Number(snapshotCalibration) + Number(playbackCalibration);
 const validRepeat = sampleComparison || confirmationComparison
   ? /^[1-6]$/
   : calibrationFixture || calibrationOrder || targetCalibration ||
@@ -93,7 +100,7 @@ if (
   options.length !== adapterSelections.length + modeCount
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback]',
   );
 }
 
@@ -112,7 +119,7 @@ const splitPaths = ['direct', 'tiled', 'split'];
 const rotate = (items) => items.slice(offset).concat(items.slice(0, offset));
 
 // Run the Wasm benchmark in a tab with no animation or drawing loop.
-async function setup() {
+async function setup(labSize = 64) {
   if (document.readyState === 'loading') {
     await new Promise((resolve) =>
       document.addEventListener('DOMContentLoaded', resolve, { once: true })
@@ -138,6 +145,7 @@ async function setup() {
       benchmark_seed_levels,
     } = await import('/pkg/pattern_engine.js');
     await init();
+    globalThis.releaseBenchmarkLab?.();
     const experiment = 'chamber';
     const seedLevels = Object.fromEntries(
       ['halite', 'mixed', 'chamber'].map((
@@ -167,8 +175,13 @@ async function setup() {
       experiment,
       calcite,
       fluorite,
-      64,
+      labSize,
     );
+    globalThis.releaseBenchmarkLab = () => {
+      delete globalThis.releaseBenchmarkLab;
+      lab.free();
+      canvas.remove();
+    };
     const measurementRows = (results) =>
       results.map((result) => {
         const {
@@ -369,6 +382,29 @@ async function setup() {
         source.free();
       }
     };
+    globalThis.advancePlayback = async (steps, batchSize) => {
+      for (let remaining = steps; remaining > 0;) {
+        const batch = Math.min(remaining, batchSize);
+        await lab.advance_chamber(batch);
+        remaining -= batch;
+      }
+    };
+    globalThis.measurePlaybackProbe = (size, count) =>
+      measureFingerprintedProbe(
+        size,
+        () => lab.calibrate_paused_chamber(count),
+      );
+    globalThis.readPlaybackState = async () => {
+      const state = await lab.chamber_calibration_state();
+      try {
+        return {
+          solid_fraction: state.solid_fraction,
+          source_after_sha256: state.field_sha256(),
+        };
+      } finally {
+        state.free();
+      }
+    };
     return {
       experiment,
       field: 'grown',
@@ -493,8 +529,11 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (errorText) {
     throw new Error('Start the local lab server first. ' + errorText);
   }
+  const playbackOrder = playbackCalibration
+    ? playbackGridOrder(Number(repeat))
+    : [];
   const { adapter: info, seedLevels, ...settings } = await evaluate(
-    `(${setup})()`,
+    `(${setup})(${playbackOrder[0] ?? 64})`,
   );
   if (!info?.vendor || info.isFallbackAdapter) {
     throw new Error('A hardware WebGPU adapter is required.');
@@ -502,6 +541,70 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (playbackCalibration) {
+    const warmupEdge = 12;
+    const batchSize = 64;
+    const grids = [];
+    for (const [index, edge] of playbackOrder.entries()) {
+      if (index) {
+        const active = await evaluate(`(${setup})(${edge})`);
+        if (JSON.stringify(active.adapter) !== JSON.stringify(info)) {
+          throw new Error('The playback adapter changed between grids.');
+        }
+      }
+      const warmup = validatedSplitGrid(
+        await evaluate(`measureSplit(${warmupEdge}, true, true)`),
+        settings.protocol,
+      );
+      calibrationSetupTimes(warmup, { edge: warmupEdge, reused: false });
+      let early;
+      let previousStep = 0;
+      const checkpoints = [];
+      for (const step of playbackCalibrationSteps) {
+        console.error(`Repeat ${repeat} · ${edge}³ · step ${step}`);
+        await evaluate(`advancePlayback(${step - previousStep}, ${batchSize})`);
+        const probe = validatedSplitGrid(
+          await evaluate(`measurePlaybackProbe(${edge}, 3)`),
+          settings.protocol,
+        );
+        const predictions = playbackCalibrationPicks(probe, early);
+        early = predictions.early;
+        const reference = validatedSplitGrid(
+          await evaluate(`measurePlaybackProbe(${edge}, 11)`),
+          settings.protocol,
+        );
+        checkpoints.push({
+          step,
+          ...await evaluate('readPlaybackState()'),
+          predictions,
+          probe,
+          reference,
+        });
+        previousStep = step;
+      }
+      grids.push({ grid_edge: edge, checkpoints });
+    }
+    await evaluate('releaseBenchmarkLab()');
+    const { workload, validation_limits } = splitRecipe(settings);
+    const run = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      workload: { ...workload, starting_step: 0, playback_path: 'direct' },
+      validation_limits,
+      timing: {
+        steps_per_sample: settings.protocol.steps,
+        warmup_samples: 1,
+        pipeline_warmup_edge: warmupEdge,
+        advance_batch_steps: batchSize,
+        local_samples: 3,
+        reference_samples: 11,
+      },
+      grids,
+    };
+    scorePlaybackRun(run);
+    return run;
+  }
   if (targetCalibration || snapshotCalibration) {
     const [baselineEdge, secondaryEdge] = sizeCalibrationEdges;
     const warmupEdge = 12;

@@ -6,6 +6,7 @@ import { summarizeSampleBudgets } from './calibration-samples.js';
 import { summarizeConfirmations } from './calibration-confirmation.js';
 import { summarizeTargetCalibration, targetTransferMethods } from './calibration-target.js';
 import { summarizeSnapshots } from './calibration-snapshot.js';
+import { summarizePlaybackCalibration } from './calibration-playback.js';
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
@@ -655,6 +656,42 @@ async function showSnapshots() {
     }));
   };
   adapter.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
+async function showPlaybackCalibration() {
+  const datasets = summarizePlaybackCalibration(await loadReports('calibration-playback-data.json'));
+  const field = name => el(`calibration-playback-${name}`);
+  const adapter = field('adapter');
+  const grid = field('grid');
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  for (const { edge } of datasets[0].grids) grid.add(new Option(`${edge}³`, edge));
+  grid.value = '48';
+  const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 });
+  const update = () => {
+    const { later, checkpoints } = datasets[adapter.selectedIndex].grids[grid.selectedIndex];
+    for (const method of ['early', 'local']) field(method).textContent = `${later.methods[method].hits} / ${later.total}`;
+    field('summary').textContent = `The reference winner differed from step 0 in ${later.changed} of ${later.total} later cases. Direct was fastest in ${later.methods.direct.hits} of ${later.total}.`;
+    field('rows').replaceChildren(...checkpoints.map(({ step, solid, wall, total, methods }) => {
+      const row = element('tr');
+      const title = element('th', String(step));
+      title.scope = 'row';
+      title.append(element('small', `${percent.format(solid)} solid`));
+      row.append(title, ...['early', 'local'].map(method => {
+        const { hits, worst } = methods[method];
+        const cell = element('td');
+        cell.append(element('strong', `${hits}/${total} fastest`));
+        if (worst > 0) cell.append(element('small', `Worst extra GPU time ${percent.format(worst)}`));
+        if (method === 'local') cell.append(element('small', `${startupTime(wall)} median probe`));
+        return cell;
+      }));
+      return row;
+    }));
+  };
+  adapter.addEventListener('change', update);
+  grid.addEventListener('change', update);
   update();
   field('status').hidden = true;
   field('results').hidden = false;
@@ -1318,6 +1355,9 @@ showTargetCalibration().catch(() => {
 });
 showSnapshots().catch(() => {
   el('calibration-snapshot-status').textContent = 'Could not load the snapshot measurements.';
+});
+showPlaybackCalibration().catch(() => {
+  el('calibration-playback-status').textContent = 'Could not load chamber checkpoint timings.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

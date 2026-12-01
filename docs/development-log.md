@@ -2181,3 +2181,20 @@ At 48³, the median field preparation stage went from about 894 ms on both adapt
 On Radeon at 48³, both methods picked the faster path in one session where they differed from the cached transfer. The shorter probe cut estimated payback in that same case from 17,640 to 6,672 steps. The observed reference timing ranges overlapped, so the estimate uses the difference in medians. All 112 archived requests passed coverage, field, and inventory checks. Split outputs matched full tiling byte for byte, and all 32 resident source fingerprints matched after timing.
 
 Chrome matched both case-study views to the raw picks, probe times, and payback estimates. It checked keyboard navigation, the download, and the 320-pixel layout with WebGPU disabled. The target-grid runner retained its report format. The native Vulkan split benchmark at 48³ and chamber benchmark at 26³ passed, along with all 18 Rust tests and 111 Deno tests.
+
+### Calibrating across GPU-grown playback states
+
+The runner creates three-mineral chambers at 26³, 48³, and 63³ and warms the optional pipelines on a separate 12³ fixture. The chamber itself grows with the live direct kernel, in submissions of at most 64 steps. Probes pause at steps 0, 25, 96, and 241. The odd checkpoints exercise the other side of the GPU’s buffer swap. Three fresh Chrome sessions per adapter rotate the grids. [Playback calibration study](../crystal-web/paired-profile-study.html#calibration-playback) · [Raw checkpoint timings](../crystal-web/calibration-playback-data.json)
+
+At each checkpoint, the runner records a three-sample choice before a separate eleven-sample reference request. Both copy the active chamber field and validate against a scalar reference derived from that copy. Both fingerprints must equal the active chamber fingerprint measured afterward. The solid share comes from the validated active field. The comparison scores direct dispatch, the choice carried forward from step 0, and a fresh short probe at each pause. The main scores cover the 27 later checkpoint cases per adapter.
+
+At 26³, step 241 reached solid capacity within the solver’s existing floating-point tolerance. The report caps the displayed fraction at 100% after validating the field.
+
+| Adapter | Direct | Reuse step 0 | Probe each pause | Worst extra GPU time, reuse / reprobe | Short-probe wall time range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 26/27 | 26/27 | 26/27 | 12.91% / 12.91% | 144–802 ms |
+| Integrated Radeon | 7/27 | 22/27 | 23/27 | 15.04% / 13.61% | 173 ms–1.25 s |
+
+By step 241 the solid share reached 100% at 26³, 84.71% at 48³, and 56.21% at 63³ on both adapters. The reference winner changed from direct to tiled once at 48³, step 96 on GeForce. On Radeon it changed at 26³, steps 96 and 241 in one session. The corresponding reference timing ranges overlapped in all three cases. The per-pause probe also chose direct in those three cases. All 72 paused source fingerprints matched both timing inputs. All 144 archived requests passed coverage, field, and inventory checks, with split and full tiling agreeing byte for byte.
+
+Chrome matched all six case-study views to the raw checkpoint metrics and verified keyboard navigation, download, and the 320-pixel layout with WebGPU disabled. A live 37° reset passed snapshot validation, and a saturated checkpoint reported 100%. Invalid pause requests were rejected and Halite advancement still passed. The resident-snapshot runner retained its report format. All 18 Rust tests and 113 Deno tests passed.

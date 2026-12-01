@@ -188,6 +188,8 @@ At the target grid, the short probe picked the fastest path in 23 of 24 GeForce 
 
 A probe copied from a GPU-resident field saved a median of 940 ms on GeForce and 932 ms on Radeon. The snapshot and scalar probes agreed in all 16 GeForce cases and 11 of 16 Radeon cases. [Snapshot study](development-log.md#calibrating-from-a-resident-gpu-snapshot)
 
-**Test snapshot calibration on chamber playback states.** Capture paused GPU-grown fields at several steps and compare the short-probe picks with fresh reference runs as the chamber develops.
+On three GPU-grown grids, reusing the seed pick scored 26 of 27 later GeForce checkpoints and 22 of 27 Radeon checkpoints. Reprobing gained one Radeon pick. The reference timing ranges overlapped in every case where the winner changed. [Playback calibration study](development-log.md#calibrating-across-gpu-grown-playback-states)
+
+**Measure calibrated playback end to end.** Apply direct, seed-only, and per-pause choices to matched chamber runs. Include probe cost in total wall time and compare the final fields.
 
 Deployment is deferred during local development.
