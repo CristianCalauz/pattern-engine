@@ -1,0 +1,738 @@
+{
+  "format": "pattern-engine-dispatch-padding",
+  "schema_version": 1,
+  "runtime": {
+    "platform": "Windows",
+    "wgpu_version": "30.0.2"
+  },
+  "workload": {
+    "experiment": "chamber",
+    "field_edge": 64,
+    "starting_step": 96,
+    "rotation_degrees": 18,
+    "initial_dissolved_levels": {
+      "halite": 0.64,
+      "calcite": 0.64,
+      "fluorite": 0.64
+    }
+  },
+  "timing": {
+    "steps_per_sample": 24,
+    "warmup_samples": 1,
+    "measured_samples": 11,
+    "repeats_per_backend": 3
+  },
+  "runs": [
+    {
+      "repeat": 1,
+      "backend": "vulkan",
+      "adapter": "NVIDIA GeForce RTX 5070 Ti",
+      "driver": "NVIDIA 610.88",
+      "padded_field_byte_match": true,
+      "measured_at": "2026-12-01T03:12:40.691Z",
+      "rows": [
+        {
+          "path": "direct",
+          "coverage_edge": 64,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            2,
+            32,
+            32
+          ],
+          "total_workgroups": 2048,
+          "wall_ms": {
+            "median": 0.2974,
+            "min": 0.263,
+            "max": 0.3417
+          },
+          "gpu_pass_ms": {
+            "median": 0.205728,
+            "min": 0.203296,
+            "max": 0.209792
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "direct",
+          "coverage_edge": 65,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            3,
+            33,
+            33
+          ],
+          "total_workgroups": 3267,
+          "wall_ms": {
+            "median": 0.2929,
+            "min": 0.2729,
+            "max": 0.5133
+          },
+          "gpu_pass_ms": {
+            "median": 0.20448,
+            "min": 0.203328,
+            "max": 0.20704
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 64,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            4,
+            16,
+            16
+          ],
+          "total_workgroups": 1024,
+          "wall_ms": {
+            "median": 0.3574,
+            "min": 0.3346,
+            "max": 0.8642
+          },
+          "gpu_pass_ms": {
+            "median": 0.263264,
+            "min": 0.262144,
+            "max": 0.264992
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 65,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            5,
+            17,
+            17
+          ],
+          "total_workgroups": 1445,
+          "wall_ms": {
+            "median": 0.3608,
+            "min": 0.3437,
+            "max": 0.5002
+          },
+          "gpu_pass_ms": {
+            "median": 0.273088,
+            "min": 0.272256,
+            "max": 0.421728
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        }
+      ]
+    },
+    {
+      "repeat": 1,
+      "backend": "dx12",
+      "adapter": "NVIDIA GeForce RTX 5070 Ti",
+      "driver": "32.0.16.1088",
+      "shader_compiler": "DXC",
+      "padded_field_byte_match": true,
+      "measured_at": "2026-12-01T03:13:53.873Z",
+      "rows": [
+        {
+          "path": "direct",
+          "coverage_edge": 64,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            2,
+            32,
+            32
+          ],
+          "total_workgroups": 2048,
+          "wall_ms": {
+            "median": 0.4635,
+            "min": 0.3597,
+            "max": 2.1416
+          },
+          "gpu_pass_ms": {
+            "median": 0.260096,
+            "min": 0.259392,
+            "max": 1.498624
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "direct",
+          "coverage_edge": 65,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            3,
+            33,
+            33
+          ],
+          "total_workgroups": 3267,
+          "wall_ms": {
+            "median": 0.4662,
+            "min": 0.3635,
+            "max": 1.2
+          },
+          "gpu_pass_ms": {
+            "median": 0.273312,
+            "min": 0.272768,
+            "max": 0.27472
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 64,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            4,
+            16,
+            16
+          ],
+          "total_workgroups": 1024,
+          "wall_ms": {
+            "median": 0.7741,
+            "min": 0.7193,
+            "max": 3.7024
+          },
+          "gpu_pass_ms": {
+            "median": 0.573664,
+            "min": 0.572416,
+            "max": 3.372
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 65,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            5,
+            17,
+            17
+          ],
+          "total_workgroups": 1445,
+          "wall_ms": {
+            "median": 0.8923,
+            "min": 0.7941,
+            "max": 1.4042
+          },
+          "gpu_pass_ms": {
+            "median": 0.692768,
+            "min": 0.69168,
+            "max": 0.853248
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        }
+      ]
+    },
+    {
+      "repeat": 2,
+      "backend": "dx12",
+      "adapter": "NVIDIA GeForce RTX 5070 Ti",
+      "driver": "32.0.16.1088",
+      "shader_compiler": "DXC",
+      "padded_field_byte_match": true,
+      "measured_at": "2026-12-01T03:13:56.924Z",
+      "rows": [
+        {
+          "path": "direct",
+          "coverage_edge": 64,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            2,
+            32,
+            32
+          ],
+          "total_workgroups": 2048,
+          "wall_ms": {
+            "median": 0.3933,
+            "min": 0.3628,
+            "max": 1.1418
+          },
+          "gpu_pass_ms": {
+            "median": 0.261248,
+            "min": 0.259616,
+            "max": 0.261856
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "direct",
+          "coverage_edge": 65,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            3,
+            33,
+            33
+          ],
+          "total_workgroups": 3267,
+          "wall_ms": {
+            "median": 0.3947,
+            "min": 0.3808,
+            "max": 0.6457
+          },
+          "gpu_pass_ms": {
+            "median": 0.274496,
+            "min": 0.27312,
+            "max": 0.470912
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 64,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            4,
+            16,
+            16
+          ],
+          "total_workgroups": 1024,
+          "wall_ms": {
+            "median": 0.7272,
+            "min": 0.6753,
+            "max": 1.6879
+          },
+          "gpu_pass_ms": {
+            "median": 0.574368,
+            "min": 0.572768,
+            "max": 0.727008
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 65,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            5,
+            17,
+            17
+          ],
+          "total_workgroups": 1445,
+          "wall_ms": {
+            "median": 0.824,
+            "min": 0.801,
+            "max": 1.1274
+          },
+          "gpu_pass_ms": {
+            "median": 0.6936,
+            "min": 0.691616,
+            "max": 0.694944
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        }
+      ]
+    },
+    {
+      "repeat": 2,
+      "backend": "vulkan",
+      "adapter": "NVIDIA GeForce RTX 5070 Ti",
+      "driver": "NVIDIA 610.88",
+      "padded_field_byte_match": true,
+      "measured_at": "2026-12-01T03:13:59.161Z",
+      "rows": [
+        {
+          "path": "direct",
+          "coverage_edge": 64,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            2,
+            32,
+            32
+          ],
+          "total_workgroups": 2048,
+          "wall_ms": {
+            "median": 0.3118,
+            "min": 0.2826,
+            "max": 0.4577
+          },
+          "gpu_pass_ms": {
+            "median": 0.206208,
+            "min": 0.203808,
+            "max": 0.20928
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "direct",
+          "coverage_edge": 65,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            3,
+            33,
+            33
+          ],
+          "total_workgroups": 3267,
+          "wall_ms": {
+            "median": 0.3046,
+            "min": 0.272,
+            "max": 0.5784
+          },
+          "gpu_pass_ms": {
+            "median": 0.205056,
+            "min": 0.201984,
+            "max": 0.347328
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 64,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            4,
+            16,
+            16
+          ],
+          "total_workgroups": 1024,
+          "wall_ms": {
+            "median": 0.3617,
+            "min": 0.3328,
+            "max": 0.7674
+          },
+          "gpu_pass_ms": {
+            "median": 0.265056,
+            "min": 0.262272,
+            "max": 0.431808
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 65,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            5,
+            17,
+            17
+          ],
+          "total_workgroups": 1445,
+          "wall_ms": {
+            "median": 0.3797,
+            "min": 0.3521,
+            "max": 0.5768
+          },
+          "gpu_pass_ms": {
+            "median": 0.272768,
+            "min": 0.272384,
+            "max": 0.274304
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        }
+      ]
+    },
+    {
+      "repeat": 3,
+      "backend": "vulkan",
+      "adapter": "NVIDIA GeForce RTX 5070 Ti",
+      "driver": "NVIDIA 610.88",
+      "padded_field_byte_match": true,
+      "measured_at": "2026-12-01T03:14:01.177Z",
+      "rows": [
+        {
+          "path": "direct",
+          "coverage_edge": 64,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            2,
+            32,
+            32
+          ],
+          "total_workgroups": 2048,
+          "wall_ms": {
+            "median": 0.2973,
+            "min": 0.2842,
+            "max": 0.3771
+          },
+          "gpu_pass_ms": {
+            "median": 0.205792,
+            "min": 0.203904,
+            "max": 0.207552
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "direct",
+          "coverage_edge": 65,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            3,
+            33,
+            33
+          ],
+          "total_workgroups": 3267,
+          "wall_ms": {
+            "median": 0.3187,
+            "min": 0.2867,
+            "max": 0.548
+          },
+          "gpu_pass_ms": {
+            "median": 0.203968,
+            "min": 0.2032,
+            "max": 0.205536
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 64,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            4,
+            16,
+            16
+          ],
+          "total_workgroups": 1024,
+          "wall_ms": {
+            "median": 0.3671,
+            "min": 0.3547,
+            "max": 0.4373
+          },
+          "gpu_pass_ms": {
+            "median": 0.264576,
+            "min": 0.262464,
+            "max": 0.26592
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 65,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            5,
+            17,
+            17
+          ],
+          "total_workgroups": 1445,
+          "wall_ms": {
+            "median": 0.3744,
+            "min": 0.3466,
+            "max": 0.5932
+          },
+          "gpu_pass_ms": {
+            "median": 0.273344,
+            "min": 0.272448,
+            "max": 0.417152
+          },
+          "max_absolute_field_error": 6.258e-7,
+          "max_absolute_relative_inventory_drift": 4.382e-9
+        }
+      ]
+    },
+    {
+      "repeat": 3,
+      "backend": "dx12",
+      "adapter": "NVIDIA GeForce RTX 5070 Ti",
+      "driver": "32.0.16.1088",
+      "shader_compiler": "DXC",
+      "padded_field_byte_match": true,
+      "measured_at": "2026-12-01T03:14:03.971Z",
+      "rows": [
+        {
+          "path": "direct",
+          "coverage_edge": 64,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            2,
+            32,
+            32
+          ],
+          "total_workgroups": 2048,
+          "wall_ms": {
+            "median": 0.3735,
+            "min": 0.3506,
+            "max": 1.6969
+          },
+          "gpu_pass_ms": {
+            "median": 0.261568,
+            "min": 0.260992,
+            "max": 0.262848
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "direct",
+          "coverage_edge": 65,
+          "workgroup": [
+            32,
+            2,
+            2
+          ],
+          "dispatch_groups": [
+            3,
+            33,
+            33
+          ],
+          "total_workgroups": 3267,
+          "wall_ms": {
+            "median": 0.4568,
+            "min": 0.3687,
+            "max": 2.4303
+          },
+          "gpu_pass_ms": {
+            "median": 0.275136,
+            "min": 0.2728,
+            "max": 0.462496
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 64,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            4,
+            16,
+            16
+          ],
+          "total_workgroups": 1024,
+          "wall_ms": {
+            "median": 0.6793,
+            "min": 0.6654,
+            "max": 0.8096
+          },
+          "gpu_pass_ms": {
+            "median": 0.573216,
+            "min": 0.572256,
+            "max": 0.57424
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        },
+        {
+          "path": "tiled",
+          "coverage_edge": 65,
+          "workgroup": [
+            16,
+            4,
+            4
+          ],
+          "dispatch_groups": [
+            5,
+            17,
+            17
+          ],
+          "total_workgroups": 1445,
+          "wall_ms": {
+            "median": 0.8098,
+            "min": 0.7877,
+            "max": 1.0413
+          },
+          "gpu_pass_ms": {
+            "median": 0.692832,
+            "min": 0.691328,
+            "max": 0.882176
+          },
+          "max_absolute_field_error": 7.749e-7,
+          "max_absolute_relative_inventory_drift": 4.323e-9
+        }
+      ]
+    }
+  ]
+}

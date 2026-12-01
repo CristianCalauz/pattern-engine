@@ -1804,3 +1804,18 @@ The case study opens the live benchmark with the three-mineral chamber, pre-grow
 The lab uses its existing workgroup math, solver benchmark, and validation for both grid sets. Results stay cached by experiment, starting field, and grid edge, so both sets share the 64³ result. Exports include the active grid set, and saved comparisons find matching cached results across both sets.
 
 Chrome ran all three pre-grown grids on the RTX 5070 Ti and integrated Radeon and validated both exports. The GeForce run also covered a single fresh 65³ benchmark, shared 64³ caching, and comparing all three saved boundary grids while the scaling set was selected. A separate check ran the Halite scaling sweep and compared it with an earlier export. The links worked by keyboard in the 320 px preview without WebGPU. All 85 Deno tests passed.
+
+### Measuring dispatch padding on a fixed field
+
+The native control keeps the same 64³ storage buffers, uniforms, three-mineral seed recipe, and shader pipelines. It prepares one 96-step scalar snapshot and restores it before each sample. The four paths rotate across sample rounds and run for 24 steps with one warm-up and 11 timed samples. The direct dispatch goes from 2,048 to 3,267 workgroups. The tiled dispatch goes from 1,024 to 1,445 workgroups, adding 229,024 modeled voxel requests per step before caching. [Benchmark command](../README.md#paired-profile-performance-case-study) · [Recorded results](../crystal-web/dispatch-padding-data.json)
+
+| RTX 5070 Ti backend | Direct normal → padded | Tiled normal → padded |
+| --- | ---: | ---: |
+| Vulkan | 0.205792 → 0.204480 ms | 0.264576 → 0.273088 ms |
+| Direct3D 12 with DXC | 0.261248 → 0.274496 ms | 0.573664 → 0.692832 ms |
+
+The table shows the median of three repeat medians. The tiled pass rose 3.2% on Vulkan and 20.8% on Direct3D 12. The direct pass changed by less than 1% on Vulkan and rose 5.1% on Direct3D 12. Each padded workgroup lies wholly outside the 64³ field, so the control holds voxel updates and storage strides constant. A true 65³ dispatch also updates 12,481 more voxels and uses different storage strides. [Case study](../crystal-web/paired-profile-study.html#dispatch-padding)
+
+The benchmark checked every path in a separate untimed dispatch. Each padded field matched the corresponding normal GPU output byte for byte. The largest difference from the CPU was `7.75e-7` and the largest relative inventory drift was `4.38e-9`.
+
+The original native Vulkan chamber benchmark still validated. Chrome ran the boundary sweep from the rebuilt Wasm package and validated all three grids on the GeForce. It matched the static case-study table to the six reports and checked the 320 px layout without WebGPU. All 18 Rust and 85 Deno tests passed.

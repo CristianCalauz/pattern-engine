@@ -64,6 +64,12 @@ To repeat the archived measurement protocol, build the browser package and keep 
 deno run --allow-net=127.0.0.1 --allow-read=target --allow-write=target --allow-run="/path/to/chrome" benchmark-growth-boundary.js "/path/to/chrome" "Adapter name" 1
 ```
 
+The native dispatch-padding control keeps the 64³ field fixed and launches the workgroup counts for 65³. Each extra group covers only out-of-bounds coordinates. Direct lanes return before reading the field. Tiled lanes still stage their clamped reads and meet at the barrier before returning. Each padded output must match the normal output byte for byte, and both must pass the scalar and inventory checks. Set `WGPU_BACKEND` to `vulkan` or `dx12`. The Direct3D 12 reports used `WGPU_DX12_COMPILER=Dxc` with `dxcompiler.dll` available on the path. [Native control results](http://127.0.0.1:8080/paired-profile-study.html#dispatch-padding) · [Native reports](crystal-web/dispatch-padding-data.json)
+
+```sh
+cargo run --locked --release --bin crystal-bench -- --chamber --dispatch-padding
+```
+
 The scheduling overview compares eight-step and adaptive growth at 160³, the frame-time gate at three chart intervals, and timestamp overhead on matching growth and chart frames. Each comparison links to the detailed plots and downloadable capture archive. [Scheduling overview](http://127.0.0.1:8080/paired-profile-study.html#scheduling)
 
 Open **Replay this comparison in the lab** in the batch overview to inspect the first recorded Radeon pair or choose **Run both settings**. The lab restores 160³ Halite at step 96, matches the recorded canvas and GPU-resident chart sizes, and records 30 slice inputs for each setting. Select a p95 timing to open its input in the timeline. [Guided batch replay](http://127.0.0.1:8080/?replay=halite-batches#batch-replay) · [Development log](docs/development-log.md#replaying-the-batch-comparison-from-the-case-study)

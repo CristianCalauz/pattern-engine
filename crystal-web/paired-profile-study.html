@@ -173,6 +173,20 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
           <a class="study-link" href="./#workgroups">Inspect the boundary workgroups <span aria-hidden="true">↗</span></a>
           <a class="study-link" href="./growth-boundary-data.json" download>Download the benchmark reports <span aria-hidden="true">↓</span></a>
         </div>
+        <article class="study-chart study-dispatch-padding" id="dispatch-padding" aria-labelledby="dispatch-padding-title">
+          <h4 id="dispatch-padding-title">Dispatch padding on a fixed 64³ field</h4>
+          <p>The native control launches the workgroups for 65³ on the same 64³ field. Extra direct groups return before reading. The 421 extra tiled groups still stage clamped voxel reads and synchronize. Both padded outputs matched their normal dispatch byte for byte.</p>
+          <table class="study-table">
+            <caption class="sr-only">Normal to padded GPU pass times in milliseconds on the RTX 5070 Ti</caption>
+            <thead><tr><th scope="col">Backend</th><th scope="col">Direct (ms)</th><th scope="col">Tiled (ms)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Vulkan</th><td>0.206 → 0.204</td><td>0.265 → 0.273</td></tr>
+              <tr><th scope="row">Direct3D 12</th><td>0.261 → 0.274</td><td>0.574 → 0.693</td></tr>
+            </tbody>
+          </table>
+          <p class="study-chart-note">RTX 5070 Ti · 24 steps per sample · median of three repeat medians. The padded groups are wholly outside the 64³ field. On a 65³ field, those groups also update the extra boundary voxels.</p>
+          <a class="study-link study-readback-download" href="./dispatch-padding-data.json" download>Download six native reports <span aria-hidden="true">↓</span></a>
+        </article>
       </section>
     </section>
 

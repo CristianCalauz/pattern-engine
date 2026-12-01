@@ -137,6 +137,10 @@ impl ComputeKernel {
         format!("{x}×{y}×{z}")
     }
 
+    pub(crate) fn workgroups(&self, edge: u32) -> [u32; 3] {
+        self.workgroup.map(|span| edge.div_ceil(span))
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub fn label(&self) -> String {
         let loader = match self.kind {
@@ -720,9 +724,21 @@ impl Field {
         steps: u32,
         timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
     ) {
+        self.encode_for_edge(encoder, kernel, self.size, steps, timestamps);
+    }
+
+    pub(crate) fn encode_for_edge(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        kernel: &ComputeKernel,
+        coverage_edge: u32,
+        steps: u32,
+        timestamps: Option<wgpu::ComputePassTimestampWrites<'_>>,
+    ) {
         if steps == 0 {
             return;
         }
+        assert!(coverage_edge >= self.size, "dispatch must cover the field");
         let stride = kernel.steps_per_dispatch();
         assert_eq!(steps % stride, 0, "growth steps must fill each dispatch");
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -730,7 +746,7 @@ impl Field {
             timestamp_writes: timestamps,
         });
         pass.set_pipeline(&kernel.pipeline);
-        let [x, y, z] = kernel.workgroup.map(|edge| self.size.div_ceil(edge));
+        let [x, y, z] = kernel.workgroups(coverage_edge);
         for _ in 0..steps / stride {
             pass.set_bind_group(0, &self.groups[self.index], &[]);
             pass.dispatch_workgroups(x, y, z);

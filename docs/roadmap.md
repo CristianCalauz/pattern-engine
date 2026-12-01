@@ -142,4 +142,8 @@ The growth boundary study compares validated direct and tiled three-mineral grow
 
 The study opens a live boundary sweep with the three-mineral chamber and pre-grown field already selected. Its chart places measured GPU times next to the workgroup and load counts, and saves a benchmark file for the selected grid set. [Live boundary sweep](development-log.md#running-the-boundary-sweep-in-the-lab)
 
+The native padding control keeps the 64³ field and shaders fixed while dispatching the workgroup counts for 65³. The case study shows how much the extra groups cost on two backends and how the benchmark verifies identical fields. [Dispatch padding](development-log.md#measuring-dispatch-padding-on-a-fixed-field)
+
+**Measure a direct boundary pass.** Run tiled workgroups over the aligned interior and use direct reads for the remaining voxels. Compare both passes together with the existing kernels on the same pre-grown field.
+
 Deployment is deferred during local development.

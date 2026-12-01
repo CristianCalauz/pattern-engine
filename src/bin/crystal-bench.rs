@@ -17,7 +17,7 @@ async fn run() -> Result<(), String> {
     let arguments: Vec<_> = std::env::args().skip(1).collect();
     if arguments.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(
-            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
+            "Usage: crystal-bench [--calcite | --fluorite] [--check | --competition | [--tune] [GRID_SIZE ...]]\n       crystal-bench --mixed [--check | --competition | --trace | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --chamber [--check | --competition | --dispatch-padding | [--tune [--grown]] [GRID_SIZE ...]]\n       crystal-bench --fuse [--check | [--grown] [GRID_SIZE ...]]\n       crystal-bench --attachment-profile [--nearby-pair] [GRID_SIZE ...]\n       crystal-bench --transport-profile [--nearby-pair] [GRID_SIZE ...]\nGrid sizes must be in {}..={}. Default: 33 64 96 128, plus 160 for --tune. With --nearby-pair or --transport-profile the default is 64. The default mineral is halite.",
             model::MIN_SIZE,
             model::MAX_SIZE
         );
@@ -34,6 +34,7 @@ async fn run() -> Result<(), String> {
     let check = args == ["--check"];
     let trace = shared && args == ["--trace"];
     let competition = args == ["--competition"];
+    let dispatch_padding = three && args == ["--dispatch-padding"];
     let tuning = args.first().is_some_and(|arg| arg == "--tune");
     let fused = !shared && !three && args.first().is_some_and(|arg| arg == "--fuse");
     let height_profile = args
@@ -51,7 +52,7 @@ async fn run() -> Result<(), String> {
     let fused_check = fused && args == ["--fuse", "--check"];
     let grown =
         (fused || ((shared || three) && tuning)) && args.get(1).is_some_and(|arg| arg == "--grown");
-    let prefix = usize::from(tuning || fused || profile);
+    let prefix = usize::from(tuning || fused || profile || dispatch_padding);
     let grid_args = &args[prefix + usize::from(grown || nearby_pair)..];
     let grids = if check || fused_check || trace || competition || grid_args.is_empty() {
         if tuning {
@@ -114,6 +115,9 @@ async fn run() -> Result<(), String> {
             return run_chamber_tuning(&gpu, &grids, grown).await;
         }
         return run_tuning(&gpu, &grids, mineral, shared, grown).await;
+    }
+    if dispatch_padding {
+        return run_dispatch_padding(&gpu).await;
     }
     let mixed_kernels = if shared {
         Some(gpu.mixed_kernels().await?)
@@ -608,6 +612,48 @@ async fn run_tuning(
         };
         print_tuning_grid(grid, &kernels, &results, if shared { 35 } else { 24 })?;
     }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn run_dispatch_padding(gpu: &pattern_engine::gpu::Gpu) -> Result<(), String> {
+    use pattern_engine::benchmark;
+
+    let kernels = gpu.chamber_kernels().await?;
+    let reports = benchmark::measure_chamber_dispatch_padding(gpu, &kernels).await?;
+    println!(
+        "{}³ field at step {} · same seeds, {}° rotation and dissolved levels {:?}\n{} steps · {} samples and one warm-up per path",
+        benchmark::PADDING_GRID,
+        benchmark::GROWN_STEPS,
+        pattern_engine::model::DEFAULT_TURN,
+        pattern_engine::chamber::DEFAULT_LEVELS,
+        benchmark::STEPS,
+        benchmark::TUNING_SAMPLES,
+    );
+    println!(
+        "Path | Workgroup | Coverage edge | Grid of groups | Groups | Wall ms [min, max] | GPU pass ms [min, max] | CPU error | Inventory drift"
+    );
+    for (report, name) in reports.iter().zip(["Direct", "Direct", "Tiled", "Tiled"]) {
+        let sample = &report.timing;
+        let Some((median, (min, max))) = sample.gpu_ms.zip(sample.gpu_span_ms) else {
+            return Err("The dispatch padding control requires GPU pass timestamps.".into());
+        };
+        let [x, y, z] = report.workgroups;
+        println!(
+            "{name} | {} | {} | {x}×{y}×{z} | {} | {:.6} [{:.6}, {:.6}] | {median:.6} [{min:.6}, {max:.6}] | {:.3e} | {:.3e}",
+            report.workgroup,
+            report.coverage_edge,
+            x * y * z,
+            sample.median_ms,
+            sample.span_ms.0,
+            sample.span_ms.1,
+            sample.max_error,
+            sample.mass_drift,
+        );
+    }
+    println!(
+        "CPU and inventory validation passed. Each padded field matched its normal dispatch byte for byte."
+    );
     Ok(())
 }
 

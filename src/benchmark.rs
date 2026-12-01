@@ -230,6 +230,86 @@ async fn run_case<C: bytemuck::Pod + Default>(
 pub const TUNING_SAMPLES: usize = 11;
 
 #[cfg(not(target_arch = "wasm32"))]
+pub const PADDING_GRID: u32 = 64;
+#[cfg(not(target_arch = "wasm32"))]
+pub const PADDING_COVERAGE: u32 = 65;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub struct PaddingMeasurement {
+    pub workgroup: String,
+    pub coverage_edge: u32,
+    pub workgroups: [u32; 3],
+    pub timing: Measurement,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn measure_chamber_dispatch_padding(
+    gpu: &Gpu,
+    kernels: &[ComputeKernel; 2],
+) -> Result<Vec<PaddingMeasurement>, String> {
+    let model = ChamberModel::new(PADDING_GRID, DEFAULT_TURN)?;
+    let mut initial = model.seed(chamber::DEFAULT_LEVELS)?;
+    let totals = chamber::inventories(&initial);
+    let mut scratch = vec![ChamberCell::default(); initial.len()];
+    model.advance(&mut initial, &mut scratch, GROWN_STEPS);
+    chamber::measure(totals, &initial)?;
+    let mut reference = initial.clone();
+    model.advance(&mut reference, &mut scratch, STEPS);
+    chamber::measure(totals, &reference)?;
+
+    let paths: Vec<_> = kernels
+        .iter()
+        .flat_map(|kernel| {
+            [PADDING_GRID, PADDING_COVERAGE].map(|coverage_edge| GrowthDispatch {
+                kernel,
+                coverage_edge,
+            })
+        })
+        .collect();
+    let mut normal_output = Vec::new();
+    let timings = measure_dispatches(
+        gpu,
+        Field::from_model::<ChamberCell>(gpu, PADDING_GRID, &model),
+        |_| &initial,
+        &paths,
+        TUNING_SAMPLES,
+        |i, output| {
+            let path = &paths[i];
+            if path.coverage_edge == PADDING_GRID {
+                normal_output.clear();
+                normal_output.extend_from_slice(output);
+            } else if bytemuck::cast_slice::<_, u8>(output)
+                != bytemuck::cast_slice::<_, u8>(&normal_output)
+            {
+                return Err(format!(
+                    "Padding changed the {} field.",
+                    path.kernel.workgroup_label()
+                ));
+            }
+            let (error, drift) = validate_chamber(totals, &reference, output)?;
+            if error > FIELD_TOLERANCE {
+                return Err(format!(
+                    "CPU validation failed at coverage {} with error {error:.3e}.",
+                    path.coverage_edge
+                ));
+            }
+            Ok((error, drift))
+        },
+    )
+    .await?;
+    Ok(paths
+        .iter()
+        .zip(timings)
+        .map(|(path, timing)| PaddingMeasurement {
+            workgroup: path.kernel.workgroup_label(),
+            coverage_edge: path.coverage_edge,
+            workgroups: path.kernel.workgroups(path.coverage_edge),
+            timing,
+        })
+        .collect())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 pub struct AttachmentActivity {
     pub first_active_voxels: usize,
@@ -443,31 +523,60 @@ async fn tune_single(
 
 async fn measure_kernels<'a, C: bytemuck::Pod>(
     gpu: &Gpu,
-    mut field: Field,
+    field: Field,
     input: impl Fn(&ComputeKernel) -> &'a [C],
     kernels: &[&ComputeKernel],
     sample_count: usize,
     mut validate: impl FnMut(&ComputeKernel, &[C]) -> Result<(f32, f64), String>,
 ) -> Result<Vec<Measurement>, String> {
+    let dispatches: Vec<_> = kernels
+        .iter()
+        .map(|&kernel| GrowthDispatch {
+            kernel,
+            coverage_edge: field.size,
+        })
+        .collect();
+    measure_dispatches(gpu, field, input, &dispatches, sample_count, |i, output| {
+        validate(kernels[i], output)
+    })
+    .await
+}
+
+struct GrowthDispatch<'a> {
+    kernel: &'a ComputeKernel,
+    coverage_edge: u32,
+}
+
+async fn measure_dispatches<'a, C: bytemuck::Pod>(
+    gpu: &Gpu,
+    mut field: Field,
+    input: impl Fn(&ComputeKernel) -> &'a [C],
+    dispatches: &[GrowthDispatch<'_>],
+    sample_count: usize,
+    mut validate: impl FnMut(usize, &[C]) -> Result<(f32, f64), String>,
+) -> Result<Vec<Measurement>, String> {
     let timer = Timer::new(gpu);
-    let mut timings = vec![Vec::with_capacity(sample_count); kernels.len()];
-    let mut gpu_timings = vec![Vec::with_capacity(sample_count); kernels.len()];
+    let count = dispatches.len();
+    let mut timings = vec![Vec::with_capacity(sample_count); count];
+    let mut gpu_timings = vec![Vec::with_capacity(sample_count); count];
     for sample in 0..=sample_count {
         // Rotate the first kernel so each path runs at different points in the round.
-        let offset = if kernels.len() > sample_count {
-            sample * kernels.len() / (sample_count + 1)
+        let offset = if count > sample_count {
+            sample * count / (sample_count + 1)
         } else {
             sample
         };
-        for order in 0..kernels.len() {
-            let i = (order + offset) % kernels.len();
-            field.upload(gpu, input(kernels[i]));
+        for order in 0..count {
+            let i = (order + offset) % count;
+            let dispatch = &dispatches[i];
+            field.upload(gpu, input(dispatch.kernel));
             gpu.queue.submit([]);
             gpu.finish().await?;
             let mut encoder = gpu.encoder("Measure growth");
-            field.encode(
+            field.encode_for_edge(
                 &mut encoder,
-                kernels[i],
+                dispatch.kernel,
+                dispatch.coverage_edge,
                 STEPS,
                 timer.as_ref().map(Timer::writes),
             );
@@ -487,14 +596,20 @@ async fn measure_kernels<'a, C: bytemuck::Pod>(
         }
     }
     // Compare every kernel on a separate run after the timed samples.
-    let mut results = Vec::with_capacity(kernels.len());
-    for (i, kernel) in kernels.iter().enumerate() {
-        field.upload(gpu, input(kernel));
+    let mut results = Vec::with_capacity(count);
+    for (i, dispatch) in dispatches.iter().enumerate() {
+        field.upload(gpu, input(dispatch.kernel));
         let mut encoder = gpu.encoder("Validate timed kernel");
-        field.encode(&mut encoder, kernel, STEPS, None);
+        field.encode_for_edge(
+            &mut encoder,
+            dispatch.kernel,
+            dispatch.coverage_edge,
+            STEPS,
+            None,
+        );
         gpu.queue.submit([encoder.finish()]);
         let output = field.read_as(gpu).await?;
-        let (error, drift) = validate(kernel, &output)?;
+        let (error, drift) = validate(i, &output)?;
         results.push(summarize(
             &mut timings[i],
             &mut gpu_timings[i],

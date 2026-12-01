@@ -196,6 +196,9 @@
 .study-growth-chart .study-value { white-space: nowrap; }
 .study-growth-loads .study-table th, .study-growth-loads .study-table td { padding-inline: clamp(4px, 1vw, 12px); }
 .study-growth-loads .study-table tbody tr:last-child { color: var(--amber); }
+.study-dispatch-padding { margin-top: 20px; }
+.study-dispatch-padding h4 { margin-bottom: 8px; }
+.study-dispatch-padding > p { color: var(--muted); }
 .study-chamber-method summary { width: fit-content; cursor: pointer; }
 .study-chamber-method pre {
   margin: 8px 0 0;
