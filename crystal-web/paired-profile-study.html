@@ -660,6 +660,36 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
           </div>
           <a class="study-link" href="./?experiment=chamber#lab">Try chamber playback <span aria-hidden="true">↗</span></a>
           <a class="study-link" href="./chamber-playback-data.json" download>Download live playback traces <span aria-hidden="true">↓</span></a>
+          <a class="study-link" href="#chamber-playback-sizes">Compare cutaway sizes <span aria-hidden="true">↓</span></a>
+        </article>
+        <article class="study-chart study-native-boundary" id="chamber-playback-sizes" aria-labelledby="chamber-playback-sizes-title">
+          <h4 id="chamber-playback-sizes-title">How does a larger cutaway change live playback?</h4>
+          <p>Both fast modes replay the same 72 slice requests at 720 × 504 and 960 × 672. The shared p95 uses requests that finished at both sizes in the same session.</p>
+          <p id="chamber-playback-sizes-status" class="study-chart-note" role="status">Loading cutaway size comparisons…</p>
+          <div id="chamber-playback-sizes-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="chamber-playback-sizes-adapter">WebGPU adapter <select id="chamber-playback-sizes-adapter"></select></label>
+              <label for="chamber-playback-sizes-path">Playback <select id="chamber-playback-sizes-path"></select></label>
+              <label for="chamber-playback-sizes-metric">Metric <select id="chamber-playback-sizes-metric">
+                <option value="throughput">Completed growth per second</option>
+                <option value="inputs">Completed slice requests</option>
+                <option value="matchedP95">P95 for jointly completed requests</option>
+                <option value="growthFrameP95">P95 growth frame completion</option>
+                <option value="animationHz">Animation callbacks per second</option>
+                <option value="growthCallbackPercent">Growth completions per callback</option>
+              </select></label>
+            </div>
+            <div id="chamber-playback-sizes-chart" role="group" aria-label="Median and range over four sessions" aria-live="polite"></div>
+            <p id="chamber-playback-sizes-change" class="study-chart-note"></p>
+            <dl class="study-startup-totals" aria-label="Slice request outcomes across four sessions" aria-live="polite">
+              <div class="study-control"><dt>Both sizes</dt><dd id="chamber-playback-sizes-both"></dd></div>
+              <div class="study-separate"><dt>720 × 504 only</dt><dd id="chamber-playback-sizes-smallOnly"></dd></div>
+              <div class="study-fused"><dt>960 × 672 only</dt><dd id="chamber-playback-sizes-largeOnly"></dd></div>
+              <div class="study-control"><dt>Neither size</dt><dd id="chamber-playback-sizes-neither"></dd></div>
+            </dl>
+            <p class="study-chart-note">The outcome counts combine four sessions. Chrome’s animation callback rate varied across runs. Growth completions per callback show the share of callbacks that produced a completed two-step batch.</p>
+          </div>
+          <a class="study-link" href="./chamber-playback-sizes-data.json" download>Download the cutaway size traces <span aria-hidden="true">↓</span></a>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">
           <h4 id="radeon-compiler-title">FXC and DXC on Radeon</h4>

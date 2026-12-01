@@ -3,18 +3,29 @@ import { playbackSlicePlan } from './crystal-web/playback-capture.js';
 import {
   chamberPlaybackOrder,
   chamberPlaybackRepeats,
+  chamberPlaybackSizeOrder,
+  chamberPlaybackSizeWorkload,
   chamberPlaybackWorkload,
+  liveDispatchRepeats,
   scoreChamberPlaybackRun,
+  scoreChamberPlaybackSizeRun,
 } from './crystal-web/live-dispatch.js';
 
-const [chrome, adapter, repeatArg, selection, ...extra] = Deno.args;
+const [chrome, adapter, repeatArg, ...options] = Deno.args;
 const repeat = Number(repeatArg);
+const sizeSweep = options.includes('--size-sweep');
+const selections = options.filter((option) =>
+  /^--adapter-luid=-?\d+,\d+$/.test(option)
+);
+const [selection] = selections;
+const repeats = sizeSweep ? liveDispatchRepeats : chamberPlaybackRepeats;
 if (
-  !chrome || !adapter?.trim() || !chamberPlaybackRepeats.includes(repeat) ||
-  (selection && !/^--adapter-luid=-?\d+,\d+$/.test(selection)) || extra.length
+  !chrome || !adapter?.trim() || !repeats.includes(repeat) ||
+  selections.length > 1 ||
+  options.length !== selections.length + Number(sizeSweep)
 ) {
   throw new Error(
-    'Usage: benchmark-chamber-playback.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW]',
+    'Usage: benchmark-chamber-playback.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--size-sweep]',
   );
 }
 
@@ -82,7 +93,6 @@ async function measure(workload, plan, order) {
   const {
     start_step: startStep,
     window_ms: windowMs,
-    viewport_px: [width, height],
     grid_edge: edge,
     dissolved_levels: [halite, calcite, fluorite],
     rotation_degrees: rotation,
@@ -97,12 +107,7 @@ async function measure(workload, plan, order) {
     slider.dispatchEvent(new Event('input', { bubbles: true }));
   };
   pause();
-  Object.assign(view.style, {
-    width: width + 'px',
-    height: height + 'px',
-    aspectRatio: 'auto',
-  });
-  view.scrollIntoView({ block: 'start', behavior: 'instant' });
+  view.style.aspectRatio = 'auto';
   el('cut').click();
   setSlice(startSlice);
 
@@ -132,6 +137,7 @@ async function measure(workload, plan, order) {
       return false;
     }
     if (run) {
+      const [width, height] = run.viewport_px;
       const [
         steps,
         frameYaw,
@@ -199,7 +205,7 @@ async function measure(workload, plan, order) {
     return result;
   };
 
-  function record(path) {
+  function record(path, viewport_px) {
     const started = performance.now();
     let inputTimer;
     let endTimer;
@@ -207,6 +213,7 @@ async function measure(workload, plan, order) {
     return new Promise((resolve, reject) => {
       const run = recording = {
         path,
+        viewport_px,
         started,
         frames: [],
         inputs: [],
@@ -261,13 +268,18 @@ async function measure(workload, plan, order) {
 
   let control;
   try {
-    await ready(
-      () =>
-        active?.grid_edge() === edge && canvas.width === width &&
-        canvas.height === height,
-      'the fixed canvas and chamber grid',
-    );
-    for (const path of order) {
+    for (const { condition, path, viewport_px } of order) {
+      const [width, height] = viewport_px;
+      view.style.width = width + 'px';
+      view.style.height = height + 'px';
+      view.scrollIntoView({ block: 'start', behavior: 'instant' });
+      setSlice(startSlice);
+      await ready(
+        () =>
+          !inFlight && active?.grid_edge() === edge &&
+          canvas.width === width && canvas.height === height,
+        'the fixed canvas and chamber grid',
+      );
       select.value = path;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       await ready(() => !select.disabled, 'the selected playback mode');
@@ -292,7 +304,10 @@ async function measure(workload, plan, order) {
         start.free();
       }
 
-      const { frames, inputs, animation_callbacks } = await record(path);
+      const { frames, inputs, animation_callbacks } = await record(
+        path,
+        viewport_px,
+      );
       const endStep = startStep +
         frames.reduce((sum, { steps }) => sum + steps, 0);
       await ready(
@@ -301,6 +316,7 @@ async function measure(workload, plan, order) {
       );
       const final = await active.chamber_calibration_state();
       captures.push({
+        ...(condition && { condition, viewport_px }),
         path,
         start_sha256,
         frames,
@@ -367,8 +383,8 @@ async function measure(workload, plan, order) {
 const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', {
-    width: 1280,
-    height: 960,
+    width: sizeSweep ? 1440 : 1280,
+    height: sizeSweep ? 1060 : 960,
     deviceScaleFactor: 1,
     mobile: false,
   });
@@ -384,10 +400,22 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (errorText) {
     throw new Error('Start the local lab server first. ' + errorText);
   }
-  const order = chamberPlaybackOrder(repeat);
-  console.error(`Repeat ${repeat} · ${adapter} · ${order.join(' then ')}`);
+  const workload = sizeSweep
+    ? chamberPlaybackSizeWorkload
+    : chamberPlaybackWorkload;
+  const order = sizeSweep
+    ? chamberPlaybackSizeOrder(repeat)
+    : chamberPlaybackOrder(repeat).map((path) => ({
+      path,
+      viewport_px: workload.viewport_px,
+    }));
+  console.error(
+    `Repeat ${repeat} · ${adapter} · ${
+      order.map(({ condition, path }) => condition ?? path).join(' then ')
+    }`,
+  );
   const { result, exceptionDetails } = await send('Runtime.evaluate', {
-    expression: `(${measure})(${JSON.stringify(chamberPlaybackWorkload)}, ${
+    expression: `(${measure})(${JSON.stringify(workload)}, ${
       JSON.stringify(playbackSlicePlan('burst'))
     }, ${JSON.stringify(order)})`,
     returnByValue: true,
@@ -407,14 +435,18 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     environment: { chrome: product, adapter: adapterInfo, chrome_flags: flags },
     adapter,
     repeat,
-    workload: chamberPlaybackWorkload,
+    workload,
     ...data,
   };
-  const scores = scoreChamberPlaybackRun(run);
-  for (const path of order) {
-    const { throughput, sliceP95, animationHz } = scores[path];
+  const scores = sizeSweep
+    ? scoreChamberPlaybackSizeRun(run)
+    : scoreChamberPlaybackRun(run);
+  for (const { condition, path } of order) {
+    const { throughput, sliceP95, animationHz } = condition
+      ? scores[condition.split('/')[0]][path]
+      : scores[path];
     console.error(
-      `${path} · ${throughput.toFixed(1)} steps/s · ${
+      `${condition ?? path} · ${throughput.toFixed(1)} steps/s · ${
         sliceP95.toFixed(1)
       } ms p95 slice · ${animationHz.toFixed(1)} animation callbacks/s`,
     );

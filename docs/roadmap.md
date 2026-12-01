@@ -202,6 +202,8 @@ The fixed 120 Hz sweep reached 48 and 80 steps/s at the paced settings. At the 0
 
 The live chamber offers Standard, Fast direct, and Fast tiled playback, with a completed-growth meter. In six matched sessions per adapter, fast playback raised median growth from about 47 steps/s to 342–351 on GeForce and 168–187 on Radeon. The case study records slice latency and the browser’s changing animation callback rate. [Live chamber playback study](development-log.md#prototyping-faster-chamber-playback)
 
-**Compare faster playback at two framebuffer sizes.** Match the same slice requests across the live runs and measure throughput, completed inputs, and the response time of requests completed in both runs.
+At 960 × 672, Radeon completed a median paired 19.0 fewer steps/s with Fast direct and 12.7 fewer with Fast tiled. The p95 for the same completed slice requests rose by 2.75 ms with Fast direct, with a median paired change of −0.05 ms with Fast tiled. The GeForce comparison recorded variable animation callback rates and roughly 95–96% growth completions per callback at both sizes. [Live cutaway size study](development-log.md#comparing-live-playback-at-two-cutaway-sizes)
+
+**Polish the portfolio walkthrough.** Connect the shared chamber, live playback controls, and evidence in the case study. Verify the guide at desktop and mobile widths and in the captured-frame preview.
 
 Deployment is deferred during local development.

@@ -13,7 +13,7 @@ import { reuseCycleCount, summarizeCalibrationReuse, summarizeRecipeReuse } from
 import { calibrationSetupCases, calibrationSetupPhases, calibrationSetupTimes } from './calibration-setup.js';
 import { summarizeDispatchCalibration } from './dispatch-calibration.js';
 import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
-import { liveDispatchPaths, summarizeChamberPlayback, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
+import { chamberFastModes, chamberPlaybackSizes, liveDispatchPaths, summarizeChamberPlayback, summarizeChamberPlaybackSizes, summarizeLiveDispatch, summarizeLiveDispatchSweep } from './live-dispatch.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
@@ -917,6 +917,49 @@ async function showChamberPlayback() {
   field('results').hidden = false;
 }
 
+async function showChamberPlaybackSizes() {
+  const datasets = summarizeChamberPlaybackSizes(await loadReports('chamber-playback-sizes-data.json'));
+  const field = name => el(`chamber-playback-sizes-${name}`);
+  const adapter = field('adapter');
+  const path = field('path');
+  const metric = field('metric');
+  const sizes = chamberPlaybackSizes.map(({ id, viewport_px }) => ({ id, label: viewport_px.join(' × ') }));
+  const units = { throughput: 'steps/s', inputs: 'inputs', matchedP95: 'ms', growthFrameP95: 'ms', animationHz: 'Hz', growthCallbackPercent: '%' };
+  for (const { id, label } of datasets) adapter.add(new Option(label, id));
+  for (const id of chamberFastModes) path.add(new Option(chamberPlaybackModes[id].label, id));
+  const update = () => {
+    const { sessions } = datasets[adapter.selectedIndex].paths[path.selectedIndex];
+    const key = metric.value;
+    const matched = sessions.filter(run => run.small[key] !== null);
+    const unit = units[key];
+    const chart = field('chart');
+    if (matched.length) {
+      const maximum = Math.max(...datasets.flatMap(dataset => dataset.paths.flatMap(({ sessions }) =>
+        sessions.flatMap(run => sizes.map(({ id }) => run[id][key] ?? 0))
+      )));
+      const axisMax = key === 'inputs' ? 72 : unit === '%' ? 100 : Math.max(4, Math.ceil(maximum / 4) * 4);
+      timingBars(chart, sizes.map(({ id, label }, index) => ({
+        label, series: index ? 'study-fused' : 'study-separate',
+        timing: timingRange(matched.map(run => run[id][key])),
+      })), { axisMax, unit, digits: 1 });
+      const { median } = timingRange(matched.map(({ small, large }) => large[key] - small[key]));
+      const value = Math.abs(median).toFixed(1);
+      const sign = Number(value) === 0 ? '' : median < 0 ? '−' : '+';
+      field('change').textContent = `The median paired change from 720 × 504 to 960 × 672 was ${sign}${value} ${unit === '%' ? 'percentage points' : unit}.`;
+    } else {
+      chart.replaceChildren();
+      field('change').textContent = 'No slice requests finished at both sizes.';
+    }
+    for (const key of ['both', 'smallOnly', 'largeOnly', 'neither']) {
+      field(key).textContent = sessions.reduce((total, { matched }) => total + matched.counts[key], 0);
+    }
+  };
+  for (const select of [adapter, path, metric]) select.addEventListener('change', update);
+  update();
+  field('status').hidden = true;
+  field('results').hidden = false;
+}
+
 async function showRadeonCompilerStudy() {
   const archive = await loadReports('radeon-compiler-data.json');
   if (archive.format !== 'pattern-engine-radeon-compiler-study' || archive.schema_version !== 1 ||
@@ -1607,6 +1650,14 @@ const chamberPlaybackObserver = new IntersectionObserver(([entry], observer) => 
   });
 }, { rootMargin: '200px' });
 chamberPlaybackObserver.observe(el('chamber-playback-study'));
+const chamberPlaybackSizesObserver = new IntersectionObserver(([entry], observer) => {
+  if (!entry.isIntersecting) return;
+  observer.disconnect();
+  showChamberPlaybackSizes().catch(() => {
+    el('chamber-playback-sizes-status').textContent = 'Could not load the cutaway size comparisons.';
+  });
+}, { rootMargin: '200px' });
+chamberPlaybackSizesObserver.observe(el('chamber-playback-sizes'));
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';
 });

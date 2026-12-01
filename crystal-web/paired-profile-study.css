@@ -194,7 +194,7 @@
 .study-growth-boundary h4 { margin: 0; font-size: 1.16rem; font-weight: 575; }
 .study-growth-chart { --chart-value: 10ch; }
 #live-dispatch-chart { --chart-label: 7ch; --chart-value: 13ch; }
-#chamber-playback-study-chart { --chart-label: 10ch; --chart-value: 13ch; }
+:is(#chamber-playback-study-chart, #chamber-playback-sizes-chart) { --chart-label: 10ch; --chart-value: 13ch; }
 #live-dispatch-sweep-chart {
   --chart-label: 10ch;
   --chart-value: 13ch;
@@ -950,7 +950,7 @@
 @media (max-width: 420px) {
   .study-chamber-result .study-table { font-size: 0.72rem; }
   .study-burst-chart .study-ticks span:nth-child(even) { visibility: hidden; }
-  :is(#live-dispatch-sweep-chart, #chamber-playback-study-chart) .study-ticks span:nth-child(even) { visibility: hidden; }
+  :is(#live-dispatch-sweep-chart, #chamber-playback-study-chart, #chamber-playback-sizes-chart) .study-ticks span:nth-child(even) { visibility: hidden; }
   .study-tail-overlap { table-layout: fixed; }
   .study-tail-overlap thead th:first-child { width: 58%; }
   :is(#burst-paired-timestamp-coverage, #burst-paired-fixed-coverage) thead th:first-child { width: 50%; }

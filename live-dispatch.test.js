@@ -1,10 +1,12 @@
 import {
   chamberPlaybackOrder,
   chamberPlaybackRepeats,
+  chamberPlaybackSizeOrder,
   chamberPlaybackWorkload,
   liveDispatchRepeats,
   liveDispatchSweepPlan,
   liveDispatchWorkload,
+  matchChamberSizeSlices,
   scoreChamberPlaybackRun,
   scoreLiveDispatchRun,
   scoreLiveDispatchSweepRun,
@@ -66,6 +68,68 @@ Deno.test('rendered dispatch counts only in-window completion and verifies all s
   ) {
     throw new Error(
       'Expected completed growth and slice timings from the window.',
+    );
+  }
+});
+
+Deno.test('framebuffer order balances both size and dispatch across sessions', () => {
+  const plans = liveDispatchRepeats.map(chamberPlaybackSizeOrder);
+  const precedences = new Set(
+    plans.flatMap((plan) =>
+      plan.slice(1).map((entry, index) =>
+        plan[index].condition + ' then ' + entry.condition
+      )
+    ),
+  );
+  if (
+    precedences.size !== 12 ||
+    plans.some((_, index) =>
+      new Set(plans.map((plan) => plan[index].condition)).size !== 4
+    )
+  ) {
+    throw new Error(
+      'Each condition must occupy every slot and precede each other condition once.',
+    );
+  }
+});
+
+Deno.test('framebuffer slice p95 uses the exact jointly completed requests', () => {
+  const make = (arrivals, completed) => ({
+    inputs: arrivals.map((input_ms, index) => ({
+      scheduled_ms: index * 10,
+      slice_percent: index,
+      input_ms,
+    })),
+    frames: completed.map(([input, ready_ms]) => ({ input, ready_ms })),
+  });
+  const small = make([10, 20, 30, 40, 50, 60], [[0, 15], [1, 82], [3, 49], [
+    5,
+    101,
+  ]]);
+  const large = make([12, 22, 34, 42, 52, 62], [[0, 26], [2, 91], [3, 49], [
+    5,
+    100,
+  ]]);
+  const matched = matchChamberSizeSlices(small, large, 100);
+  if (
+    Object.values(matched.counts).join() !== '2,1,1,2' ||
+    matched.responses.map(({ index, delta }) => [index, delta].join('/'))
+        .join() !== '0/9,3/-2' ||
+    matched.smallP95 !== 9 || matched.largeP95 !== 14
+  ) {
+    throw new Error(
+      'Expected identical input indices, actual input times, and no out-of-window completions.',
+    );
+  }
+
+  large.frames = [];
+  const disjoint = matchChamberSizeSlices(small, large, 100);
+  if (
+    disjoint.responses.length || disjoint.smallP95 !== null ||
+    disjoint.largeP95 !== null
+  ) {
+    throw new Error(
+      'Expected no paired latency when no request finishes at both sizes.',
     );
   }
 });

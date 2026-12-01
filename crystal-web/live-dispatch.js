@@ -34,12 +34,37 @@ export const chamberPlaybackWorkload = {
     ) => [mode, minimumGap]),
   ),
 };
+export const chamberPlaybackSizes = [
+  { id: 'small', viewport_px: chamberPlaybackWorkload.viewport_px },
+  { id: 'large', viewport_px: [960, 672] },
+];
+export const chamberFastModes = ['fast-direct', 'fast-tiled'];
+export const chamberPlaybackSizeWorkload = {
+  ...chamberPlaybackWorkload,
+  framebuffer_sizes_px: chamberPlaybackSizes.map(({ viewport_px }) =>
+    viewport_px
+  ),
+};
 
 export function chamberPlaybackOrder(repeat) {
   const modes = Object.keys(chamberPlaybackModes);
   const first = (repeat - 1) % modes.length;
   const rest = modes.filter((_, index) => index !== first);
   return [modes[first], ...(repeat > modes.length ? rest.reverse() : rest)];
+}
+
+export function chamberPlaybackSizeOrder(repeat) {
+  const conditions = chamberPlaybackSizes.flatMap(({ id, viewport_px }) =>
+    chamberFastModes.map((path) => ({
+      condition: `${id}/${path}`,
+      path,
+      viewport_px,
+    }))
+  );
+  // Balance both position and the condition immediately before a run.
+  return [0, 1, 3, 2].map((index) =>
+    conditions[(index + repeat - 1) % conditions.length]
+  );
 }
 const sweepWorkload = { ...liveDispatchWorkload, render_rate_hz: 120 };
 export const liveDispatchConditions = [
@@ -260,11 +285,15 @@ export function scoreChamberPlaybackRun(run) {
   if (!chamberPlaybackRepeats.includes(run.repeat)) {
     throw new Error('Invalid chamber playback repeat.');
   }
-  const scores = scoreDispatchPair(
+  return scoreChamberPlaybackCaptures(
     run,
     chamberPlaybackWorkload,
     chamberPlaybackOrder(run.repeat),
   );
+}
+
+function scoreChamberPlaybackCaptures(run, workload, order) {
+  const scores = scoreDispatchPair(run, workload, order);
   for (const { path, animation_callbacks } of run.measurements) {
     if (
       !Number.isInteger(animation_callbacks) ||
@@ -273,12 +302,51 @@ export function scoreChamberPlaybackRun(run) {
       throw new Error('Invalid live animation callback count.');
     }
     scores[path].animationHz = animation_callbacks /
-      (chamberPlaybackWorkload.window_ms / 1000);
+      (workload.window_ms / 1000);
     scores[path].growthCallbackPercent = 100 * scores[path].throughput /
       (scores[path].animationHz *
-        chamberPlaybackWorkload.steps_per_growth_frame);
+        workload.steps_per_growth_frame);
   }
   return scores;
+}
+
+export function scoreChamberPlaybackSizeRun(run) {
+  if (!liveDispatchRepeats.includes(run.repeat)) {
+    throw new Error('Invalid chamber framebuffer repeat.');
+  }
+  const order = chamberPlaybackSizeOrder(run.repeat);
+  if (
+    run.measurements?.length !== order.length || run.measurements.some(
+      ({ condition, path, viewport_px }, index) =>
+        condition !== order[index].condition ||
+        path !== order[index].path ||
+        viewport_px?.join() !== order[index].viewport_px.join(),
+    )
+  ) {
+    throw new Error(
+      'Chamber framebuffer conditions are out of order or the wrong size.',
+    );
+  }
+  if (
+    new Set(run.measurements.map(({ start_sha256 }) => start_sha256)).size !== 1
+  ) {
+    throw new Error('Both framebuffer sizes must start from the same field.');
+  }
+  return Object.fromEntries(chamberPlaybackSizes.map(({ id }) => {
+    const measurements = run.measurements.filter(({ condition }) =>
+      condition.startsWith(id + '/')
+    );
+    return [
+      id,
+      scoreChamberPlaybackCaptures(
+        { ...run, measurements },
+        chamberPlaybackSizeWorkload,
+        order.filter(({ condition }) => condition.startsWith(id + '/')).map((
+          { path },
+        ) => path),
+      ),
+    ];
+  }));
 }
 
 export function scoreLiveDispatchSweepRun({ repeat, cases }) {
@@ -310,6 +378,53 @@ function median(values) {
   const sorted = values.toSorted((a, b) => a - b);
   return (sorted[Math.floor((sorted.length - 1) / 2)] +
     sorted[Math.floor(sorted.length / 2)]) / 2;
+}
+
+export function matchChamberSizeSlices(small, large, windowMs) {
+  const plan = small.inputs;
+  if (
+    large.inputs.length !== plan.length ||
+    plan.some(({ scheduled_ms, slice_percent }, index) =>
+      scheduled_ms !== large.inputs[index].scheduled_ms ||
+      slice_percent !== large.inputs[index].slice_percent
+    )
+  ) throw new Error('Expected the same ordered slice requests at both sizes.');
+
+  const completions = ({ frames, inputs }) =>
+    new Map(
+      frames.filter(
+        ({ input, ready_ms }) => input !== null && ready_ms < windowMs,
+      ).map((
+        { input, ready_ms },
+      ) => [input, ready_ms - inputs[input].input_ms]),
+    );
+  const smallTimes = completions(small);
+  const largeTimes = completions(large);
+  const counts = { both: 0, smallOnly: 0, largeOnly: 0, neither: 0 };
+  const responses = [];
+  for (const index of plan.keys()) {
+    const smallMs = smallTimes.get(index);
+    const largeMs = largeTimes.get(index);
+    if (smallMs !== undefined && largeMs !== undefined) {
+      counts.both++;
+      responses.push({ index, smallMs, largeMs, delta: largeMs - smallMs });
+    } else if (smallMs !== undefined) counts.smallOnly++;
+    else if (largeMs !== undefined) counts.largeOnly++;
+    else counts.neither++;
+  }
+  const p95 = (key) =>
+    responses.length
+      ? nearestRank(
+        responses.map((sample) => sample[key]).sort((a, b) => a - b),
+        0.95,
+      )
+      : null;
+  return {
+    counts,
+    responses,
+    smallP95: p95('smallMs'),
+    largeP95: p95('largeMs'),
+  };
 }
 
 function matchedAdapters(
@@ -349,6 +464,48 @@ export function summarizeChamberPlayback(archive) {
     }
     return { id, label, cases };
   });
+}
+
+export function summarizeChamberPlaybackSizes(archive) {
+  return matchedAdapters(archive, 'pattern-engine-chamber-playback-sizes').map(
+    ({ id, label, repeats }) => {
+      const cases = repeats.map(scoreChamberPlaybackSizeRun);
+      const starts = new Set(
+        repeats.map((run) => run.measurements[0].start_sha256),
+      );
+      if (starts.size !== 1) {
+        throw new Error(
+          'Framebuffer sessions on one adapter must share a starting field.',
+        );
+      }
+      const paths = chamberFastModes.map((path) => {
+        const sessions = repeats.map(({ measurements }, index) => {
+          const select = (size) =>
+            measurements.find(({ condition }) =>
+              condition === `${size}/${path}`
+            );
+          const matched = matchChamberSizeSlices(
+            select('small'),
+            select('large'),
+            chamberPlaybackSizeWorkload.window_ms,
+          );
+          return {
+            small: {
+              ...cases[index].small[path],
+              matchedP95: matched.smallP95,
+            },
+            large: {
+              ...cases[index].large[path],
+              matchedP95: matched.largeP95,
+            },
+            matched,
+          };
+        });
+        return { path, sessions };
+      });
+      return { id, label, paths };
+    },
+  );
 }
 
 const dispatchMetrics = [

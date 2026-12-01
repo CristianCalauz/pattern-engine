@@ -2306,3 +2306,22 @@ Both fast modes completed more growth than Standard in every session. Slice p95 
 All 36 final fields matched direct replay byte for byte. The largest relative inventory drift was 3.54 × 10⁻⁸. Tiled pipeline preparation took a median of 104 ms on GeForce and 143 ms on Radeon outside the measurement window.
 
 Chrome verified the rate meter, startup selection, tiled preparation failure and retry, restart, mineral switching, and the WebGPU preview. The case-study charts matched all 36 adapter, mode, and metric entries against the raw traces. The keyboard link, download, and 320-pixel layout passed with WebGPU disabled. All 18 Rust and 126 Deno tests passed.
+
+### Comparing live playback at two cutaway sizes
+
+The live runner compares Fast direct and Fast tiled at 720 × 504 and 960 × 672. Both sizes keep the same aspect ratio within the lab’s render limit. Each run starts from the same verified step-96 field on its adapter and replays the same 72 slice inputs over six seconds. Four fresh Chrome sessions per adapter balance the four conditions and their order. The runner records actual animation callbacks, frame submission, and completion. It checks the canvas dimensions on each timed frame. [Live cutaway size comparison](../crystal-web/paired-profile-study.html#chamber-playback-sizes) · [Raw size traces](../crystal-web/chamber-playback-sizes-data.json)
+
+An input counts as complete when its matching frame finishes before the window ends. We pair requests by their position in the replay and use the actual input arrival time for each latency. Within each session, both p95 values use the same set of requests completed at both sizes. The case study also counts requests completed at one size only and those that finished at neither size.
+
+| Adapter | Path | Paired steps/s change | Paired growth-frame p95 change | Shared slice p95, small / large | Paired shared p95 change | Joint completions |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | Fast direct | −14.5 | +0.50 ms | 10.10 / 10.85 ms | +1.30 ms | 270 / 288 |
+| RTX 5070 Ti | Fast tiled | +10.5 | −0.35 ms | 12.15 / 10.55 ms | −1.60 ms | 265 / 288 |
+| Integrated Radeon | Fast direct | −19.0 | +1.50 ms | 20.65 / 23.40 ms | +2.75 ms | 210 / 288 |
+| Integrated Radeon | Fast tiled | −12.7 | +1.00 ms | 21.60 / 22.00 ms | −0.05 ms | 204 / 288 |
+
+The paired columns take the median of large-minus-small differences from the same session. Both Radeon paths completed fewer growth steps at the larger size in all four sessions. The median individual matched request took longer at the larger size in each Radeon session with either path. GeForce completed a growth batch on roughly 95–96% of callbacks at both sizes. In the first GeForce session alone, the larger runs received 71 and 77 additional callbacks per second with direct and tiled dispatch. The case study plots callback rates next to throughput and includes growth-frame p95 from submission to completion.
+
+All 32 final fields matched direct replay byte for byte at their ending steps. The largest relative inventory drift was 3.58 × 10⁻⁸.
+
+Chrome checked all 24 adapter, dispatch, and metric combinations and their joint completion counts against the raw traces. Both live playback views passed keyboard navigation, archive links, and the 320-pixel layout with WebGPU disabled. A fresh GeForce run also verified the original single-size command and report. All 128 Deno tests passed.
