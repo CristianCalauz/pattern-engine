@@ -13,7 +13,6 @@ use crate::model::{Cell, Model};
 pub const BASE_WORKGROUP: [u32; 3] = [8, 4, 4];
 const DIRECT_WORKGROUP: [u32; 3] = [32, 2, 2];
 const TILED_WORKGROUP: [u32; 3] = [16, 4, 4];
-#[cfg(not(target_arch = "wasm32"))]
 const BOUNDARY_WORKGROUP: [u32; 3] = [128, 1, 1];
 const SINGLE_SHADER: &str = concat!(
     include_str!("shaders/attachment.wgsl"),
@@ -50,7 +49,6 @@ pub enum Kernel {
     Direct,
     #[cfg(not(target_arch = "wasm32"))]
     DirectOffsets,
-    #[cfg(not(target_arch = "wasm32"))]
     DirectBoundary,
     Tiled,
     TiledStriped,
@@ -104,7 +102,6 @@ impl Kernel {
             Self::Direct => "direct",
             #[cfg(not(target_arch = "wasm32"))]
             Self::DirectOffsets => "direct_offsets",
-            #[cfg(not(target_arch = "wasm32"))]
             Self::DirectBoundary => "direct_boundary",
             Self::Tiled => "tiled",
             Self::TiledStriped => "tiled_striped",
@@ -384,7 +381,6 @@ fn compile(
         ShaderVariant::Chamber(variant) => Some(("CHAMBER_VARIANT", f64::from(variant as u32))),
     };
     constants.extend(specialization);
-    #[cfg(not(target_arch = "wasm32"))]
     if matches!(kind, Kernel::DirectBoundary) {
         constants.extend(
             ["INTERIOR_TILE_X", "INTERIOR_TILE_Y", "INTERIOR_TILE_Z"]
@@ -668,13 +664,11 @@ impl Gpu {
             .into_pair())
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) async fn chamber_boundary_kernel(&self) -> Result<ComputeKernel, String> {
         self.chamber_boundary_kernel_timed(&mut StartupTiming(None))
             .await
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     async fn chamber_boundary_kernel_timed(
         &self,
         timing: &mut StartupTiming<'_>,
@@ -1079,14 +1073,12 @@ pub struct Field {
     bytes: u64,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy)]
 pub(crate) struct ChamberPartition {
     pub(crate) interior_groups: [u32; 3],
     pub(crate) boundary_voxels: u32,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl ChamberPartition {
     pub(crate) fn new(edge: u32) -> Self {
         let interior_groups = TILED_WORKGROUP.map(|span| edge / span);
@@ -1207,7 +1199,6 @@ impl Field {
         self.read_as(gpu).await
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn encode_chamber_partition(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,

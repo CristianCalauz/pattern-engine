@@ -1,6 +1,6 @@
 import { frameGatedBurstBatch, ordinaryFrameBurstBatch, tunedBurstBatch } from './adaptive-growth.js';
 import { benchmarkPaths, validTiming } from './benchmark-file.js';
-import { growthBoundaryEdges, growthDispatch } from './growth-workgroups.js';
+import { growthBoundaryEdges, growthDispatch, splitGrowthDispatch } from './growth-workgroups.js';
 import { pairedProfilePaths } from './paired-profile-file.js';
 import { downloadJson } from './download-json.js';
 
@@ -256,6 +256,63 @@ async function showDirectBoundary() {
   select.addEventListener('change', update);
   update();
   el('direct-boundary-controls').hidden = false;
+}
+
+async function showBrowserSplit() {
+  const archive = await loadReports('browser-split-data.json');
+  if (archive.format !== 'pattern-engine-browser-split-growth' || archive.schema_version !== 1 ||
+      archive.adapters?.length !== 2) {
+    throw new Error('Invalid WebGPU split archive.');
+  }
+  const edges = [12, ...growthBoundaryEdges, 68];
+  const datasets = archive.adapters.map(({ id, label, repeats }) => {
+    if (repeats.length !== 3 || new Set(repeats.map(run => run.repeat)).size !== 3) {
+      throw new Error('Expected three Chrome repeats per adapter.');
+    }
+    const grids = edges.map(edge => {
+      const expected = splitGrowthDispatch(edge);
+      const runs = repeats.map(({ grids }) => grids.find(grid => grid.grid_edge === edge));
+      if (runs.some(run => !run?.coverage_validated || run.boundary_voxels !== expected.boundaryVoxels ||
+          run.boundary_groups !== expected.boundaryGroups || run.interior_groups.join() !== expected.interiorGroups.join() ||
+          typeof run.split_matches_tiled_bytes !== 'boolean' ||
+          !Number.isFinite(run.split_to_tiled_error) ||
+          run.split_to_tiled_error > archive.validation_limits.field_error ||
+          (expected.boundaryVoxels === 0 && !run.split_matches_tiled_bytes))) {
+        throw new Error('Expected validated split fields.');
+      }
+      const times = ['direct', 'tiled', 'split'].map(path => timingRange(runs.map(run => {
+        const row = run.rows.find(result => result.path === path);
+        if (!validTiming(row?.gpu_pass_ms) || row.gpu_pass_ms.median <= 0 ||
+            !Number.isFinite(row.max_cpu_error) || row.max_cpu_error > archive.validation_limits.field_error ||
+            !Number.isFinite(row.max_relative_inventory_drift) ||
+            row.max_relative_inventory_drift > archive.validation_limits.inventory_drift) {
+          throw new Error('Expected validated WebGPU pass timings.');
+        }
+        return row.gpu_pass_ms.median;
+      })).median);
+      return { edge, times, byteMatch: runs.every(run => run.split_matches_tiled_bytes) };
+    });
+    return { id, label, grids };
+  });
+  const select = el('browser-split-adapter');
+  for (const { id, label } of datasets) select.add(new Option(label, id));
+  const body = el('browser-split-rows');
+  const update = () => {
+    const { grids } = datasets[select.selectedIndex];
+    body.replaceChildren();
+    for (const { edge, times } of grids) {
+      const title = element('th', `${edge}³`);
+      title.scope = 'row';
+      body.insertRow().append(title, ...times.map(ms => element('td', ms.toFixed(3))));
+    }
+    el('browser-split-validation').textContent = grids.every(grid => grid.byteMatch)
+      ? 'Every split field matched full tiling byte for byte.'
+      : 'Every split run passed coverage, CPU field, and inventory validation.';
+  };
+  select.addEventListener('change', update);
+  update();
+  el('browser-split-status').hidden = true;
+  el('browser-split-results').hidden = false;
 }
 
 async function showRadeonCompilerStudy() {
@@ -884,6 +941,9 @@ showDirectBoundary().catch(() => {
   const status = el('direct-boundary-status');
   status.textContent = 'Could not load the adapter comparison. GeForce results are shown below.';
   status.hidden = false;
+});
+showBrowserSplit().catch(() => {
+  el('browser-split-status').textContent = 'Could not load the WebGPU split measurements.';
 });
 showRadeonCompilerStudy().catch(() => {
   el('radeon-compiler-status').textContent = 'Could not load the Radeon compiler measurements.';

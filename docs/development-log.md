@@ -1955,3 +1955,20 @@ The single-run and sweep controls now use the same instrumented WebAssembly benc
 Each measured grid in a downloaded benchmark can carry a `tiled_pipeline_preparation` record with raw elapsed milliseconds and a reuse flag. The version 1 reader accepts older files with the field absent and checks that any supplied elapsed time is finite and nonnegative. Saved-versus-local solver comparisons use the original timing scopes.
 
 The live 63³–65³ sweep on the RTX 5070 Ti displayed one build and two reuses, with the same state in the download. Chrome also verified a repeat, comparison against a version 1 report without setup records, and the 320-pixel layout. Single runs on Radeon showed halite building its pipeline, calcite reusing it, and the two-mineral chamber building its own pipeline. A simulated failed validation and a stopped sweep kept each earlier result with its corresponding setup time. All 18 Rust and 88 Deno tests passed.
+
+### Validating the split chamber dispatch in WebGPU
+
+The browser uses the native split shader, dispatch encoder, and validation routine. An explicit split benchmark prepares and caches the boundary pipeline with the chamber’s tiled pipeline. Each growth step writes disjoint regions of the same destination and swaps the buffers after both dispatches. The browser checks coverage with a NaN-filled destination, checks all three outputs against the scalar field and per-mineral inventories, and records the split field’s difference from full tiling. The aligned 64³ control requires a byte-for-byte match. [WebGPU results](../crystal-web/paired-profile-study.html#browser-split) · [Raw reports](../crystal-web/browser-split-data.json)
+
+Three fresh Chrome sessions per adapter run the same chamber recipe from step 96. Each path runs one warm-up and eleven timed samples of 24 growth steps. The runner rotates the order of the 63³, 64³, and 65³ grids and checks the GPU dispatch counts against the workgroup explorer’s geometry. The 12³ control has no tiled interior, and the 68³ control has no Y or Z boundary slab.
+
+All 30 grid runs passed coverage, field, and inventory validation. Every split field matched full tiling byte for byte. Across all paths, the largest scalar field difference was 1.22e−6 and the largest relative inventory drift was 1.86e−8. The table shows the 65³ GPU pass time in milliseconds, using the median of three repeat medians.
+
+| WebGPU adapter | Direct | Tiled | Split |
+| --- | ---: | ---: | ---: |
+| GeForce RTX 5070 Ti | 0.274 | 0.351 | 0.347 |
+| Integrated Radeon | 40.389 | 35.113 | 37.107 |
+
+At 65³, splitting used 1.1% less GPU time than full tiling on GeForce and 5.7% more on Radeon. Full direct reads had the lowest pass time on GeForce, and full tiling had the lowest on Radeon. The archive records the wall and pass timing ranges, dispatch counts, and validation for all five sizes.
+
+Dropping the 65³ boundary dispatch in Chrome caused the coverage check to reject the result. Retrying in the same lab passed with the cached tiled and boundary pipelines. Native Vulkan split validation, the ordinary live WebGPU sweep, and both existing Chrome runner modes passed. The case study matched the raw reports on both adapters and passed the keyboard, download, and 320-pixel layout checks with WebGPU disabled. All 18 Rust and 88 Deno tests passed.

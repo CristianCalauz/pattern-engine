@@ -162,6 +162,8 @@ The Chrome benchmark records host preparation and GPU execution for paired first
 
 Live benchmark cards show whether each grid’s run built or reused the tiled pipeline and how long preparation took on the host. Downloads carry the same evidence while preserving version 1 solver comparison. [Live pipeline preparation](development-log.md#showing-pipeline-preparation-in-the-live-benchmark)
 
-**Validate the split chamber dispatch in WebGPU.** Bring the native tiled-interior and direct-boundary comparison to Chrome and check field coverage and output against the existing browser kernels.
+The Chrome split benchmark uses the native dispatch encoder and validates the full output against the browser’s tiled kernel and the scalar reference. It adds controls for a boundary-only grid, an aligned grid, and a grid with only an X boundary slab. [WebGPU split benchmark](development-log.md#validating-the-split-chamber-dispatch-in-webgpu)
+
+**Expose the split chamber path in the live benchmark.** Let visitors run the validated three-path comparison on their own device and record the result so it can be compared with another run.
 
 Deployment is deferred during local development.

@@ -14,7 +14,9 @@ use crate::{
     benchmark,
     chamber::{self, ChamberCell, ChamberModel},
     competition,
-    gpu::{self, Field, Gpu, GrowthKernels, TiledPreparation, buffer_binding, entry},
+    gpu::{
+        self, ComputeKernel, Field, Gpu, GrowthKernels, TiledPreparation, buffer_binding, entry,
+    },
     mixed::{self, Inventory, MixedCell, MixedModel},
     model::{DEFAULT_SALT, DEFAULT_TURN, Mineral, Model, SeedLayout},
 };
@@ -127,6 +129,7 @@ pub struct Lab {
     mixed_initial: [Inventory; 2],
     chamber: Scene,
     chamber_growth: GrowthKernels,
+    chamber_boundary: Option<ComputeKernel>,
     chamber_initial: [Inventory; 3],
     experiment: Experiment,
     config: wgpu::SurfaceConfiguration,
@@ -507,6 +510,7 @@ pub async fn create_lab(
         mixed_initial: [Inventory::default(); 2],
         chamber,
         chamber_growth,
+        chamber_boundary: None,
         chamber_initial: [Inventory::default(); 3],
         experiment: Experiment::Single(Mineral::Halite),
         config,
@@ -1257,7 +1261,11 @@ impl Lab {
         grown: Option<bool>,
     ) -> Result<js_sys::Array, JsValue> {
         let (report, _) = self.benchmark_report(size, &mineral, grown, false).await?;
-        Ok(benchmark_measurements(report))
+        Ok(benchmark_measurements([
+            report.cpu,
+            report.direct,
+            report.tiled,
+        ]))
     }
 
     pub async fn benchmark_with_pipeline_timing(
@@ -1271,8 +1279,32 @@ impl Lab {
         Ok(WasmGrowthBenchmark {
             tiled_preparation_ms: preparation.host_ms,
             tiled_pipeline_reused: preparation.reused,
-            measurements: benchmark_measurements(report),
+            measurements: benchmark_measurements([report.cpu, report.direct, report.tiled]),
         })
+    }
+
+    pub async fn benchmark_chamber_split(
+        &mut self,
+        size: u32,
+    ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        let model = ChamberModel::new(size, DEFAULT_TURN).map_err(js)?;
+        self.gpu.finish().await.map_err(js)?;
+        let ([direct, tiled], _) = self
+            .gpu
+            .prepare_growth_pair(&mut self.chamber_growth, false)
+            .await
+            .map_err(js)?;
+        if self.chamber_boundary.is_none() {
+            self.chamber_boundary = Some(self.gpu.chamber_boundary_kernel().await.map_err(js)?);
+        }
+        let boundary = self
+            .chamber_boundary
+            .as_ref()
+            .expect("validated boundary pipeline");
+        let report = benchmark::measure_boundary_field(&self.gpu, [direct, tiled, boundary], model)
+            .await
+            .map_err(js)?;
+        Ok(report.into())
     }
 
     async fn benchmark_report(
@@ -1561,12 +1593,56 @@ pub struct WasmCompetition {
     pub salt_drift: f64,
 }
 
-fn benchmark_measurements(report: benchmark::Benchmark) -> js_sys::Array {
+fn benchmark_measurements(samples: [benchmark::Measurement; 3]) -> js_sys::Array {
     let list = js_sys::Array::new();
-    for sample in [report.cpu, report.direct, report.tiled] {
+    for sample in samples {
         list.push(&WasmMeasurement::from(sample).into());
     }
     list
+}
+
+#[wasm_bindgen]
+pub struct WasmChamberSplitBenchmark {
+    pub boundary_groups: u32,
+    pub boundary_voxels: u32,
+    pub split_to_tiled_error: f32,
+    pub split_matches_tiled: bool,
+    interior_groups: [u32; 3],
+    boundary_workgroup: String,
+    measurements: js_sys::Array,
+}
+
+#[wasm_bindgen]
+impl WasmChamberSplitBenchmark {
+    pub fn interior_groups(&self) -> Vec<u32> {
+        self.interior_groups.to_vec()
+    }
+
+    pub fn boundary_workgroup(&self) -> String {
+        self.boundary_workgroup.clone()
+    }
+
+    pub fn sample_count(&self) -> usize {
+        benchmark::TUNING_SAMPLES
+    }
+
+    pub fn measurements(&self) -> js_sys::Array {
+        self.measurements.clone()
+    }
+}
+
+impl From<benchmark::BoundaryBenchmark> for WasmChamberSplitBenchmark {
+    fn from(report: benchmark::BoundaryBenchmark) -> Self {
+        Self {
+            boundary_groups: report.boundary_groups,
+            boundary_voxels: report.boundary_voxels,
+            split_to_tiled_error: report.split_to_tiled_error,
+            split_matches_tiled: report.split_matches_tiled,
+            interior_groups: report.interior_groups,
+            boundary_workgroup: report.boundary_workgroup,
+            measurements: benchmark_measurements(report.comparisons),
+        }
+    }
 }
 
 #[wasm_bindgen]

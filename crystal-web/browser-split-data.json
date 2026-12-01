@@ -1,0 +1,2014 @@
+{
+  "format": "pattern-engine-browser-split-growth",
+  "schema_version": 1,
+  "workload": {
+    "experiment": "chamber",
+    "starting_step": 96,
+    "rotation_degrees": 18,
+    "initial_dissolved_levels": [
+      0.6399999856948853,
+      0.6399999856948853,
+      0.6399999856948853
+    ]
+  },
+  "timing": {
+    "steps_per_sample": 24,
+    "warmup_samples": 1,
+    "measured_samples": 11,
+    "fresh_chrome_session_per_repeat": true,
+    "host_scope": "submission through completion",
+    "gpu_scope": "compute pass timestamps"
+  },
+  "validation_limits": {
+    "field_error": 0.00019999999494757503,
+    "inventory_drift": 0.000002
+  },
+  "adapters": [
+    {
+      "id": "geforce",
+      "label": "GeForce RTX 5070 Ti",
+      "repeats": [
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "blackwell",
+              "description": "NVIDIA GeForce RTX 5070 Ti",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,73731"
+            ]
+          },
+          "repeat": 1,
+          "grids": [
+            {
+              "grid_edge": 63,
+              "measured_at": "2026-12-01T05:03:55.866Z",
+              "interior_groups": [
+                3,
+                15,
+                15
+              ],
+              "boundary_groups": 604,
+              "boundary_voxels": 77247,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.2,
+                    "min": 2.8,
+                    "max": 5.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.225184,
+                    "min": 0.219296,
+                    "max": 0.238304
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4.5,
+                    "min": 3.3,
+                    "max": 7.4
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.2872,
+                    "min": 0.282752,
+                    "max": 0.290464
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4.2,
+                    "min": 3.2,
+                    "max": 5.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.30704,
+                    "min": 0.302592,
+                    "max": 0.465952
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 64,
+              "measured_at": "2026-12-01T05:03:59.420Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 0,
+              "boundary_voxels": 0,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.1000000000000005,
+                    "min": 3.3,
+                    "max": 5.1000000000000005
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.219904,
+                    "min": 0.212896,
+                    "max": 0.41344
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4,
+                    "min": 3.2,
+                    "max": 6.8999999999999995
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.294592,
+                    "min": 0.289792,
+                    "max": 0.296096
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3.6,
+                    "min": 3.2,
+                    "max": 4.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.29248,
+                    "min": 0.289312,
+                    "max": 0.296224
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 65,
+              "measured_at": "2026-12-01T05:04:03.294Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 98,
+              "boundary_voxels": 12481,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 3.9,
+                    "min": 1.1,
+                    "max": 4.6
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.270048,
+                    "min": 0.266688,
+                    "max": 0.276576
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4,
+                    "min": 3.4,
+                    "max": 7.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.35584,
+                    "min": 0.344992,
+                    "max": 0.516128
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4.8,
+                    "min": 3.8,
+                    "max": 6.8999999999999995
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.347808,
+                    "min": 0.3424,
+                    "max": 0.619296
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 12,
+              "measured_at": "2026-12-01T05:04:03.748Z",
+              "interior_groups": [
+                0,
+                3,
+                3
+              ],
+              "boundary_groups": 14,
+              "boundary_voxels": 1728,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 3.4,
+                    "min": 0.3,
+                    "max": 4.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.035456,
+                    "min": 0.032704,
+                    "max": 0.036576
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 3.7,
+                    "min": 0.5,
+                    "max": 6.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.048768,
+                    "min": 0.046592,
+                    "max": 0.055584
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3,
+                    "min": 0.5,
+                    "max": 6.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.038976,
+                    "min": 0.036992,
+                    "max": 0.04832
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                }
+              ]
+            },
+            {
+              "grid_edge": 68,
+              "measured_at": "2026-12-01T05:04:07.935Z",
+              "interior_groups": [
+                4,
+                17,
+                17
+              ],
+              "boundary_groups": 145,
+              "boundary_voxels": 18496,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.6,
+                    "min": 3.1,
+                    "max": 6.1000000000000005
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.297952,
+                    "min": 0.292256,
+                    "max": 0.303232
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4.8,
+                    "min": 2.6,
+                    "max": 7.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.370112,
+                    "min": 0.366272,
+                    "max": 0.373728
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4.4,
+                    "min": 1.8,
+                    "max": 5.6
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.375712,
+                    "min": 0.369344,
+                    "max": 0.394144
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "blackwell",
+              "description": "NVIDIA GeForce RTX 5070 Ti",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,73731"
+            ]
+          },
+          "repeat": 2,
+          "grids": [
+            {
+              "grid_edge": 64,
+              "measured_at": "2026-12-01T05:04:54.693Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 0,
+              "boundary_voxels": 0,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4,
+                    "min": 2.7,
+                    "max": 6.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.216704,
+                    "min": 0.213728,
+                    "max": 0.221216
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4,
+                    "min": 3,
+                    "max": 5.2
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.293792,
+                    "min": 0.289632,
+                    "max": 0.296224
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4.4,
+                    "min": 2.9,
+                    "max": 5.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.291616,
+                    "min": 0.287456,
+                    "max": 0.297568
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 65,
+              "measured_at": "2026-12-01T05:04:58.500Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 98,
+              "boundary_voxels": 12481,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.8999999999999995,
+                    "min": 1.1,
+                    "max": 7.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.27632,
+                    "min": 0.271232,
+                    "max": 0.277728
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 5.2,
+                    "min": 1.8,
+                    "max": 7.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.350528,
+                    "min": 0.346432,
+                    "max": 0.35232
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4.2,
+                    "min": 3.3,
+                    "max": 6
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.346528,
+                    "min": 0.34368,
+                    "max": 0.509344
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 63,
+              "measured_at": "2026-12-01T05:05:01.902Z",
+              "interior_groups": [
+                3,
+                15,
+                15
+              ],
+              "boundary_groups": 604,
+              "boundary_voxels": 77247,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 3.9,
+                    "min": 3.1,
+                    "max": 5.1000000000000005
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.224896,
+                    "min": 0.22048,
+                    "max": 0.227456
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4.3,
+                    "min": 3.4,
+                    "max": 5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.286592,
+                    "min": 0.282976,
+                    "max": 0.289344
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3.9,
+                    "min": 3,
+                    "max": 8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.308512,
+                    "min": 0.303808,
+                    "max": 0.471328
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 12,
+              "measured_at": "2026-12-01T05:05:02.333Z",
+              "interior_groups": [
+                0,
+                3,
+                3
+              ],
+              "boundary_groups": 14,
+              "boundary_voxels": 1728,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 2.8,
+                    "min": 0.4,
+                    "max": 5.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.03616,
+                    "min": 0.032384,
+                    "max": 0.03632
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 3.1,
+                    "min": 0.7,
+                    "max": 5.8999999999999995
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.048416,
+                    "min": 0.046624,
+                    "max": 0.050368
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3,
+                    "min": 2.1,
+                    "max": 3.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.037856,
+                    "min": 0.036064,
+                    "max": 0.039008
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                }
+              ]
+            },
+            {
+              "grid_edge": 68,
+              "measured_at": "2026-12-01T05:05:06.363Z",
+              "interior_groups": [
+                4,
+                17,
+                17
+              ],
+              "boundary_groups": 145,
+              "boundary_voxels": 18496,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.8999999999999995,
+                    "min": 3.5,
+                    "max": 8.9
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.36064,
+                    "min": 0.3488,
+                    "max": 0.392608
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4.4,
+                    "min": 3.5,
+                    "max": 9.700000000000001
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.498048,
+                    "min": 0.449472,
+                    "max": 0.508832
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4.4,
+                    "min": 1.9,
+                    "max": 7.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.500704,
+                    "min": 0.450368,
+                    "max": 0.505472
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "nvidia",
+              "architecture": "blackwell",
+              "description": "NVIDIA GeForce RTX 5070 Ti",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,73731"
+            ]
+          },
+          "repeat": 3,
+          "grids": [
+            {
+              "grid_edge": 65,
+              "measured_at": "2026-12-01T05:05:58.314Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 98,
+              "boundary_voxels": 12481,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.1000000000000005,
+                    "min": 2.2,
+                    "max": 5.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.274016,
+                    "min": 0.269248,
+                    "max": 0.2792
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4.1000000000000005,
+                    "min": 2.8,
+                    "max": 4.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.349472,
+                    "min": 0.346112,
+                    "max": 0.354048
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3.9,
+                    "min": 3,
+                    "max": 5.6
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.346272,
+                    "min": 0.34368,
+                    "max": 0.359328
+                  },
+                  "max_cpu_error": 7.152557373046875e-7,
+                  "max_relative_inventory_drift": 7.444276782756128e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 63,
+              "measured_at": "2026-12-01T05:06:01.799Z",
+              "interior_groups": [
+                3,
+                15,
+                15
+              ],
+              "boundary_groups": 604,
+              "boundary_voxels": 77247,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.8999999999999995,
+                    "min": 2.9,
+                    "max": 6.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.222496,
+                    "min": 0.219968,
+                    "max": 0.22896
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4.7,
+                    "min": 3.5,
+                    "max": 5.2
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.28656,
+                    "min": 0.284128,
+                    "max": 0.377216
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4,
+                    "min": 2.9,
+                    "max": 7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.30768,
+                    "min": 0.304704,
+                    "max": 0.310944
+                  },
+                  "max_cpu_error": 0.0000012218952178955078,
+                  "max_relative_inventory_drift": 4.973008090482663e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 64,
+              "measured_at": "2026-12-01T05:06:05.265Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 0,
+              "boundary_voxels": 0,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 3.9,
+                    "min": 2.7,
+                    "max": 5.4
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.214176,
+                    "min": 0.211712,
+                    "max": 0.222528
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 3.6,
+                    "min": 2.7,
+                    "max": 5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.291648,
+                    "min": 0.288672,
+                    "max": 0.31232
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3.8,
+                    "min": 2.8,
+                    "max": 5.2
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.293248,
+                    "min": 0.289248,
+                    "max": 0.297824
+                  },
+                  "max_cpu_error": 8.344650268554688e-7,
+                  "max_relative_inventory_drift": 6.6930897812074165e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 12,
+              "measured_at": "2026-12-01T05:06:05.712Z",
+              "interior_groups": [
+                0,
+                3,
+                3
+              ],
+              "boundary_groups": 14,
+              "boundary_voxels": 1728,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 3.2,
+                    "min": 2.4,
+                    "max": 4.8999999999999995
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.036288,
+                    "min": 0.034208,
+                    "max": 0.047648
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 3,
+                    "min": 0.7,
+                    "max": 4.8999999999999995
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.048992,
+                    "min": 0.048544,
+                    "max": 0.05728
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3.2,
+                    "min": 2.7,
+                    "max": 4.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.038976,
+                    "min": 0.036896,
+                    "max": 0.0424
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.8567152247723533e-8
+                }
+              ]
+            },
+            {
+              "grid_edge": 68,
+              "measured_at": "2026-12-01T05:06:09.895Z",
+              "interior_groups": [
+                4,
+                17,
+                17
+              ],
+              "boundary_groups": 145,
+              "boundary_voxels": 18496,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 4.4,
+                    "min": 3.1,
+                    "max": 6.4
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.295872,
+                    "min": 0.290272,
+                    "max": 0.300768
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 4.1000000000000005,
+                    "min": 2.1,
+                    "max": 15.4
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.36976,
+                    "min": 0.364384,
+                    "max": 0.381504
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 4.4,
+                    "min": 3.3,
+                    "max": 6.1000000000000005
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.374208,
+                    "min": 0.371616,
+                    "max": 0.378304
+                  },
+                  "max_cpu_error": 7.748603820800781e-7,
+                  "max_relative_inventory_drift": 8.17493406882033e-9
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "radeon",
+      "label": "Radeon integrated graphics",
+      "repeats": [
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "amd",
+              "architecture": "rdna-2",
+              "description": "AMD Radeon(TM) Graphics",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,79242"
+            ]
+          },
+          "repeat": 1,
+          "grids": [
+            {
+              "grid_edge": 63,
+              "measured_at": "2026-12-01T05:04:31.271Z",
+              "interior_groups": [
+                3,
+                15,
+                15
+              ],
+              "boundary_groups": 604,
+              "boundary_voxels": 77247,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 39.800000000000004,
+                    "min": 36.6,
+                    "max": 42.1
+                  },
+                  "gpu_pass_ms": {
+                    "median": 37.11232,
+                    "min": 35.05192,
+                    "max": 38.99569
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 32.800000000000004,
+                    "min": 30.8,
+                    "max": 34.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 30.33652,
+                    "min": 29.19856,
+                    "max": 32.28439
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 36.3,
+                    "min": 34.7,
+                    "max": 44.1
+                  },
+                  "gpu_pass_ms": {
+                    "median": 34.31716,
+                    "min": 33.25268,
+                    "max": 38.37598
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 64,
+              "measured_at": "2026-12-01T05:04:36.298Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 0,
+              "boundary_voxels": 0,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 40.5,
+                    "min": 39.4,
+                    "max": 46.6
+                  },
+                  "gpu_pass_ms": {
+                    "median": 38.37379,
+                    "min": 36.74332,
+                    "max": 43.41331
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 36.5,
+                    "min": 33.2,
+                    "max": 39.699999999999996
+                  },
+                  "gpu_pass_ms": {
+                    "median": 34.41356,
+                    "min": 31.1198,
+                    "max": 34.90088
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 36.900000000000006,
+                    "min": 35.3,
+                    "max": 41.300000000000004
+                  },
+                  "gpu_pass_ms": {
+                    "median": 34.231,
+                    "min": 32.21316,
+                    "max": 36.06109
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 65,
+              "measured_at": "2026-12-01T05:04:41.722Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 98,
+              "boundary_voxels": 12481,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 42.9,
+                    "min": 40.300000000000004,
+                    "max": 44.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 41.00956,
+                    "min": 38.63708,
+                    "max": 42.67004
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 38.800000000000004,
+                    "min": 34.7,
+                    "max": 42.2
+                  },
+                  "gpu_pass_ms": {
+                    "median": 36.0898,
+                    "min": 33.68504,
+                    "max": 38.42263
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 39.5,
+                    "min": 37.8,
+                    "max": 41.9
+                  },
+                  "gpu_pass_ms": {
+                    "median": 37.3854,
+                    "min": 36.05704,
+                    "max": 39.16152
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 12,
+              "measured_at": "2026-12-01T05:04:42.202Z",
+              "interior_groups": [
+                0,
+                3,
+                3
+              ],
+              "boundary_groups": 14,
+              "boundary_voxels": 1728,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 2.9,
+                    "min": 2.3,
+                    "max": 3.9
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.59145,
+                    "min": 0.20788,
+                    "max": 0.707
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 3.3,
+                    "min": 2.5,
+                    "max": 4.1000000000000005
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.50832,
+                    "min": 0.3647,
+                    "max": 0.51808
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3.5,
+                    "min": 2.5,
+                    "max": 4.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.36656,
+                    "min": 0.2505,
+                    "max": 0.38148
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                }
+              ]
+            },
+            {
+              "grid_edge": 68,
+              "measured_at": "2026-12-01T05:04:47.833Z",
+              "interior_groups": [
+                4,
+                17,
+                17
+              ],
+              "boundary_groups": 145,
+              "boundary_voxels": 18496,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 48.4,
+                    "min": 46.699999999999996,
+                    "max": 50.6
+                  },
+                  "gpu_pass_ms": {
+                    "median": 46.26012,
+                    "min": 44.94302,
+                    "max": 49.00726
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 38.800000000000004,
+                    "min": 36.4,
+                    "max": 40
+                  },
+                  "gpu_pass_ms": {
+                    "median": 36.10459,
+                    "min": 35.09948,
+                    "max": 36.98552
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 40.300000000000004,
+                    "min": 38,
+                    "max": 43.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 37.79452,
+                    "min": 36.15504,
+                    "max": 38.73775
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "amd",
+              "architecture": "rdna-2",
+              "description": "AMD Radeon(TM) Graphics",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,79242"
+            ]
+          },
+          "repeat": 2,
+          "grids": [
+            {
+              "grid_edge": 64,
+              "measured_at": "2026-12-01T05:05:15.745Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 0,
+              "boundary_voxels": 0,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 37.699999999999996,
+                    "min": 35.8,
+                    "max": 42
+                  },
+                  "gpu_pass_ms": {
+                    "median": 36.63073,
+                    "min": 34.20332,
+                    "max": 38.47812
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 35.1,
+                    "min": 32.2,
+                    "max": 36.900000000000006
+                  },
+                  "gpu_pass_ms": {
+                    "median": 32.99074,
+                    "min": 30.0906,
+                    "max": 33.97572
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 34.5,
+                    "min": 31,
+                    "max": 38.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 32.25564,
+                    "min": 29.61348,
+                    "max": 36.03592
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 65,
+              "measured_at": "2026-12-01T05:05:20.812Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 98,
+              "boundary_voxels": 12481,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 41.4,
+                    "min": 40.4,
+                    "max": 46.1
+                  },
+                  "gpu_pass_ms": {
+                    "median": 40.12632,
+                    "min": 37.44543,
+                    "max": 44.15
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 37.3,
+                    "min": 34.7,
+                    "max": 40.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 34.53299,
+                    "min": 33.49159,
+                    "max": 36.27068
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 39.1,
+                    "min": 36.900000000000006,
+                    "max": 45.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 36.75164,
+                    "min": 34.78701,
+                    "max": 40.50473
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 63,
+              "measured_at": "2026-12-01T05:05:25.379Z",
+              "interior_groups": [
+                3,
+                15,
+                15
+              ],
+              "boundary_groups": 604,
+              "boundary_voxels": 77247,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 38.199999999999996,
+                    "min": 35.4,
+                    "max": 40.300000000000004
+                  },
+                  "gpu_pass_ms": {
+                    "median": 35.96248,
+                    "min": 33.22752,
+                    "max": 37.59612
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 32,
+                    "min": 29.5,
+                    "max": 33.9
+                  },
+                  "gpu_pass_ms": {
+                    "median": 29.89132,
+                    "min": 28.1034,
+                    "max": 31.6487
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 36.6,
+                    "min": 32.099999999999994,
+                    "max": 39
+                  },
+                  "gpu_pass_ms": {
+                    "median": 34.28521,
+                    "min": 30.75032,
+                    "max": 36.19968
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 12,
+              "measured_at": "2026-12-01T05:05:25.957Z",
+              "interior_groups": [
+                0,
+                3,
+                3
+              ],
+              "boundary_groups": 14,
+              "boundary_voxels": 1728,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 3.7,
+                    "min": 2.5,
+                    "max": 4.4
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.68826,
+                    "min": 0.18876,
+                    "max": 0.71076
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 3,
+                    "min": 2.6,
+                    "max": 4.8999999999999995
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.50848,
+                    "min": 0.13664,
+                    "max": 0.52188
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3,
+                    "min": 2.4,
+                    "max": 5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.3684,
+                    "min": 0.22583,
+                    "max": 0.37728
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                }
+              ]
+            },
+            {
+              "grid_edge": 68,
+              "measured_at": "2026-12-01T05:05:31.783Z",
+              "interior_groups": [
+                4,
+                17,
+                17
+              ],
+              "boundary_groups": 145,
+              "boundary_voxels": 18496,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 48.099999999999994,
+                    "min": 45.199999999999996,
+                    "max": 50.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 45.30896,
+                    "min": 41.8022,
+                    "max": 46.3766
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 38.4,
+                    "min": 36.6,
+                    "max": 41.9
+                  },
+                  "gpu_pass_ms": {
+                    "median": 35.75128,
+                    "min": 34.54456,
+                    "max": 37.33475
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 40.5,
+                    "min": 39,
+                    "max": 43.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 38.37354,
+                    "min": 36.07612,
+                    "max": 41.68652
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "environment": {
+            "chrome": "Chrome/158.0.8127.37",
+            "adapter": {
+              "vendor": "amd",
+              "architecture": "rdna-2",
+              "description": "AMD Radeon(TM) Graphics",
+              "isFallbackAdapter": false
+            },
+            "chrome_flags": [
+              "--enable-webgpu-developer-features",
+              "--use-angle=d3d11",
+              "--use-adapter-luid=0,79242"
+            ]
+          },
+          "repeat": 3,
+          "grids": [
+            {
+              "grid_edge": 65,
+              "measured_at": "2026-12-01T05:06:20.019Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 98,
+              "boundary_voxels": 12481,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 43,
+                    "min": 39.1,
+                    "max": 47.4
+                  },
+                  "gpu_pass_ms": {
+                    "median": 40.38872,
+                    "min": 37.29476,
+                    "max": 42.94984
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 37.3,
+                    "min": 35.5,
+                    "max": 39.9
+                  },
+                  "gpu_pass_ms": {
+                    "median": 35.11324,
+                    "min": 34.03083,
+                    "max": 36.29743
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 39.699999999999996,
+                    "min": 38,
+                    "max": 42.2
+                  },
+                  "gpu_pass_ms": {
+                    "median": 37.10736,
+                    "min": 36.01688,
+                    "max": 38.30752
+                  },
+                  "max_cpu_error": 5.960464477539062e-7,
+                  "max_relative_inventory_drift": 7.4495692967534804e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 63,
+              "measured_at": "2026-12-01T05:06:24.667Z",
+              "interior_groups": [
+                3,
+                15,
+                15
+              ],
+              "boundary_groups": 604,
+              "boundary_voxels": 77247,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 38.4,
+                    "min": 36.7,
+                    "max": 41.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 36.64926,
+                    "min": 33.94853,
+                    "max": 38.43304
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 32.300000000000004,
+                    "min": 29.2,
+                    "max": 36.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 30.18492,
+                    "min": 27.70685,
+                    "max": 31.5349
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 36.4,
+                    "min": 33.5,
+                    "max": 37.900000000000006
+                  },
+                  "gpu_pass_ms": {
+                    "median": 33.61989,
+                    "min": 31.20781,
+                    "max": 34.82104
+                  },
+                  "max_cpu_error": 5.364418029785156e-7,
+                  "max_relative_inventory_drift": 4.822109804470791e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 64,
+              "measured_at": "2026-12-01T05:06:29.669Z",
+              "interior_groups": [
+                4,
+                16,
+                16
+              ],
+              "boundary_groups": 0,
+              "boundary_voxels": 0,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 39.800000000000004,
+                    "min": 37,
+                    "max": 43.7
+                  },
+                  "gpu_pass_ms": {
+                    "median": 37.64564,
+                    "min": 34.79467,
+                    "max": 39.53108
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 36.3,
+                    "min": 35.6,
+                    "max": 38.199999999999996
+                  },
+                  "gpu_pass_ms": {
+                    "median": 33.77644,
+                    "min": 32.5312,
+                    "max": 34.84792
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 36.1,
+                    "min": 33.2,
+                    "max": 39.6
+                  },
+                  "gpu_pass_ms": {
+                    "median": 33.8936,
+                    "min": 31.22428,
+                    "max": 34.51632
+                  },
+                  "max_cpu_error": 5.662441253662109e-7,
+                  "max_relative_inventory_drift": 6.796809270940246e-9
+                }
+              ]
+            },
+            {
+              "grid_edge": 12,
+              "measured_at": "2026-12-01T05:06:30.162Z",
+              "interior_groups": [
+                0,
+                3,
+                3
+              ],
+              "boundary_groups": 14,
+              "boundary_voxels": 1728,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 3.4,
+                    "min": 2.4,
+                    "max": 4.8999999999999995
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.64379,
+                    "min": 0.18928,
+                    "max": 0.71137
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 3.2,
+                    "min": 2.5,
+                    "max": 5.4
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.504,
+                    "min": 0.32452,
+                    "max": 0.51796
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 3,
+                    "min": 2.7,
+                    "max": 8.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 0.36524,
+                    "min": 0.10316,
+                    "max": 0.38084
+                  },
+                  "max_cpu_error": 5.960464477539063e-8,
+                  "max_relative_inventory_drift": 1.786648968636094e-8
+                }
+              ]
+            },
+            {
+              "grid_edge": 68,
+              "measured_at": "2026-12-01T05:06:36.012Z",
+              "interior_groups": [
+                4,
+                17,
+                17
+              ],
+              "boundary_groups": 145,
+              "boundary_voxels": 18496,
+              "boundary_workgroup": "128×1×1",
+              "coverage_validated": true,
+              "split_to_tiled_error": 0,
+              "split_matches_tiled_bytes": true,
+              "rows": [
+                {
+                  "path": "direct",
+                  "wall_ms": {
+                    "median": 48,
+                    "min": 45.400000000000006,
+                    "max": 53.3
+                  },
+                  "gpu_pass_ms": {
+                    "median": 46.29704,
+                    "min": 44.45437,
+                    "max": 49.31244
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                },
+                {
+                  "path": "tiled",
+                  "wall_ms": {
+                    "median": 38.699999999999996,
+                    "min": 37.199999999999996,
+                    "max": 41.5
+                  },
+                  "gpu_pass_ms": {
+                    "median": 36.12444,
+                    "min": 35.32712,
+                    "max": 38.87954
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                },
+                {
+                  "path": "split",
+                  "wall_ms": {
+                    "median": 41.6,
+                    "min": 39.199999999999996,
+                    "max": 45.8
+                  },
+                  "gpu_pass_ms": {
+                    "median": 39.29296,
+                    "min": 37.46843,
+                    "max": 41.86876
+                  },
+                  "max_cpu_error": 6.556510925292969e-7,
+                  "max_relative_inventory_drift": 8.123785845933823e-9
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

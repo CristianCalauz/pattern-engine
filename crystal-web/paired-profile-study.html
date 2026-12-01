@@ -215,7 +215,29 @@ cargo run --locked --release --bin crystal-bench -- --chamber --tune --grown 64<
           <p class="study-chart-note" id="direct-boundary-validation">The split outputs matched full tiling byte for byte on the RTX 5070 Ti.</p>
           <div class="study-actions">
             <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=65#workgroups">Explore the split at 65³ <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="#browser-split">Compare the WebGPU results <span aria-hidden="true">↓</span></a>
             <a class="study-link" id="direct-boundary-download" href="./direct-boundary-data.json" download><span id="direct-boundary-download-label">Download GeForce reports</span> <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-native-boundary" id="browser-split" aria-labelledby="browser-split-title">
+          <h4 id="browser-split-title">Split growth in Chrome</h4>
+          <p>The split dispatch tiles the aligned interior and handles the remaining voxels with direct reads. The browser checks coverage by filling the destination with NaNs before one split step.</p>
+          <p id="browser-split-status" class="study-chart-note" role="status">Loading recorded WebGPU timings…</p>
+          <div id="browser-split-results" hidden>
+            <div class="study-chart-controls study-boundary-controls">
+              <label for="browser-split-adapter">WebGPU adapter <select id="browser-split-adapter"></select></label>
+            </div>
+            <p id="browser-split-validation" class="study-chart-note" aria-live="polite"></p>
+            <table class="study-table study-boundary-comparison">
+              <caption class="sr-only">Median GPU pass times in milliseconds</caption>
+              <thead><tr><th scope="col">Grid</th><th scope="col">Direct</th><th scope="col">Tiled</th><th scope="col">Split</th></tr></thead>
+              <tbody id="browser-split-rows"></tbody>
+            </table>
+            <p class="study-chart-note">Milliseconds for 24 growth steps. Values are medians of three Chrome repeat medians. The 12³ control dispatches only the boundary, 64³ uses only full tiles, and 68³ has one boundary slab.</p>
+          </div>
+          <div class="study-actions">
+            <a class="study-link" href="./?workgroups=split&amp;workgroup-grid=65#workgroups">Inspect the split geometry <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="./browser-split-data.json" download>Download the WebGPU reports <span aria-hidden="true">↓</span></a>
           </div>
         </article>
         <article class="study-chart study-native-boundary study-compiler-chart" id="radeon-compiler" aria-labelledby="radeon-compiler-title">

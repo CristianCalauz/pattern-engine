@@ -2,22 +2,28 @@ import { withBenchmarkChrome } from './benchmark-chrome.js';
 import {
   createBenchmarkFile,
   parseBenchmarkFile,
+  validTiming,
 } from './crystal-web/benchmark-file.js';
-import { growthBoundaryEdges } from './crystal-web/growth-workgroups.js';
+import {
+  growthBoundaryEdges,
+  splitGrowthDispatch,
+} from './crystal-web/growth-workgroups.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
 const preparation = options.includes('--pipeline-preparation');
+const split = options.includes('--split');
 const adapterSelections = options.filter((option) =>
   /^--adapter-luid=-?\d+,\d+$/.test(option)
 );
 const [selection] = adapterSelections;
 if (
   !chrome || !adapter?.trim() || !/^[1-3]$/.test(repeat) ||
-  adapterSelections.length > 1 ||
-  options.length !== adapterSelections.length + Number(preparation)
+  adapterSelections.length > 1 || (preparation && split) ||
+  options.length !==
+    adapterSelections.length + Number(preparation) + Number(split)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--pipeline-preparation | --split]',
   );
 }
 
@@ -31,6 +37,8 @@ if (selection) {
 const offset = Number(repeat) - 1;
 const experiments = ['halite', 'mixed', 'chamber'];
 const edgeForPreparation = 65;
+const splitControls = [12, 68];
+const splitPaths = ['direct', 'tiled', 'split'];
 const rotate = (items) => items.slice(offset).concat(items.slice(0, offset));
 
 // Run the Wasm benchmark in a tab with no animation or drawing loop.
@@ -91,6 +99,31 @@ async function setup() {
       fluorite,
       64,
     );
+    const measurementRows = (results) =>
+      results.map((result) => {
+        const {
+          median_ms,
+          min_ms,
+          max_ms,
+          pass_ms,
+          min_pass_ms,
+          max_pass_ms,
+          max_error,
+          salt_drift,
+          valid,
+        } = result;
+        return {
+          median_ms,
+          min_ms,
+          max_ms,
+          pass_ms,
+          min_pass_ms,
+          max_pass_ms,
+          max_error,
+          salt_drift,
+          valid,
+        };
+      });
     globalThis.measureGrowth = async (
       size,
       model = experiment,
@@ -111,34 +144,33 @@ async function setup() {
             host_time_ms: timed.tiled_preparation_ms,
             reused: timed.tiled_pipeline_reused,
           },
-          results: results.map((result) => {
-            const {
-              median_ms,
-              min_ms,
-              max_ms,
-              pass_ms,
-              min_pass_ms,
-              max_pass_ms,
-              max_error,
-              salt_drift,
-              valid,
-            } = result;
-            return {
-              median_ms,
-              min_ms,
-              max_ms,
-              pass_ms,
-              min_pass_ms,
-              max_pass_ms,
-              max_error,
-              salt_drift,
-              valid,
-            };
-          }),
+          results: measurementRows(results),
         };
       } finally {
         results.forEach((result) => result.free());
         timed?.free();
+      }
+    };
+    globalThis.measureSplit = async (size) => {
+      const report = await lab.benchmark_chamber_split(size);
+      const results = report.measurements();
+      try {
+        return {
+          grid_edge: size,
+          measured_at: new Date().toISOString(),
+          interior_groups: Array.from(report.interior_groups()),
+          boundary_groups: report.boundary_groups,
+          boundary_voxels: report.boundary_voxels,
+          boundary_workgroup: report.boundary_workgroup(),
+          coverage_validated: true,
+          split_to_tiled_error: report.split_to_tiled_error,
+          split_matches_tiled_bytes: report.split_matches_tiled,
+          sample_count: report.sample_count(),
+          results: measurementRows(results),
+        };
+      } finally {
+        results.forEach((result) => result.free());
+        report.free();
       }
     };
     return {
@@ -168,6 +200,53 @@ function validatedBenchmark(settings, grids) {
     throw new Error('Every grid requires validated GPU timings.');
   }
   return benchmark;
+}
+
+function validatedSplitGrid({ results, ...grid }, protocol) {
+  const { grid_edge: edge } = grid;
+  const model = splitGrowthDispatch(edge);
+  if (
+    grid.interior_groups.join() !== model.interiorGroups.join() ||
+    grid.boundary_voxels !== model.boundaryVoxels ||
+    grid.boundary_groups !== model.boundaryGroups ||
+    grid.boundary_workgroup !== '128×1×1' || !grid.coverage_validated ||
+    typeof grid.split_matches_tiled_bytes !== 'boolean' ||
+    !Number.isFinite(grid.split_to_tiled_error) ||
+    grid.split_to_tiled_error < 0 ||
+    grid.split_to_tiled_error > protocol.field_tolerance ||
+    (model.boundaryVoxels === 0 && !grid.split_matches_tiled_bytes) ||
+    results.length !== splitPaths.length
+  ) {
+    throw new Error(`Invalid split geometry or output on ${edge}³.`);
+  }
+  const rows = results.map((result, i) => {
+    const wall_ms = {
+      median: result.median_ms,
+      min: result.min_ms,
+      max: result.max_ms,
+    };
+    const gpu_pass_ms = {
+      median: result.pass_ms,
+      min: result.min_pass_ms,
+      max: result.max_pass_ms,
+    };
+    if (
+      !result.valid || !validTiming(wall_ms) || !validTiming(gpu_pass_ms) ||
+      gpu_pass_ms.median <= 0
+    ) {
+      throw new Error(
+        `Expected validated ${splitPaths[i]} timings on ${edge}³.`,
+      );
+    }
+    return {
+      path: splitPaths[i],
+      wall_ms,
+      gpu_pass_ms,
+      max_cpu_error: result.max_error,
+      max_relative_inventory_drift: Math.abs(result.salt_drift),
+    };
+  });
+  return { ...grid, rows };
 }
 
 const report = await withBenchmarkChrome(chrome, flags, async (send) => {
@@ -200,6 +279,44 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   const { product } = await send('Browser.getVersion');
   console.error(`${product} · ${info.vendor} · ${info.architecture}`);
   const environment = { chrome: product, adapter: info, chrome_flags: flags };
+  if (split) {
+    const grids = [];
+    let measuredSamples;
+    for (const edge of [...rotate(growthBoundaryEdges), ...splitControls]) {
+      console.error(`Repeat ${repeat} · split chamber · ${edge}³`);
+      const measured = await evaluate(`measureSplit(${edge})`);
+      const { sample_count, ...grid } = measured;
+      measuredSamples ??= sample_count;
+      if (
+        !Number.isInteger(sample_count) || sample_count < 1 ||
+        sample_count !== measuredSamples
+      ) {
+        throw new Error('Unexpected split benchmark sample count.');
+      }
+      grids.push(validatedSplitGrid(grid, settings.protocol));
+    }
+    return {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      workload: {
+        experiment: settings.experiment,
+        starting_step: settings.protocol.grown_steps,
+        rotation_degrees: settings.protocol.rotation_degrees,
+        initial_dissolved_levels: settings.values,
+      },
+      timing: {
+        steps_per_sample: settings.protocol.steps,
+        warmup_samples: 1,
+        measured_samples: measuredSamples,
+      },
+      validation_limits: {
+        field_error: settings.protocol.field_tolerance,
+        inventory_drift: settings.protocol.inventory_tolerance,
+      },
+      grids,
+    };
+  }
   if (preparation) {
     const cases = [];
     for (const experiment of rotate(experiments)) {
