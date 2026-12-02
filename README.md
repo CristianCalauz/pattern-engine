@@ -2,13 +2,19 @@
 
 Pattern Engine grows halite, calcite, fluorite, and beryl in 3D. Grow them alone, grow halite with calcite and fluorite, or pair halite with beryl. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
 
-See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
+[**Download the browser lab · v1.0.0**](https://github.com/CristianCalauz/pattern-engine/releases/download/v1.0.0/pattern-engine-local-d525356.zip) · [Portfolio brief](docs/pattern-engine-project-brief.pdf) · [Build from source](#run-the-3d-lab-locally)
 
-The two-page project brief includes desktop and mobile screenshots, measured results, and the local setup and replay steps. [Project brief](docs/pattern-engine-project-brief.pdf)
+Extract the ZIP and follow `START-HERE.md` to run the compiled lab with Deno. Live growth and benchmarks use WebGPU. The gallery and recorded comparisons are available in preview mode.
+
+![Step-120 cutaway of gold halite, blue calcite, and violet fluorite, with dissolved fluorite shown on the green slice](crystal-web/chamber-step-120-cutaway.jpg)
+
+In paired Chrome tests on the same 104³ halite–beryl field, keeping the starting field on the GPU cut repeat probe time by **27.5% on the RTX 5070 Ti** and **9.9% on integrated Radeon**. The restored fields and all five dispatch outputs matched byte for byte in every session. [Benchmark results](docs/development-log.md#restoring-the-starting-field-from-gpu-memory)
+
+See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
 
 ## Run the 3D lab locally
 
-The live lab needs a WebGPU-capable browser. Set up Rust’s WebAssembly target and the matching `wasm-bindgen` CLI once.
+To build the live lab from source, set up Rust’s WebAssembly target and the matching `wasm-bindgen` CLI once.
 
 ```sh
 rustup target add wasm32-unknown-unknown

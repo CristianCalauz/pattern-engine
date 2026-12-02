@@ -3198,3 +3198,7 @@ The extracted bundle served the lab, case study, prototype, and WebAssembly. The
 The GitHub release tag `v1.0.0` resolves to commit `80defde`. An authenticated download from the private repository matched the verified bundle's SHA-256. The browser verifier now selects a page target from DevTools. Edge had listed an extension background page first, which caused the initial navigation to abort.
 
 The extracted GitHub download passed the full walkthrough in Edge and Chrome. Both runs checked all 91 linked archives, live growth and playback, and exporting and reloading the five-path benchmark. All 155 Deno tests passed.
+
+### Opening the portfolio release to reviewers
+
+The repository and the `v1.0.0` release are public. A signed-out download of the ZIP matched the verified bundle's SHA-256. The repository README opens with the release download, project brief, step-120 cutaway, and paired GPU snapshot results. [Public repository](https://github.com/CristianCalauz/pattern-engine) · [Release](https://github.com/CristianCalauz/pattern-engine/releases/tag/v1.0.0)
