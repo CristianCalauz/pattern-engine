@@ -9,6 +9,7 @@ export const xSlabSnapshotBudgetFormat = 'pattern-engine-halite-beryl-x-slab-sna
 export const xSlabPreparationFormat = 'pattern-engine-halite-beryl-x-slab-field-preparation';
 export const xSlabGpuReuseFormat = 'pattern-engine-halite-beryl-x-slab-gpu-reuse';
 export const xSlabStageReuseFormat = 'pattern-engine-halite-beryl-x-slab-stage-reuse';
+export const xSlabSnapshotLimitFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-limit';
 export const xSlabGpuReuseRequests = 3;
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
 export const xSlabSnapshotBudgetSteps = Object.freeze([0, 120, 240]);
@@ -46,6 +47,23 @@ export function xSlabStageReuseSchedule(repeat) {
   const alternating = { pattern: 'alternating', stages: [a, b, a, b, a, b], capacities: repeat % 2 ? [1, 2] : [2, 1] };
   const bursts = { pattern: 'bursts', stages: [a, a, b, b, a, a], capacities: [...alternating.capacities].reverse() };
   return repeat === 1 || repeat === 4 ? [alternating, bursts] : [bursts, alternating];
+}
+
+export function xSlabSnapshotLimitSchedule(repeat) {
+  const policies = {
+    one: { capacity: 1, snapshotCapacity: 1 },
+    two: { capacity: 2, snapshotCapacity: 2 },
+    shared: { capacity: 2, snapshotCapacity: 1 },
+  };
+  const order = [
+    ['one', 'shared', 'two'], ['shared', 'one', 'two'],
+    ['two', 'shared', 'one'], ['two', 'one', 'shared'],
+  ][repeat - 1];
+  return xSlabStageReuseSchedule(repeat).map(({ pattern, stages }) => ({
+    pattern, stages,
+    policies: (pattern === 'alternating' ? order : [...order].reverse())
+      .map(id => ({ id, ...policies[id], checkHits: false })),
+  }));
 }
 
 function calibrationRequest(report, sampleCount, reused, startingStep = 120) {
@@ -290,42 +308,58 @@ export function scoreXSlabGpuReuseRun(run) {
   };
 }
 
-function scoreStageReuseTrace(trace, stages, capacity) {
-  if (trace?.capacity !== capacity || !Array.isArray(trace.requests) || trace.requests.length !== stages.length) {
+function scoreStageReuseTrace(trace, stages, { capacity, snapshotCapacity = capacity, checkHits = true }) {
+  if (trace?.capacity !== capacity || (!checkHits && trace.snapshot_capacity !== snapshotCapacity) ||
+      !Array.isArray(trace.requests) || trace.requests.length !== stages.length) {
     throw new Error('Unexpected fixture capacity or request count.');
   }
   const retained = new Set();
+  const snapshots = new Set();
   const requests = trace.requests.map((request, i) => {
     const step = stages[i];
     const hit = retained.has(step);
+    const snapshotHit = snapshots.has(step);
     if (!hit) {
-      if (capacity === 1) retained.clear();
+      if (capacity === 1) {
+        retained.clear();
+        snapshots.clear();
+      }
       retained.add(step);
     }
-    const proof = request.byte_comparison;
-    checkGpuReuseProof(proof);
-    const cpuBytes = retained.size * (proof.field_bytes + proof.reference_bytes);
-    const gpuBytes = retained.size * proof.snapshot_bytes;
+    if (!snapshotHit) {
+      if (snapshots.size === snapshotCapacity) snapshots.clear();
+      snapshots.add(step);
+    }
+    if (checkHits || !snapshotHit) {
+      checkGpuReuseProof(request.byte_comparison);
+    } else if (request.byte_comparison !== null) {
+      throw new Error('Exact proofs belong to new snapshot uploads.');
+    }
+    const cpuBytes = retained.size * 2 * xSlabFieldBytes;
+    const gpuBytes = snapshots.size * xSlabFieldBytes;
     if (request.starting_step !== step || request.hit !== hit || request.retained_cpu_bytes !== cpuBytes ||
-        request.retained_gpu_bytes !== gpuBytes) {
+        request.retained_gpu_bytes !== gpuBytes || (!checkHits && request.snapshot_hit !== snapshotHit)) {
       throw new Error('The calibration request disagrees with the stage order or retained fixtures.');
     }
     const { costs } = calibrationRequest(request.probe, 3, true, step);
-    let setupMs = 0;
+    const uploadMs = request.snapshot_setup_ms;
+    if (snapshotHit ? uploadMs !== null : !Number.isFinite(uploadMs) || uploadMs <= 0) {
+      throw new Error('Only a snapshot miss may include an upload.');
+    }
+    let setupMs = uploadMs ?? 0;
     if (hit) {
-      if (request.setup !== null || request.snapshot_setup_ms !== null ||
-          costs.field_preparation !== 0 || costs.scalar_reference !== 0) {
-        throw new Error('A fixture hit must skip preparation and upload.');
+      if (request.setup !== null || costs.field_preparation !== 0 || costs.scalar_reference !== 0) {
+        throw new Error('A CPU fixture hit must skip field and reference preparation.');
       }
     } else {
-      const { scalarSetupMs, snapshotSetupMs } = checkGpuSnapshotSetup(request, [costs]);
-      setupMs = scalarSetupMs + snapshotSetupMs;
+      const { scalarSetupMs } = checkGpuSnapshotSetup(request, [costs]);
+      setupMs += scalarSetupMs;
     }
     const wallMs = request.wall_ms;
     if (!Number.isFinite(wallMs) || wallMs < setupMs + costs.wall - 0.01) {
       throw new Error('Request time must include preparation, upload, and the probe.');
     }
-    return { step, hit, wallMs, setupMs, cpuBytes, gpuBytes };
+    return { step, hit, snapshotHit, wallMs, setupMs, uploadMs, cpuBytes, gpuBytes };
   });
   return {
     requests,
@@ -348,13 +382,30 @@ export function scoreXSlabStageReuseRun(run) {
       throw new Error('Unexpected calibration pattern or policy order.');
     }
     const byCapacity = Object.fromEntries(capacities.map((capacity, i) =>
-      [capacity, scoreStageReuseTrace(measured.traces[i], stages, capacity)]));
+      [capacity, scoreStageReuseTrace(measured.traces[i], stages, { capacity })]));
     const { 1: one, 2: two } = byCapacity;
     return [pattern, {
       one, two,
       savedMs: one.wallMs - two.wallMs,
       reductionPercent: 100 * (1 - two.wallMs / one.wallMs),
     }];
+  }));
+}
+
+export function scoreXSlabSnapshotLimitRun(run) {
+  checkRecipe(run, repeat => xSlabStageReuseSchedule(repeat).map(trace => trace.pattern),
+    xSlabStageReuseSchedule(run?.repeat)[0].stages[0], 'gpu');
+  const schedule = xSlabSnapshotLimitSchedule(run.repeat);
+  if (!Array.isArray(run.patterns) || run.patterns.length !== schedule.length) {
+    throw new Error('Expected both calibration request patterns.');
+  }
+  return Object.fromEntries(schedule.map(({ pattern, stages, policies }, i) => {
+    const measured = run.patterns[i];
+    if (measured?.pattern !== pattern || !Array.isArray(measured.traces) || measured.traces.length !== policies.length) {
+      throw new Error('Unexpected calibration pattern or policy order.');
+    }
+    return [pattern, Object.fromEntries(policies.map((policy, i) =>
+      [policy.id, scoreStageReuseTrace(measured.traces[i], stages, policy)]))];
   }));
 }
 
@@ -534,6 +585,37 @@ export function summarizeXSlabStageReuse(archive) {
         savingsRangeMs: [Math.min(...savings), Math.max(...savings)],
         reductionPercent: median(pairs.map(pair => pair.reductionPercent)),
         faster: pairs.filter(pair => pair.savedMs > 0).length,
+      }];
+    })),
+  }));
+}
+
+export function summarizeXSlabSnapshotLimit(archive) {
+  return checkedCampaign(archive, xSlabSnapshotLimitFormat, scoreXSlabSnapshotLimitRun).map(({ id, label, runs }) => ({
+    id, label,
+    patterns: Object.fromEntries(['alternating', 'bursts'].map(pattern => {
+      const pairs = runs.map(run => run[pattern]);
+      const policies = Object.fromEntries(['one', 'two', 'shared'].map(policy => {
+        const measured = pairs.map(pair => pair[policy]);
+        const first = measured[0];
+        return [policy, {
+          wallMs: median(measured.map(trace => trace.wallMs)),
+          builds: first.requests.length - first.hits,
+          uploads: first.requests.filter(request => !request.snapshotHit).length,
+          peakCpuBytes: first.peakCpuBytes,
+          peakGpuBytes: first.peakGpuBytes,
+        }];
+      }));
+      const savedVsOne = pairs.map(({ one, shared }) => one.wallMs - shared.wallMs);
+      const addedVsTwo = pairs.map(({ two, shared }) => shared.wallMs - two.wallMs);
+      return [pattern, {
+        policies,
+        savedVsOneMs: median(savedVsOne),
+        addedVsTwoMs: median(addedVsTwo),
+        fasterThanOne: savedVsOne.filter(ms => ms > 0).length,
+        fasterThanTwo: addedVsTwo.filter(ms => ms < 0).length,
+        revisitUploadMs: median(pairs.map(({ shared }) =>
+          median(shared.requests.filter(request => request.hit && !request.snapshotHit).map(request => request.uploadMs)))),
       }];
     })),
   }));

@@ -1725,10 +1725,33 @@ impl Lab {
         &self,
         fixture: &mut WasmXSlabFixture,
     ) -> Result<(), JsValue> {
-        let buffer = benchmark::upload_mixed_boundary_snapshot(&self.gpu, &fixture.fields)
+        let buffer = benchmark::upload_mixed_boundary_snapshot(&self.gpu, &fixture.fields, None)
             .await
             .map_err(js)?;
         fixture.snapshot = Some((self.gpu.device.clone(), buffer));
+        Ok(())
+    }
+
+    pub async fn replace_halite_beryl_x_slab_snapshot(
+        &self,
+        previous: &mut WasmXSlabFixture,
+        next: &mut WasmXSlabFixture,
+    ) -> Result<(), JsValue> {
+        if next.snapshot.is_some() {
+            return Err(js("The destination fixture already has a snapshot."));
+        }
+        let Some((owner, buffer)) = previous
+            .snapshot
+            .take_if(|(owner, _)| owner == &self.gpu.device)
+        else {
+            return Err(js("The source fixture has no snapshot on this GPU."));
+        };
+        // Remove the source association before uploading so a failed upload cannot expose stale bytes.
+        let buffer =
+            benchmark::upload_mixed_boundary_snapshot(&self.gpu, &next.fields, Some(buffer))
+                .await
+                .map_err(js)?;
+        next.snapshot = Some((owner, buffer));
         Ok(())
     }
 
@@ -2513,6 +2536,15 @@ pub struct WasmXSlabFixture {
     pub field_preparation_ms: f64,
     pub scalar_reference_ms: f64,
     pub gpu_readback_ms: f64,
+}
+
+#[wasm_bindgen]
+impl WasmXSlabFixture {
+    pub fn snapshot_bytes(&self) -> usize {
+        self.snapshot
+            .as_ref()
+            .map_or(0, |(_, buffer)| buffer.size() as usize)
+    }
 }
 
 impl WasmXSlabFixture {

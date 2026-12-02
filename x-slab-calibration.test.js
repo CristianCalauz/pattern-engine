@@ -6,6 +6,7 @@ import {
   scoreXSlabPreparationRun, xSlabPreparationOrder, xSlabPreparationRequestOrder,
   scoreXSlabGpuReuseRun, xSlabReuseOrder, xSlabGpuReuseRequests,
   scoreXSlabStageReuseRun, xSlabStageReuseSchedule,
+  scoreXSlabSnapshotLimitRun, xSlabSnapshotLimitSchedule,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -19,6 +20,9 @@ const snapshotArchive = JSON.parse(await Deno.readTextFile(
 ));
 const growthArchive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-x-slab-growth-stages-data.json', import.meta.url),
+));
+const stageReuseArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-x-slab-stage-reuse-data.json', import.meta.url),
 ));
 
 Deno.test('the X slab calibration study scores eight distinct probe and reference pairs', () => {
@@ -350,5 +354,59 @@ Deno.test('the stage traces count misses after eviction and retain both preparat
       continue;
     }
     throw new Error('The same trace accepted a wrong hit, size, setup, timing, stage, or proof.');
+  }
+});
+
+Deno.test('a shared snapshot uploads on a stage switch without rebuilding the retained CPU fixture', () => {
+  const original = stageReuseArchive.adapters[0].repeats[0];
+  const schedule = xSlabSnapshotLimitSchedule(original.repeat);
+  const run = {
+    ...original,
+    patterns: schedule.map(({ pattern, policies }, i) => ({
+      pattern,
+      traces: policies.map(({ id, capacity, snapshotCapacity }) => {
+        const baseline = original.patterns[i].traces.find(trace => trace.capacity === capacity);
+        return {
+          capacity, snapshot_capacity: snapshotCapacity,
+          requests: baseline.requests.map((request, index) => {
+            const sameStage = request.starting_step === baseline.requests[index - 1]?.starting_step;
+            const snapshotHit = id === 'shared' ? sameStage : request.hit;
+            const rewrite = request.hit && !snapshotHit;
+            return {
+              ...request,
+              snapshot_hit: snapshotHit,
+              snapshot_setup_ms: rewrite ? 5 : request.snapshot_setup_ms,
+              wall_ms: request.wall_ms + (rewrite ? 5 : 0),
+              retained_gpu_bytes: id === 'shared' ? request.byte_comparison.snapshot_bytes : request.retained_gpu_bytes,
+              byte_comparison: snapshotHit ? null : request.byte_comparison,
+            };
+          }),
+        };
+      }),
+    })),
+  };
+  const { alternating, bursts } = scoreXSlabSnapshotLimitRun(run);
+  if (alternating.shared.hits !== 4 || alternating.shared.requests.some(request => request.snapshotHit) ||
+      bursts.shared.requests.filter(request => request.snapshotHit).length !== 3 ||
+      alternating.shared.peakCpuBytes !== alternating.two.peakCpuBytes ||
+      alternating.shared.peakGpuBytes !== alternating.one.peakGpuBytes) {
+    throw new Error('The shared snapshot lost the CPU cache or claimed extra GPU memory.');
+  }
+  const active = alternating.shared.requests[2];
+  if (active.setupMs !== 5 || active.uploadMs !== 5 || !active.hit || active.snapshotHit) {
+    throw new Error('A warm CPU fixture charged rebuild time or skipped its GPU upload.');
+  }
+  for (const change of [
+    { snapshot_hit: true }, { snapshot_setup_ms: null }, { byte_comparison: null }, { retained_gpu_bytes: 0 },
+  ]) {
+    const changed = structuredClone(run);
+    const position = schedule[0].policies.findIndex(policy => policy.id === 'shared');
+    Object.assign(changed.patterns[0].traces[position].requests[2], change);
+    try {
+      scoreXSlabSnapshotLimitRun(changed);
+    } catch {
+      continue;
+    }
+    throw new Error('A shared snapshot accepted a missing upload or incorrect evidence.');
   }
 });

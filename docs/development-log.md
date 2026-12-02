@@ -3393,4 +3393,23 @@ Signed-out Chrome verified both patterns at 320 and 1440 pixels with WebGPU disa
 
 ### Updating the brief with stage switching
 
-The two-page brief pairs the desktop crystal chamber with a 390-pixel capture of the alternating trace from the public case study. It records the avoided builds, time and memory trade-off, Radeon burst variation, and repeat command. The PDF has two tagged pages and all seven links returned successfully. The roadmap proposes keeping both CPU fixtures with a single GPU snapshot. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
+The two-page brief pairs the desktop crystal chamber with a 390-pixel capture of the alternating trace from the public case study. It records the avoided builds, time and memory trade-off, Radeon burst variation, and repeat command. The PDF has two tagged pages and all seven links returned successfully. The roadmap proposes keeping both CPU fixtures with a single GPU snapshot. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#sharing-one-gpu-snapshot-across-growth-stages)
+
+### Sharing one GPU snapshot across growth stages
+
+The shared-snapshot policy keeps the starting field and 24-step Rust reference for steps 120 and 240. A stage switch overwrites the existing GPU buffer from the corresponding CPU field, then associates the buffer with the active fixture. The previous fixture retains its CPU arrays. With two stages, both CPU fixtures stay ready once the first two builds finish. The benchmark records actual GPU buffer sizes between requests.
+
+Each control and the shared-snapshot policy start empty and replay the same six-request alternating and burst traces. The run order varies across four fresh Chrome sessions per GPU. Request time includes preparation and upload when needed. The upload timer includes synchronizing the queue. After each upload, a fresh same-stage preparation verifies the restored field, Rust reference, and all five dispatch outputs byte for byte. Every timed probe also runs the scalar, inventory, and split-to-tiled checks.
+
+| Adapter | Trace | One fixture | Two fixtures and snapshots | Two fixtures sharing one snapshot | Paired time saved vs one fixture | Paired time added vs two snapshots |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | Alternating | 12.82 s | 6.64 s | 6.73 s | 6.10 s | −0.11 s |
+| RTX 5070 Ti | Bursts | 8.39 s | 6.72 s | 6.79 s | 1.60 s | −0.05 s |
+| Integrated Radeon | Alternating | 36.17 s | 22.60 s | 22.75 s | 12.92 s | −0.30 s |
+| Integrated Radeon | Bursts | 29.68 s | 24.43 s | 27.09 s | 2.02 s | +0.25 s |
+
+The table reports median full trace times and medians of within-session differences. The shared policy was faster than one fixture in all four sessions for each GPU and trace. Across alternating repeats, a snapshot rewrite on a CPU cache hit took a median 17.1 ms on RTX and 23.6 ms on Radeon, taking the median within each session first. The shared policy retained 68.7 MiB on the CPU and 17.2 MiB of GPU snapshot data. Keeping two snapshots used the same CPU payload and 34.3 MiB of snapshot data on the GPU.
+
+All 288 timed probes passed the scalar and inventory checks, and all 864 split fields matched full tiling. All 880 final output comparisons across 176 uploads matched fresh preparation byte for byte. The largest cell error was 4.17 × 10⁻⁷, and the largest relative inventory drift was 2.59 × 10⁻⁸. [Raw reports and Wasm fingerprint](x-slab-snapshot-limit-data.json)
+
+The offline Wasm build, all 21 Rust tests, all 163 Deno tests, and the local Chrome walkthrough of 96 archive files passed.

@@ -89,6 +89,7 @@ import {
   scoreXSlabPreparationRun, xSlabPreparationOrder, xSlabPreparationRequestOrder,
   scoreXSlabGpuReuseRun, xSlabGpuReuseRequests,
   scoreXSlabStageReuseRun, xSlabStageReuseSchedule,
+  scoreXSlabSnapshotLimitRun, xSlabSnapshotLimitSchedule,
 } from './crystal-web/x-slab-calibration.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
@@ -103,6 +104,7 @@ const xSlabSnapshot = options.includes('--halite-beryl-x-slab-snapshot');
 const xSlabFieldPreparation = options.includes('--halite-beryl-x-slab-field-preparation');
 const xSlabGpuReuse = options.includes('--halite-beryl-x-slab-gpu-reuse');
 const xSlabStageReuse = options.includes('--halite-beryl-x-slab-stage-reuse');
+const xSlabSnapshotLimit = options.includes('--halite-beryl-x-slab-snapshot-limit');
 const xSlabSampleBudgets = options.includes('--compare-sample-budgets');
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
@@ -141,13 +143,14 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(endToEndCalibration) + Number(reuseCalibration) + Number(recipeReuse) +
   Number(haliteBeryl) + Number(haliteBerylPadding) + Number(haliteBerylSplit) +
   Number(haliteBerylXSlab) + Number(xSlabCalibration) + Number(xSlabReuse) + Number(xSlabSnapshot) +
-  Number(xSlabFieldPreparation) + Number(xSlabGpuReuse) + Number(xSlabStageReuse);
+  Number(xSlabFieldPreparation) + Number(xSlabGpuReuse) + Number(xSlabStageReuse) + Number(xSlabSnapshotLimit);
 const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
         snapshotCalibration || reuseCalibration || recipeReuse || haliteBerylXSlab ||
-        xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation || xSlabGpuReuse || xSlabStageReuse ||
+        xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation || xSlabGpuReuse ||
+        xSlabStageReuse || xSlabSnapshotLimit ||
         splitGridOptions.length > 0
     ? /^[1-4]$/
     : /^[1-3]$/;
@@ -164,7 +167,7 @@ if (
   splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --halite-beryl-x-slab-snapshot-limit | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -572,9 +575,10 @@ async function setup(labSize = 64, experiment = 'chamber') {
       };
     }
 
-    async function timeXSlabSnapshotUpload(fixture) {
+    async function timeXSlabSnapshotUpload(fixture, previous) {
       const started = performance.now();
-      await lab.upload_halite_beryl_x_slab_snapshot(fixture);
+      if (previous) await lab.replace_halite_beryl_x_slab_snapshot(previous, fixture);
+      else await lab.upload_halite_beryl_x_slab_snapshot(fixture);
       return performance.now() - started;
     }
 
@@ -652,43 +656,61 @@ async function setup(labSize = 64, experiment = 'chamber') {
         cached.free();
       }
     };
-    async function measureStageReuseTrace(size, stages, capacity) {
+    async function measureStageReuseTrace(size, stages, { capacity, snapshotCapacity = capacity, checkHits = true }) {
       const fixtures = new Map();
+      const snapshots = new Set();
       const requests = [];
+      let fieldBytes;
+      let referenceBytes;
+      let snapshotBytes;
       try {
         for (const step of stages) {
           const started = performance.now();
           let fixture = fixtures.get(step);
           const hit = fixture !== undefined;
+          const snapshotHit = snapshots.has(step);
           let setup = null;
           let snapshot_setup_ms = null;
           if (!hit) {
             if (capacity === 1) {
               for (const previous of fixtures.values()) previous.free();
               fixtures.clear();
+              snapshots.clear();
             }
             ({ fixture, setup } = await prepareXSlabFixture(step, true));
             fixtures.set(step, fixture);
-            snapshot_setup_ms = await timeXSlabSnapshotUpload(fixture);
           }
-          const probe = await measurePreparedXSlab(fixture, size, step, `${capacity}-fixture step ${step}`, true, 3);
+          if (!snapshotHit) {
+            const previous = snapshots.size === snapshotCapacity ? snapshots.values().next().value : undefined;
+            snapshot_setup_ms = await timeXSlabSnapshotUpload(fixture, fixtures.get(previous));
+            snapshots.delete(previous);
+            snapshots.add(step);
+          }
+          const probe = await measurePreparedXSlab(fixture, size, step, `${capacity} fixtures, ${snapshotCapacity} snapshots, step ${step}`, true, 3);
           const wall_ms = performance.now() - started;
 
           // Keep the independent preparation and byte checks outside the measured request.
-          const { fixture: fresh } = await prepareXSlabFixture(step, true);
-          try {
-            const proof = await xSlabSnapshotProof(fixture, fresh);
-            requests.push({
-              starting_step: step, hit, setup, snapshot_setup_ms, wall_ms, probe,
-              retained_cpu_bytes: fixtures.size * (proof.field_bytes + proof.reference_bytes),
-              retained_gpu_bytes: fixtures.size * proof.snapshot_bytes,
-              byte_comparison: proof,
-            });
-          } finally {
-            fresh.free();
+          let proof = null;
+          if (checkHits || !snapshotHit) {
+            const { fixture: fresh } = await prepareXSlabFixture(step, true);
+            try {
+              proof = await xSlabSnapshotProof(fixture, fresh);
+              ({ field_bytes: fieldBytes, reference_bytes: referenceBytes, snapshot_bytes: snapshotBytes } = proof);
+            } finally {
+              fresh.free();
+            }
           }
+          const retainedGpuBytes = checkHits ? snapshots.size * snapshotBytes :
+            [...fixtures.values()].reduce((sum, value) => sum + value.snapshot_bytes(), 0);
+          requests.push({
+            starting_step: step, hit, setup, snapshot_setup_ms, wall_ms, probe,
+            retained_cpu_bytes: fixtures.size * (fieldBytes + referenceBytes),
+            retained_gpu_bytes: retainedGpuBytes,
+            byte_comparison: proof,
+            ...(!checkHits && { snapshot_hit: snapshotHit }),
+          });
         }
-        return { capacity, requests };
+        return { capacity, requests, ...(!checkHits && { snapshot_capacity: snapshotCapacity }) };
       } finally {
         for (const fixture of fixtures.values()) fixture.free();
       }
@@ -696,9 +718,9 @@ async function setup(labSize = 64, experiment = 'chamber') {
     globalThis.measureXSlabStageReuse = async (size, schedule) => {
       await warmXSlabPreparation(size);
       const patterns = [];
-      for (const { pattern, stages, capacities } of schedule) {
+      for (const { pattern, stages, capacities, policies = capacities.map(capacity => ({ capacity })) } of schedule) {
         const traces = [];
-        for (const capacity of capacities) traces.push(await measureStageReuseTrace(size, stages, capacity));
+        for (const policy of policies) traces.push(await measureStageReuseTrace(size, stages, policy));
         patterns.push({ pattern, traces });
       }
       return patterns;
@@ -1203,7 +1225,8 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     ? playbackGridOrder(Number(repeat))
     : [];
   const experiment = haliteBeryl || haliteBerylPadding || haliteBerylSplit || haliteBerylXSlab ||
-    xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation || xSlabGpuReuse || xSlabStageReuse
+    xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation || xSlabGpuReuse ||
+    xSlabStageReuse || xSlabSnapshotLimit
     ? 'halite-beryl'
     : 'chamber';
   const { adapter: info, seedLevels, ...settings } = await evaluate(
@@ -1733,9 +1756,9 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       held_out: heldOut,
     };
   }
-  if (xSlabStageReuse) {
+  if (xSlabStageReuse || xSlabSnapshotLimit) {
     const edge = fixedXSlabEdge;
-    const schedule = xSlabStageReuseSchedule(Number(repeat));
+    const schedule = (xSlabSnapshotLimit ? xSlabSnapshotLimitSchedule : xSlabStageReuseSchedule)(Number(repeat));
     const order = schedule.map(trace => trace.pattern);
     console.error(`Repeat ${repeat} · ${edge}³ · step ${schedule[0].stages[0]} first · ${order.join(' then ')}`);
     const patterns = await evaluate(`measureXSlabStageReuse(${edge}, ${JSON.stringify(schedule)})`);
@@ -1751,15 +1774,15 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       order,
       patterns: patterns.map(({ pattern, traces }) => ({
         pattern,
-        traces: traces.map(({ capacity, requests }) => ({
-          capacity,
+        traces: traces.map(({ requests, ...policy }) => ({
+          ...policy,
           requests: requests.map(({ probe, ...request }) => ({
             ...request, probe: timedXSlabReport(probe, settings.protocol, request.starting_step, 3),
           })),
         })),
       })),
     };
-    scoreXSlabStageReuseRun(report);
+    (xSlabSnapshotLimit ? scoreXSlabSnapshotLimitRun : scoreXSlabStageReuseRun)(report);
     return report;
   }
   if (xSlabGpuReuse) {
