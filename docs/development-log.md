@@ -3176,3 +3176,7 @@ Both restores matched the original host bytes, and all 40 paired final fields ma
 The case study includes the field reuse and snapshot measurements with archive downloads. The refreshed two-page brief shows the live step-120 chamber and the mobile snapshot comparison. It links to the five-path benchmark and the 160³ batch replay. [Project brief](pattern-engine-project-brief.pdf)
 
 The offline Wasm build, 21 Rust tests, 155 Deno tests, and the live Chrome walkthrough passed. The browser checked the snapshot table at 320 pixels with WebGPU disabled and verified all 91 linked archives. The PDF has two tagged pages, both screenshots, and six embedded links.
+
+### Verifying a fresh Windows export
+
+A fresh Git export built with empty artifact directories and the cached toolchain. Windows Git had converted the WGSL line endings to CRLF. Rust embeds the shader source bytes, so the resulting WebAssembly hash differed from the snapshot archive. Pinning WGSL to LF in Git made the rebuilt WebAssembly match the archived SHA-256 exactly. The exported portfolio PDF also matched the original byte for byte.

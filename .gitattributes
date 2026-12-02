@@ -1,0 +1,2 @@
+# Rust embeds WGSL files verbatim with include_str!.
+*.wgsl text eol=lf
