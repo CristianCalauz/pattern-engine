@@ -16,8 +16,15 @@ async function connect(profile) {
     }
   }
   if (!port) throw new Error('Chrome DevTools did not start');
-  const [tab] = await (await fetch('http://127.0.0.1:' + port + '/json/list'))
-    .json();
+  const targetsUrl = 'http://127.0.0.1:' + port + '/json/list';
+  const tabDeadline = Date.now() + 10000;
+  let tab;
+  while (!tab && Date.now() < tabDeadline) {
+    const targets = await (await fetch(targetsUrl)).json();
+    tab = targets.find((target) => target.type === 'page' && target.webSocketDebuggerUrl);
+    if (!tab) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!tab) throw new Error('No browser page was available for the benchmark');
   const socket = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
     socket.onopen = resolve;

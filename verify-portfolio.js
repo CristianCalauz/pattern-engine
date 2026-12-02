@@ -16,7 +16,7 @@ if (!chrome ||
     options.length !== Number(live) + Number(Boolean(adapterLuid)) + Number(Boolean(expectedAdapter)) ||
     (expectedAdapter && !live) ||
     (adapterLuid && (Deno.build.os !== 'windows' || !expectedAdapter))) {
-  throw new Error('Usage: verify-portfolio.js CHROME [--live [--expect-adapter=NAME [--adapter-luid=HIGH,LOW]]]');
+  throw new Error('Usage: verify-portfolio.js BROWSER [--live [--expect-adapter=NAME [--adapter-luid=HIGH,LOW]]]');
 }
 
 const study = '/paired-profile-study.html';

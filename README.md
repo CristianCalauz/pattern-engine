@@ -119,13 +119,13 @@ Select **Split dispatch** to slice the aligned tiled interior and the three dire
 
 ### Verify the local walkthrough
 
-After generating the browser package, run the check with the path to your Chrome executable.
+After generating the browser package, run the check with the path to your Chrome or Microsoft Edge executable.
 
 ```sh
 deno run --allow-net=127.0.0.1 --allow-read=target,crystal-web,dist --allow-write=target --allow-run="/path/to/chrome" verify-portfolio.js "/path/to/chrome"
 ```
 
-The check starts its own loopback server on an available port and uses a temporary Chrome profile. It follows the walkthrough at 320 px with WebGPU disabled, switches the gallery to the seed stage, and opens the charts, performance summary, and archived replays. It checks browser downloads, the Wasm response, the 2D prototype redirect, and the bytes of each linked JSON archive. Append `--live` to verify **Fast · direct** growth, the guided profile restore and fingerprint comparison, and both live batch captures against their archived settings.
+The check starts its own loopback server on an available port and uses a temporary browser profile. It follows the walkthrough at 320 px with WebGPU disabled, switches the gallery to the seed stage, and opens the charts, performance summary, and archived replays. It checks browser downloads, the Wasm response, the 2D prototype redirect, and the bytes of each linked JSON archive. Append `--live` to verify **Fast · direct** growth, the guided profile restore and fingerprint comparison, and both live batch captures against their archived settings.
 
 With `--live`, add `--expect-adapter=NAME` to check that WebGPU reports a hardware adapter whose name, vendor, or architecture contains `NAME`. On Windows, pair it with `--adapter-luid=HIGH,LOW` to select a specific DXGI adapter. Use the current adapter ID for your machine.
 

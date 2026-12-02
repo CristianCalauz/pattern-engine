@@ -3192,3 +3192,9 @@ The verifier rejected a run on the RTX when the command expected Radeon. Both wa
 The standalone ZIP `pattern-engine-local-d525356.zip` contains the browser assets for revision `d525356`, the compiled WebAssembly and JavaScript bindings, the 2D prototype, and the portfolio brief. The WebAssembly matches the GPU snapshot benchmark fingerprint. The included `START-HERE.md` gives the Deno command for serving the extracted folder.
 
 The extracted bundle served the lab, case study, prototype, and WebAssembly. The full Chrome walkthrough passed against those files, checked all 91 archived downloads, and reloaded a fresh five-path benchmark in the case study.
+
+### Verifying the GitHub release download in Edge
+
+The GitHub release tag `v1.0.0` resolves to commit `80defde`. An authenticated download from the private repository matched the verified bundle's SHA-256. The browser verifier now selects a page target from DevTools. Edge had listed an extension background page first, which caused the initial navigation to abort.
+
+The extracted GitHub download passed the full walkthrough in Edge and Chrome. Both runs checked all 91 linked archives, live growth and playback, and exporting and reloading the five-path benchmark. All 155 Deno tests passed.
