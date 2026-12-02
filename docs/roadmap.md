@@ -1,10 +1,14 @@
 # Pattern Engine Roadmap
 
-Pattern Engine is a portfolio project about 3D crystal growth and parallel computing. It will let visitors grow a crystal, inspect how it uses dissolved material, and measure how different GPU implementations perform on the same workload.
+Pattern Engine is a portfolio project about 3D crystal growth and parallel computing. Visitors can grow crystals, inspect how they use dissolved material, and measure how different GPU implementations perform on the same workload.
 
-## Current baseline
+## Release status
 
-The local WebGPU lab grows cubic halite, rhombohedral calcite, and octahedral fluorite. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth, maps their signed concentration difference, and samples both fields at a point or along a line. Line profiles can be saved and replayed with their trial settings and per-series error checks. The native benchmark and browser use the same WGSL growth kernels. The browser measures fresh and pre-grown fields at one grid size or sweeps all three in one action. The scaling chart shows median wall and GPU pass times and sample ranges. A saved JSON benchmark can be compared with matching validated local runs. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. See the [README](../README.md) for build and verification commands.
+The v1.0.0 portfolio milestone is complete. The public lab runs live growth and reproducible GPU benchmarks. The case study includes archived results for the GeForce RTX 5070 Ti and integrated Radeon, and the two-page brief shows desktop and mobile screenshots. The release ZIP includes the compiled lab for local use. [Live lab](https://pattern-engine.flowingnashi4.chatgpt.site) · [Case study](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html) · [Project brief](pattern-engine-project-brief.pdf) · [v1.0.0 release](https://github.com/CristianCalauz/pattern-engine/releases/tag/v1.0.0)
+
+## Lab and benchmarks
+
+The WebGPU lab grows cubic halite, rhombohedral calcite, octahedral fluorite, and beryl prisms. The single-mineral experiments have single-seed and pair layouts with a controlled growth comparison. The two- and three-mineral chambers place one seed of each selected mineral in a closed volume with independent solutes and shared liquid pathways and solid capacity. The lab compares isolated and shared growth, maps their signed concentration difference, and samples both fields at a point or along a line. Line profiles can be saved and replayed with their trial settings and per-series error checks. The native benchmark and browser use the same WGSL growth kernels. The browser measures fresh and pre-grown fields at one grid size or sweeps all three in one action. The scaling chart shows median wall and GPU pass times and sample ranges. A saved JSON benchmark can be compared with matching validated local runs. The two-mineral tuning sweep compares 105 variants on fresh or grown fields. The three-mineral sweep compares 26 variants and reproduces the Vulkan difference between inline transport and a separate face-exchange function. The earlier 2D Gray–Scott prototype is available under `/prototype/`. [Build and verification commands](../README.md)
 
 The live halite attachment cutaway shows which voxels reach the solver’s attachment calculation on the next step. Its probe reports the conditions at one voxel and the six signed exchanges that explain its supply after diffusion. The GPU counts eligible voxels in every layer in 32 × 2 tiles for an interactive height profile, with a pinned reference for comparing growth stages. An optional chart shows signed dissolved flow across horizontal interfaces from the same sample. The live browser copies both outputs into one staging buffer after the compute passes. Playback continues while the buffer is mapped. The native benchmark compares stripe widths, rectangular tiles with direct and cached neighbor loads, per-layer reductions, and two ways to skip diffusion. The native and Chrome benchmarks compare separate count and flow dispatches with a fused tile pass that shares field loads. The lab’s recorded comparisons illustrate the tile reductions and the field reads reused by fusion. Visitors can compare GPU time, chart latency, and validation across four 64³ halite fields, including on devices without WebGPU. [Browser staging-map results](development-log.md#mapping-the-paired-profiles-once) · [Native fusion results](development-log.md#sharing-field-loads-between-the-height-profiles) · [Chrome fusion results](development-log.md#benchmarking-fused-profiles-in-chrome) · [Chrome subgroup results](development-log.md#measuring-subgroups-in-chrome)
 
@@ -14,9 +18,9 @@ The paired-profile panel can also benchmark both paths on the current adapter us
 
 The portfolio case study compares five matched repeats per grid in each of two Chrome timing modes on the GeForce RTX 5070 Ti and integrated Radeon graphics. Its charts show how GPU span and readback vary across full and partial tiles. Each adapter reproduced its own field fingerprints. A direct voxel comparison quantifies the differences between adapters. The page includes both report archives and saved runs. [GeForce measurements](development-log.md#measuring-matched-fields-for-the-portfolio-case-study) · [Radeon measurements](development-log.md#repeating-the-study-on-integrated-radeon-graphics)
 
-## First milestone
+## Original milestone
 
-Grow a single halite crystal from a seed in a 3D volume of salt solution. A qualitative model will track diffusion in the liquid and direction-dependent attachment at the crystal surface. The viewer should let visitors orbit the crystal, inspect a cutaway of dissolved salt, and connect its cubic growth habit to a view of the ion lattice. [Experimental halite growth](https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/)
+The first milestone was to grow a single halite crystal from a seed in a 3D volume of salt solution. The qualitative model tracks diffusion in the liquid and direction-dependent attachment at the crystal surface. Visitors can orbit the crystal, inspect a cutaway of dissolved salt, and connect its cubic growth habit to a view of the ion lattice. [Experimental halite growth](https://pmc.ncbi.nlm.nih.gov/articles/PMC5994728/)
 
 ## Selected stack
 
@@ -24,7 +28,7 @@ Grow a single halite crystal from a seed in a 3D volume of salt solution. A qual
 - **WGSL** for the GPU solver and renderer. The desktop benchmark and the browser lab share the solver kernels.
 - **`wgpu`** for the GPU interface on both targets. The native build runs through a desktop backend. The browser build compiles the Rust host code to WebAssembly and uses browser WebGPU. [`wgpu` platform support](https://github.com/gfx-rs/wgpu#supported-platforms)
 
-## Planned work
+## Completed studies and features
 
 The readback breakdown measures queue completion and a deferred packed map on both GPUs. It archives 3,360 timed samples across the saved fields and shows which part of the deferred schedule accounts for most elapsed time. [Readback measurements](development-log.md#timing-the-queue-and-packed-readback)
 
@@ -305,5 +309,3 @@ A three-sample WebGPU probe matched three of four GPU pass winners on the RTX 50
 Reusing the step-120 field and scalar reference cut repeat probe time by a paired median of 89.5% on the RTX and 69.1% on Radeon. The restored starting bytes, scalar reference, and all five final outputs matched an independently rebuilt fixture in every session. [Fixture reuse results](development-log.md#reusing-the-step-120-field-and-scalar-reference)
 
 GPU-resident restores cut repeat probe wall time by a paired median of 27.5% on the RTX and 9.9% on Radeon. The one-time upload paid for itself within the first paired probe in all eight sessions, and all restored fields and final outputs matched byte for byte. [Snapshot results](development-log.md#restoring-the-starting-field-from-gpu-memory)
-
-The portfolio release includes a public browser lab, the case study and archived runs, and a two-page brief with desktop and mobile screenshots. [Live lab](https://pattern-engine.flowingnashi4.chatgpt.site) · [Project brief](pattern-engine-project-brief.pdf)

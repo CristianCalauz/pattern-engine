@@ -10,7 +10,7 @@ Extract the ZIP and follow `START-HERE.md` to run the compiled lab with Deno. Li
 
 In paired Chrome tests on the same 104³ halite–beryl field, keeping the starting field on the GPU cut repeat probe time by **27.5% on the RTX 5070 Ti** and **9.9% on integrated Radeon**. The restored fields and all five dispatch outputs matched byte for byte in every session. [Benchmark results](docs/development-log.md#restoring-the-starting-field-from-gpu-memory)
 
-See the [roadmap](docs/roadmap.md) for planned work and the [development log](docs/development-log.md) for the decisions and measurements behind it. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved.
+The roadmap records the release status and completed milestones. The development log records the decisions and measurements behind them. Keep these files with the code changes they describe so the project history records how the implementation and the plan evolved. [Roadmap](docs/roadmap.md) · [Development log](docs/development-log.md)
 
 ## Run the 3D lab locally
 
