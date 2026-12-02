@@ -314,6 +314,4 @@ Matching the snapshot's buffer usage to the growth fields resolved the Radeon by
 
 The growth-stage comparison measured the same probes at steps 0, 120, and 240. Direct dispatch led all 12 RTX references. Taking five snapshot samples improved Radeon winner matches at the seed stage, with the same match counts at the two grown stages. [Growth-stage results](development-log.md#comparing-calibration-at-three-growth-stages)
 
-## Possible follow-up
-
-Compare Rust and GPU preparation of the same 104³ halite–beryl starting field at step 240. Include field readback and Rust reference creation in the setup timings. Check voxel differences and both mineral inventories before comparing calibration results.
+Growing the step-240 field on the GPU cut setup from 15.49 to 1.69 s on RTX and from 15.58 to 2.55 s on Radeon, including readback and the Rust reference. Both preparations passed the field and mineral inventory checks across eight sessions. [GPU preparation results](development-log.md#growing-the-calibration-field-on-the-gpu)

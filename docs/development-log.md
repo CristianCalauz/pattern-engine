@@ -3303,3 +3303,24 @@ Signed-out Chrome checks covered all stages at 320 and 1440 pixels with WebGPU d
 ### Updating the brief with the growth-stage results
 
 The brief now shows how the value of extra samples changed across the three starting steps. Its new 390-pixel mobile screenshot captures the seed selector and both GPU tables from the public comparison. It includes the commands for reproducing the three stages and identifies field preparation as a possible next benchmark. The exported PDF has two tagged pages and seven verified public links. [Project brief](pattern-engine-project-brief.pdf)
+
+### Growing the calibration field on the GPU
+
+Both preparations start from the same 104³ halite–beryl seed field. The GPU path uses the direct WGSL kernel in ten batches of 24 steps and reads the grown field back. Rust computes the next 24 steps from each prepared field. The setup timer includes seed creation, growth, inventory checks, the GPU readback where applicable, and the Rust reference. A seed-stage warm-up prepares the pipelines before timing. The comparison of the two fields and their references runs separately.
+
+Each field gets a three-sample snapshot probe and its own 11-sample host-upload timing reference. Four fresh Chrome sessions on each GPU balance preparation order and probe order. The snapshot upload and requests have separate timings. Each snapshot must restore the exact starting bytes and match all five host-upload outputs from the same field.
+
+| Adapter | Rust setup | GPU setup | GPU readback | Rust reference after GPU growth | Paired reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 15.49 s | 1.69 s | 18.5 ms | 1.55 s | 89.1% |
+| Integrated Radeon | 15.58 s | 2.55 s | 23.1 ms | 1.54 s | 83.6% |
+
+The times are medians across four sessions per adapter. The reductions are paired medians. Preparing the starting field on the GPU took a median 127 ms on RTX and 1,010 ms on Radeon, including seed creation, upload, readback, and inventory checks. The 24-step Rust reference accounted for most of the GPU setup time on both adapters. [Raw reports and Wasm fingerprint](x-slab-gpu-field-preparation-data.json)
+
+The GPU- and Rust-grown fields differed by at most 4.39 × 10⁻⁵ at step 240. Their 24-step Rust references differed by at most 7.36 × 10⁻⁵. Both differences stayed within the 2 × 10⁻⁴ field tolerance. Initial halite and beryl inventories passed on both preparation paths. The largest relative drift at step 240 was 1.95 × 10⁻⁸.
+
+Both preparations picked direct in all four RTX sessions. Radeon matched the fastest GPU dispatch in one of four sessions after Rust growth and two of four after GPU growth. Its worst held-out GPU penalty was 10.67% after Rust growth and 17.28% after GPU growth.
+
+All 160 path results passed scalar and inventory validation. All 96 split fields matched full tiling, and all 80 snapshot outputs matched their host-upload controls byte for byte.
+
+The offline Wasm build, 21 Rust tests, 160 Deno tests, and the 93-link Chrome walkthrough passed. The original step-120 snapshot command also passed its five byte comparisons.

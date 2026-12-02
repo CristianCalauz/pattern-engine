@@ -419,6 +419,8 @@ pub(crate) struct MixedBoundaryFixture {
     totals: [Inventory; 2],
     pub(crate) field_preparation: Duration,
     pub(crate) scalar_reference: Duration,
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) gpu_readback: Duration,
 }
 
 struct MixedBoundaryPlan {
@@ -564,7 +566,7 @@ pub(crate) async fn measure_mixed_boundary_field(
             "The fixed X-slab benchmark uses the {X_SLAB_EDGE}³ field at step 0, 96, or 120."
         ));
     }
-    let fixture = prepare_mixed_boundary_fixture(size, starting_step).await?;
+    let fixture = prepare_mixed_boundary_fixture(size, starting_step, None).await?;
     let mut report = measure_prepared_mixed_boundary(gpu, kernels, &fixture, x_slab, None).await?;
     report.timings.field_preparation = fixture.field_preparation;
     report.timings.scalar_reference = fixture.scalar_reference;
@@ -574,21 +576,47 @@ pub(crate) async fn measure_mixed_boundary_field(
 pub(crate) async fn prepare_mixed_boundary_fixture(
     size: u32,
     starting_step: u32,
+    gpu_growth: Option<(&Gpu, &ComputeKernel)>,
 ) -> Result<MixedBoundaryFixture, String> {
     let started = Instant::now();
     let model = MixedModel::for_pair(size, DEFAULT_TURN, MixedPair::HaliteBeryl)?;
     let mut initial = model.seed(mixed::DEFAULT_LEVELS)?;
     let totals = mixed::inventories(&initial);
     let mut scratch = vec![MixedCell::default(); initial.len()];
-    grow_benchmark_field(
-        &mut initial,
-        &mut scratch,
-        starting_step,
-        |field, scratch, steps| {
-            model.advance(field, scratch, steps);
-        },
-    )
-    .await;
+    #[cfg(target_arch = "wasm32")]
+    let mut gpu_readback = Duration::ZERO;
+    if let Some((gpu, kernel)) = gpu_growth {
+        let mut field = Field::from_model::<MixedCell>(gpu, size, &model);
+        field.upload(gpu, &initial);
+        for step in (0..starting_step).step_by(STEPS as usize) {
+            let mut encoder = gpu.encoder("Prepare mixed calibration field");
+            field.encode(
+                &mut encoder,
+                kernel,
+                (starting_step - step).min(STEPS),
+                None,
+            );
+            gpu.queue.submit([encoder.finish()]);
+            gpu.finish().await?;
+        }
+        #[cfg(target_arch = "wasm32")]
+        let read_started = Instant::now();
+        initial = field.read_as(gpu).await?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            gpu_readback = read_started.elapsed();
+        }
+    } else {
+        grow_benchmark_field(
+            &mut initial,
+            &mut scratch,
+            starting_step,
+            |field, scratch, steps| {
+                model.advance(field, scratch, steps);
+            },
+        )
+        .await;
+    }
     mixed::measure(totals, &initial)?;
     let field_prepared = Instant::now();
     let mut reference = initial.clone();
@@ -601,7 +629,26 @@ pub(crate) async fn prepare_mixed_boundary_fixture(
         totals,
         field_preparation: field_prepared - started,
         scalar_reference: field_prepared.elapsed(),
+        #[cfg(target_arch = "wasm32")]
+        gpu_readback,
     })
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn compare_mixed_boundary_fixtures(
+    scalar: &MixedBoundaryFixture,
+    gpu: &MixedBoundaryFixture,
+) -> Result<(f32, f32, [f64; 2], [f64; 2]), String> {
+    let (_, scalar_drift) = mixed::measure(scalar.totals, &scalar.initial)?;
+    let (_, gpu_drift) = mixed::measure(scalar.totals, &gpu.initial)?;
+    let start_error = mixed::max_difference(&scalar.initial, &gpu.initial);
+    let reference_error = mixed::max_difference(&scalar.reference, &gpu.reference);
+    if start_error > FIELD_TOLERANCE || reference_error > FIELD_TOLERANCE {
+        return Err(format!(
+            "GPU preparation exceeded the field tolerance. Starting field {start_error:.3e}, Rust reference {reference_error:.3e}."
+        ));
+    }
+    Ok((start_error, reference_error, scalar_drift, gpu_drift))
 }
 
 pub(crate) async fn measure_prepared_mixed_boundary(

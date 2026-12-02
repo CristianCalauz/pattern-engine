@@ -3,6 +3,7 @@ import {
   summarizeXSlabCalibration, summarizeXSlabReuse, summarizeXSlabSnapshot,
   scoreXSlabSnapshotBudgetRun, xSlabSnapshotBudgetOrder,
   summarizeXSlabGrowthStages,
+  scoreXSlabPreparationRun, xSlabPreparationOrder, xSlabPreparationRequestOrder,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -13,6 +14,9 @@ const reuseArchive = JSON.parse(await Deno.readTextFile(
 ));
 const snapshotArchive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-x-slab-snapshot-data.json', import.meta.url),
+));
+const growthArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-x-slab-growth-stages-data.json', import.meta.url),
 ));
 
 Deno.test('the X slab calibration study scores eight distinct probe and reference pairs', () => {
@@ -192,10 +196,8 @@ Deno.test('snapshot budgets only compare probes and references from the requeste
   }
 });
 
-Deno.test('the growth-stage comparison requires all three stages and one Wasm build', async () => {
-  const archive = JSON.parse(await Deno.readTextFile(
-    new URL('./crystal-web/halite-beryl-x-slab-growth-stages-data.json', import.meta.url),
-  ));
+Deno.test('the growth-stage comparison requires all three stages and one Wasm build', () => {
+  const archive = growthArchive;
   const stages = summarizeXSlabGrowthStages(archive);
   if (stages.map(stage => stage.startingStep).join() !== '0,120,240' ||
       stages.map(stage => stage.devices[1].probes.longer.gpu.matched).join() !== '3,2,1') {
@@ -214,5 +216,42 @@ Deno.test('the growth-stage comparison requires all three stages and one Wasm bu
       continue;
     }
     throw new Error('The growth-stage comparison accepted an incomplete or mixed-build archive.');
+  }
+});
+
+Deno.test('the preparation comparison requires GPU readback and both mineral checks', () => {
+  const example = growthArchive.stages[2].adapters[0].repeats[0];
+  const { setup, snapshot_setup_ms, byte_comparison, snapshot, reference } = example;
+  const preparation = {
+    setup: { ...setup, gpu_readback_ms: 0 },
+    snapshot_setup_ms, byte_comparison, probe: snapshot, reference,
+  };
+  const run = {
+    ...example,
+    workload: { ...example.workload, preparation: 'scalar-and-gpu' },
+    order: xSlabPreparationOrder(1),
+    request_order: xSlabPreparationRequestOrder(1),
+    comparison: {
+      starting_field_error: 1e-6, rust_reference_error: 2e-6,
+      scalar_drift: [0, 0], gpu_drift: [1e-7, -1e-7],
+    },
+    preparations: {
+      scalar: preparation,
+      gpu: { ...preparation, setup: { ...preparation.setup, gpu_readback_ms: 2 } },
+    },
+  };
+  if (scoreXSlabPreparationRun(run).gpu.readbackMs !== 2) throw new Error('Readback time was lost.');
+  for (const invalid of [
+    { ...run, preparations: { scalar: preparation, gpu: preparation } },
+    { ...run, comparison: { ...run.comparison, gpu_drift: [0, 3e-6] } },
+    { ...run, comparison: { ...run.comparison, starting_field_error: 3e-4 } },
+    { ...run, request_order: [...run.request_order].reverse() },
+  ]) {
+    try {
+      scoreXSlabPreparationRun(invalid);
+    } catch {
+      continue;
+    }
+    throw new Error('An invalid preparation comparison was accepted.');
   }
 });

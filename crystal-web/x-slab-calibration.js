@@ -6,6 +6,7 @@ export const xSlabCalibrationFormat = 'pattern-engine-halite-beryl-x-slab-calibr
 export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
 export const xSlabSnapshotFormat = 'pattern-engine-halite-beryl-x-slab-snapshot';
 export const xSlabSnapshotBudgetFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-budget';
+export const xSlabPreparationFormat = 'pattern-engine-halite-beryl-x-slab-field-preparation';
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
 export const xSlabSnapshotBudgetSteps = Object.freeze([0, 120, 240]);
 const xSlabFieldBytes = fixedXSlabEdge ** 3 * 16;
@@ -27,6 +28,14 @@ export function xSlabSnapshotBudgetOrder(repeat) {
   const phases = Object.keys(xSlabSnapshotBudgets);
   // Balance request position and every ordered pair of adjacent requests.
   return [0, 1, 3, 2].map(offset => phases[(repeat - 1 + offset) % phases.length]);
+}
+
+export function xSlabPreparationOrder(repeat) {
+  return repeat % 2 ? ['scalar', 'gpu'] : ['gpu', 'scalar'];
+}
+
+export function xSlabPreparationRequestOrder(repeat) {
+  return repeat <= 2 ? ['probe', 'reference'] : ['reference', 'probe'];
 }
 
 function calibrationRequest(report, sampleCount, reused, startingStep = 120) {
@@ -58,13 +67,13 @@ function scorePick(probe, reference, timing) {
   };
 }
 
-function checkRecipe(run, orderForRepeat, startingStep = 120) {
+function checkRecipe(run, orderForRepeat, startingStep = 120, preparation = 'scalar') {
   const { repeat, workload, timing, order, validation_limits: limits } = run ?? {};
   const levels = workload?.initial_dissolved_levels;
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 4 ||
       !Array.isArray(order) || order.join() !== orderForRepeat(repeat).join() ||
       workload?.experiment !== 'halite-beryl' || workload.field_edge !== fixedXSlabEdge ||
-      workload.starting_step !== startingStep || workload.rotation_degrees !== 18 || workload.preparation !== 'scalar' ||
+      workload.starting_step !== startingStep || workload.rotation_degrees !== 18 || workload.preparation !== preparation ||
       !Array.isArray(levels) || levels.length !== 2 ||
       !levels.every(level => Number.isFinite(level) && Math.fround(level) === Math.fround(0.64)) ||
       timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 ||
@@ -173,6 +182,42 @@ export function scoreXSlabSnapshotBudgetRun(run, startingStep = 120) {
       wall: scorePick(rows, reference.rows, 'wall_ms'),
     }])),
   };
+}
+
+export function scoreXSlabPreparationRun(run) {
+  const startingStep = 240;
+  checkRecipe(run, xSlabPreparationOrder, startingStep, 'scalar-and-gpu');
+  if (!Array.isArray(run.request_order) ||
+      run.request_order.join() !== xSlabPreparationRequestOrder(run.repeat).join()) {
+    throw new Error('Unexpected probe and reference order.');
+  }
+  const { comparison, validation_limits: limits } = run;
+  const errors = [comparison?.starting_field_error, comparison?.rust_reference_error];
+  const drifts = [comparison?.scalar_drift, comparison?.gpu_drift];
+  if (!errors.every(error => Number.isFinite(error) && error >= 0 && error <= limits.field_error) ||
+      !drifts.every(drift => Array.isArray(drift) && drift.length === 2 &&
+        drift.every(value => Number.isFinite(value) && Math.abs(value) <= limits.inventory_drift))) {
+    throw new Error('The two preparations must pass the field and per-mineral inventory checks.');
+  }
+  return Object.fromEntries(['scalar', 'gpu'].map(method => {
+    const measured = run.preparations?.[method];
+    const probe = calibrationRequest(measured?.probe, 3, true, startingStep);
+    const reference = calibrationRequest(measured.reference, 11, true, startingStep);
+    const { scalarSetupMs: setupMs, snapshotSetupMs } = checkSnapshotSetup(measured, [probe.costs, reference.costs]);
+    const readbackMs = measured.setup.gpu_readback_ms;
+    if (!Number.isFinite(readbackMs) || readbackMs > measured.setup.field_preparation_ms ||
+        (method === 'scalar' ? readbackMs !== 0 : readbackMs <= 0)) {
+      throw new Error('The field preparation timings must include GPU readback.');
+    }
+    return [method, {
+      setupMs, snapshotSetupMs, readbackMs,
+      fieldMs: measured.setup.field_preparation_ms,
+      referenceMs: measured.setup.scalar_reference_ms,
+      probeMs: probe.costs.wall,
+      gpu: scorePick(probe.rows, reference.rows, 'gpu_pass_ms'),
+      wall: scorePick(probe.rows, reference.rows, 'wall_ms'),
+    }];
+  }));
 }
 
 function median(values) {
@@ -295,4 +340,21 @@ export function summarizeXSlabGrowthStages(archive) {
     if (devices.length !== 2) throw new Error('Both GPUs must be measured at each growth stage.');
     return { startingStep: stage.campaign.starting_step, devices };
   });
+}
+
+export function summarizeXSlabPreparation(archive) {
+  return checkedCampaign(archive, xSlabPreparationFormat, scoreXSlabPreparationRun).map(({ id, label, runs }) => ({
+    id, label, runs,
+    savedMs: median(runs.map(({ scalar, gpu }) => scalar.setupMs - gpu.setupMs)),
+    reductionPercent: median(runs.map(({ scalar, gpu }) => 100 * (1 - gpu.setupMs / scalar.setupMs))),
+    preparations: Object.fromEntries(['scalar', 'gpu'].map(method => {
+      const examples = runs.map(run => run[method]);
+      const timingKeys = ['setupMs', 'snapshotSetupMs', 'readbackMs', 'fieldMs', 'referenceMs', 'probeMs'];
+      return [method, {
+        ...Object.fromEntries(timingKeys.map(key => [key, median(examples.map(example => example[key]))])),
+        gpu: summarizePicks(examples, 'gpu'),
+        wall: summarizePicks(examples, 'wall'),
+      }];
+    })),
+  }));
 }

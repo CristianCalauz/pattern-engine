@@ -1675,21 +1675,49 @@ impl Lab {
     pub async fn prepare_halite_beryl_x_slab_fixture(
         &self,
         starting_step: Option<u32>,
+        gpu_preparation: Option<bool>,
     ) -> Result<WasmXSlabFixture, JsValue> {
         let starting_step = starting_step.unwrap_or(X_SLAB_PROBE.starting_step);
         if !matches!(starting_step, 0 | 120 | 240) {
             return Err(js("Prepare the calibration field at step 0, 120, or 240."));
         }
-        let fields =
-            benchmark::prepare_mixed_boundary_fixture(benchmark::X_SLAB_EDGE, starting_step)
-                .await
-                .map_err(js)?;
+        let gpu_growth = gpu_preparation
+            .unwrap_or(false)
+            .then_some((&self.gpu, &self.mixed_growth.direct));
+        let fields = benchmark::prepare_mixed_boundary_fixture(
+            benchmark::X_SLAB_EDGE,
+            starting_step,
+            gpu_growth,
+        )
+        .await
+        .map_err(js)?;
         Ok(WasmXSlabFixture {
             field_preparation_ms: fields.field_preparation.as_secs_f64() * 1000.0,
             scalar_reference_ms: fields.scalar_reference.as_secs_f64() * 1000.0,
+            gpu_readback_ms: fields.gpu_readback.as_secs_f64() * 1000.0,
             fields,
             starting_step,
             snapshot: None,
+        })
+    }
+
+    pub fn compare_halite_beryl_x_slab_preparation(
+        &self,
+        scalar: &WasmXSlabFixture,
+        gpu: &WasmXSlabFixture,
+    ) -> Result<WasmXSlabPreparationProof, JsValue> {
+        if scalar.starting_step != gpu.starting_step {
+            return Err(js("Compare preparations from the same starting step."));
+        }
+        let (starting_field_error, rust_reference_error, scalar_drift, gpu_drift) =
+            benchmark::compare_mixed_boundary_fixtures(&scalar.fields, &gpu.fields).map_err(js)?;
+        Ok(WasmXSlabPreparationProof {
+            starting_field_error,
+            rust_reference_error,
+            scalar_halite_drift: scalar_drift[0],
+            scalar_beryl_drift: scalar_drift[1],
+            gpu_halite_drift: gpu_drift[0],
+            gpu_beryl_drift: gpu_drift[1],
         })
     }
 
@@ -2481,6 +2509,7 @@ pub struct WasmXSlabFixture {
     snapshot: Option<(wgpu::Device, wgpu::Buffer)>,
     pub field_preparation_ms: f64,
     pub scalar_reference_ms: f64,
+    pub gpu_readback_ms: f64,
 }
 
 impl WasmXSlabFixture {
@@ -2497,6 +2526,16 @@ impl WasmXSlabFixture {
             _ => Err(js("The fixture has no snapshot on this GPU.")),
         }
     }
+}
+
+#[wasm_bindgen]
+pub struct WasmXSlabPreparationProof {
+    pub starting_field_error: f32,
+    pub rust_reference_error: f32,
+    pub scalar_halite_drift: f64,
+    pub scalar_beryl_drift: f64,
+    pub gpu_halite_drift: f64,
+    pub gpu_beryl_drift: f64,
 }
 
 #[wasm_bindgen]
