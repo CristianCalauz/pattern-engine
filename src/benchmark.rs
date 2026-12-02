@@ -743,11 +743,13 @@ pub(crate) async fn upload_mixed_boundary_snapshot(
 ) -> Result<wgpu::Buffer, String> {
     gpu.finish().await?;
     let bytes = bytemuck::cast_slice(&fixture.initial);
+    // Keep the snapshot on the same storage-buffer path as the growth fields.
+    // Radeon WebGPU reads reproduced corruption with copy-only usage.
     let snapshot = crate::gpu::buffer(
         &gpu.device,
         "Halite–beryl calibration snapshot",
         bytes.len() as u64,
-        wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
     );
     gpu.queue.write_buffer(&snapshot, 0, bytes);
     gpu.queue.submit([]);

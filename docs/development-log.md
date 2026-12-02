@@ -3237,3 +3237,24 @@ The five-sample snapshot request saved a paired median 177.9 ms against the thre
 All 80 path results passed scalar and inventory validation. The 48 split fields matched full tiling and the 20 host-to-snapshot final field comparisons matched byte for byte. The maximum absolute field error was 2.980 × 10⁻⁷ and the largest relative inventory drift was 7.954 × 10⁻⁹.
 
 The offline Wasm build, 21 Rust tests, and 157 Deno tests passed. The original snapshot command also passed on the RTX with three samples per path and five exact final-output comparisons.
+
+### Keeping Radeon snapshot bytes intact
+
+The Radeon coverage failure reproduced with the archived Wasm. A diagnostic read the stored snapshot and the restored input after a failed one-step coverage check. Both contained 1,391 mismatched 32-bit words against the CPU fixture, including identical first mismatches. The dissolved-field NaNs already appeared in the stored input. Reading through JavaScript's native WebGPU API reproduced the finding with 2,110 mismatches in each buffer. The host upload captured in JavaScript contained finite values.
+
+Mapped initialization produced a byte-exact initial readback, followed by a failed benchmark request. A direct WebGPU control preserved all 17,997,824 bytes in eight upload-and-copy trials split between both initialization methods. The application pilot passed when only the snapshot buffer's usage changed to include `STORAGE`. The Rust snapshot now uses the same usage flags as the growth fields, with the original upload and restore sequence.
+
+The rebuilt Wasm completed the four balanced request orders on each GPU. Each reported time is the median full request time from four sessions on the 104³ step-120 halite–beryl field. Snapshot setup took a median 11.4 ms on RTX and 20.7 ms on Radeon and is measured separately. [Raw reports and Wasm fingerprint](x-slab-snapshot-storage-data.json)
+
+| Request | RTX 5070 Ti | Integrated Radeon |
+| --- | ---: | ---: |
+| 3 host samples | 892.4 ms | 3,300.3 ms |
+| 3 snapshot samples | 637.7 ms | 2,998.2 ms |
+| 5 snapshot samples | 717.7 ms | 3,893.4 ms |
+| 11 host samples (reference) | 1,517.1 ms | 7,704.0 ms |
+
+The five-sample snapshot probe saved a paired median 164.4 ms on RTX and added 696.7 ms on Radeon relative to the three-sample host probe. RTX picked direct by GPU pass time in all 12 probes. The 24-layer split led all four Radeon references. The three-sample host and snapshot probes found it in two sessions each, and the five-sample snapshot probe found it in three. The worst held-out Radeon GPU penalty fell from 4.05% with the host probe to 1.22% with either snapshot probe.
+
+All 160 path results passed scalar and inventory validation. All 96 split fields matched full tiling, and all 40 host-to-snapshot final outputs matched byte for byte. The largest absolute field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹. The offline Wasm build, 21 Rust tests, and 157 Deno tests passed.
+
+The original three-sample snapshot command also passed on Radeon with an exact starting-field restore and five byte-identical final outputs.
