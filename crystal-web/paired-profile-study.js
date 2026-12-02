@@ -38,6 +38,7 @@ import { compareXSlabTimings, parseXSlabReport, xSlabFileLimit } from './x-slab-
 import {
   summarizeXSlabGpuReuse, summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
+  summarizeXSlabStageReuse, xSlabStageReuseSchedule,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -710,6 +711,53 @@ async function showXSlabGpuReuse() {
   el(`${sectionId}-results`).hidden = false;
   el(`${sectionId}-status`).textContent =
     'Cumulative median times for four Chrome sessions per GPU, with one scale for all bars. Savings are medians of the paired differences.';
+}
+
+async function showXSlabStageReuse() {
+  const sectionId = 'x-slab-stage-reuse';
+  const archive = await loadReports('halite-beryl-x-slab-stage-reuse-data.json');
+  const devices = summarizeXSlabStageReuse(archive);
+  const schedule = xSlabStageReuseSchedule(1);
+  const seconds = ms => ms / 1000;
+  const signed = (value, digits) => value.toFixed(digits).replace('-', '−');
+  const max = Math.max(...devices.flatMap(({ patterns }) => Object.values(patterns).flatMap(({ one, two }) =>
+    [seconds(one.wallMs), seconds(two.wallMs)])));
+  const select = el(`${sectionId}-pattern`);
+  const sessionCount = archive.adapters[0].repeats.length;
+  function render() {
+    const { stages } = schedule.find(({ pattern }) => pattern === select.value);
+    el(`${sectionId}-sequence`).textContent = `Example request order is ${stages.join(' · ')}.`;
+    for (const { id, patterns } of devices) {
+      const { one, two, savedMs, reductionPercent, savingsRangeMs, faster } = patterns[select.value];
+      const rows = [one, two].map(({ wallMs, hits }, index) => {
+        const row = element('tr');
+        const heading = element('th', String(index + 1));
+        heading.scope = 'row';
+        row.append(heading, haliteBerylTimeCell(seconds(wallMs), max, 2), element('td', String(stages.length - hits)));
+        return row;
+      });
+      el(`${sectionId}-${id}`).replaceChildren(...rows);
+      el(`${sectionId}-${id}-saving`).textContent =
+        `${signed(seconds(savedMs), 2)} s saved (${signed(reductionPercent, 1)}%)`;
+      const [low, high] = savingsRangeMs.map(ms => signed(seconds(ms), 2));
+      el(`${sectionId}-${id}-range`).textContent =
+        `Two fixtures were faster in ${faster} of ${sessionCount} sessions. Savings ranged from ${low} to ${high} s.`;
+    }
+  }
+  const { one, two } = devices[0].patterns.alternating;
+  const mib = bytes => (bytes / 1024 ** 2).toFixed(1);
+  el(`${sectionId}-memory`).textContent =
+    `Keeping both raises retained fields and references from ${mib(one.peakCpuBytes)} to ${mib(two.peakCpuBytes)} MiB on the CPU, and snapshots from ${mib(one.peakGpuBytes)} to ${mib(two.peakGpuBytes)} MiB on the GPU.`;
+  const requests = archive.adapters.flatMap(adapter => adapter.repeats)
+    .flatMap(run => run.patterns.flatMap(pattern => pattern.traces.flatMap(trace => trace.requests)));
+  const matched = requests.reduce((sum, request) => sum + request.byte_comparison.final_paths_matched, 0);
+  el(`${sectionId}-validation`).textContent =
+    `All ${matched} final output comparisons matched fresh preparation byte for byte.`;
+  select.addEventListener('change', render);
+  render();
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).textContent =
+    'Median time for all six requests across four Chrome sessions per GPU, with one scale for both request patterns. Savings are medians of the paired differences.';
 }
 
 function mountXSlabComparison({ devices, repeats }) {
@@ -3065,6 +3113,7 @@ loadLinkedStudy('x-slab-sample-budget', showXSlabSampleBudget, 'Could not load t
 loadLinkedStudy('x-slab-growth-stages', showXSlabGrowthStages, 'Could not load the growth-stage comparison.');
 loadLinkedStudy('x-slab-field-preparation', showXSlabFieldPreparation, 'Could not load the field-preparation comparison.');
 loadLinkedStudy('x-slab-gpu-reuse', showXSlabGpuReuse, 'Could not load the fixture-reuse comparison.');
+loadLinkedStudy('x-slab-stage-reuse', showXSlabStageReuse, 'Could not load the stage-switching comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

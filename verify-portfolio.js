@@ -735,6 +735,29 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#x-slab-gpu-reuse-validation').textContent.includes('All 240 final output comparisons') &&
       document.documentElement.scrollWidth === innerWidth;
   });
+  await navigate(send, origin + study + '#x-slab-stage-reuse');
+  await ready('the stage-switching comparison without WebGPU', () => {
+    const rtx = document.querySelector('#x-slab-stage-reuse-geforce')?.rows;
+    return document.querySelector('#x-slab-stage-reuse-results')?.hidden === false &&
+      rtx?.length === 2 && rtx[0].cells[1].textContent === '13.27' && rtx[0].cells[2].textContent === '6';
+  });
+  await evaluate(send, () => {
+    const select = document.querySelector('#x-slab-stage-reuse-pattern');
+    select.value = 'bursts';
+    select.dispatchEvent(new Event('change'));
+  });
+  await ready('the stage-switching burst times, build counts, and memory', () => {
+    const panel = document.querySelector('#x-slab-stage-reuse-results');
+    const rtx = document.querySelector('#x-slab-stage-reuse-geforce')?.rows;
+    const radeon = document.querySelector('#x-slab-stage-reuse-radeon')?.rows;
+    return rtx[0].cells[2].textContent === '3' && rtx[1].cells[2].textContent === '2' &&
+      radeon[0].cells[1].textContent === '26.54' && radeon[1].cells[1].textContent === '23.81' &&
+      [...panel.querySelectorAll('meter')].every(bar => bar.max.toFixed(2) === '32.44') &&
+      document.querySelector('#x-slab-stage-reuse-radeon-range').textContent.includes('−3.04 to 8.08 s') &&
+      document.querySelector('#x-slab-stage-reuse-memory').textContent.includes('68.7 MiB') &&
+      document.querySelector('#x-slab-stage-reuse-validation').textContent.includes('All 960 final output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
   return links;
 }
 

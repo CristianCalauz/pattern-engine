@@ -3381,6 +3381,12 @@ Each request times lookup, any eviction and setup, snapshot upload on misses, an
 
 The table reports median full trace times and median within-session savings. Keeping both fixtures avoided four rebuilds in the alternating trace and one in the burst trace. Median alternating revisit time fell from 2.21 to 0.61 s on RTX and from 5.42 to 3.58 s on Radeon, using each session's median revisit time. Carrying both fixtures raised retained CPU payload from 34.3 to 68.7 MiB and GPU snapshot payload from 17.2 to 34.3 MiB.
 
-All 192 timed probes passed scalar and inventory checks. All 576 split fields matched full tiling, and all 960 final output comparisons matched fresh preparation byte for byte. The largest absolute cell error was 4.17 × 10⁻⁷ and the largest relative inventory drift was 2.59 × 10⁻⁸. [Raw reports and Wasm fingerprint](x-slab-stage-reuse-data.json)
+All 192 timed probes passed scalar and inventory checks. All 576 split fields matched full tiling, and all 960 final output comparisons matched fresh preparation byte for byte. The largest absolute cell error was 4.17 × 10⁻⁷ and the largest relative inventory drift was 2.59 × 10⁻⁸. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-stage-reuse-data.json)
 
 All 162 Deno tests passed. The original step-240 reuse command passed its three pairs on RTX, and the local Chrome walkthrough verified all 95 archive files.
+
+### Publishing the stage-switching comparison
+
+The case study switches between alternating requests and two-request bursts. Both GPU tables share a time scale across patterns and give the number of fixtures built, paired savings and their session ranges, and the memory retained by each policy. [Live stage-switching comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-stage-reuse)
+
+Signed-out Chrome verified both patterns at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 162 Deno tests and the local walkthrough of 96 archive files passed.
