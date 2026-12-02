@@ -325,3 +325,7 @@ Keeping both step-120 and step-240 fixtures avoided four rebuilds over six alter
 ### Sharing one GPU snapshot across growth stages
 
 Keeping both CPU fixtures and rewriting one GPU snapshot halved retained snapshot memory. Over six alternating requests, it saved a paired median of 6.10 s on RTX and 12.92 s on Radeon compared with keeping only the latest fixture. The paired median difference from retaining two snapshots stayed within 0.31 s for both traces and both GPUs. All 880 final output comparisons matched fresh preparation byte for byte. [Shared-snapshot results](development-log.md#sharing-one-gpu-snapshot-across-growth-stages)
+
+## Possible follow-up
+
+Replay the alternating and burst calibration traces while rendering a fixed chamber view on the same GPU. Compare the shared-snapshot and two-snapshot policies with their calibration-only controls. Record p95 frame time and full request latency, and verify the calibration outputs against fresh preparation.

@@ -3419,3 +3419,7 @@ The offline Wasm build, all 21 Rust tests, all 163 Deno tests, and the local Chr
 The case study shows all three policies for alternating requests and bursts on both GPUs. Each table pairs median trace time with retained GPU snapshot memory. The notes give the paired timing differences and revisit upload cost. [Live shared-snapshot comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-snapshot-limit)
 
 Signed-out Chrome verified both patterns at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 163 Deno tests passed, and the local walkthrough verified all 97 archive files.
+
+### Updating the brief with the shared GPU snapshot
+
+The two-page brief pairs the desktop chamber with a fresh 390-pixel capture of the three-policy comparison. It records the retained CPU and GPU memory, paired timing results, and the command to repeat the benchmark. Both tagged pages fit their layout, and all seven public links returned successfully. The roadmap proposes replaying calibration alongside chamber rendering. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
