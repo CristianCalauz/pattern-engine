@@ -488,6 +488,39 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-growth-stages-data.json" download>Download growth-stage reports <span aria-hidden="true">↓</span></a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#comparing-calibration-at-three-growth-stages">Read the benchmark method <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="#x-slab-field-preparation">Compare field preparation <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-field-preparation" aria-labelledby="x-slab-field-preparation-title">
+          <h4 id="x-slab-field-preparation-title">Growing the starting field on the GPU</h4>
+          <p class="study-chart-note study-beryl-footnote">Rust and WGSL grow the same 104³ halite–beryl recipe to step 240. Both setup timings include computing the next 24 steps in Rust. GPU setup also includes field readback.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-field-preparation-status" role="status">Loading validated setup timings…</p>
+          <div id="x-slab-field-preparation-results" hidden>
+            <div class="study-charts study-sample-budget study-field-preparation">
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead><tr><th scope="col">Growth</th><th scope="col">Median setup (s)</th></tr></thead>
+                  <tbody id="x-slab-field-preparation-geforce"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote"><strong id="x-slab-field-preparation-geforce-reduction"></strong></p>
+                <p class="study-chart-note" id="x-slab-field-preparation-geforce-timing"></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>Integrated Radeon</caption>
+                  <thead><tr><th scope="col">Growth</th><th scope="col">Median setup (s)</th></tr></thead>
+                  <tbody id="x-slab-field-preparation-radeon"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote"><strong id="x-slab-field-preparation-radeon-reduction"></strong></p>
+                <p class="study-chart-note" id="x-slab-field-preparation-radeon-timing"></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-field-preparation-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-field-preparation-data.json" download>Download preparation reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#growing-the-calibration-field-on-the-gpu">Read the method and validation <span aria-hidden="true">↗</span></a>
           </div>
         </article>
       </section>

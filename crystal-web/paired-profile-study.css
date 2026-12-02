@@ -200,6 +200,9 @@
 .study-sample-budget .study-beryl-times th:first-child { width: 44%; }
 .study-sample-budget tr:first-child meter { --series: var(--amber); }
 .study-sample-budget tr:last-child meter { --series: var(--muted); }
+.study-field-preparation meter { width: min(100%, 180px); height: 6px; }
+.study-field-preparation tr:last-child meter { --series: var(--mint); }
+.study-field-preparation .study-chart-note strong { color: var(--mint); }
 .study-x-slab-ranges { margin-top: 14px; padding-block: 11px; border-block: 1px solid var(--line); }
 .study-x-slab-ranges summary { width: fit-content; color: var(--mint); cursor: pointer; }
 .study-x-slab-range caption { margin-bottom: 6px; text-align: left; color: var(--ink); }

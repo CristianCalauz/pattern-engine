@@ -37,7 +37,7 @@ import { compareSplitSweep } from './split-sweep.js';
 import { compareXSlabTimings, parseXSlabReport, xSlabFileLimit } from './x-slab-benchmark.js';
 import {
   summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
-  xSlabRestoresPerProbe,
+  summarizeXSlabPreparation, xSlabRestoresPerProbe,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -173,12 +173,12 @@ async function loadReports(file) {
   return await response.json();
 }
 
-function haliteBerylTimeCell(ms, max, digits) {
-  const cell = element('td', ms.toFixed(digits));
+function haliteBerylTimeCell(time, max, digits) {
+  const cell = element('td', time.toFixed(digits));
   const bar = element('meter');
   bar.min = 0;
   bar.max = max;
-  bar.value = ms;
+  bar.value = time;
   bar.setAttribute('aria-hidden', 'true');
   cell.append(bar);
   return cell;
@@ -643,6 +643,37 @@ async function showXSlabGrowthStages() {
   el('x-slab-growth-stages-results').hidden = false;
   el('x-slab-growth-stages-status').textContent =
     'Four Chrome sessions per GPU at each stage. GPU matches count how often a probe picked the fastest GPU dispatch in its separate 11-sample reference.';
+}
+
+async function showXSlabFieldPreparation() {
+  const sectionId = 'x-slab-field-preparation';
+  const archive = await loadReports('halite-beryl-x-slab-field-preparation-data.json');
+  const devices = summarizeXSlabPreparation(archive);
+  const seconds = ms => ms / 1000;
+  const max = Math.max(...devices.flatMap(({ preparations }) =>
+    Object.values(preparations).map(preparation => seconds(preparation.setupMs))));
+  for (const { id, preparations: { scalar, gpu }, reductionPercent } of devices) {
+    const rows = [['Rust', scalar], ['GPU', gpu]].map(([label, preparation]) => {
+      const row = element('tr');
+      const heading = element('th', label);
+      heading.scope = 'row';
+      row.append(heading, haliteBerylTimeCell(seconds(preparation.setupMs), max, 2));
+      return row;
+    });
+    el(`${sectionId}-${id}`).replaceChildren(...rows);
+    el(`${sectionId}-${id}-reduction`).textContent = `${reductionPercent.toFixed(1)}% shorter setup`;
+    el(`${sectionId}-${id}-timing`).textContent =
+      `For GPU-grown fields, median readback was ${gpu.readbackMs.toFixed(1)} ms and the Rust reference took ${seconds(gpu.referenceMs).toFixed(2)} s.`;
+  }
+  const runs = archive.adapters.flatMap(adapter => adapter.repeats);
+  const fieldError = Math.max(...runs.map(run => run.comparison.starting_field_error));
+  const matched = runs.reduce((sum, { preparations: { scalar, gpu } }) =>
+    sum + scalar.byte_comparison.final_paths_matched + gpu.byte_comparison.final_paths_matched, 0);
+  el(`${sectionId}-validation`).textContent =
+    `The starting fields differed by at most ${fieldError.toExponential(2)} per value, within the ${runs[0].validation_limits.field_error.toExponential(0)} tolerance. All ${matched} snapshot outputs matched their host-upload controls byte for byte.`;
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).textContent =
+    'Four Chrome sessions per GPU with warmed pipelines. The bars share one scale. Reductions are medians of the paired runs.';
 }
 
 function mountXSlabComparison({ devices, repeats }) {
@@ -2996,6 +3027,7 @@ loadLinkedStudy('halite-beryl-x-slab-widths', showHaliteBerylXSlabWidths, 'Could
 loadLinkedStudy('x-slab-optimization', showXSlabOptimization, 'Could not load the field reuse and snapshot timings.');
 loadLinkedStudy('x-slab-sample-budget', showXSlabSampleBudget, 'Could not load the sample-count comparison.');
 loadLinkedStudy('x-slab-growth-stages', showXSlabGrowthStages, 'Could not load the growth-stage comparison.');
+loadLinkedStudy('x-slab-field-preparation', showXSlabFieldPreparation, 'Could not load the field-preparation comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

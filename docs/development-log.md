@@ -3315,7 +3315,7 @@ Each field gets a three-sample snapshot probe and its own 11-sample host-upload 
 | RTX 5070 Ti | 15.49 s | 1.69 s | 18.5 ms | 1.55 s | 89.1% |
 | Integrated Radeon | 15.58 s | 2.55 s | 23.1 ms | 1.54 s | 83.6% |
 
-The times are medians across four sessions per adapter. The reductions are paired medians. Preparing the starting field on the GPU took a median 127 ms on RTX and 1,010 ms on Radeon, including seed creation, upload, readback, and inventory checks. The 24-step Rust reference accounted for most of the GPU setup time on both adapters. [Raw reports and Wasm fingerprint](x-slab-gpu-field-preparation-data.json)
+The times are medians across four sessions per adapter. The reductions are paired medians. Preparing the starting field on the GPU took a median 127 ms on RTX and 1,010 ms on Radeon, including seed creation, upload, readback, and inventory checks. The 24-step Rust reference accounted for most of the GPU setup time on both adapters. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-field-preparation-data.json)
 
 The GPU- and Rust-grown fields differed by at most 4.39 × 10⁻⁵ at step 240. Their 24-step Rust references differed by at most 7.36 × 10⁻⁵. Both differences stayed within the 2 × 10⁻⁴ field tolerance. Initial halite and beryl inventories passed on both preparation paths. The largest relative drift at step 240 was 1.95 × 10⁻⁸.
 
@@ -3324,3 +3324,9 @@ Both preparations picked direct in all four RTX sessions. Radeon matched the fas
 All 160 path results passed scalar and inventory validation. All 96 split fields matched full tiling, and all 80 snapshot outputs matched their host-upload controls byte for byte.
 
 The offline Wasm build, 21 Rust tests, 160 Deno tests, and the 93-link Chrome walkthrough passed. The original step-120 snapshot command also passed its five byte comparisons.
+
+### Publishing the field-preparation comparison
+
+The public case study now compares full Rust and GPU setup times on one scale. Each GPU's table reports the paired reduction and shows the readback and Rust reference timings for GPU-grown fields. The download supplies the same validated archive used to render the tables. [Live field-preparation comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-field-preparation)
+
+Signed-out Chrome checks verified both layouts at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. The local walkthrough checked all 94 archive links, and all 160 Deno tests passed.

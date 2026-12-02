@@ -712,6 +712,17 @@ async function verifyPreview(origin, send, profile) {
         document.documentElement.scrollWidth === innerWidth;
     }, expectedMatches);
   }
+  await navigate(send, origin + study + '#x-slab-field-preparation');
+  await ready('the mobile preparation comparison without WebGPU', () => {
+    const rtx = document.querySelector('#x-slab-field-preparation-geforce')?.rows;
+    const radeon = document.querySelector('#x-slab-field-preparation-radeon')?.rows;
+    return document.querySelector('#x-slab-field-preparation-results')?.hidden === false &&
+      rtx?.length === 2 && radeon?.length === 2 &&
+      rtx[1].cells[1].textContent === '1.69' && radeon[1].cells[1].textContent === '2.55' &&
+      rtx[0].querySelector('meter')?.max === radeon[0].querySelector('meter')?.max &&
+      document.querySelector('#x-slab-field-preparation-validation').textContent.includes('All 80 snapshot outputs') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
   return links;
 }
 
