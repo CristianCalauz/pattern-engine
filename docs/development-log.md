@@ -3330,3 +3330,7 @@ The offline Wasm build, 21 Rust tests, 160 Deno tests, and the 93-link Chrome wa
 The public case study now compares full Rust and GPU setup times on one scale. Each GPU's table reports the paired reduction and shows the readback and Rust reference timings for GPU-grown fields. The download supplies the same validated archive used to render the tables. [Live field-preparation comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-field-preparation)
 
 Signed-out Chrome checks verified both layouts at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. The local walkthrough checked all 94 archive links, and all 160 Deno tests passed.
+
+### Updating the brief with GPU field preparation
+
+The two-page brief now shows the measured step-240 setup savings and the command for reproducing them. It pairs the desktop chamber image with a new 390-pixel capture of both setup tables from the public case study. Its proposed follow-up measures the time and memory trade-off of retaining the GPU-grown field and its Rust reference across requests. The two tagged pages and seven public links passed verification. [Project brief](pattern-engine-project-brief.pdf)
