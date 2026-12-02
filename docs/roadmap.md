@@ -304,6 +304,6 @@ A three-sample WebGPU probe matched three of four GPU pass winners on the RTX 50
 
 Reusing the step-120 field and scalar reference cut repeat probe time by a paired median of 89.5% on the RTX and 69.1% on Radeon. The restored starting bytes, scalar reference, and all five final outputs matched an independently rebuilt fixture in every session. [Fixture reuse results](development-log.md#reusing-the-step-120-field-and-scalar-reference)
 
-Next, compare GPU-resident snapshot restores with host uploads using the same cached field and scalar reference. Measure the snapshot setup and repeat costs, and verify byte equality for the restored field and all five dispatch paths.
+GPU-resident restores cut repeat probe wall time by a paired median of 27.5% on the RTX and 9.9% on Radeon. The one-time upload paid for itself within the first paired probe in all eight sessions, and all restored fields and final outputs matched byte for byte. [Snapshot results](development-log.md#restoring-the-starting-field-from-gpu-memory)
 
-Deployment is deferred during local development.
+The local portfolio release is complete. The browser case study includes the final comparison and archived runs, and the updated two-page brief shows the desktop lab and mobile case study. Deployment remains deferred. [Project brief](pattern-engine-project-brief.pdf)

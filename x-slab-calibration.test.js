@@ -1,5 +1,6 @@
 import {
-  scoreXSlabCalibrationRun, scoreXSlabReuseRun, summarizeXSlabCalibration, summarizeXSlabReuse,
+  scoreXSlabCalibrationRun, scoreXSlabReuseRun, scoreXSlabSnapshotRun,
+  summarizeXSlabCalibration, summarizeXSlabReuse, summarizeXSlabSnapshot,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -7,6 +8,9 @@ const archive = JSON.parse(await Deno.readTextFile(
 ));
 const reuseArchive = JSON.parse(await Deno.readTextFile(
   new URL('./crystal-web/halite-beryl-x-slab-reuse-data.json', import.meta.url),
+));
+const snapshotArchive = JSON.parse(await Deno.readTextFile(
+  new URL('./crystal-web/halite-beryl-x-slab-snapshot-data.json', import.meta.url),
 ));
 
 Deno.test('the X slab calibration study scores eight distinct probe and reference pairs', () => {
@@ -87,5 +91,34 @@ Deno.test('the X slab reuse comparison requires actual restore and final-field e
       continue;
     }
     throw new Error('A run with mismatched fixture costs or byte evidence was accepted.');
+  }
+});
+
+Deno.test('the snapshot report keeps the one-time upload separate from 28 restores per probe', () => {
+  const summaries = summarizeXSlabSnapshot(snapshotArchive);
+  if (summaries.length !== 2 || summaries.some(summary =>
+    summary.runs.length !== 4 ||
+    summary.snapshotBytes !== 17_997_824 ||
+    summary.hostUploadBytesPerProbe !== 503_939_072 ||
+    summary.runs.some(({ host, snapshot, savedMs }) => host.wall - snapshot.wall !== savedMs)
+  )) throw new Error('The snapshot study mixed setup and paired restore measurements.');
+});
+
+Deno.test('the snapshot report requires a warm pipeline and matching readbacks', () => {
+  for (const alter of [
+    run => { run.snapshot.pipeline_reused.tiled = false; },
+    run => { run.snapshot_setup_ms = 0; },
+    run => { run.byte_comparison.restored_field_matches = false; },
+    run => { run.byte_comparison.final_paths_matched = 4; },
+    run => { run.order.reverse(); },
+  ]) {
+    const run = structuredClone(snapshotArchive.adapters[0].repeats[0]);
+    alter(run);
+    try {
+      scoreXSlabSnapshotRun(run);
+    } catch {
+      continue;
+    }
+    throw new Error('The snapshot comparison accepted incomplete or unpaired evidence.');
   }
 });

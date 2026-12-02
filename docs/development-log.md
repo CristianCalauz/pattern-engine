@@ -3155,3 +3155,24 @@ The times are medians across four sessions. The reduction is the median of the f
 Both GPU restores, the scalar references, and all 40 paired path outputs matched byte for byte across the eight sessions. All 72 timed-request split checks still matched full tiling. Across the 120 measured paths the largest absolute field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹.
 
 The offline Wasm build, all 21 Rust tests, all 153 Deno tests, and the live Chrome walkthrough passed. The local server returned the complete 128,804-byte archive.
+
+## 2026-12-02
+
+### Restoring the starting field from GPU memory
+
+Four fresh Chrome sessions per adapter prepared one scalar step-120 fixture and reference. A first host probe prepared the pipelines. Each session then allocated a 17.2 MiB snapshot, uploaded the starting field once, and waited for the queue. Two warm-pipeline probes alternated between host upload and GPU-to-GPU restore. Both used the same fixture, dispatches, and validation. Snapshot setup is separate from the two probe times. [Raw Chrome reports](../crystal-web/halite-beryl-x-slab-snapshot-data.json)
+
+| Adapter | Snapshot setup | Host-upload probe | GPU-snapshot probe | Paired median reduction |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 10.6 ms | 960.1 ms | 699.3 ms | 27.5% |
+| Integrated Radeon | 21.3 ms | 3,473.5 ms | 3,129.9 ms | 9.9% |
+
+The probe replaces 28 starting-field uploads, about 480.6 MiB of submitted data per request. This counts three coverage restores, four rounds across five paths, and five final-output restores. Coverage sentinels and validation readback are part of both requests. The first paired probe saved more time than snapshot setup in every session.
+
+Both restores matched the original host bytes, and all 40 paired final fields matched byte for byte. This proof ran separately from the timed requests. [Interactive case-study table](http://127.0.0.1:8080/paired-profile-study.html#x-slab-optimization)
+
+### Finishing the local portfolio release
+
+The case study includes the field reuse and snapshot measurements with archive downloads. The refreshed two-page brief shows the live step-120 chamber and the mobile snapshot comparison. It links to the five-path benchmark and the 160³ batch replay. [Project brief](pattern-engine-project-brief.pdf)
+
+The offline Wasm build, 21 Rust tests, 155 Deno tests, and the live Chrome walkthrough passed. The browser checked the snapshot table at 320 pixels with WebGPU disabled and verified all 91 linked archives. The PDF has two tagged pages, both screenshots, and six embedded links.

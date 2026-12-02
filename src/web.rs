@@ -1683,17 +1683,33 @@ impl Lab {
             field_preparation_ms: fields.field_preparation.as_secs_f64() * 1000.0,
             scalar_reference_ms: fields.scalar_reference.as_secs_f64() * 1000.0,
             fields,
+            snapshot: None,
         })
+    }
+
+    pub async fn upload_halite_beryl_x_slab_snapshot(
+        &self,
+        fixture: &mut WasmXSlabFixture,
+    ) -> Result<(), JsValue> {
+        let buffer = benchmark::upload_mixed_boundary_snapshot(&self.gpu, &fixture.fields)
+            .await
+            .map_err(js)?;
+        fixture.snapshot = Some((self.gpu.device.clone(), buffer));
+        Ok(())
     }
 
     pub async fn calibrate_prepared_halite_beryl_x_slab(
         &mut self,
         fixture: &WasmXSlabFixture,
+        use_snapshot: Option<bool>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         self.measure_halite_beryl_split(
             benchmark::X_SLAB_EDGE,
             Some(X_SLAB_PROBE),
-            Some(&fixture.fields),
+            Some((
+                &fixture.fields,
+                fixture.snapshot_for(&self.gpu.device, use_snapshot)?,
+            )),
         )
         .await
     }
@@ -1702,7 +1718,9 @@ impl Lab {
         &mut self,
         cached: &WasmXSlabFixture,
         rebuilt: &WasmXSlabFixture,
+        use_snapshot: Option<bool>,
     ) -> Result<WasmXSlabReuseProof, JsValue> {
+        let snapshot = cached.snapshot_for(&self.gpu.device, use_snapshot)?;
         let ([direct, tiled], _) = self
             .gpu
             .prepare_growth_pair(&mut self.mixed_growth, false)
@@ -1720,6 +1738,7 @@ impl Lab {
             [direct, tiled, boundary],
             &cached.fields,
             &rebuilt.fields,
+            snapshot,
         )
         .await
         .map_err(js)?;
@@ -1733,7 +1752,7 @@ impl Lab {
         &mut self,
         size: u32,
         x_slab: Option<benchmark::XSlabComparison>,
-        fixture: Option<&benchmark::MixedBoundaryFixture>,
+        fixture: Option<(&benchmark::MixedBoundaryFixture, Option<&wgpu::Buffer>)>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let sample_count = x_slab
             .as_ref()
@@ -1758,9 +1777,11 @@ impl Lab {
             .expect("validated boundary pipeline");
         let kernels = [direct, tiled, boundary];
         let report = match fixture {
-            Some(fixture) => {
-                benchmark::measure_prepared_mixed_boundary(&self.gpu, kernels, fixture, x_slab)
-                    .await
+            Some((fixture, snapshot)) => {
+                benchmark::measure_prepared_mixed_boundary(
+                    &self.gpu, kernels, fixture, x_slab, snapshot,
+                )
+                .await
             }
             None => benchmark::measure_mixed_boundary_field(&self.gpu, kernels, size, x_slab).await,
         }
@@ -2436,8 +2457,25 @@ const X_SLAB_PROBE: benchmark::XSlabComparison = benchmark::XSlabComparison {
 #[wasm_bindgen]
 pub struct WasmXSlabFixture {
     fields: benchmark::MixedBoundaryFixture,
+    snapshot: Option<(wgpu::Device, wgpu::Buffer)>,
     pub field_preparation_ms: f64,
     pub scalar_reference_ms: f64,
+}
+
+impl WasmXSlabFixture {
+    fn snapshot_for(
+        &self,
+        device: &wgpu::Device,
+        requested: Option<bool>,
+    ) -> Result<Option<&wgpu::Buffer>, JsValue> {
+        if !requested.unwrap_or(false) {
+            return Ok(None);
+        }
+        match self.snapshot.as_ref() {
+            Some((owner, buffer)) if owner == device => Ok(Some(buffer)),
+            _ => Err(js("The fixture has no snapshot on this GPU.")),
+        }
+    }
 }
 
 #[wasm_bindgen]

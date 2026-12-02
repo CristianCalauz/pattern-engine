@@ -375,6 +375,7 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./?experiment=halite-beryl#x-slab-benchmark">Run all five paths on your GPU <span aria-hidden="true">↗</span></a>
             <a class="study-link" href="./halite-beryl-fixed-x-slab-widths-data.json" download>Download width sweep reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="#x-slab-optimization">See the field reuse results</a>
           </div>
           <section class="study-x-slab-comparison" id="x-slab-comparison" aria-labelledby="x-slab-comparison-title">
             <div class="study-x-slab-comparison-heading">
@@ -406,6 +407,21 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
               <p class="study-chart-note" id="x-slab-comparison-method"></p>
             </div>
           </section>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-optimization" aria-labelledby="x-slab-optimization-title">
+          <h4 id="x-slab-optimization-title">Reusing the starting field</h4>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-reuse-summary"></p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-optimization-status" role="status">Loading validated probe timings…</p>
+          <table class="study-table study-x-slab-comparison-table" id="x-slab-optimization-table" hidden>
+            <caption class="sr-only">Median wall times for snapshot setup and full calibration probes, in milliseconds</caption>
+            <thead><tr><th scope="col">Adapter</th><th scope="col">Setup</th><th scope="col">Host probe</th><th scope="col">GPU probe</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-optimization-method"></p>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-reuse-data.json" download>Download fixture reuse reports</a>
+            <a class="study-link" href="./halite-beryl-x-slab-snapshot-data.json" download>Download GPU snapshot reports</a>
+          </div>
         </article>
       </section>
     </section>

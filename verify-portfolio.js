@@ -671,6 +671,13 @@ async function verifyPreview(origin, send, profile) {
     document.querySelector('#x-slab-results').hidden &&
     document.documentElement.scrollWidth === innerWidth
   );
+  await navigate(send, origin + study + '#x-slab-optimization');
+  await ready('the mobile snapshot comparison without WebGPU', () => {
+    const table = document.querySelector('#x-slab-optimization-table');
+    return table?.hidden === false && table.tBodies[0].rows.length === 2 &&
+      document.querySelector('#x-slab-optimization-method').textContent.includes('28 starting-field uploads') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
   return links;
 }
 

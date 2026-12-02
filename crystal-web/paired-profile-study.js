@@ -35,6 +35,7 @@ import { decodeRayMarchBreakdown, rayMarchMetrics, summarizeRayMarchCounts, tril
 import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
 import { compareXSlabTimings, parseXSlabReport, xSlabFileLimit } from './x-slab-benchmark.js';
+import { summarizeXSlabReuse, summarizeXSlabSnapshot, xSlabRestoresPerProbe } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -548,6 +549,31 @@ async function showHaliteBerylXSlabWidths() {
   update();
   for (const suffix of ['controls', 'table', 'method', 'ranges']) el(`${id}-${suffix}`).hidden = false;
   mountXSlabComparison(report);
+}
+
+async function showXSlabOptimization() {
+  const [reuseArchive, snapshotArchive] = await Promise.all([
+    loadReports('halite-beryl-x-slab-reuse-data.json'),
+    loadReports('halite-beryl-x-slab-snapshot-data.json'),
+  ]);
+  const [geforce, radeon] = summarizeXSlabReuse(reuseArchive);
+  const snapshots = summarizeXSlabSnapshot(snapshotArchive);
+  el('x-slab-reuse-summary').textContent =
+    `Keeping the scalar field and reference in CPU memory cut repeat probe time by ${geforce.reductionPercent.toFixed(1)}% on RTX 5070 Ti and ${radeon.reductionPercent.toFixed(1)}% on Radeon.`;
+  const table = el('x-slab-optimization-table');
+  table.tBodies[0].replaceChildren(...snapshots.map(({ id, snapshotSetupMs, hostMs, snapshotMs }) => {
+    const row = element('tr');
+    const heading = element('th', id === 'geforce' ? 'RTX 5070 Ti' : 'Radeon');
+    heading.scope = 'row';
+    row.append(heading, ...[snapshotSetupMs, hostMs, snapshotMs].map(ms => element('td', ms.toFixed(1))));
+    return row;
+  }));
+  table.hidden = false;
+  const { snapshotBytes, hostUploadBytesPerProbe } = snapshots[0];
+  const mib = bytes => (bytes / 2 ** 20).toFixed(1);
+  el('x-slab-optimization-status').textContent = 'Median wall time in ms across four paired Chrome sessions per GPU. Setup is the one-time snapshot upload.';
+  el('x-slab-optimization-method').textContent =
+    `The snapshot uses ${mib(snapshotBytes)} MiB of GPU memory and replaces ${xSlabRestoresPerProbe} starting-field uploads per probe (${mib(hostUploadBytesPerProbe)} MiB). The starting field and all five outputs matched byte for byte in every session.`;
 }
 
 function mountXSlabComparison({ devices, repeats }) {
@@ -2898,6 +2924,7 @@ loadLinkedStudy('halite-beryl-browser-padding', showHaliteBerylBrowserPadding, '
 loadLinkedStudy('halite-beryl-split', showHaliteBerylSplit, 'Could not load the halite–beryl split reports.');
 loadLinkedStudy('halite-beryl-fixed-x-slab', showHaliteBerylFixedXSlab, 'Could not load the fixed-field X-slab reports.');
 loadLinkedStudy('halite-beryl-x-slab-widths', showHaliteBerylXSlabWidths, 'Could not load the X slab width sweep.', 'x-slab-comparison');
+loadLinkedStudy('x-slab-optimization', showXSlabOptimization, 'Could not load the field reuse and snapshot timings.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

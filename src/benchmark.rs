@@ -565,7 +565,7 @@ pub(crate) async fn measure_mixed_boundary_field(
         ));
     }
     let fixture = prepare_mixed_boundary_fixture(size, starting_step).await?;
-    let mut report = measure_prepared_mixed_boundary(gpu, kernels, &fixture, x_slab).await?;
+    let mut report = measure_prepared_mixed_boundary(gpu, kernels, &fixture, x_slab, None).await?;
     report.timings.field_preparation = fixture.field_preparation;
     report.timings.scalar_reference = fixture.scalar_reference;
     Ok(report)
@@ -609,6 +609,7 @@ pub(crate) async fn measure_prepared_mixed_boundary(
     kernels: [&ComputeKernel; 3],
     fixture: &MixedBoundaryFixture,
     x_slab: Option<XSlabComparison>,
+    snapshot: Option<&wgpu::Buffer>,
 ) -> Result<BoundaryBenchmark, String> {
     let compare_x_slab = x_slab.is_some();
     let starting_step = x_slab
@@ -631,7 +632,10 @@ pub(crate) async fn measure_prepared_mixed_boundary(
     let plan = MixedBoundaryPlan::new(gpu, &field, *model, reserved_bands);
     let dispatches = plan.dispatches(size, kernels);
     let partition = plan.partition;
-    let input = SampleSource::Host(initial.as_slice());
+    let input = snapshot.map_or(
+        SampleSource::Host(initial.as_slice()),
+        SampleSource::Snapshot,
+    );
     let mut scratch = vec![MixedCell::default(); initial.len()];
     let mut one_step = initial.clone();
     model.advance(&mut one_step, &mut scratch, 1);
@@ -733,11 +737,31 @@ pub(crate) async fn measure_prepared_mixed_boundary(
 }
 
 #[cfg(target_arch = "wasm32")]
+pub(crate) async fn upload_mixed_boundary_snapshot(
+    gpu: &Gpu,
+    fixture: &MixedBoundaryFixture,
+) -> Result<wgpu::Buffer, String> {
+    gpu.finish().await?;
+    let bytes = bytemuck::cast_slice(&fixture.initial);
+    let snapshot = crate::gpu::buffer(
+        &gpu.device,
+        "Halite–beryl calibration snapshot",
+        bytes.len() as u64,
+        wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+    );
+    gpu.queue.write_buffer(&snapshot, 0, bytes);
+    gpu.queue.submit([]);
+    gpu.finish().await?;
+    Ok(snapshot)
+}
+
+#[cfg(target_arch = "wasm32")]
 pub(crate) async fn verify_reused_mixed_boundary(
     gpu: &Gpu,
     kernels: [&ComputeKernel; 3],
     cached: &MixedBoundaryFixture,
     rebuilt: &MixedBoundaryFixture,
+    snapshot: Option<&wgpu::Buffer>,
 ) -> Result<(usize, usize), String> {
     let bytes = bytemuck::cast_slice::<MixedCell, u8>;
     if bytes(&cached.initial) != bytes(&rebuilt.initial)
@@ -751,7 +775,10 @@ pub(crate) async fn verify_reused_mixed_boundary(
     let mut field = Field::from_model::<MixedCell>(gpu, size, &cached.model);
     let plan = MixedBoundaryPlan::new(gpu, &field, cached.model, 2);
     let dispatches = plan.dispatches(size, kernels);
-    let cached_input = SampleSource::Host(cached.initial.as_slice());
+    let cached_input = snapshot.map_or(
+        SampleSource::Host(cached.initial.as_slice()),
+        SampleSource::Snapshot,
+    );
     let rebuilt_input = SampleSource::Host(rebuilt.initial.as_slice());
     for input in [cached_input, rebuilt_input] {
         input.restore(gpu, &mut field, None);
@@ -765,7 +792,7 @@ pub(crate) async fn verify_reused_mixed_boundary(
         let actual = read_dispatch_output(gpu, &mut field, cached_input, dispatch).await?;
         if bytes(&actual) != bytes(&expected) {
             return Err(format!(
-                "Cached X slab path {index} differs from the rebuilt result."
+                "Cached X slab path {index} differs from the host-upload result."
             ));
         }
     }

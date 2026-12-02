@@ -4,6 +4,9 @@ import { checkedFixedXSlabRows } from './halite-beryl-study.js';
 
 export const xSlabCalibrationFormat = 'pattern-engine-halite-beryl-x-slab-calibration';
 export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
+export const xSlabSnapshotFormat = 'pattern-engine-halite-beryl-x-slab-snapshot';
+const xSlabFieldBytes = fixedXSlabEdge ** 3 * 16;
+export const xSlabRestoresPerProbe = 5 * (1 + 3) + 3 + 5;
 
 export function xSlabCalibrationOrder(repeat) {
   return repeat % 2 ? ['probe', 'reference'] : ['reference', 'probe'];
@@ -11,6 +14,10 @@ export function xSlabCalibrationOrder(repeat) {
 
 export function xSlabReuseOrder(repeat) {
   return repeat % 2 ? ['rebuilt', 'cached'] : ['cached', 'rebuilt'];
+}
+
+export function xSlabSnapshotOrder(repeat) {
+  return repeat % 2 ? ['host', 'snapshot'] : ['snapshot', 'host'];
 }
 
 function calibrationRequest(report, sampleCount, reused) {
@@ -93,7 +100,7 @@ export function scoreXSlabReuseRun(run) {
     throw new Error('X slab probe costs do not match the fixture setup records.');
   }
   const proof = run.byte_comparison;
-  if (proof?.field_bytes !== fixedXSlabEdge ** 3 * 16 ||
+  if (proof?.field_bytes !== xSlabFieldBytes ||
       proof.restored_field_matches !== true || proof.scalar_reference_matches !== true ||
       proof.final_paths_matched !== 5) {
     throw new Error('Expected byte equality for the restored field, scalar reference, and all five paths.');
@@ -108,6 +115,28 @@ export function scoreXSlabReuseRun(run) {
     cached,
     savedMs: rebuilt.wall - cached.wall,
     reductionPercent: 100 * (1 - cached.wall / rebuilt.wall),
+  };
+}
+
+export function scoreXSlabSnapshotRun(run) {
+  checkRecipe(run, xSlabSnapshotOrder);
+  const scalarSetupMs = fixtureSetup(run.setup);
+  const snapshotSetupMs = run.snapshot_setup_ms;
+  const host = calibrationRequest(run.host, 3, true).costs;
+  const snapshot = calibrationRequest(run.snapshot, 3, true).costs;
+  if (!Number.isFinite(snapshotSetupMs) || snapshotSetupMs <= 0 ||
+      [host, snapshot].some(costs => costs.field_preparation !== 0 || costs.scalar_reference !== 0)) {
+    throw new Error('The comparison requires a separate GPU upload and two probes with a cached scalar fixture.');
+  }
+  const proof = run.byte_comparison;
+  if (proof?.field_bytes !== xSlabFieldBytes || proof.restored_field_matches !== true ||
+      proof.final_paths_matched !== 5) {
+    throw new Error('Expected byte equality for the uploaded starting field and all five final outputs.');
+  }
+  return {
+    repeat: run.repeat, order: run.order, scalarSetupMs, snapshotSetupMs, host, snapshot,
+    savedMs: host.wall - snapshot.wall,
+    reductionPercent: 100 * (1 - snapshot.wall / host.wall),
   };
 }
 
@@ -178,6 +207,21 @@ export function summarizeXSlabReuse(archive) {
     cachedSamplingMs: median(runs.map(run => run.cached.sampling)),
     cachedCoverageMs: median(runs.map(run => run.cached.coverage)),
     cachedValidationMs: median(runs.map(run => run.cached.validation)),
+    savedMs: median(runs.map(run => run.savedMs)),
+    reductionPercent: median(runs.map(run => run.reductionPercent)),
+  }));
+}
+
+export function summarizeXSlabSnapshot(archive) {
+  return checkedCampaign(archive, xSlabSnapshotFormat, scoreXSlabSnapshotRun).map(({ id, label, runs }) => ({
+    id, label, runs,
+    snapshotBytes: xSlabFieldBytes,
+    hostUploadBytesPerProbe: xSlabFieldBytes * xSlabRestoresPerProbe,
+    snapshotSetupMs: median(runs.map(run => run.snapshotSetupMs)),
+    hostMs: median(runs.map(run => run.host.wall)),
+    snapshotMs: median(runs.map(run => run.snapshot.wall)),
+    hostSamplingMs: median(runs.map(run => run.host.sampling)),
+    snapshotSamplingMs: median(runs.map(run => run.snapshot.sampling)),
     savedMs: median(runs.map(run => run.savedMs)),
     reductionPercent: median(runs.map(run => run.reductionPercent)),
   }));
