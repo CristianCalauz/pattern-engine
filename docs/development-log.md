@@ -3208,3 +3208,7 @@ The repository and the `v1.0.0` release are public. A signed-out download of the
 The existing Pattern Engine Site serves the browser assets from GitHub revision `4c5b02e` and the Wasm used in the snapshot benchmark. The static build also includes the case-study archives and the original prototype under `/prototype/`. [Live lab](https://pattern-engine.flowingnashi4.chatgpt.site) · [Case study](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html)
 
 Signed-out HTTPS requests reached the lab, case study, and prototype. The hosted Wasm matched the benchmark archive's SHA-256. Chrome displayed the archived snapshot results at 320 pixels with WebGPU disabled. With WebGPU enabled, it grew the halite–beryl scene, exported all five validated benchmark paths, and reloaded that file in the hosted comparison panel.
+
+### Linking the portfolio files from the live demo
+
+The lab and case study now link to the source, project brief, and v1.0.0 ZIP beside their opening actions. All three destinations responded without a GitHub sign-in. Signed-out Chrome checks verified the links on both hosted pages at 320 and 1440 pixels. The deployed WebAssembly still matches the archived benchmark build.

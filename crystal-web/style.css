@@ -33,6 +33,15 @@ h1, h2, h3, p, figure, fieldset { margin: 0; }
 nav { display: flex; flex-wrap: wrap; gap: 27px; }
 nav a { text-decoration: none; color: var(--muted); font-size: 0.94rem; }
 nav a:hover, nav a:focus-visible { color: var(--ink); }
+.project-links { gap: 0 16px; margin-top: 8px; }
+.project-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.86rem;
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+}
 .top-meta, .grid-label, .times, .result-heading > span { font: 0.82rem var(--mono); color: var(--muted); }
 
 .intro {
