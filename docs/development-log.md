@@ -3212,3 +3212,9 @@ Signed-out HTTPS requests reached the lab, case study, and prototype. The hosted
 ### Linking the portfolio files from the live demo
 
 The lab and case study now link to the source, project brief, and v1.0.0 ZIP beside their opening actions. All three destinations responded without a GitHub sign-in. Signed-out Chrome checks verified the links on both hosted pages at 320 and 1440 pixels. The deployed WebAssembly still matches the archived benchmark build.
+
+### Linking the public project brief to the live lab
+
+The GitHub project brief now opens the hosted walkthrough, gallery, and benchmark replays. The two tagged pages retain the original desktop and mobile screenshots and the local replay commands. All seven embedded links resolved without signing in, and the five lab and case-study links reached their intended sections.
+
+The brief records a possible follow-up experiment. Test whether GPU-resident restores make a longer kernel calibration practical by comparing its choice with the 11-sample references on both adapters and checking output parity.
