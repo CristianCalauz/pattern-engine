@@ -3264,3 +3264,7 @@ The original three-sample snapshot command also passed on Radeon with an exact s
 The case study reads the raw two-GPU archive to show median request times and matches against the separate 11-sample runs. Both tables use the same scale and stack at phone widths. The download serves the same report the tables use. [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-sample-budget)
 
 The Chrome walkthrough verified all 92 archive links, and all 157 Deno tests passed. Signed-out checks confirmed both tables at 320 and 1440 pixels with WebGPU disabled. The public report matched the validated archive byte for byte.
+
+### Refreshing the portfolio brief
+
+The two-page brief now summarizes the completed sample-count comparison and the Radeon fix. It pairs the original desktop lab image with a new 390-pixel capture of both tables from the public case study. Its proposed follow-up repeats the comparison at the seed stage and after further growth. Both tagged pages and all seven public links were checked. [Project brief](pattern-engine-project-brief.pdf)
