@@ -3350,8 +3350,14 @@ Cumulative time charges the one-time field preparation and snapshot upload to re
 | Integrated Radeon | 2 | 8.43 s | 11.06 s | 2.53 s |
 | Integrated Radeon | 3 | 11.24 s | 16.23 s | 4.99 s |
 
-Totals are medians across four sessions per GPU, and savings are medians of the within-session differences. The first request pays one setup and upload in both paths. Reuse was faster by the second request in all eight sessions. After three requests, the paired median time reductions were 48.6% on RTX and 30.8% on Radeon. [Raw reports and Wasm fingerprint](x-slab-gpu-fixture-reuse-data.json)
+Totals are medians across four sessions per GPU, and savings are medians of the within-session differences. The first request pays one setup and upload in both paths. Reuse was faster by the second request in all eight sessions. After three requests, the paired median time reductions were 48.6% on RTX and 30.8% on Radeon. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-gpu-fixture-reuse-data.json)
 
 The starting field and Rust reference retain 35,995,648 CPU bytes together (34.3 MiB). The GPU snapshot retains 17,997,824 bytes (17.2 MiB). These figures describe the retained payloads. All 240 path results passed scalar and inventory validation, all 144 split fields matched full tiling, and all 240 cross-preparation final-output comparisons matched byte for byte.
 
 The offline Wasm build, 21 Rust tests, 161 Deno tests, and the 94-link Chrome walkthrough passed. The original step-120 reuse command also passed all five byte comparisons.
+
+### Publishing the fixture-reuse comparison
+
+The public case study compares cumulative times for the first three requests on both GPUs. Both tables use the same time scale and report the paired savings, retained memory, and byte checks alongside the downloadable reports. [Live fixture-reuse comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-gpu-reuse)
+
+Signed-out Chrome checks verified the live layout and timings at 320 and 1440 pixels with WebGPU disabled. The served report matched the validated archive's SHA-256. The local Chrome walkthrough verified all 95 archive files, and all 161 Deno tests passed.

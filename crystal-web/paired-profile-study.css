@@ -202,6 +202,10 @@
 .study-sample-budget tr:last-child meter { --series: var(--muted); }
 .study-field-preparation meter { width: min(100%, 180px); height: 6px; }
 .study-field-preparation tr:last-child meter { --series: var(--mint); }
+.study-reuse-comparison .study-beryl-times th:first-child { width: 31%; }
+.study-reuse-comparison .study-beryl-times meter { width: 100%; height: 6px; }
+.study-reuse-comparison td:nth-child(2) meter { --series: var(--mint); }
+.study-reuse-comparison td:nth-child(3) meter { --series: var(--amber); }
 .study-field-preparation .study-chart-note strong { color: var(--mint); }
 .study-x-slab-ranges { margin-top: 14px; padding-block: 11px; border-block: 1px solid var(--line); }
 .study-x-slab-ranges summary { width: fit-content; color: var(--mint); cursor: pointer; }

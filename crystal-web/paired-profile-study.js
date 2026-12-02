@@ -36,7 +36,7 @@ import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
 import { compareXSlabTimings, parseXSlabReport, xSlabFileLimit } from './x-slab-benchmark.js';
 import {
-  summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
+  summarizeXSlabGpuReuse, summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
 } from './x-slab-calibration.js';
 
@@ -674,6 +674,42 @@ async function showXSlabFieldPreparation() {
   el(`${sectionId}-results`).hidden = false;
   el(`${sectionId}-status`).textContent =
     'Four Chrome sessions per GPU with warmed pipelines. The bars share one scale. Reductions are medians of the paired runs.';
+}
+
+async function showXSlabGpuReuse() {
+  const sectionId = 'x-slab-gpu-reuse';
+  const archive = await loadReports('halite-beryl-x-slab-gpu-fixture-reuse-data.json');
+  const devices = summarizeXSlabGpuReuse(archive);
+  const seconds = ms => ms / 1000;
+  const max = Math.max(...devices.flatMap(({ cumulative }) =>
+    cumulative.flatMap(point => [seconds(point.cachedTotalMs), seconds(point.rebuiltTotalMs)])));
+  for (const { id, cumulative } of devices) {
+    const rows = cumulative.map(({ request, cachedTotalMs, rebuiltTotalMs }) => {
+      const row = element('tr');
+      const heading = element('th', String(request));
+      heading.scope = 'row';
+      row.append(heading, haliteBerylTimeCell(seconds(cachedTotalMs), max, 2),
+        haliteBerylTimeCell(seconds(rebuiltTotalMs), max, 2));
+      return row;
+    });
+    el(`${sectionId}-${id}`).replaceChildren(...rows);
+    const { request, savedMs, reductionPercent } = cumulative.at(-1);
+    el(`${sectionId}-${id}-saving`).textContent =
+      `${seconds(savedMs).toFixed(2)} s saved across ${request} requests (${reductionPercent.toFixed(1)}%)`;
+  }
+  const { retainedCpuBytes, retainedGpuBytes } = devices[0];
+  const mib = bytes => (bytes / 1024 ** 2).toFixed(1);
+  const runs = archive.adapters.flatMap(adapter => adapter.repeats);
+  const matched = runs.flatMap(run => run.requests).reduce((sum, { cached, rebuilt }) =>
+    sum + cached.byte_comparison.final_paths_matched + rebuilt.byte_comparison.final_paths_matched, 0);
+  const faster = devices.reduce((sum, device) => sum + device.cumulative[1].faster, 0);
+  el(`${sectionId}-memory`).textContent =
+    `Reuse was faster by request two in ${faster} of ${runs.length} sessions. The starting field and Rust reference retained ${mib(retainedCpuBytes)} MiB on the CPU, and the snapshot retained ${mib(retainedGpuBytes)} MiB on the GPU.`;
+  el(`${sectionId}-validation`).textContent =
+    `All ${matched} final output comparisons across preparations matched byte for byte.`;
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).textContent =
+    'Cumulative median times for four Chrome sessions per GPU, with one scale for all bars. Savings are medians of the paired differences.';
 }
 
 function mountXSlabComparison({ devices, repeats }) {
@@ -3028,6 +3064,7 @@ loadLinkedStudy('x-slab-optimization', showXSlabOptimization, 'Could not load th
 loadLinkedStudy('x-slab-sample-budget', showXSlabSampleBudget, 'Could not load the sample-count comparison.');
 loadLinkedStudy('x-slab-growth-stages', showXSlabGrowthStages, 'Could not load the growth-stage comparison.');
 loadLinkedStudy('x-slab-field-preparation', showXSlabFieldPreparation, 'Could not load the field-preparation comparison.');
+loadLinkedStudy('x-slab-gpu-reuse', showXSlabGpuReuse, 'Could not load the fixture-reuse comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

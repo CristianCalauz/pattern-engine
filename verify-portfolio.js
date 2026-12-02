@@ -723,6 +723,18 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#x-slab-field-preparation-validation').textContent.includes('All 80 snapshot outputs') &&
       document.documentElement.scrollWidth === innerWidth;
   });
+  await navigate(send, origin + study + '#x-slab-gpu-reuse');
+  await ready('the mobile fixture-reuse comparison without WebGPU', () => {
+    const panel = document.querySelector('#x-slab-gpu-reuse-results');
+    const rtx = document.querySelector('#x-slab-gpu-reuse-geforce')?.rows;
+    const radeon = document.querySelector('#x-slab-gpu-reuse-radeon')?.rows;
+    return panel?.hidden === false && rtx?.length === 3 && radeon?.length === 3 &&
+      rtx[2].cells[1].textContent === '3.45' && radeon[2].cells[2].textContent === '16.23' &&
+      [...panel.querySelectorAll('meter')].every(bar => bar.max.toFixed(2) === '16.23') &&
+      document.querySelector('#x-slab-gpu-reuse-memory').textContent.includes('8 of 8 sessions') &&
+      document.querySelector('#x-slab-gpu-reuse-validation').textContent.includes('All 240 final output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
   return links;
 }
 

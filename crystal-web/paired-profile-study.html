@@ -521,6 +521,38 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-field-preparation-data.json" download>Download preparation reports <span aria-hidden="true">↓</span></a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#growing-the-calibration-field-on-the-gpu">Read the method and validation <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="#x-slab-gpu-reuse">Compare repeated calibration</a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-gpu-reuse" aria-labelledby="x-slab-gpu-reuse-title">
+          <h4 id="x-slab-gpu-reuse-title">Reusing the GPU-grown calibration field</h4>
+          <p class="study-chart-note study-beryl-footnote">Each request probes the step-240 halite–beryl field with three samples. Reuse pays for field growth, the Rust reference, and snapshot upload once. Rebuild repeats those steps for every request.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-gpu-reuse-status" role="status">Loading validated reuse timings…</p>
+          <div id="x-slab-gpu-reuse-results" hidden>
+            <div class="study-charts study-sample-budget study-reuse-comparison">
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead><tr><th scope="col">Requests</th><th scope="col">Reuse (s)</th><th scope="col">Rebuild (s)</th></tr></thead>
+                  <tbody id="x-slab-gpu-reuse-geforce"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote"><strong id="x-slab-gpu-reuse-geforce-saving"></strong></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>Integrated Radeon</caption>
+                  <thead><tr><th scope="col">Requests</th><th scope="col">Reuse (s)</th><th scope="col">Rebuild (s)</th></tr></thead>
+                  <tbody id="x-slab-gpu-reuse-radeon"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote"><strong id="x-slab-gpu-reuse-radeon-saving"></strong></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-gpu-reuse-memory"></p>
+            <p class="study-chart-note" id="x-slab-gpu-reuse-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-gpu-fixture-reuse-data.json" download>Download reuse reports</a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#reusing-a-gpu-grown-field-across-calibration-requests">Read the method and validation</a>
           </div>
         </article>
       </section>
