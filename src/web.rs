@@ -1672,17 +1672,23 @@ impl Lab {
             .await
     }
 
-    pub async fn prepare_halite_beryl_x_slab_fixture(&self) -> Result<WasmXSlabFixture, JsValue> {
-        let fields = benchmark::prepare_mixed_boundary_fixture(
-            benchmark::X_SLAB_EDGE,
-            X_SLAB_PROBE.starting_step,
-        )
-        .await
-        .map_err(js)?;
+    pub async fn prepare_halite_beryl_x_slab_fixture(
+        &self,
+        starting_step: Option<u32>,
+    ) -> Result<WasmXSlabFixture, JsValue> {
+        let starting_step = starting_step.unwrap_or(X_SLAB_PROBE.starting_step);
+        if !matches!(starting_step, 0 | 120 | 240) {
+            return Err(js("Prepare the calibration field at step 0, 120, or 240."));
+        }
+        let fields =
+            benchmark::prepare_mixed_boundary_fixture(benchmark::X_SLAB_EDGE, starting_step)
+                .await
+                .map_err(js)?;
         Ok(WasmXSlabFixture {
             field_preparation_ms: fields.field_preparation.as_secs_f64() * 1000.0,
             scalar_reference_ms: fields.scalar_reference.as_secs_f64() * 1000.0,
             fields,
+            starting_step,
             snapshot: None,
         })
     }
@@ -1716,6 +1722,7 @@ impl Lab {
         self.measure_halite_beryl_split(
             benchmark::X_SLAB_EDGE,
             Some(benchmark::XSlabComparison {
+                starting_step: fixture.starting_step,
                 sample_count,
                 ..X_SLAB_PROBE
             }),
@@ -2470,6 +2477,7 @@ const X_SLAB_PROBE: benchmark::XSlabComparison = benchmark::XSlabComparison {
 #[wasm_bindgen]
 pub struct WasmXSlabFixture {
     fields: benchmark::MixedBoundaryFixture,
+    starting_step: u32,
     snapshot: Option<(wgpu::Device, wgpu::Buffer)>,
     pub field_preparation_ms: f64,
     pub scalar_reference_ms: f64,

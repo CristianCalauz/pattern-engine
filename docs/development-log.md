@@ -3268,3 +3268,28 @@ The Chrome walkthrough verified all 92 archive links, and all 157 Deno tests pas
 ### Refreshing the portfolio brief
 
 The two-page brief now summarizes the completed sample-count comparison and the Radeon fix. It pairs the original desktop lab image with a new 390-pixel capture of both tables from the public case study. Its proposed follow-up repeats the comparison at the seed stage and after further growth. Both tagged pages and all seven public links were checked. [Project brief](pattern-engine-project-brief.pdf)
+
+### Comparing calibration at three growth stages
+
+The calibration runner now accepts starting steps 0, 120, and 240 for the 104³ halite–beryl field. Each fixture holds its starting step and the Rust reference after 24 more steps. The runner validates the stage for every request and scores each probe against the separate 11-sample GPU timing reference from the same stage.
+
+The campaign uses four fresh Chrome sessions per adapter and stage. The order of stages rotates across repeats, and the two GPUs alternate which runs first. Within each session, the three-sample host, three-sample snapshot, five-sample snapshot, and 11-sample host requests follow the same balanced orders as the earlier step-120 comparison. Timed requests reuse the prepared field and pipelines. Setup is measured separately.
+
+Each probe cell shows the median full request time in milliseconds and the number of times the probe picked the fastest GPU dispatch in its reference. [Raw reports, request orders, and Wasm fingerprint](x-slab-snapshot-growth-stages-data.json)
+
+| GPU | Starting step | 3 host | 3 snapshot | 5 snapshot | 11 host reference (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 0 | 810 ms · 4/4 | 587 ms · 4/4 | 752 ms · 4/4 | 1,504 |
+| RTX 5070 Ti | 120 | 844 ms · 4/4 | 597 ms · 4/4 | 691 ms · 4/4 | 1,545 |
+| RTX 5070 Ti | 240 | 856 ms · 4/4 | 619 ms · 4/4 | 716 ms · 4/4 | 1,577 |
+| Integrated Radeon | 0 | 3,318 ms · 2/4 | 3,018 ms · 1/4 | 4,008 ms · 3/4 | 7,816 |
+| Integrated Radeon | 120 | 3,340 ms · 1/4 | 2,906 ms · 2/4 | 3,846 ms · 2/4 | 7,710 |
+| Integrated Radeon | 240 | 3,137 ms · 0/4 | 2,764 ms · 1/4 | 3,846 ms · 1/4 | 7,519 |
+
+Direct dispatch led all 12 RTX references and every RTX probe picked it. The five-sample snapshot probes saved a paired median of 95–148 ms against three host samples across the three stages. On Radeon, the 24-layer split led three of four seed references. Tiling and the 24-layer split divided the wins evenly at both grown stages.
+
+Adding two snapshot samples cost a paired median 0.96–0.99 s on Radeon. Exact winner matches improved from one to three at the seed stage and stayed level at steps 120 and 240. At step 240, the worst held-out GPU penalty fell from 7.74% to 6.15% relative to the fastest path in the 11-sample reference.
+
+Fixture preparation and the scalar reference took about 1.31 s at the seeds and 14.84–15.48 s at step 240. All 480 path results passed scalar and inventory checks. All 288 split outputs matched full tiling byte for byte, and all 120 host-to-snapshot final-output comparisons matched.
+
+The offline Wasm build, 21 Rust tests, and 158 Deno tests passed. The original fixture-reuse command passed at step 120, and the Chrome portfolio walkthrough verified all 92 archive links.

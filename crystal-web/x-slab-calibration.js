@@ -7,6 +7,7 @@ export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
 export const xSlabSnapshotFormat = 'pattern-engine-halite-beryl-x-slab-snapshot';
 export const xSlabSnapshotBudgetFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-budget';
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
+export const xSlabSnapshotBudgetSteps = Object.freeze([0, 120, 240]);
 const xSlabFieldBytes = fixedXSlabEdge ** 3 * 16;
 export const xSlabRestoresPerProbe = 5 * (1 + 3) + 3 + 5;
 
@@ -28,8 +29,10 @@ export function xSlabSnapshotBudgetOrder(repeat) {
   return [0, 1, 3, 2].map(offset => phases[(repeat - 1 + offset) % phases.length]);
 }
 
-function calibrationRequest(report, sampleCount, reused) {
-  if (report?.sample_count !== sampleCount) throw new Error('Unexpected X slab sample count.');
+function calibrationRequest(report, sampleCount, reused, startingStep = 120) {
+  if (report?.sample_count !== sampleCount || (report.starting_step ?? 120) !== startingStep) {
+    throw new Error('Unexpected X slab sample count or starting step.');
+  }
   const rows = checkedFixedXSlabRows(report, true);
   const costs = calibrationSetupTimes({
     grid_edge: report.standard.grid_edge,
@@ -55,18 +58,18 @@ function scorePick(probe, reference, timing) {
   };
 }
 
-function checkRecipe(run, orderForRepeat) {
+function checkRecipe(run, orderForRepeat, startingStep = 120) {
   const { repeat, workload, timing, order, validation_limits: limits } = run ?? {};
   const levels = workload?.initial_dissolved_levels;
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 4 ||
       !Array.isArray(order) || order.join() !== orderForRepeat(repeat).join() ||
       workload?.experiment !== 'halite-beryl' || workload.field_edge !== fixedXSlabEdge ||
-      workload.starting_step !== 120 || workload.rotation_degrees !== 18 || workload.preparation !== 'scalar' ||
+      workload.starting_step !== startingStep || workload.rotation_degrees !== 18 || workload.preparation !== 'scalar' ||
       !Array.isArray(levels) || levels.length !== 2 ||
       !levels.every(level => Number.isFinite(level) && Math.fround(level) === Math.fround(0.64)) ||
       timing?.steps_per_sample !== 24 || timing.warmup_samples !== 1 ||
       limits?.field_error !== Math.fround(2e-4) || limits.inventory_drift !== 2e-6) {
-    throw new Error('Unexpected step-120 X slab calibration protocol.');
+    throw new Error(`Unexpected step-${startingStep} X slab calibration protocol.`);
   }
 }
 
@@ -152,10 +155,11 @@ export function scoreXSlabSnapshotRun(run) {
   };
 }
 
-export function scoreXSlabSnapshotBudgetRun(run) {
-  checkRecipe(run, xSlabSnapshotBudgetOrder);
+export function scoreXSlabSnapshotBudgetRun(run, startingStep = 120) {
+  if (!xSlabSnapshotBudgetSteps.includes(startingStep)) throw new Error('Unsupported calibration starting step.');
+  checkRecipe(run, xSlabSnapshotBudgetOrder, startingStep);
   const requests = Object.fromEntries(Object.entries(xSlabSnapshotBudgets).map(([phase, count]) =>
-    [phase, calibrationRequest(run[phase], count, true)]
+    [phase, calibrationRequest(run[phase], count, true, startingStep)]
   ));
   const { reference, ...probes } = requests;
   return {
@@ -260,7 +264,9 @@ export function summarizeXSlabSnapshot(archive) {
 }
 
 export function summarizeXSlabSnapshotBudget(archive) {
-  return checkedCampaign(archive, xSlabSnapshotBudgetFormat, scoreXSlabSnapshotBudgetRun, false).map(({ id, label, runs }) => ({
+  const startingStep = archive?.campaign?.starting_step ?? 120;
+  const score = run => scoreXSlabSnapshotBudgetRun(run, startingStep);
+  return checkedCampaign(archive, xSlabSnapshotBudgetFormat, score, false).map(({ id, label, runs }) => ({
     id, label, runs,
     snapshotSetupMs: median(runs.map(run => run.snapshotSetupMs)),
     referenceMs: median(runs.map(run => run.reference.wall)),

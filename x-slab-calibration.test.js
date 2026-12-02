@@ -160,3 +160,33 @@ Deno.test('snapshot budget scoring requires the full independent reference and b
     throw new Error('The budget comparison accepted an incomplete report.');
   }
 });
+
+Deno.test('snapshot budgets only compare probes and references from the requested growth step', () => {
+  const example = snapshotArchive.adapters[0].repeats[0];
+  const startingStep = 240;
+  const request = (report, sampleCount) => ({
+    ...report, sample_count: sampleCount, starting_step: startingStep,
+  });
+  const run = {
+    ...example,
+    workload: { ...example.workload, starting_step: startingStep },
+    order: xSlabSnapshotBudgetOrder(1),
+    host: request(example.host, 3),
+    snapshot: request(example.snapshot, 3),
+    longer: request(example.snapshot, 5),
+    reference: request(example.host, 11),
+  };
+  scoreXSlabSnapshotBudgetRun(run, startingStep);
+  for (const check of [
+    () => scoreXSlabSnapshotBudgetRun(run),
+    () => scoreXSlabSnapshotBudgetRun(run, 96),
+    () => scoreXSlabSnapshotBudgetRun({ ...run, reference: { ...run.reference, starting_step: 0 } }, startingStep),
+  ]) {
+    try {
+      check();
+    } catch {
+      continue;
+    }
+    throw new Error('A different growth step was accepted as part of the comparison.');
+  }
+});
