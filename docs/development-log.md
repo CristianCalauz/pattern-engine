@@ -3299,3 +3299,7 @@ The offline Wasm build, 21 Rust tests, and 158 Deno tests passed. The original f
 The public case study lets visitors select step 0, 120, or 240. The two GPU tables share a timing scale and show the winners from each stage's 11-sample references. The download contains the same validated archive that supplies the tables. [Live growth-stage comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-growth-stages)
 
 Signed-out Chrome checks covered all stages at 320 and 1440 pixels with WebGPU disabled. The public download matched the archived bytes, the walkthrough verified all 93 archive links, and all 159 Deno tests passed.
+
+### Updating the brief with the growth-stage results
+
+The brief now shows how the value of extra samples changed across the three starting steps. Its new 390-pixel mobile screenshot captures the seed selector and both GPU tables from the public comparison. It includes the commands for reproducing the three stages and identifies field preparation as a possible next benchmark. The exported PDF has two tagged pages and seven verified public links. [Project brief](pattern-engine-project-brief.pdf)

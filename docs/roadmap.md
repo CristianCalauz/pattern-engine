@@ -313,3 +313,7 @@ GPU-resident restores cut repeat probe wall time by a paired median of 27.5% on 
 Matching the snapshot's buffer usage to the growth fields resolved the Radeon byte corruption in the benchmark. The two-GPU repeat confirmed that five snapshot samples fit within the three-sample host budget on the RTX 5070 Ti. Radeon ran three snapshot samples faster than three host samples. Five snapshot samples took longer and matched the reference GPU winner in three of four sessions. [Sample-budget results on both GPUs](development-log.md#keeping-radeon-snapshot-bytes-intact)
 
 The growth-stage comparison measured the same probes at steps 0, 120, and 240. Direct dispatch led all 12 RTX references. Taking five snapshot samples improved Radeon winner matches at the seed stage, with the same match counts at the two grown stages. [Growth-stage results](development-log.md#comparing-calibration-at-three-growth-stages)
+
+## Possible follow-up
+
+Compare Rust and GPU preparation of the same 104³ halite–beryl starting field at step 240. Include field readback and Rust reference creation in the setup timings. Check voxel differences and both mineral inventories before comparing calibration results.
