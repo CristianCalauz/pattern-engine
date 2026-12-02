@@ -3244,7 +3244,7 @@ The Radeon coverage failure reproduced with the archived Wasm. A diagnostic read
 
 Mapped initialization produced a byte-exact initial readback, followed by a failed benchmark request. A direct WebGPU control preserved all 17,997,824 bytes in eight upload-and-copy trials split between both initialization methods. The application pilot passed when only the snapshot buffer's usage changed to include `STORAGE`. The Rust snapshot now uses the same usage flags as the growth fields, with the original upload and restore sequence.
 
-The rebuilt Wasm completed the four balanced request orders on each GPU. Each reported time is the median full request time from four sessions on the 104³ step-120 halite–beryl field. Snapshot setup took a median 11.4 ms on RTX and 20.7 ms on Radeon and is measured separately. [Raw reports and Wasm fingerprint](x-slab-snapshot-storage-data.json)
+The rebuilt Wasm completed the four balanced request orders on each GPU. Each reported time is the median full request time from four sessions on the 104³ step-120 halite–beryl field. Snapshot setup took a median 11.4 ms on RTX and 20.7 ms on Radeon and is measured separately. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-snapshot-storage-data.json)
 
 | Request | RTX 5070 Ti | Integrated Radeon |
 | --- | ---: | ---: |
@@ -3258,3 +3258,9 @@ The five-sample snapshot probe saved a paired median 164.4 ms on RTX and added 6
 All 160 path results passed scalar and inventory validation. All 96 split fields matched full tiling, and all 40 host-to-snapshot final outputs matched byte for byte. The largest absolute field error was 3.576 × 10⁻⁷ and the largest relative inventory drift was 8.167 × 10⁻⁹. The offline Wasm build, 21 Rust tests, and 157 Deno tests passed.
 
 The original three-sample snapshot command also passed on Radeon with an exact starting-field restore and five byte-identical final outputs.
+
+### Publishing the sample-count comparison
+
+The case study reads the raw two-GPU archive to show median request times and matches against the separate 11-sample runs. Both tables use the same scale and stack at phone widths. The download serves the same report the tables use. [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-sample-budget)
+
+The Chrome walkthrough verified all 92 archive links, and all 157 Deno tests passed. Signed-out checks confirmed both tables at 320 and 1440 pixels with WebGPU disabled. The public report matched the validated archive byte for byte.

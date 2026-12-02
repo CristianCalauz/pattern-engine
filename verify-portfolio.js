@@ -683,6 +683,17 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#x-slab-optimization-method').textContent.includes('28 starting-field uploads') &&
       document.documentElement.scrollWidth === innerWidth;
   });
+  await navigate(send, origin + study + '#x-slab-sample-budget');
+  await ready('the mobile sample-count comparison without WebGPU', () => {
+    const rtx = document.querySelector('#x-slab-sample-budget-geforce')?.rows;
+    const radeon = document.querySelector('#x-slab-sample-budget-radeon')?.rows;
+    return document.querySelector('#x-slab-sample-budget-results')?.hidden === false &&
+      rtx?.length === 4 && radeon?.length === 4 &&
+      Math.round(rtx[2].querySelector('meter')?.value) === 718 &&
+      Math.round(radeon[2].querySelector('meter')?.value) === 3893 &&
+      radeon[1].cells[2].textContent === '2/4' && radeon[2].cells[2].textContent === '3/4' &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
   return links;
 }
 
