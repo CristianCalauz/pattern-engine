@@ -3186,3 +3186,9 @@ A fresh Git export built with empty artifact directories and the cached toolchai
 The walkthrough runner now accepts a Windows adapter ID and an expected adapter name. It checks the browser-reported identity during live growth and again in the five-path benchmark. Both the RTX 5070 Ti and integrated Radeon passed the live walkthrough, including both 30-input playback replays, the pre-grown boundary sweep, and a validated benchmark download that reopened in the case study. The Radeon replay reported its own field fingerprint and the RTX replay matched the saved one. [Verification command](../README.md#verify-the-local-walkthrough)
 
 The verifier rejected a run on the RTX when the command expected Radeon. Both walkthroughs verified all 91 linked archives, and all 155 Deno tests passed.
+
+### Packaging the local browser lab
+
+The standalone ZIP `pattern-engine-local-d525356.zip` contains the browser assets for revision `d525356`, the compiled WebAssembly and JavaScript bindings, the 2D prototype, and the portfolio brief. The WebAssembly matches the GPU snapshot benchmark fingerprint. The included `START-HERE.md` gives the Deno command for serving the extracted folder.
+
+The extracted bundle served the lab, case study, prototype, and WebAssembly. The full Chrome walkthrough passed against those files, checked all 91 archived downloads, and reloaded a fresh five-path benchmark in the case study.
