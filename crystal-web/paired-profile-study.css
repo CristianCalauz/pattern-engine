@@ -200,9 +200,12 @@
 .study-sample-budget .study-beryl-times th:first-child { width: 44%; }
 .study-sample-budget tr:first-child meter { --series: var(--amber); }
 .study-sample-budget tr:last-child meter { --series: var(--muted); }
-:is(.study-field-preparation, .study-stage-reuse) meter { width: min(100%, 180px); height: 6px; }
+:is(.study-field-preparation, .study-stage-reuse, .study-snapshot-limit) meter { width: min(100%, 180px); height: 6px; }
 :is(.study-field-preparation, .study-stage-reuse) tr:last-child meter { --series: var(--mint); }
 .study-stage-reuse .study-beryl-times th:last-child { width: 24%; }
+.study-snapshot-limit .study-beryl-times th:last-child { width: 26%; }
+.study-snapshot-limit tr:nth-child(2) meter { --series: var(--mint); }
+.study-snapshot-limit tr:nth-child(2) th { color: var(--mint); }
 .study-reuse-comparison .study-beryl-times th:first-child { width: 31%; }
 .study-reuse-comparison .study-beryl-times meter { width: 100%; height: 6px; }
 .study-reuse-comparison td:nth-child(2) meter { --series: var(--mint); }

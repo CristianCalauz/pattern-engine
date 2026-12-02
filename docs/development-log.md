@@ -3410,6 +3410,12 @@ Each control and the shared-snapshot policy start empty and replay the same six-
 
 The table reports median full trace times and medians of within-session differences. The shared policy was faster than one fixture in all four sessions for each GPU and trace. Across alternating repeats, a snapshot rewrite on a CPU cache hit took a median 17.1 ms on RTX and 23.6 ms on Radeon, taking the median within each session first. The shared policy retained 68.7 MiB on the CPU and 17.2 MiB of GPU snapshot data. Keeping two snapshots used the same CPU payload and 34.3 MiB of snapshot data on the GPU.
 
-All 288 timed probes passed the scalar and inventory checks, and all 864 split fields matched full tiling. All 880 final output comparisons across 176 uploads matched fresh preparation byte for byte. The largest cell error was 4.17 × 10⁻⁷, and the largest relative inventory drift was 2.59 × 10⁻⁸. [Raw reports and Wasm fingerprint](x-slab-snapshot-limit-data.json)
+All 288 timed probes passed the scalar and inventory checks, and all 864 split fields matched full tiling. All 880 final output comparisons across 176 uploads matched fresh preparation byte for byte. The largest cell error was 4.17 × 10⁻⁷, and the largest relative inventory drift was 2.59 × 10⁻⁸. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-snapshot-limit-data.json)
 
 The offline Wasm build, all 21 Rust tests, all 163 Deno tests, and the local Chrome walkthrough of 96 archive files passed.
+
+### Publishing the shared-snapshot comparison
+
+The case study shows all three policies for alternating requests and bursts on both GPUs. Each table pairs median trace time with retained GPU snapshot memory. The notes give the paired timing differences and revisit upload cost. [Live shared-snapshot comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-snapshot-limit)
+
+Signed-out Chrome verified both patterns at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 163 Deno tests passed, and the local walkthrough verified all 97 archive files.

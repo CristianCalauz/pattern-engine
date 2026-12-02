@@ -39,6 +39,7 @@ import {
   summarizeXSlabGpuReuse, summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
   summarizeXSlabStageReuse, xSlabStageReuseSchedule,
+  summarizeXSlabSnapshotLimit,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -758,6 +759,51 @@ async function showXSlabStageReuse() {
   el(`${sectionId}-results`).hidden = false;
   el(`${sectionId}-status`).textContent =
     'Median time for all six requests across four Chrome sessions per GPU, with one scale for both request patterns. Savings are medians of the paired differences.';
+}
+
+async function showXSlabSnapshotLimit() {
+  const sectionId = 'x-slab-snapshot-limit';
+  const archive = await loadReports('halite-beryl-x-slab-snapshot-limit-data.json');
+  const devices = summarizeXSlabSnapshotLimit(archive);
+  const seconds = ms => ms / 1000;
+  const mib = bytes => (bytes / 1024 ** 2).toFixed(1);
+  const max = Math.max(...devices.flatMap(({ patterns }) => Object.values(patterns).flatMap(({ policies }) =>
+    Object.values(policies).map(({ wallMs }) => seconds(wallMs)))));
+  const policyLabels = { one: 'Latest fixture', shared: 'Shared snapshot', two: 'Two snapshots' };
+  const select = el(`${sectionId}-pattern`);
+  function render() {
+    for (const { id, patterns } of devices) {
+      const { policies, savedVsOneMs, addedVsTwoMs, revisitUploadMs } = patterns[select.value];
+      const rows = Object.entries(policyLabels).map(([policy, label]) => {
+        const { wallMs, peakGpuBytes } = policies[policy];
+        const row = element('tr');
+        const heading = element('th', label);
+        heading.scope = 'row';
+        row.append(heading, haliteBerylTimeCell(seconds(wallMs), max, 2), element('td', mib(peakGpuBytes)));
+        return row;
+      });
+      el(`${sectionId}-${id}`).replaceChildren(...rows);
+      const change = savedVsOneMs >= 0 ? 'saved' : 'added';
+      el(`${sectionId}-${id}-saving`).textContent =
+        `${seconds(Math.abs(savedVsOneMs)).toFixed(2)} s ${change} vs latest fixture`;
+      const direction = addedVsTwoMs <= 0 ? 'faster' : 'slower';
+      el(`${sectionId}-${id}-revisit`).textContent =
+        `Shared was ${seconds(Math.abs(addedVsTwoMs)).toFixed(2)} s ${direction} than two snapshots. Median revisit upload took ${revisitUploadMs.toFixed(1)} ms.`;
+    }
+  }
+  const { one, shared } = devices[0].patterns.alternating.policies;
+  el(`${sectionId}-memory`).textContent =
+    `GPU memory counts retained snapshot data. Keeping both CPU fixtures uses ${mib(shared.peakCpuBytes)} MiB of fields and references. Keeping the latest fixture uses ${mib(one.peakCpuBytes)} MiB on the CPU.`;
+  const requests = archive.adapters.flatMap(adapter => adapter.repeats)
+    .flatMap(run => run.patterns.flatMap(pattern => pattern.traces.flatMap(trace => trace.requests)));
+  const matched = requests.reduce((sum, request) => sum + (request.byte_comparison?.final_paths_matched ?? 0), 0);
+  el(`${sectionId}-validation`).textContent =
+    `All ${matched} final output comparisons matched fresh preparation byte for byte.`;
+  select.addEventListener('change', render);
+  render();
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).textContent =
+    'Bars show median times for six requests across four sessions per GPU. Savings and differences are calculated within each session, then summarized by the median.';
 }
 
 function mountXSlabComparison({ devices, repeats }) {
@@ -3114,6 +3160,7 @@ loadLinkedStudy('x-slab-growth-stages', showXSlabGrowthStages, 'Could not load t
 loadLinkedStudy('x-slab-field-preparation', showXSlabFieldPreparation, 'Could not load the field-preparation comparison.');
 loadLinkedStudy('x-slab-gpu-reuse', showXSlabGpuReuse, 'Could not load the fixture-reuse comparison.');
 loadLinkedStudy('x-slab-stage-reuse', showXSlabStageReuse, 'Could not load the stage-switching comparison.');
+loadLinkedStudy('x-slab-snapshot-limit', showXSlabSnapshotLimit, 'Could not load the shared-snapshot comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

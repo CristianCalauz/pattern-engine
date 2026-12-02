@@ -758,6 +758,28 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#x-slab-stage-reuse-validation').textContent.includes('All 960 final output comparisons') &&
       document.documentElement.scrollWidth === innerWidth;
   });
+  await navigate(send, origin + study + '#x-slab-snapshot-limit');
+  await ready('the shared-snapshot comparison without WebGPU', () => {
+    const rows = document.querySelector('#x-slab-snapshot-limit-geforce')?.rows;
+    return document.querySelector('#x-slab-snapshot-limit-results')?.hidden === false &&
+      rows?.length === 3 && rows[1].cells[1].textContent === '6.73' && rows[1].cells[2].textContent === '17.2' &&
+      rows[2].cells[2].textContent === '34.3';
+  });
+  await evaluate(send, () => {
+    const select = document.querySelector('#x-slab-snapshot-limit-pattern');
+    select.value = 'bursts';
+    select.dispatchEvent(new Event('change'));
+  });
+  await ready('the shared-snapshot burst timings and retained memory', () => {
+    const panel = document.querySelector('#x-slab-snapshot-limit-results');
+    const radeon = document.querySelector('#x-slab-snapshot-limit-radeon')?.rows;
+    return radeon?.length === 3 && radeon[1].cells[1].textContent === '27.09' &&
+      [...panel.querySelectorAll('meter')].every(bar => bar.max.toFixed(2) === '36.17') &&
+      document.querySelector('#x-slab-snapshot-limit-radeon-revisit').textContent.includes('0.25 s slower') &&
+      document.querySelector('#x-slab-snapshot-limit-memory').textContent.includes('68.7 MiB') &&
+      document.querySelector('#x-slab-snapshot-limit-validation').textContent.includes('All 880 final output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
   return links;
 }
 

@@ -596,6 +596,48 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-stage-reuse-data.json" download>Download stage-switching reports</a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#retaining-fixtures-across-growth-stages">Read the method and validation</a>
+            <a class="study-link" href="#x-slab-snapshot-limit">Compare sharing one GPU snapshot</a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-snapshot-limit" aria-labelledby="x-slab-snapshot-limit-title">
+          <h4 id="x-slab-snapshot-limit-title">Sharing one GPU snapshot</h4>
+          <p class="study-chart-note study-beryl-footnote">Calibration requests switch between steps 120 and 240. The shared policy keeps both CPU fixtures and overwrites the same GPU buffer when the stage changes.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-snapshot-limit-status" role="status">Loading validated shared-snapshot timings…</p>
+          <div id="x-slab-snapshot-limit-results" hidden>
+            <div class="study-chart-controls study-beryl-footnote">
+              <label for="x-slab-snapshot-limit-pattern">Request pattern
+                <select id="x-slab-snapshot-limit-pattern" aria-controls="x-slab-snapshot-limit-tables">
+                  <option value="alternating">Alternating stages</option>
+                  <option value="bursts">Two-request bursts</option>
+                </select>
+              </label>
+            </div>
+            <div class="study-charts study-sample-budget study-snapshot-limit" id="x-slab-snapshot-limit-tables">
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead><tr><th scope="col">Policy</th><th scope="col">Time (s)</th><th scope="col">GPU (MiB)</th></tr></thead>
+                  <tbody id="x-slab-snapshot-limit-geforce"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote"><strong id="x-slab-snapshot-limit-geforce-saving"></strong></p>
+                <p class="study-chart-note" id="x-slab-snapshot-limit-geforce-revisit"></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>Integrated Radeon</caption>
+                  <thead><tr><th scope="col">Policy</th><th scope="col">Time (s)</th><th scope="col">GPU (MiB)</th></tr></thead>
+                  <tbody id="x-slab-snapshot-limit-radeon"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote"><strong id="x-slab-snapshot-limit-radeon-saving"></strong></p>
+                <p class="study-chart-note" id="x-slab-snapshot-limit-radeon-revisit"></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-snapshot-limit-memory"></p>
+            <p class="study-chart-note" id="x-slab-snapshot-limit-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-snapshot-limit-data.json" download>Download shared-snapshot reports</a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#sharing-one-gpu-snapshot-across-growth-stages">Read the method and validation</a>
           </div>
         </article>
       </section>
