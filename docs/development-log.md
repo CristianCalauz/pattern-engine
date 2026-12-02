@@ -3218,3 +3218,22 @@ The lab and case study now link to the source, project brief, and v1.0.0 ZIP bes
 The GitHub project brief now opens the hosted walkthrough, gallery, and benchmark replays. The two tagged pages retain the original desktop and mobile screenshots and the local replay commands. All seven embedded links resolved without signing in, and the five lab and case-study links reached their intended sections.
 
 The brief records a possible follow-up experiment. Test whether GPU-resident restores make a longer kernel calibration practical by comparing its choice with the 11-sample references on both adapters and checking output parity.
+
+### Comparing calibration sample budgets with GPU snapshots
+
+The archived snapshot build reproduced a Radeon coverage failure in the three-sample snapshot request. One pilot passed after the copy and validation dispatches were separated. In the snapshot-first order, the direct dispatch still produced NaNs in dissolved halite and beryl. Fresh coverage buffers also reproduced the final-output failure. The cause remains unresolved. The recorded RTX campaign uses the original restore path and includes only the four sessions that passed all checks.
+
+Each Chrome session prepared one 104³ halite–beryl field at step 120 and its scalar reference, warmed all five dispatch paths, and uploaded one GPU snapshot. Four sessions balanced the order of the three-sample host request, the three- and five-sample snapshot requests, and a separate 11-sample host reference. Each request included one warm-up and timed 24 growth steps per sample. Dispatch GPU and wall timings start after the restore. Full request timings include restores, coverage, and validation. [Raw reports and exact Wasm fingerprint](x-slab-snapshot-budget-data.json)
+
+| RTX 5070 Ti request | Median request time | GPU pass winner matches | Dispatch wall winner matches |
+| --- | ---: | ---: | ---: |
+| 3 host samples | 887.4 ms | 4 of 4 | 2 of 4 |
+| 3 snapshot samples | 636.5 ms | 4 of 4 | 1 of 4 |
+| 5 snapshot samples | 710.3 ms | 4 of 4 | 2 of 4 |
+| 11 host samples (reference) | 1,633.6 ms | | |
+
+The five-sample snapshot request saved a paired median 177.9 ms against the three-sample host request. It finished sooner in every session even when the one-time snapshot upload was included. The upload took a median 12.8 ms. Every probe selected direct for GPU time, matching all four fresh and all four archived RTX references. The five-sample probe matched the three-sample host probe's dispatch wall winner count, with a worst held-out wall penalty of 23.1% for both. Longer sampling fit within the host probe's time budget on this field and produced no improvement in GPU kernel selection.
+
+All 80 path results passed scalar and inventory validation. The 48 split fields matched full tiling and the 20 host-to-snapshot final field comparisons matched byte for byte. The maximum absolute field error was 2.980 × 10⁻⁷ and the largest relative inventory drift was 7.954 × 10⁻⁹.
+
+The offline Wasm build, 21 Rust tests, and 157 Deno tests passed. The original snapshot command also passed on the RTX with three samples per path and five exact final-output comparisons.

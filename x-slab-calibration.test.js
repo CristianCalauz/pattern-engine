@@ -1,6 +1,7 @@
 import {
   scoreXSlabCalibrationRun, scoreXSlabReuseRun, scoreXSlabSnapshotRun,
   summarizeXSlabCalibration, summarizeXSlabReuse, summarizeXSlabSnapshot,
+  scoreXSlabSnapshotBudgetRun, xSlabSnapshotBudgetOrder,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -120,5 +121,42 @@ Deno.test('the snapshot report requires a warm pipeline and matching readbacks',
       continue;
     }
     throw new Error('The snapshot comparison accepted incomplete or unpaired evidence.');
+  }
+});
+
+Deno.test('each snapshot sample budget occupies every position and follows every other budget once', () => {
+  const orders = [1, 2, 3, 4].map(xSlabSnapshotBudgetOrder);
+  const transitions = orders.flatMap(order => order.slice(1).map((phase, i) => order[i] + ' → ' + phase));
+  if (new Set(transitions).size !== 12 ||
+      orders[0].some((_, position) => new Set(orders.map(order => order[position])).size !== 4)) {
+    throw new Error('The sample budget comparison does not balance order.');
+  }
+});
+
+Deno.test('snapshot budget scoring requires the full independent reference and byte proof', () => {
+  const example = snapshotArchive.adapters[0].repeats[0];
+  const run = {
+    ...example,
+    order: xSlabSnapshotBudgetOrder(1),
+    longer: { ...example.snapshot, sample_count: 5 },
+    reference: { ...example.host, sample_count: 11 },
+  };
+  const { probes, reference } = scoreXSlabSnapshotBudgetRun(run);
+  if (probes.host.gpu.penalty !== 0 || probes.host.wall.penalty !== 0 ||
+      reference.wall !== example.host.request_wall_ms ||
+      probes.longer.costs.wall !== example.snapshot.request_wall_ms) {
+    throw new Error('The budget score mixed up probe and reference costs.');
+  }
+  for (const incompatible of [
+    { ...run, reference: example.host },
+    { ...run, longer: example.snapshot },
+    { ...run, byte_comparison: { ...run.byte_comparison, final_paths_matched: 4 } },
+  ]) {
+    try {
+      scoreXSlabSnapshotBudgetRun(incompatible);
+    } catch {
+      continue;
+    }
+    throw new Error('The budget comparison accepted an incomplete report.');
   }
 });

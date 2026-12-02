@@ -1702,10 +1702,23 @@ impl Lab {
         &mut self,
         fixture: &WasmXSlabFixture,
         use_snapshot: Option<bool>,
+        sample_count: Option<usize>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
+        let sample_count = sample_count.unwrap_or(X_SLAB_PROBE.sample_count);
+        if !matches!(
+            sample_count,
+            benchmark::CALIBRATION_SAMPLES | 5 | benchmark::TUNING_SAMPLES
+        ) {
+            return Err(js(
+                "Use 3, 5, or 11 samples for the prepared X-slab benchmark.",
+            ));
+        }
         self.measure_halite_beryl_split(
             benchmark::X_SLAB_EDGE,
-            Some(X_SLAB_PROBE),
+            Some(benchmark::XSlabComparison {
+                sample_count,
+                ..X_SLAB_PROBE
+            }),
             Some((
                 &fixture.fields,
                 fixture.snapshot_for(&self.gpu.device, use_snapshot)?,

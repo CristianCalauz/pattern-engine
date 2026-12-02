@@ -5,6 +5,8 @@ import { checkedFixedXSlabRows } from './halite-beryl-study.js';
 export const xSlabCalibrationFormat = 'pattern-engine-halite-beryl-x-slab-calibration';
 export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
 export const xSlabSnapshotFormat = 'pattern-engine-halite-beryl-x-slab-snapshot';
+export const xSlabSnapshotBudgetFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-budget';
+export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
 const xSlabFieldBytes = fixedXSlabEdge ** 3 * 16;
 export const xSlabRestoresPerProbe = 5 * (1 + 3) + 3 + 5;
 
@@ -18,6 +20,12 @@ export function xSlabReuseOrder(repeat) {
 
 export function xSlabSnapshotOrder(repeat) {
   return repeat % 2 ? ['host', 'snapshot'] : ['snapshot', 'host'];
+}
+
+export function xSlabSnapshotBudgetOrder(repeat) {
+  const phases = Object.keys(xSlabSnapshotBudgets);
+  // Balance request position and every ordered pair of adjacent requests.
+  return [0, 1, 3, 2].map(offset => phases[(repeat - 1 + offset) % phases.length]);
 }
 
 function calibrationRequest(report, sampleCount, reused) {
@@ -118,25 +126,48 @@ export function scoreXSlabReuseRun(run) {
   };
 }
 
-export function scoreXSlabSnapshotRun(run) {
-  checkRecipe(run, xSlabSnapshotOrder);
+function checkSnapshotSetup(run, costs) {
   const scalarSetupMs = fixtureSetup(run.setup);
   const snapshotSetupMs = run.snapshot_setup_ms;
-  const host = calibrationRequest(run.host, 3, true).costs;
-  const snapshot = calibrationRequest(run.snapshot, 3, true).costs;
   if (!Number.isFinite(snapshotSetupMs) || snapshotSetupMs <= 0 ||
-      [host, snapshot].some(costs => costs.field_preparation !== 0 || costs.scalar_reference !== 0)) {
-    throw new Error('The comparison requires a separate GPU upload and two probes with a cached scalar fixture.');
+      costs.some(cost => cost.field_preparation !== 0 || cost.scalar_reference !== 0)) {
+    throw new Error('The comparison requires a separate GPU upload and timed requests with a cached scalar fixture.');
   }
   const proof = run.byte_comparison;
   if (proof?.field_bytes !== xSlabFieldBytes || proof.restored_field_matches !== true ||
       proof.final_paths_matched !== 5) {
     throw new Error('Expected byte equality for the uploaded starting field and all five final outputs.');
   }
+  return { scalarSetupMs, snapshotSetupMs };
+}
+
+export function scoreXSlabSnapshotRun(run) {
+  checkRecipe(run, xSlabSnapshotOrder);
+  const host = calibrationRequest(run.host, 3, true).costs;
+  const snapshot = calibrationRequest(run.snapshot, 3, true).costs;
   return {
-    repeat: run.repeat, order: run.order, scalarSetupMs, snapshotSetupMs, host, snapshot,
+    repeat: run.repeat, order: run.order, ...checkSnapshotSetup(run, [host, snapshot]), host, snapshot,
     savedMs: host.wall - snapshot.wall,
     reductionPercent: 100 * (1 - snapshot.wall / host.wall),
+  };
+}
+
+export function scoreXSlabSnapshotBudgetRun(run) {
+  checkRecipe(run, xSlabSnapshotBudgetOrder);
+  const requests = Object.fromEntries(Object.entries(xSlabSnapshotBudgets).map(([phase, count]) =>
+    [phase, calibrationRequest(run[phase], count, true)]
+  ));
+  const { reference, ...probes } = requests;
+  return {
+    repeat: run.repeat,
+    order: run.order,
+    ...checkSnapshotSetup(run, Object.values(requests).map(request => request.costs)),
+    reference: reference.costs,
+    probes: Object.fromEntries(Object.entries(probes).map(([phase, { rows, costs }]) => [phase, {
+      costs,
+      gpu: scorePick(rows, reference.rows, 'gpu_pass_ms'),
+      wall: scorePick(rows, reference.rows, 'wall_ms'),
+    }])),
   };
 }
 
@@ -167,10 +198,11 @@ function summarizePicks(runs, metric) {
   };
 }
 
-function checkedCampaign(archive, format, scoreRun) {
+function checkedCampaign(archive, format, scoreRun, requireBothAdapters = true) {
   if (archive?.format !== format || archive.schema_version !== 1 ||
       !/^[a-f0-9]{64}$/.test(archive.environment?.wasm_sha256) ||
-      !Array.isArray(archive.adapters) || archive.adapters.length !== 2) {
+      !Array.isArray(archive.adapters) || archive.adapters.length > 2 ||
+      archive.adapters.length < (requireBothAdapters ? 2 : 1)) {
     throw new Error('Unexpected X slab calibration archive.');
   }
   return archive.adapters.map(({ id, label, repeats }, i) => {
@@ -224,5 +256,22 @@ export function summarizeXSlabSnapshot(archive) {
     snapshotSamplingMs: median(runs.map(run => run.snapshot.sampling)),
     savedMs: median(runs.map(run => run.savedMs)),
     reductionPercent: median(runs.map(run => run.reductionPercent)),
+  }));
+}
+
+export function summarizeXSlabSnapshotBudget(archive) {
+  return checkedCampaign(archive, xSlabSnapshotBudgetFormat, scoreXSlabSnapshotBudgetRun, false).map(({ id, label, runs }) => ({
+    id, label, runs,
+    snapshotSetupMs: median(runs.map(run => run.snapshotSetupMs)),
+    referenceMs: median(runs.map(run => run.reference.wall)),
+    longerVsHostMs: median(runs.map(run => run.probes.longer.costs.wall - run.probes.host.costs.wall)),
+    probes: Object.fromEntries(['host', 'snapshot', 'longer'].map(phase => {
+      const probes = runs.map(run => run.probes[phase]);
+      return [phase, {
+        requestMs: median(probes.map(probe => probe.costs.wall)),
+        gpu: summarizePicks(probes, 'gpu'),
+        wall: summarizePicks(probes, 'wall'),
+      }];
+    })),
   }));
 }

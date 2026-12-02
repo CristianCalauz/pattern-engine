@@ -309,3 +309,5 @@ A three-sample WebGPU probe matched three of four GPU pass winners on the RTX 50
 Reusing the step-120 field and scalar reference cut repeat probe time by a paired median of 89.5% on the RTX and 69.1% on Radeon. The restored starting bytes, scalar reference, and all five final outputs matched an independently rebuilt fixture in every session. [Fixture reuse results](development-log.md#reusing-the-step-120-field-and-scalar-reference)
 
 GPU-resident restores cut repeat probe wall time by a paired median of 27.5% on the RTX and 9.9% on Radeon. The one-time upload paid for itself within the first paired probe in all eight sessions, and all restored fields and final outputs matched byte for byte. [Snapshot results](development-log.md#restoring-the-starting-field-from-gpu-memory)
+
+In a follow-up on the RTX 5070 Ti, a five-sample GPU-snapshot probe took a paired median 177.9 ms less than a three-sample host-upload probe. Both picked the fastest GPU kernel in all four sessions. Radeon validation failures remain open for this comparison. [Sample-budget results](development-log.md#comparing-calibration-sample-budgets-with-gpu-snapshots)
