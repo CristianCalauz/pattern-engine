@@ -317,3 +317,7 @@ The growth-stage comparison measured the same probes at steps 0, 120, and 240. D
 Growing the step-240 field on the GPU cut setup from 15.49 to 1.69 s on RTX and from 15.58 to 2.55 s on Radeon, including readback and the Rust reference. Both preparations passed the field and mineral inventory checks across eight sessions. [GPU preparation results](development-log.md#growing-the-calibration-field-on-the-gpu)
 
 Reusing the GPU-grown step-240 field, Rust reference, and snapshot was faster by the second calibration request in all eight sessions. Across three requests it saved a paired median of 3.29 s on RTX and 4.99 s on Radeon. The fixture retained 34.3 MiB of CPU cell data and a 17.2 MiB GPU snapshot. All cross-preparation output checks matched byte for byte. [Fixture reuse results](development-log.md#reusing-a-gpu-grown-field-across-calibration-requests)
+
+## Possible follow-up
+
+Compare keeping the most recent calibration fixture with keeping both when requests switch between steps 120 and 240 on the 104³ halite–beryl field. Build each fixture on demand. Use alternating requests and bursts at the same stage to measure when the second fixture pays for itself. Record request time and retained CPU and GPU memory, and check each reused output byte for byte against fresh preparation.

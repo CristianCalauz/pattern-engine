@@ -3361,3 +3361,7 @@ The offline Wasm build, 21 Rust tests, 161 Deno tests, and the 94-link Chrome wa
 The public case study compares cumulative times for the first three requests on both GPUs. Both tables use the same time scale and report the paired savings, retained memory, and byte checks alongside the downloadable reports. [Live fixture-reuse comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-gpu-reuse)
 
 Signed-out Chrome checks verified the live layout and timings at 320 and 1440 pixels with WebGPU disabled. The served report matched the validated archive's SHA-256. The local Chrome walkthrough verified all 95 archive files, and all 161 Deno tests passed.
+
+### Updating the brief with cumulative calibration timings
+
+The two-page portfolio brief pairs the desktop crystal chamber with a fresh 390-pixel capture of both GPU tables. It records the three-request savings, retained memory, byte comparisons, and the repeat command. The roadmap proposes measuring one retained fixture against two while switching between steps 120 and 240. The PDF export has two tagged pages, and all seven link destinations returned successfully. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
