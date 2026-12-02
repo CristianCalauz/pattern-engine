@@ -10,8 +10,13 @@ import { serveAsset } from './serve.js';
 
 const [chrome, ...options] = Deno.args;
 const live = options.includes('--live');
-if (!chrome || options.length !== Number(live)) {
-  throw new Error('Usage: verify-portfolio.js CHROME [--live]');
+const adapterLuid = options.find(option => /^--adapter-luid=-?\d+,\d+$/.test(option));
+const expectedAdapter = options.find(option => option.startsWith('--expect-adapter='))?.slice('--expect-adapter='.length).trim();
+if (!chrome ||
+    options.length !== Number(live) + Number(Boolean(adapterLuid)) + Number(Boolean(expectedAdapter)) ||
+    (expectedAdapter && !live) ||
+    (adapterLuid && (Deno.build.os !== 'windows' || !expectedAdapter))) {
+  throw new Error('Usage: verify-portfolio.js CHROME [--live [--expect-adapter=NAME [--adapter-luid=HIGH,LOW]]]');
 }
 
 const study = '/paired-profile-study.html';
@@ -681,7 +686,31 @@ async function verifyPreview(origin, send, profile) {
   return links;
 }
 
+async function verifyAdapter(send) {
+  if (!expectedAdapter) return;
+  const adapter = await evaluate(send, () => globalThis.portfolioTestAdapter);
+  const label = adapter && [adapter.description, adapter.vendor, adapter.architecture].filter(Boolean).join(' · ');
+  check(label && !adapter.fallback && label.toLowerCase().includes(expectedAdapter.toLowerCase()),
+    `Expected WebGPU adapter "${expectedAdapter}", found "${label || 'unknown'}".`);
+  return label;
+}
+
 async function verifyLive(origin, send, profile) {
+  if (expectedAdapter) {
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${() => {
+      if (!navigator.gpu) return;
+      const requestAdapter = GPU.prototype.requestAdapter;
+      GPU.prototype.requestAdapter = async function (...args) {
+        const selected = await requestAdapter.apply(this, args);
+        if (selected) {
+          const { description, vendor, architecture, isFallbackAdapter } = selected.info;
+          globalThis.portfolioTestAdapter = { description, vendor, architecture, fallback: isFallbackAdapter };
+        }
+        return selected;
+      };
+    }})()` });
+  }
   await navigate(send, origin + '/#walkthrough');
   await clickControl(send, '#walkthrough-chamber');
   await waitForPage(send, 'the live chamber', () => {
@@ -720,10 +749,11 @@ async function verifyLive(origin, send, profile) {
       Number(document.querySelector('#step').value.replaceAll(',', '')) > 0 &&
       Number(document.querySelector('#playback-steps-rate').textContent) > 0,
   );
-  const adapter = await evaluate(send, () => {
+  const labLabel = await evaluate(send, () => {
     document.querySelector('#play').click();
     return document.querySelector('#adapter').textContent;
   });
+  const adapter = await verifyAdapter(send) ?? labLabel;
   console.log(
     'Live WebGPU initialized at the seeds and completed Fast direct growth on ' + adapter +
       '.',
@@ -844,6 +874,7 @@ async function verifyLiveXSlab(origin, send, profile) {
     document.querySelector('#run-x-slab')?.disabled === false &&
     document.querySelector('#mineral').value === 'halite-beryl'
   );
+  await verifyAdapter(send);
   await evaluate(send, () => document.querySelector('#view').scrollIntoView());
   const sceneStep = await waitForPage(send, 'the rendered halite–beryl seeds', () => {
     const step = document.querySelector('#step').value;
@@ -1058,7 +1089,11 @@ try {
     (send, profile) => verifyPreview(origin, send, profile),
   );
   await auditArchives(origin, links);
-  if (live) await withBenchmarkChrome(chrome, [], (send, profile) => verifyLive(origin, send, profile));
+  if (live) {
+    const flags = expectedAdapter ? ['--enable-webgpu-developer-features'] : [];
+    if (adapterLuid) flags.push('--use-angle=d3d11', adapterLuid.replace('--adapter-luid=', '--use-adapter-luid='));
+    await withBenchmarkChrome(chrome, flags, (send, profile) => verifyLive(origin, send, profile));
+  }
 } finally {
   await server.shutdown();
 }

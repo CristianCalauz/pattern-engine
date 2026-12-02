@@ -3180,3 +3180,9 @@ The offline Wasm build, 21 Rust tests, 155 Deno tests, and the live Chrome walkt
 ### Verifying a fresh Windows export
 
 A fresh Git export built with empty artifact directories and the cached toolchain. Windows Git had converted the WGSL line endings to CRLF. Rust embeds the shader source bytes, so the resulting WebAssembly hash differed from the snapshot archive. Pinning WGSL to LF in Git made the rebuilt WebAssembly match the archived SHA-256 exactly. The exported portfolio PDF also matched the original byte for byte.
+
+### Verifying the browser lab on both Windows GPUs
+
+The walkthrough runner now accepts a Windows adapter ID and an expected adapter name. It checks the browser-reported identity during live growth and again in the five-path benchmark. Both the RTX 5070 Ti and integrated Radeon passed the live walkthrough, including both 30-input playback replays, the pre-grown boundary sweep, and a validated benchmark download that reopened in the case study. The Radeon replay reported its own field fingerprint and the RTX replay matched the saved one. [Verification command](../README.md#verify-the-local-walkthrough)
+
+The verifier rejected a run on the RTX when the command expected Radeon. Both walkthroughs verified all 91 linked archives, and all 155 Deno tests passed.

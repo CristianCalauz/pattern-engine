@@ -127,6 +127,8 @@ deno run --allow-net=127.0.0.1 --allow-read=target,crystal-web,dist --allow-writ
 
 The check starts its own loopback server on an available port and uses a temporary Chrome profile. It follows the walkthrough at 320 px with WebGPU disabled, switches the gallery to the seed stage, and opens the charts, performance summary, and archived replays. It checks browser downloads, the Wasm response, the 2D prototype redirect, and the bytes of each linked JSON archive. Append `--live` to verify **Fast · direct** growth, the guided profile restore and fingerprint comparison, and both live batch captures against their archived settings.
 
+With `--live`, add `--expect-adapter=NAME` to check that WebGPU reports a hardware adapter whose name, vendor, or architecture contains `NAME`. On Windows, pair it with `--adapter-luid=HIGH,LOW` to select a specific DXGI adapter. Use the current adapter ID for your machine.
+
 ## Paired-profile performance case study
 
 The performance summary explains the measured compute savings from sharing voxel reads and the latency and throughput trade-off in Adaptive playback. Each result links to the detailed data and steps to repeat it in the lab. [Performance summary](http://127.0.0.1:8080/paired-profile-study.html#performance)
