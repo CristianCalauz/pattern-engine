@@ -448,6 +448,46 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-snapshot-storage-data.json" download>Download sample-count reports <span aria-hidden="true">↓</span></a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#keeping-radeon-snapshot-bytes-intact">Read the Radeon investigation <span aria-hidden="true">↗</span></a>
+            <a class="study-link" href="#x-slab-growth-stages">Compare growth stages <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-growth-stages" aria-labelledby="x-slab-growth-stages-title">
+          <h4 id="x-slab-growth-stages-title">Calibration across growth stages</h4>
+          <p class="study-chart-note study-beryl-footnote">The same 104³ halite–beryl recipe was measured at three starting steps. The bars share one scale across both GPUs and all stages.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-growth-stages-status" role="status">Loading validated growth-stage reports…</p>
+          <div id="x-slab-growth-stages-results" hidden>
+            <div class="study-chart-controls study-beryl-footnote">
+              <label for="x-slab-growth-stage">Starting step
+                <select id="x-slab-growth-stage" aria-controls="x-slab-growth-stage-tables">
+                  <option value="0">0 · Seeds</option>
+                  <option value="120">120</option>
+                  <option value="240">240</option>
+                </select>
+              </label>
+            </div>
+            <div class="study-charts study-sample-budget" id="x-slab-growth-stage-tables">
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead><tr><th scope="col">Request</th><th scope="col">Median (ms)</th><th scope="col">GPU matches</th></tr></thead>
+                  <tbody id="x-slab-growth-stages-geforce"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-growth-stages-geforce-reference"></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times">
+                  <caption>Integrated Radeon</caption>
+                  <thead><tr><th scope="col">Request</th><th scope="col">Median (ms)</th><th scope="col">GPU matches</th></tr></thead>
+                  <tbody id="x-slab-growth-stages-radeon"></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-growth-stages-radeon-reference"></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote">Request timings exclude one-time fixture and snapshot setup. All 120 host-to-snapshot final outputs matched byte for byte.</p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-growth-stages-data.json" download>Download growth-stage reports <span aria-hidden="true">↓</span></a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#comparing-calibration-at-three-growth-stages">Read the benchmark method <span aria-hidden="true">↗</span></a>
           </div>
         </article>
       </section>

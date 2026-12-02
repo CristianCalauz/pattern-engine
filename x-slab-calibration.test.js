@@ -2,6 +2,7 @@ import {
   scoreXSlabCalibrationRun, scoreXSlabReuseRun, scoreXSlabSnapshotRun,
   summarizeXSlabCalibration, summarizeXSlabReuse, summarizeXSlabSnapshot,
   scoreXSlabSnapshotBudgetRun, xSlabSnapshotBudgetOrder,
+  summarizeXSlabGrowthStages,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -188,5 +189,30 @@ Deno.test('snapshot budgets only compare probes and references from the requeste
       continue;
     }
     throw new Error('A different growth step was accepted as part of the comparison.');
+  }
+});
+
+Deno.test('the growth-stage comparison requires all three stages and one Wasm build', async () => {
+  const archive = JSON.parse(await Deno.readTextFile(
+    new URL('./crystal-web/halite-beryl-x-slab-growth-stages-data.json', import.meta.url),
+  ));
+  const stages = summarizeXSlabGrowthStages(archive);
+  if (stages.map(stage => stage.startingStep).join() !== '0,120,240' ||
+      stages.map(stage => stage.devices[1].probes.longer.gpu.matched).join() !== '3,2,1') {
+    throw new Error('The growth-stage comparison mixed the recorded winner counts.');
+  }
+
+  const [seed, middle, grown] = archive.stages;
+  for (const altered of [
+    [seed, grown],
+    [seed, middle, { ...grown, adapters: grown.adapters.slice(0, 1) }],
+    [seed, middle, { ...grown, environment: { wasm_sha256: '0'.repeat(64) } }],
+  ]) {
+    try {
+      summarizeXSlabGrowthStages({ ...archive, stages: altered });
+    } catch {
+      continue;
+    }
+    throw new Error('The growth-stage comparison accepted an incomplete or mixed-build archive.');
   }
 });

@@ -694,6 +694,24 @@ async function verifyPreview(origin, send, profile) {
       radeon[1].cells[2].textContent === '2/4' && radeon[2].cells[2].textContent === '3/4' &&
       document.documentElement.scrollWidth === innerWidth;
   });
+  await navigate(send, origin + study + '#x-slab-growth-stages');
+  await ready('the growth-stage control', () => document.querySelector('#x-slab-growth-stages-results')?.hidden === false);
+  for (const [step, expectedMatches] of [[0, '3/4'], [120, '2/4'], [240, '1/4']]) {
+    await evaluate(send, (step) => {
+      const select = document.querySelector('#x-slab-growth-stage');
+      select.value = String(step);
+      select.dispatchEvent(new Event('change'));
+    }, step);
+    await ready(`the growth-stage comparison at step ${step}`, (expectedMatches) => {
+      const rtx = document.querySelector('#x-slab-growth-stages-geforce')?.rows;
+      const radeon = document.querySelector('#x-slab-growth-stages-radeon')?.rows;
+      return rtx?.length === 4 && radeon?.length === 4 &&
+        rtx[2].cells[2].textContent === '4/4' && radeon[2].cells[2].textContent === expectedMatches &&
+        Math.round(radeon[0].querySelector('meter')?.max) === 7816 &&
+        document.querySelector('#x-slab-growth-stages-radeon-reference').textContent.includes('24-layer split') &&
+        document.documentElement.scrollWidth === innerWidth;
+    }, expectedMatches);
+  }
   return links;
 }
 

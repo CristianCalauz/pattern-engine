@@ -281,3 +281,18 @@ export function summarizeXSlabSnapshotBudget(archive) {
     })),
   }));
 }
+
+export function summarizeXSlabGrowthStages(archive) {
+  const { stages } = archive ?? {};
+  if (archive?.format !== 'pattern-engine-halite-beryl-x-slab-growth-stages' ||
+      archive.schema_version !== 1 || !Array.isArray(stages) || stages.length !== xSlabSnapshotBudgetSteps.length ||
+      stages.some((stage, index) => stage?.campaign?.starting_step !== xSlabSnapshotBudgetSteps[index] ||
+        stage.environment?.wasm_sha256 !== stages[0]?.environment?.wasm_sha256)) {
+    throw new Error('Expected the three growth stages measured with the same Wasm build.');
+  }
+  return stages.map(stage => {
+    const devices = summarizeXSlabSnapshotBudget(stage);
+    if (devices.length !== 2) throw new Error('Both GPUs must be measured at each growth stage.');
+    return { startingStep: stage.campaign.starting_step, devices };
+  });
+}

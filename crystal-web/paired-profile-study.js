@@ -36,7 +36,8 @@ import { downloadJson } from './download-json.js';
 import { compareSplitSweep } from './split-sweep.js';
 import { compareXSlabTimings, parseXSlabReport, xSlabFileLimit } from './x-slab-benchmark.js';
 import {
-  summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget, xSlabRestoresPerProbe,
+  summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
+  xSlabRestoresPerProbe,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -578,13 +579,13 @@ async function showXSlabOptimization() {
     `The snapshot uses ${mib(snapshotBytes)} MiB of GPU memory and replaces ${xSlabRestoresPerProbe} starting-field uploads per probe (${mib(hostUploadBytesPerProbe)} MiB). The starting field and all five outputs matched byte for byte in every session.`;
 }
 
-async function showXSlabSampleBudget() {
-  const results = summarizeXSlabSnapshotBudget(await loadReports('halite-beryl-x-slab-snapshot-storage-data.json'));
-  if (results.length !== 2) throw new Error('Expected both GPUs in the calibration comparison.');
-
-  const max = Math.max(...results.flatMap(({ probes, referenceMs }) => [
+function maxXSlabBudgetTime(results) {
+  return Math.max(...results.flatMap(({ probes, referenceMs }) => [
     referenceMs, ...Object.values(probes).map(probe => probe.requestMs),
   ]));
+}
+
+function renderXSlabBudgetTables(sectionId, results, max) {
   for (const { id, runs, probes, referenceMs } of results) {
     const entries = [
       ['3 host samples', probes.host.requestMs, `${probes.host.gpu.matched}/${runs.length}`],
@@ -592,7 +593,7 @@ async function showXSlabSampleBudget() {
       ['5 snapshot samples', probes.longer.requestMs, `${probes.longer.gpu.matched}/${runs.length}`],
       ['11 host samples (reference)', referenceMs, '—'],
     ];
-    el(`x-slab-sample-budget-${id}`).replaceChildren(...entries.map(([label, ms, matches]) => {
+    el(`${sectionId}-${id}`).replaceChildren(...entries.map(([label, ms, matches]) => {
       const row = element('tr');
       const heading = element('th', label);
       heading.scope = 'row';
@@ -600,12 +601,48 @@ async function showXSlabSampleBudget() {
       return row;
     }));
   }
+}
+
+async function showXSlabSampleBudget() {
+  const results = summarizeXSlabSnapshotBudget(await loadReports('halite-beryl-x-slab-snapshot-storage-data.json'));
+  if (results.length !== 2) throw new Error('Expected both GPUs in the calibration comparison.');
+  renderXSlabBudgetTables('x-slab-sample-budget', results, maxXSlabBudgetTime(results));
   el('x-slab-sample-budget-results').hidden = false;
   el('x-slab-sample-budget-status').textContent =
     'Median request times across four Chrome sessions per GPU. GPU matches count how often a probe picked the fastest GPU dispatch in its separate 11-sample reference run.';
   const [geforce, radeon] = results;
   el('x-slab-sample-budget-method').textContent =
     `One-time snapshot setup is separate (RTX ${Math.round(geforce.snapshotSetupMs)} ms, Radeon ${Math.round(radeon.snapshotSetupMs)} ms). All 40 host-to-snapshot final outputs matched byte for byte.`;
+}
+
+function xSlabReferenceWinners(runs) {
+  const labels = {
+    direct: 'Direct', tiled: 'Tiled', split: '8-layer split',
+    split_wider_x: '24-layer split', split_40_x: '40-layer split',
+  };
+  const counts = new Map();
+  for (const { probes } of runs) {
+    for (const path of probes.host.gpu.winners) counts.set(path, (counts.get(path) ?? 0) + 1);
+  }
+  return [...counts].map(([path, count]) => `${labels[path]} ${count}/${runs.length}`).join(' · ');
+}
+
+async function showXSlabGrowthStages() {
+  const stages = summarizeXSlabGrowthStages(await loadReports('halite-beryl-x-slab-growth-stages-data.json'));
+  const max = maxXSlabBudgetTime(stages.flatMap(stage => stage.devices));
+  const select = el('x-slab-growth-stage');
+  const update = () => {
+    const { devices } = stages.find(stage => stage.startingStep === Number(select.value));
+    renderXSlabBudgetTables('x-slab-growth-stages', devices, max);
+    for (const { id, runs } of devices) {
+      el(`x-slab-growth-stages-${id}-reference`).textContent = `11-sample winners · ${xSlabReferenceWinners(runs)}`;
+    }
+  };
+  update();
+  select.addEventListener('change', update);
+  el('x-slab-growth-stages-results').hidden = false;
+  el('x-slab-growth-stages-status').textContent =
+    'Four Chrome sessions per GPU at each stage. GPU matches count how often a probe picked the fastest GPU dispatch in its separate 11-sample reference.';
 }
 
 function mountXSlabComparison({ devices, repeats }) {
@@ -2958,6 +2995,7 @@ loadLinkedStudy('halite-beryl-fixed-x-slab', showHaliteBerylFixedXSlab, 'Could n
 loadLinkedStudy('halite-beryl-x-slab-widths', showHaliteBerylXSlabWidths, 'Could not load the X slab width sweep.', 'x-slab-comparison');
 loadLinkedStudy('x-slab-optimization', showXSlabOptimization, 'Could not load the field reuse and snapshot timings.');
 loadLinkedStudy('x-slab-sample-budget', showXSlabSampleBudget, 'Could not load the sample-count comparison.');
+loadLinkedStudy('x-slab-growth-stages', showXSlabGrowthStages, 'Could not load the growth-stage comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

@@ -3275,7 +3275,7 @@ The calibration runner now accepts starting steps 0, 120, and 240 for the 104³ 
 
 The campaign uses four fresh Chrome sessions per adapter and stage. The order of stages rotates across repeats, and the two GPUs alternate which runs first. Within each session, the three-sample host, three-sample snapshot, five-sample snapshot, and 11-sample host requests follow the same balanced orders as the earlier step-120 comparison. Timed requests reuse the prepared field and pipelines. Setup is measured separately.
 
-Each probe cell shows the median full request time in milliseconds and the number of times the probe picked the fastest GPU dispatch in its reference. [Raw reports, request orders, and Wasm fingerprint](x-slab-snapshot-growth-stages-data.json)
+Each probe cell shows the median full request time in milliseconds and the number of times the probe picked the fastest GPU dispatch in its reference. [Raw reports, request orders, and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-growth-stages-data.json)
 
 | GPU | Starting step | 3 host | 3 snapshot | 5 snapshot | 11 host reference (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -3293,3 +3293,9 @@ Adding two snapshot samples cost a paired median 0.96–0.99 s on Radeon. Exact 
 Fixture preparation and the scalar reference took about 1.31 s at the seeds and 14.84–15.48 s at step 240. All 480 path results passed scalar and inventory checks. All 288 split outputs matched full tiling byte for byte, and all 120 host-to-snapshot final-output comparisons matched.
 
 The offline Wasm build, 21 Rust tests, and 158 Deno tests passed. The original fixture-reuse command passed at step 120, and the Chrome portfolio walkthrough verified all 92 archive links.
+
+### Publishing the growth-stage comparison
+
+The public case study lets visitors select step 0, 120, or 240. The two GPU tables share a timing scale and show the winners from each stage's 11-sample references. The download contains the same validated archive that supplies the tables. [Live growth-stage comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-growth-stages)
+
+Signed-out Chrome checks covered all stages at 320 and 1440 pixels with WebGPU disabled. The public download matched the archived bytes, the walkthrough verified all 93 archive links, and all 159 Deno tests passed.
