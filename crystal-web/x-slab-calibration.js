@@ -8,6 +8,7 @@ export const xSlabSnapshotFormat = 'pattern-engine-halite-beryl-x-slab-snapshot'
 export const xSlabSnapshotBudgetFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-budget';
 export const xSlabPreparationFormat = 'pattern-engine-halite-beryl-x-slab-field-preparation';
 export const xSlabGpuReuseFormat = 'pattern-engine-halite-beryl-x-slab-gpu-reuse';
+export const xSlabStageReuseFormat = 'pattern-engine-halite-beryl-x-slab-stage-reuse';
 export const xSlabGpuReuseRequests = 3;
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
 export const xSlabSnapshotBudgetSteps = Object.freeze([0, 120, 240]);
@@ -38,6 +39,13 @@ export function xSlabPreparationOrder(repeat) {
 
 export function xSlabPreparationRequestOrder(repeat) {
   return repeat <= 2 ? ['probe', 'reference'] : ['reference', 'probe'];
+}
+
+export function xSlabStageReuseSchedule(repeat) {
+  const [a, b] = repeat <= 2 ? [120, 240] : [240, 120];
+  const alternating = { pattern: 'alternating', stages: [a, b, a, b, a, b], capacities: repeat % 2 ? [1, 2] : [2, 1] };
+  const bursts = { pattern: 'bursts', stages: [a, a, b, b, a, a], capacities: [...alternating.capacities].reverse() };
+  return repeat === 1 || repeat === 4 ? [alternating, bursts] : [bursts, alternating];
 }
 
 function calibrationRequest(report, sampleCount, reused, startingStep = 120) {
@@ -226,8 +234,17 @@ function checkGpuReuseProof(proof) {
   if (proof?.field_bytes !== xSlabFieldBytes || proof.reference_bytes !== xSlabFieldBytes ||
       proof.snapshot_bytes !== xSlabFieldBytes || proof.restored_field_matches !== true ||
       proof.scalar_reference_matches !== true || proof.final_paths_matched !== 5) {
-    throw new Error('Each reuse pair must report both retained fields, snapshot size, and exact output parity.');
+    throw new Error('Each reuse comparison must report both retained fields, snapshot size, and exact output parity.');
   }
+}
+
+function checkGpuSnapshotSetup(measured, costs) {
+  const setup = checkSnapshotSetup(measured, costs);
+  const readbackMs = measured.setup.gpu_readback_ms;
+  if (!Number.isFinite(readbackMs) || readbackMs <= 0 || readbackMs > measured.setup.field_preparation_ms) {
+    throw new Error('The GPU fixture timing must include readback.');
+  }
+  return setup;
 }
 
 export function scoreXSlabGpuReuseRun(run) {
@@ -244,22 +261,14 @@ export function scoreXSlabGpuReuseRun(run) {
     checkGpuReuseProof(rebuilt?.byte_comparison);
     const reuse = calibrationRequest(cached.probe, 3, true, startingStep).costs;
     const fresh = calibrationRequest(rebuilt.probe, 3, true, startingStep).costs;
-    const setup = checkSnapshotSetup(rebuilt, [fresh]);
-    if (!Number.isFinite(rebuilt.setup.gpu_readback_ms) || rebuilt.setup.gpu_readback_ms <= 0 ||
-        rebuilt.setup.gpu_readback_ms > rebuilt.setup.field_preparation_ms) {
-      throw new Error('The rebuild timing must include GPU readback.');
-    }
+    const setup = checkGpuSnapshotSetup(rebuilt, [fresh]);
     return { reuse, rebuiltMs: setup.scalarSetupMs + setup.snapshotSetupMs + fresh.wall };
   });
   const firstProof = run.requests[0].cached.byte_comparison;
-  const { scalarSetupMs, snapshotSetupMs } = checkSnapshotSetup(
+  const { scalarSetupMs, snapshotSetupMs } = checkGpuSnapshotSetup(
     { ...run.cached_setup, byte_comparison: firstProof },
     checked.map(request => request.reuse),
   );
-  const readbackMs = run.cached_setup.setup.gpu_readback_ms;
-  if (!Number.isFinite(readbackMs) || readbackMs <= 0 || readbackMs > run.cached_setup.setup.field_preparation_ms) {
-    throw new Error('The cached fixture timing must include GPU readback.');
-  }
   const setupMs = scalarSetupMs + snapshotSetupMs;
   let cachedTotalMs = setupMs;
   let rebuiltTotalMs = 0;
@@ -279,6 +288,74 @@ export function scoreXSlabGpuReuseRun(run) {
     retainedGpuBytes: firstProof.snapshot_bytes,
     firstSaving: cumulative.find(point => point.savedMs > 0)?.request ?? null,
   };
+}
+
+function scoreStageReuseTrace(trace, stages, capacity) {
+  if (trace?.capacity !== capacity || !Array.isArray(trace.requests) || trace.requests.length !== stages.length) {
+    throw new Error('Unexpected fixture capacity or request count.');
+  }
+  const retained = new Set();
+  const requests = trace.requests.map((request, i) => {
+    const step = stages[i];
+    const hit = retained.has(step);
+    if (!hit) {
+      if (capacity === 1) retained.clear();
+      retained.add(step);
+    }
+    const proof = request.byte_comparison;
+    checkGpuReuseProof(proof);
+    const cpuBytes = retained.size * (proof.field_bytes + proof.reference_bytes);
+    const gpuBytes = retained.size * proof.snapshot_bytes;
+    if (request.starting_step !== step || request.hit !== hit || request.retained_cpu_bytes !== cpuBytes ||
+        request.retained_gpu_bytes !== gpuBytes) {
+      throw new Error('The calibration request disagrees with the stage order or retained fixtures.');
+    }
+    const { costs } = calibrationRequest(request.probe, 3, true, step);
+    let setupMs = 0;
+    if (hit) {
+      if (request.setup !== null || request.snapshot_setup_ms !== null ||
+          costs.field_preparation !== 0 || costs.scalar_reference !== 0) {
+        throw new Error('A fixture hit must skip preparation and upload.');
+      }
+    } else {
+      const { scalarSetupMs, snapshotSetupMs } = checkGpuSnapshotSetup(request, [costs]);
+      setupMs = scalarSetupMs + snapshotSetupMs;
+    }
+    const wallMs = request.wall_ms;
+    if (!Number.isFinite(wallMs) || wallMs < setupMs + costs.wall - 0.01) {
+      throw new Error('Request time must include preparation, upload, and the probe.');
+    }
+    return { step, hit, wallMs, setupMs, cpuBytes, gpuBytes };
+  });
+  return {
+    requests,
+    wallMs: requests.reduce((sum, request) => sum + request.wallMs, 0),
+    hits: requests.filter(request => request.hit).length,
+    peakCpuBytes: Math.max(...requests.map(request => request.cpuBytes)),
+    peakGpuBytes: Math.max(...requests.map(request => request.gpuBytes)),
+  };
+}
+
+export function scoreXSlabStageReuseRun(run) {
+  const schedule = xSlabStageReuseSchedule(run?.repeat);
+  checkRecipe(run, repeat => xSlabStageReuseSchedule(repeat).map(trace => trace.pattern), schedule[0].stages[0], 'gpu');
+  if (!Array.isArray(run.patterns) || run.patterns.length !== schedule.length) {
+    throw new Error('Expected both calibration request patterns.');
+  }
+  return Object.fromEntries(schedule.map(({ pattern, stages, capacities }, i) => {
+    const measured = run.patterns[i];
+    if (measured?.pattern !== pattern || !Array.isArray(measured.traces) || measured.traces.length !== capacities.length) {
+      throw new Error('Unexpected calibration pattern or policy order.');
+    }
+    const byCapacity = Object.fromEntries(capacities.map((capacity, i) =>
+      [capacity, scoreStageReuseTrace(measured.traces[i], stages, capacity)]));
+    const { 1: one, 2: two } = byCapacity;
+    return [pattern, {
+      one, two,
+      savedMs: one.wallMs - two.wallMs,
+      reductionPercent: 100 * (1 - two.wallMs / one.wallMs),
+    }];
+  }));
 }
 
 function median(values) {
@@ -435,5 +512,29 @@ export function summarizeXSlabGpuReuse(archive) {
         faster: comparisons.filter(point => point.savedMs > 0).length,
       };
     }),
+  }));
+}
+
+export function summarizeXSlabStageReuse(archive) {
+  return checkedCampaign(archive, xSlabStageReuseFormat, scoreXSlabStageReuseRun).map(({ id, label, runs }) => ({
+    id, label,
+    patterns: Object.fromEntries(['alternating', 'bursts'].map(pattern => {
+      const pairs = runs.map(run => run[pattern]);
+      const savings = pairs.map(pair => pair.savedMs);
+      const summarizePolicy = policy => ({
+        wallMs: median(pairs.map(pair => pair[policy].wallMs)),
+        hits: pairs[0][policy].hits,
+        peakCpuBytes: pairs[0][policy].peakCpuBytes,
+        peakGpuBytes: pairs[0][policy].peakGpuBytes,
+      });
+      return [pattern, {
+        one: summarizePolicy('one'),
+        two: summarizePolicy('two'),
+        savedMs: median(savings),
+        savingsRangeMs: [Math.min(...savings), Math.max(...savings)],
+        reductionPercent: median(pairs.map(pair => pair.reductionPercent)),
+        faster: pairs.filter(pair => pair.savedMs > 0).length,
+      }];
+    })),
   }));
 }

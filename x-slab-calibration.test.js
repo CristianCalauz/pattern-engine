@@ -5,6 +5,7 @@ import {
   summarizeXSlabGrowthStages,
   scoreXSlabPreparationRun, xSlabPreparationOrder, xSlabPreparationRequestOrder,
   scoreXSlabGpuReuseRun, xSlabReuseOrder, xSlabGpuReuseRequests,
+  scoreXSlabStageReuseRun, xSlabStageReuseSchedule,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -294,4 +295,60 @@ Deno.test('cumulative GPU reuse charges the first setup and validates retained b
     return;
   }
   throw new Error('The comparison accepted the wrong retained snapshot size.');
+});
+
+Deno.test('the stage traces count misses after eviction and retain both preparations only in the two-fixture policy', () => {
+  const repeat = 1;
+  const schedule = xSlabStageReuseSchedule(repeat);
+  const example = growthArchive.stages[1].adapters[0].repeats[0];
+  const setup = { wall_ms: 150, field_preparation_ms: 50, scalar_reference_ms: 99, gpu_readback_ms: 3 };
+  const bytes = example.byte_comparison.field_bytes;
+  const byteComparison = {
+    ...example.byte_comparison, reference_bytes: bytes, snapshot_bytes: bytes, scalar_reference_matches: true,
+  };
+  const expectedHits = {
+    alternating: { 1: '000000', 2: '001111' },
+    bursts: { 1: '010101', 2: '010111' },
+  };
+  const run = {
+    ...example,
+    workload: { ...example.workload, preparation: 'gpu' },
+    order: schedule.map(({ pattern }) => pattern),
+    patterns: schedule.map(({ pattern, stages, capacities }) => ({
+      pattern,
+      traces: capacities.map(capacity => ({
+        capacity,
+        requests: stages.map((step, i) => {
+          const hit = expectedHits[pattern][capacity][i] === '1';
+          const retained = capacity === 2 ? new Set(stages.slice(0, i + 1)).size : 1;
+          const probe = { ...example.snapshot, starting_step: step };
+          return {
+            starting_step: step, hit, setup: hit ? null : setup, snapshot_setup_ms: hit ? null : 10,
+            retained_cpu_bytes: retained * bytes * 2, retained_gpu_bytes: retained * bytes,
+            wall_ms: probe.request_wall_ms + (hit ? 0 : 160), probe, byte_comparison: byteComparison,
+          };
+        }),
+      })),
+    })),
+  };
+  const { alternating, bursts } = scoreXSlabStageReuseRun(run);
+  if (alternating.one.hits !== 0 || alternating.two.hits !== 4 || bursts.one.hits !== 3 || bursts.two.hits !== 4 ||
+      Math.abs(alternating.savedMs - 640) > 1e-6 || Math.abs(bursts.savedMs - 160) > 1e-6 ||
+      alternating.one.peakCpuBytes !== 2 * bytes || bursts.two.peakGpuBytes !== 2 * bytes) {
+    throw new Error('The comparison miscounted avoided setup or fixture residency.');
+  }
+  for (const mutation of [
+    { hit: false }, { retained_gpu_bytes: bytes }, { setup }, { wall_ms: 0 },
+    { probe: { ...example.snapshot, starting_step: 240 } },
+    { byte_comparison: { ...byteComparison, final_paths_matched: 4 } },
+  ]) {
+    const changed = structuredClone(run);
+    Object.assign(changed.patterns[0].traces[1].requests[2], mutation);
+    try {
+      scoreXSlabStageReuseRun(changed);
+    } catch {
+      continue;
+    }
+    throw new Error('The same trace accepted a wrong hit, size, setup, timing, stage, or proof.');
+  }
 });

@@ -318,6 +318,6 @@ Growing the step-240 field on the GPU cut setup from 15.49 to 1.69 s on RTX and 
 
 Reusing the GPU-grown step-240 field, Rust reference, and snapshot was faster by the second calibration request in all eight sessions. Across three requests it saved a paired median of 3.29 s on RTX and 4.99 s on Radeon. The fixture retained 34.3 MiB of CPU cell data and a 17.2 MiB GPU snapshot. All cross-preparation output checks matched byte for byte. [Fixture reuse results](development-log.md#reusing-a-gpu-grown-field-across-calibration-requests)
 
-## Possible follow-up
+### Retaining fixtures across growth stages
 
-Compare keeping the most recent calibration fixture with keeping both when requests switch between steps 120 and 240 on the 104³ halite–beryl field. Build each fixture on demand. Use alternating requests and bursts at the same stage to measure when the second fixture pays for itself. Record request time and retained CPU and GPU memory, and check each reused output byte for byte against fresh preparation.
+Keeping both step-120 and step-240 fixtures avoided four rebuilds over six alternating requests. The paired median savings were 6.54 s on RTX and 9.04 s on Radeon. Bursts avoided one rebuild and had smaller median savings. Retained fixture payload doubled, and all 960 output comparisons against fresh preparation matched byte for byte. [Stage-switching results](development-log.md#retaining-fixtures-across-growth-stages)

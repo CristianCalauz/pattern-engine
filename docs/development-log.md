@@ -3364,4 +3364,23 @@ Signed-out Chrome checks verified the live layout and timings at 320 and 1440 pi
 
 ### Updating the brief with cumulative calibration timings
 
-The two-page portfolio brief pairs the desktop crystal chamber with a fresh 390-pixel capture of both GPU tables. It records the three-request savings, retained memory, byte comparisons, and the repeat command. The roadmap proposes measuring one retained fixture against two while switching between steps 120 and 240. The PDF export has two tagged pages, and all seven link destinations returned successfully. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
+The two-page portfolio brief pairs the desktop crystal chamber with a fresh 390-pixel capture of both GPU tables. It records the three-request savings, retained memory, byte comparisons, and the repeat command. The roadmap proposes measuring one retained fixture against two while switching between steps 120 and 240. The PDF export has two tagged pages, and all seven link destinations returned successfully. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#retaining-fixtures-across-growth-stages)
+
+### Retaining fixtures across growth stages
+
+A calibration fixture retains the GPU-grown starting field, its 24-step Rust reference, and an uploaded GPU snapshot. On a 104³ halite–beryl grid, one policy keeps the most recent stage and frees it before building another. The other builds on demand and keeps both stages. Each six-request trace starts empty after the pipelines have warmed. Alternation follows A, B, A, B, A, B. The burst trace follows A, A, B, B, A, A. The stages at A and B are steps 120 and 240, with the initial stage, trace order, and policy order balanced across four sessions per GPU.
+
+Each request times lookup, any eviction and setup, snapshot upload on misses, and the three-sample probe. After the timer, a fresh GPU preparation checks the retained starting field and reference and runs the five dispatches again to compare final bytes. The fresh control is released before the next timed request. Resident memory counts the CPU cell arrays and GPU snapshots held between requests.
+
+| Adapter | Request pattern | One fixture | Two fixtures | Paired time saved | Savings range | Sessions faster |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | Alternating | 13.27 s | 6.73 s | 6.54 s (49.2%) | 5.67 to 6.96 s | 4/4 |
+| RTX 5070 Ti | Bursts | 8.24 s | 6.93 s | 1.42 s (17.1%) | 0.95 to 1.59 s | 4/4 |
+| Integrated Radeon | Alternating | 32.44 s | 24.68 s | 9.04 s (28.8%) | 2.78 to 14.28 s | 4/4 |
+| Integrated Radeon | Bursts | 26.54 s | 23.81 s | 2.22 s (9.0%) | −3.04 to 8.08 s | 3/4 |
+
+The table reports median full trace times and median within-session savings. Keeping both fixtures avoided four rebuilds in the alternating trace and one in the burst trace. Median alternating revisit time fell from 2.21 to 0.61 s on RTX and from 5.42 to 3.58 s on Radeon, using each session's median revisit time. Carrying both fixtures raised retained CPU payload from 34.3 to 68.7 MiB and GPU snapshot payload from 17.2 to 34.3 MiB.
+
+All 192 timed probes passed scalar and inventory checks. All 576 split fields matched full tiling, and all 960 final output comparisons matched fresh preparation byte for byte. The largest absolute cell error was 4.17 × 10⁻⁷ and the largest relative inventory drift was 2.59 × 10⁻⁸. [Raw reports and Wasm fingerprint](x-slab-stage-reuse-data.json)
+
+All 162 Deno tests passed. The original step-240 reuse command passed its three pairs on RTX, and the local Chrome walkthrough verified all 95 archive files.
