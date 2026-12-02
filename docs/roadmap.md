@@ -306,4 +306,4 @@ Reusing the step-120 field and scalar reference cut repeat probe time by a paire
 
 GPU-resident restores cut repeat probe wall time by a paired median of 27.5% on the RTX and 9.9% on Radeon. The one-time upload paid for itself within the first paired probe in all eight sessions, and all restored fields and final outputs matched byte for byte. [Snapshot results](development-log.md#restoring-the-starting-field-from-gpu-memory)
 
-The local portfolio release is complete. The browser case study includes the final comparison and archived runs, and the updated two-page brief shows the desktop lab and mobile case study. Deployment remains deferred. [Project brief](pattern-engine-project-brief.pdf)
+The portfolio release includes a public browser lab, the case study and archived runs, and a two-page brief with desktop and mobile screenshots. [Live lab](https://pattern-engine.flowingnashi4.chatgpt.site) · [Project brief](pattern-engine-project-brief.pdf)

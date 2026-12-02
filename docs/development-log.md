@@ -3202,3 +3202,9 @@ The extracted GitHub download passed the full walkthrough in Edge and Chrome. Bo
 ### Opening the portfolio release to reviewers
 
 The repository and the `v1.0.0` release are public. A signed-out download of the ZIP matched the verified bundle's SHA-256. The repository README opens with the release download, project brief, step-120 cutaway, and paired GPU snapshot results. [Public repository](https://github.com/CristianCalauz/pattern-engine) · [Release](https://github.com/CristianCalauz/pattern-engine/releases/tag/v1.0.0)
+
+### Deploying the public browser lab
+
+The existing Pattern Engine Site serves the browser assets from GitHub revision `4c5b02e` and the Wasm used in the snapshot benchmark. The static build also includes the case-study archives and the original prototype under `/prototype/`. [Live lab](https://pattern-engine.flowingnashi4.chatgpt.site) · [Case study](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html)
+
+Signed-out HTTPS requests reached the lab, case study, and prototype. The hosted Wasm matched the benchmark archive's SHA-256. Chrome displayed the archived snapshot results at 320 pixels with WebGPU disabled. With WebGPU enabled, it grew the halite–beryl scene, exported all five validated benchmark paths, and reloaded that file in the hosted comparison panel.

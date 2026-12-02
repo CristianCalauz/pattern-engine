@@ -2,7 +2,7 @@
 
 Pattern Engine grows halite, calcite, fluorite, and beryl in 3D. Grow them alone, grow halite with calcite and fluorite, or pair halite with beryl. A Rust CPU reference and WGSL compute kernels run in a native benchmark and a browser lab built with `wgpu`. The browser view lets you orbit the crystals, see their idealized structure, and cut through the solution to inspect dissolved material around the growing surfaces.
 
-[**Download the browser lab · v1.0.0**](https://github.com/CristianCalauz/pattern-engine/releases/download/v1.0.0/pattern-engine-local-d525356.zip) · [Portfolio brief](docs/pattern-engine-project-brief.pdf) · [Build from source](#run-the-3d-lab-locally)
+[**Open the live lab**](https://pattern-engine.flowingnashi4.chatgpt.site) · [Download v1.0.0](https://github.com/CristianCalauz/pattern-engine/releases/download/v1.0.0/pattern-engine-local-d525356.zip) · [Portfolio brief](docs/pattern-engine-project-brief.pdf) · [Build from source](#run-the-3d-lab-locally)
 
 Extract the ZIP and follow `START-HERE.md` to run the compiled lab with Deno. Live growth and benchmarks use WebGPU. The gallery and recorded comparisons are available in preview mode.
 
