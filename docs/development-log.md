@@ -3390,3 +3390,7 @@ All 162 Deno tests passed. The original step-240 reuse command passed its three 
 The case study switches between alternating requests and two-request bursts. Both GPU tables share a time scale across patterns and give the number of fixtures built, paired savings and their session ranges, and the memory retained by each policy. [Live stage-switching comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-stage-reuse)
 
 Signed-out Chrome verified both patterns at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 162 Deno tests and the local walkthrough of 96 archive files passed.
+
+### Updating the brief with stage switching
+
+The two-page brief pairs the desktop crystal chamber with a 390-pixel capture of the alternating trace from the public case study. It records the avoided builds, time and memory trade-off, Radeon burst variation, and repeat command. The PDF has two tagged pages and all seven links returned successfully. The roadmap proposes keeping both CPU fixtures with a single GPU snapshot. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
