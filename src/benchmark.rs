@@ -811,7 +811,7 @@ pub(crate) async fn verify_reused_mixed_boundary(
     cached: &MixedBoundaryFixture,
     rebuilt: &MixedBoundaryFixture,
     snapshot: Option<&wgpu::Buffer>,
-) -> Result<(usize, usize), String> {
+) -> Result<(usize, usize, usize), String> {
     let bytes = bytemuck::cast_slice::<MixedCell, u8>;
     if bytes(&cached.initial) != bytes(&rebuilt.initial)
         || bytes(&cached.reference) != bytes(&rebuilt.reference)
@@ -845,7 +845,11 @@ pub(crate) async fn verify_reused_mixed_boundary(
             ));
         }
     }
-    Ok((size_of_val(cached.initial.as_slice()), dispatches.len()))
+    Ok((
+        size_of_val(cached.initial.as_slice()),
+        size_of_val(cached.reference.as_slice()),
+        dispatches.len(),
+    ))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

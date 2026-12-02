@@ -1781,17 +1781,20 @@ impl Lab {
             .mixed_boundary
             .as_ref()
             .expect("validated boundary pipeline");
-        let (field_bytes, paths_compared) = benchmark::verify_reused_mixed_boundary(
-            &self.gpu,
-            [direct, tiled, boundary],
-            &cached.fields,
-            &rebuilt.fields,
-            snapshot,
-        )
-        .await
-        .map_err(js)?;
+        let (field_bytes, reference_bytes, paths_compared) =
+            benchmark::verify_reused_mixed_boundary(
+                &self.gpu,
+                [direct, tiled, boundary],
+                &cached.fields,
+                &rebuilt.fields,
+                snapshot,
+            )
+            .await
+            .map_err(js)?;
         Ok(WasmXSlabReuseProof {
             field_bytes,
+            reference_bytes,
+            snapshot_bytes: snapshot.map_or(0, |buffer| buffer.size() as usize),
             paths_compared,
         })
     }
@@ -2541,6 +2544,8 @@ pub struct WasmXSlabPreparationProof {
 #[wasm_bindgen]
 pub struct WasmXSlabReuseProof {
     pub field_bytes: usize,
+    pub reference_bytes: usize,
+    pub snapshot_bytes: usize,
     pub paths_compared: usize,
 }
 

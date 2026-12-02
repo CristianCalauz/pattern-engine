@@ -87,6 +87,7 @@ import {
   scoreXSlabSnapshotBudgetRun, xSlabSnapshotBudgetOrder, xSlabSnapshotBudgets,
   xSlabSnapshotBudgetSteps,
   scoreXSlabPreparationRun, xSlabPreparationOrder, xSlabPreparationRequestOrder,
+  scoreXSlabGpuReuseRun, xSlabGpuReuseRequests,
 } from './crystal-web/x-slab-calibration.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
@@ -99,6 +100,7 @@ const xSlabCalibration = options.includes('--halite-beryl-x-slab-calibration');
 const xSlabReuse = options.includes('--halite-beryl-x-slab-reuse');
 const xSlabSnapshot = options.includes('--halite-beryl-x-slab-snapshot');
 const xSlabFieldPreparation = options.includes('--halite-beryl-x-slab-field-preparation');
+const xSlabGpuReuse = options.includes('--halite-beryl-x-slab-gpu-reuse');
 const xSlabSampleBudgets = options.includes('--compare-sample-budgets');
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
@@ -137,13 +139,14 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(endToEndCalibration) + Number(reuseCalibration) + Number(recipeReuse) +
   Number(haliteBeryl) + Number(haliteBerylPadding) + Number(haliteBerylSplit) +
   Number(haliteBerylXSlab) + Number(xSlabCalibration) + Number(xSlabReuse) + Number(xSlabSnapshot) +
-  Number(xSlabFieldPreparation);
+  Number(xSlabFieldPreparation) + Number(xSlabGpuReuse);
 const validRepeat =
   sampleComparison || confirmationComparison || endToEndCalibration
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
         snapshotCalibration || reuseCalibration || recipeReuse || haliteBerylXSlab ||
-        xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation || splitGridOptions.length > 0
+        xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation || xSlabGpuReuse ||
+        splitGridOptions.length > 0
     ? /^[1-4]$/
     : /^[1-3]$/;
 if (
@@ -159,7 +162,7 @@ if (
   splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -503,12 +506,15 @@ async function setup(labSize = 64, experiment = 'chamber') {
         throw new Error(`${phase} request: ${error.message ?? error}`, { cause: error });
       }
     }
-    async function xSlabSnapshotProof(fixture) {
-      const proof = await lab.verify_halite_beryl_x_slab_reuse(fixture, fixture, true);
+    async function xSlabSnapshotProof(fixture, rebuilt = fixture) {
+      const proof = await lab.verify_halite_beryl_x_slab_reuse(fixture, rebuilt, true);
       try {
         return {
           field_bytes: proof.field_bytes,
+          reference_bytes: proof.reference_bytes,
+          snapshot_bytes: proof.snapshot_bytes,
           restored_field_matches: true,
+          scalar_reference_matches: true,
           final_paths_matched: proof.paths_compared,
         };
       } finally {
@@ -541,28 +547,44 @@ async function setup(labSize = 64, experiment = 'chamber') {
         fixture.free();
       }
     };
-    globalThis.measureXSlabPreparation = async (size, step, order, requestOrder) => {
+    async function warmXSlabPreparation(size) {
       const warm = await lab.prepare_halite_beryl_x_slab_fixture(0);
       try {
         await measurePreparedXSlab(warm, size, 0, 'warm-up', false, 3);
       } finally {
         warm.free();
       }
+    }
 
+    async function prepareXSlabFixture(step, useGpu) {
+      const started = performance.now();
+      const fixture = await lab.prepare_halite_beryl_x_slab_fixture(step, useGpu);
+      return {
+        fixture,
+        setup: {
+          wall_ms: performance.now() - started,
+          field_preparation_ms: fixture.field_preparation_ms,
+          scalar_reference_ms: fixture.scalar_reference_ms,
+          gpu_readback_ms: fixture.gpu_readback_ms,
+        },
+      };
+    }
+
+    async function timeXSlabSnapshotUpload(fixture) {
+      const started = performance.now();
+      await lab.upload_halite_beryl_x_slab_snapshot(fixture);
+      return performance.now() - started;
+    }
+
+    globalThis.measureXSlabPreparation = async (size, step, order, requestOrder) => {
+      await warmXSlabPreparation(size);
       const fixtures = {};
       const preparations = {};
       try {
         for (const method of order) {
-          const started = performance.now();
-          const fixture = await lab.prepare_halite_beryl_x_slab_fixture(step, method === 'gpu');
-          const elapsed = performance.now() - started;
+          const { fixture, setup } = await prepareXSlabFixture(step, method === 'gpu');
           fixtures[method] = fixture;
-          preparations[method] = { setup: {
-            wall_ms: elapsed,
-            field_preparation_ms: fixture.field_preparation_ms,
-            scalar_reference_ms: fixture.scalar_reference_ms,
-            gpu_readback_ms: fixture.gpu_readback_ms,
-          } };
+          preparations[method] = { setup };
         }
 
         const proof = lab.compare_halite_beryl_x_slab_preparation(fixtures.scalar, fixtures.gpu);
@@ -581,9 +603,7 @@ async function setup(labSize = 64, experiment = 'chamber') {
         for (const method of order) {
           const fixture = fixtures[method];
           const result = preparations[method];
-          const started = performance.now();
-          await lab.upload_halite_beryl_x_slab_snapshot(fixture);
-          result.snapshot_setup_ms = performance.now() - started;
+          result.snapshot_setup_ms = await timeXSlabSnapshotUpload(fixture);
           for (const phase of requestOrder) {
             const probe = phase === 'probe';
             result[phase] = await measurePreparedXSlab(fixture, size, step, method + ' ' + phase, probe, probe ? 3 : 11);
@@ -593,6 +613,41 @@ async function setup(labSize = 64, experiment = 'chamber') {
         return { preparations, comparison };
       } finally {
         for (const fixture of Object.values(fixtures)) fixture.free();
+      }
+    };
+    globalThis.measureXSlabGpuReuse = async (size, step, orders) => {
+      await warmXSlabPreparation(size);
+      const { fixture: cached, setup } = await prepareXSlabFixture(step, true);
+      try {
+        const snapshot_setup_ms = await timeXSlabSnapshotUpload(cached);
+        const requests = [];
+        for (const order of orders) {
+          const request = { order };
+          let rebuilt;
+          try {
+            for (const method of order) {
+              if (method === 'cached') {
+                request.cached = { probe: await measurePreparedXSlab(cached, size, step, 'cached', true, 3) };
+              } else {
+                const fresh = await prepareXSlabFixture(step, true);
+                rebuilt = fresh.fixture;
+                request.rebuilt = {
+                  setup: fresh.setup,
+                  snapshot_setup_ms: await timeXSlabSnapshotUpload(rebuilt),
+                  probe: await measurePreparedXSlab(rebuilt, size, step, 'rebuilt', true, 3),
+                };
+              }
+            }
+            request.cached.byte_comparison = await xSlabSnapshotProof(cached, rebuilt);
+            request.rebuilt.byte_comparison = await xSlabSnapshotProof(rebuilt, cached);
+            requests.push(request);
+          } finally {
+            rebuilt?.free();
+          }
+        }
+        return { cached_setup: { setup, snapshot_setup_ms }, requests };
+      } finally {
+        cached.free();
       }
     };
     globalThis.measureFixturePair = async (size, order) => {
@@ -1095,7 +1150,7 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     ? playbackGridOrder(Number(repeat))
     : [];
   const experiment = haliteBeryl || haliteBerylPadding || haliteBerylSplit || haliteBerylXSlab ||
-    xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation
+    xSlabCalibration || xSlabReuse || xSlabSnapshot || xSlabFieldPreparation || xSlabGpuReuse
     ? 'halite-beryl'
     : 'chamber';
   const { adapter: info, seedLevels, ...settings } = await evaluate(
@@ -1624,6 +1679,34 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
       probes,
       held_out: heldOut,
     };
+  }
+  if (xSlabGpuReuse) {
+    const edge = fixedXSlabEdge;
+    const step = 240;
+    const orders = Array.from({ length: xSlabGpuReuseRequests }, (_, i) => xSlabReuseOrder(Number(repeat) + i));
+    console.error(`Repeat ${repeat} · ${edge}³ at step ${step} · ${orders.map(order => order.join(' then ')).join(' · ')}`);
+    const { cached_setup, requests } = await evaluate(
+      `measureXSlabGpuReuse(${edge}, ${step}, ${JSON.stringify(orders)})`,
+    );
+    await evaluate('releaseBenchmarkLab()');
+    const { workload, validation_limits } = splitRecipe(settings);
+    const report = {
+      environment,
+      adapter,
+      repeat: Number(repeat),
+      workload: { ...workload, field_edge: edge, starting_step: step, preparation: 'gpu' },
+      timing: { steps_per_sample: settings.protocol.steps, warmup_samples: 1 },
+      validation_limits,
+      order: orders[0],
+      cached_setup,
+      requests: requests.map(({ order, cached, rebuilt }) => ({
+        order,
+        cached: { ...cached, probe: timedXSlabReport(cached.probe, settings.protocol, step, 3) },
+        rebuilt: { ...rebuilt, probe: timedXSlabReport(rebuilt.probe, settings.protocol, step, 3) },
+      })),
+    };
+    scoreXSlabGpuReuseRun(report);
+    return report;
   }
   if (xSlabFieldPreparation) {
     const edge = fixedXSlabEdge;

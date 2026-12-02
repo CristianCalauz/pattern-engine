@@ -7,6 +7,8 @@ export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
 export const xSlabSnapshotFormat = 'pattern-engine-halite-beryl-x-slab-snapshot';
 export const xSlabSnapshotBudgetFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-budget';
 export const xSlabPreparationFormat = 'pattern-engine-halite-beryl-x-slab-field-preparation';
+export const xSlabGpuReuseFormat = 'pattern-engine-halite-beryl-x-slab-gpu-reuse';
+export const xSlabGpuReuseRequests = 3;
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
 export const xSlabSnapshotBudgetSteps = Object.freeze([0, 120, 240]);
 const xSlabFieldBytes = fixedXSlabEdge ** 3 * 16;
@@ -220,6 +222,65 @@ export function scoreXSlabPreparationRun(run) {
   }));
 }
 
+function checkGpuReuseProof(proof) {
+  if (proof?.field_bytes !== xSlabFieldBytes || proof.reference_bytes !== xSlabFieldBytes ||
+      proof.snapshot_bytes !== xSlabFieldBytes || proof.restored_field_matches !== true ||
+      proof.scalar_reference_matches !== true || proof.final_paths_matched !== 5) {
+    throw new Error('Each reuse pair must report both retained fields, snapshot size, and exact output parity.');
+  }
+}
+
+export function scoreXSlabGpuReuseRun(run) {
+  const startingStep = 240;
+  checkRecipe(run, xSlabReuseOrder, startingStep, 'gpu');
+  if (run.requests?.length !== xSlabGpuReuseRequests || !Array.isArray(run.requests)) {
+    throw new Error('Expected three paired calibration requests.');
+  }
+  const checked = run.requests.map(({ order, cached, rebuilt }, index) => {
+    if (!Array.isArray(order) || order.join() !== xSlabReuseOrder(run.repeat + index).join()) {
+      throw new Error('Unexpected rebuild and reuse order.');
+    }
+    checkGpuReuseProof(cached?.byte_comparison);
+    checkGpuReuseProof(rebuilt?.byte_comparison);
+    const reuse = calibrationRequest(cached.probe, 3, true, startingStep).costs;
+    const fresh = calibrationRequest(rebuilt.probe, 3, true, startingStep).costs;
+    const setup = checkSnapshotSetup(rebuilt, [fresh]);
+    if (!Number.isFinite(rebuilt.setup.gpu_readback_ms) || rebuilt.setup.gpu_readback_ms <= 0 ||
+        rebuilt.setup.gpu_readback_ms > rebuilt.setup.field_preparation_ms) {
+      throw new Error('The rebuild timing must include GPU readback.');
+    }
+    return { reuse, rebuiltMs: setup.scalarSetupMs + setup.snapshotSetupMs + fresh.wall };
+  });
+  const firstProof = run.requests[0].cached.byte_comparison;
+  const { scalarSetupMs, snapshotSetupMs } = checkSnapshotSetup(
+    { ...run.cached_setup, byte_comparison: firstProof },
+    checked.map(request => request.reuse),
+  );
+  const readbackMs = run.cached_setup.setup.gpu_readback_ms;
+  if (!Number.isFinite(readbackMs) || readbackMs <= 0 || readbackMs > run.cached_setup.setup.field_preparation_ms) {
+    throw new Error('The cached fixture timing must include GPU readback.');
+  }
+  const setupMs = scalarSetupMs + snapshotSetupMs;
+  let cachedTotalMs = setupMs;
+  let rebuiltTotalMs = 0;
+  const cumulative = checked.map(({ reuse, rebuiltMs }, index) => {
+    cachedTotalMs += reuse.wall;
+    rebuiltTotalMs += rebuiltMs;
+    return {
+      request: index + 1, cachedTotalMs, rebuiltTotalMs,
+      cachedProbeMs: reuse.wall, rebuiltRequestMs: rebuiltMs,
+      savedMs: rebuiltTotalMs - cachedTotalMs,
+      reductionPercent: 100 * (1 - cachedTotalMs / rebuiltTotalMs),
+    };
+  });
+  return {
+    setupMs, cumulative,
+    retainedCpuBytes: firstProof.field_bytes + firstProof.reference_bytes,
+    retainedGpuBytes: firstProof.snapshot_bytes,
+    firstSaving: cumulative.find(point => point.savedMs > 0)?.request ?? null,
+  };
+}
+
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const center = (sorted.length - 1) / 2;
@@ -356,5 +417,23 @@ export function summarizeXSlabPreparation(archive) {
         wall: summarizePicks(examples, 'wall'),
       }];
     })),
+  }));
+}
+
+export function summarizeXSlabGpuReuse(archive) {
+  return checkedCampaign(archive, xSlabGpuReuseFormat, scoreXSlabGpuReuseRun).map(({ id, label, runs }) => ({
+    id, label, runs,
+    setupMs: median(runs.map(run => run.setupMs)),
+    retainedCpuBytes: runs[0].retainedCpuBytes,
+    retainedGpuBytes: runs[0].retainedGpuBytes,
+    cumulative: runs[0].cumulative.map(({ request }, index) => {
+      const comparisons = runs.map(run => run.cumulative[index]);
+      const timingKeys = ['cachedTotalMs', 'rebuiltTotalMs', 'savedMs', 'reductionPercent'];
+      return {
+        request,
+        ...Object.fromEntries(timingKeys.map(key => [key, median(comparisons.map(point => point[key]))])),
+        faster: comparisons.filter(point => point.savedMs > 0).length,
+      };
+    }),
   }));
 }

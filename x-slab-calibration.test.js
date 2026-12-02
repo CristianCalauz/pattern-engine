@@ -4,6 +4,7 @@ import {
   scoreXSlabSnapshotBudgetRun, xSlabSnapshotBudgetOrder,
   summarizeXSlabGrowthStages,
   scoreXSlabPreparationRun, xSlabPreparationOrder, xSlabPreparationRequestOrder,
+  scoreXSlabGpuReuseRun, xSlabReuseOrder, xSlabGpuReuseRequests,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -254,4 +255,43 @@ Deno.test('the preparation comparison requires GPU readback and both mineral che
     }
     throw new Error('An invalid preparation comparison was accepted.');
   }
+});
+
+Deno.test('cumulative GPU reuse charges the first setup and validates retained buffers for every pair', () => {
+  const example = growthArchive.stages[2].adapters[0].repeats[0];
+  const setup = {
+    wall_ms: 150, field_preparation_ms: 50, scalar_reference_ms: 99, gpu_readback_ms: 3,
+  };
+  const bytes = example.byte_comparison.field_bytes;
+  const proof = {
+    ...example.byte_comparison,
+    reference_bytes: bytes, snapshot_bytes: bytes, scalar_reference_matches: true,
+  };
+  const request = { probe: example.snapshot, byte_comparison: proof };
+  const run = {
+    ...example,
+    workload: { ...example.workload, preparation: 'gpu' },
+    order: xSlabReuseOrder(1),
+    cached_setup: { setup, snapshot_setup_ms: 10 },
+    requests: Array.from({ length: xSlabGpuReuseRequests }, (_, i) => ({
+      order: xSlabReuseOrder(1 + i),
+      cached: request,
+      rebuilt: { ...request, setup, snapshot_setup_ms: 10 },
+    })),
+  };
+  const result = scoreXSlabGpuReuseRun(run);
+  if (result.retainedCpuBytes !== 2 * bytes || result.retainedGpuBytes !== bytes ||
+      result.cumulative[0].savedMs !== 0 || result.firstSaving !== 2 ||
+      Math.abs(result.cumulative[2].savedMs - 320) > 1e-6) {
+    throw new Error('The reuse comparison miscounted setup or retained bytes.');
+  }
+  const malformed = structuredClone(run);
+  const rebuilt = malformed.requests[2].rebuilt;
+  rebuilt.byte_comparison = { ...rebuilt.byte_comparison, snapshot_bytes: bytes - 16 };
+  try {
+    scoreXSlabGpuReuseRun(malformed);
+  } catch {
+    return;
+  }
+  throw new Error('The comparison accepted the wrong retained snapshot size.');
 });

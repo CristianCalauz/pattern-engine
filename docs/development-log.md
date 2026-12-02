@@ -3334,3 +3334,24 @@ Signed-out Chrome checks verified both layouts at 320 and 1440 pixels with WebGP
 ### Updating the brief with GPU field preparation
 
 The two-page brief now shows the measured step-240 setup savings and the command for reproducing them. It pairs the desktop chamber image with a new 390-pixel capture of both setup tables from the public case study. Its proposed follow-up measures the time and memory trade-off of retaining the GPU-grown field and its Rust reference across requests. The two tagged pages and seven public links passed verification. [Project brief](pattern-engine-project-brief.pdf)
+
+### Reusing a GPU-grown field across calibration requests
+
+After a seed-stage pipeline warm-up, each Chrome session prepares one 104³ step-240 halite–beryl field and its 24-step Rust reference and uploads one snapshot. Three matched pairs compare a probe using that fixture with a probe that grows the field, computes the reference, and uploads a new snapshot. Each probe uses three samples. Pair order alternates within sessions and across repeats. The reused fixture stays in memory during the rebuild controls.
+
+Cumulative time charges the one-time field preparation and snapshot upload to reuse's first request. Rebuild pays both costs on every request. Exact cross-preparation readbacks run outside the timers. They check both starting snapshots and both Rust references against the other preparation, then compare all five dispatch outputs in both directions. Retained memory counts the two CPU cell arrays and the GPU snapshot payload.
+
+| Adapter | Requests | Reuse total | Rebuild total | Paired time saved |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 1 | 2.20 s | 2.20 s | −0.02 s |
+| RTX 5070 Ti | 2 | 2.81 s | 4.48 s | 1.65 s |
+| RTX 5070 Ti | 3 | 3.45 s | 6.76 s | 3.29 s |
+| Integrated Radeon | 1 | 5.51 s | 5.61 s | 0.13 s |
+| Integrated Radeon | 2 | 8.43 s | 11.06 s | 2.53 s |
+| Integrated Radeon | 3 | 11.24 s | 16.23 s | 4.99 s |
+
+Totals are medians across four sessions per GPU, and savings are medians of the within-session differences. The first request pays one setup and upload in both paths. Reuse was faster by the second request in all eight sessions. After three requests, the paired median time reductions were 48.6% on RTX and 30.8% on Radeon. [Raw reports and Wasm fingerprint](x-slab-gpu-fixture-reuse-data.json)
+
+The starting field and Rust reference retain 35,995,648 CPU bytes together (34.3 MiB). The GPU snapshot retains 17,997,824 bytes (17.2 MiB). These figures describe the retained payloads. All 240 path results passed scalar and inventory validation, all 144 split fields matched full tiling, and all 240 cross-preparation final-output comparisons matched byte for byte.
+
+The offline Wasm build, 21 Rust tests, 161 Deno tests, and the 94-link Chrome walkthrough passed. The original step-120 reuse command also passed all five byte comparisons.
