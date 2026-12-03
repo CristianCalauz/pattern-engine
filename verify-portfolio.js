@@ -39,6 +39,7 @@ const berylFixedXArchives = {
 const berylWidthSweep = '#halite-beryl-x-slab-widths';
 const berylWidthArchive = 'halite-beryl-fixed-x-slab-widths-data.json';
 const submissionSizeArchive = 'halite-beryl-x-slab-submission-size-data.json';
+const submissionSweepArchive = 'halite-beryl-x-slab-submission-sweep-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -137,6 +138,7 @@ async function auditArchives(origin, links) {
   }
   check(unique.has('/' + berylWidthArchive), 'The X slab width sweep archive link is missing');
   check(unique.has('/' + submissionSizeArchive), 'The submission-size archive link is missing');
+  check(unique.has('/' + submissionSweepArchive), 'The three-schedule archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -837,6 +839,35 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#x-slab-submission-size-geforce-change').textContent.includes('+1.36 s') &&
       document.querySelector('#x-slab-submission-size-radeon-change').textContent.includes('+0.39 s') &&
       document.querySelector('#x-slab-submission-size-validation').textContent.includes('All 480 final output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await click('#x-slab-submission-size a[href="#x-slab-submission-sweep"]');
+  await ready('the three submission schedules with rendering', () => {
+    const rtx = [...document.querySelectorAll('#x-slab-submission-sweep-geforce tbody tr')];
+    const radeon = [...document.querySelectorAll('#x-slab-submission-sweep-radeon tbody tr')];
+    const order = 'render-only,24,12,6';
+    return location.hash === '#x-slab-submission-sweep' &&
+      document.getElementById('x-slab-submission-sweep-results').hidden === false &&
+      [rtx, radeon].every(rows => rows.map(row => row.dataset.schedule).join() === order) &&
+      rtx[2].cells[1].textContent === '52.50' && rtx[2].cells[2].textContent === '21.3' &&
+      radeon[2].cells[1].textContent === '65.05' && radeon[3].cells[1].textContent === '48.85' &&
+      document.querySelector('#x-slab-submission-sweep-geforce-change').textContent.includes('2 of 6 sessions') &&
+      document.querySelector('#x-slab-submission-sweep-radeon-change').textContent.includes('6 of 6 sessions') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await evaluate(send, () => {
+    const metric = document.querySelector('#x-slab-submission-sweep-metric');
+    metric.value = 'calibration';
+    metric.dispatchEvent(new Event('change'));
+  });
+  await ready('the calibration times and exact checks for all three schedules', () => {
+    const rtx = [...document.querySelectorAll('#x-slab-submission-sweep-geforce tbody tr')];
+    const radeon = [...document.querySelectorAll('#x-slab-submission-sweep-radeon tbody tr')];
+    return rtx.map(row => row.cells[1].textContent).join() === '6.55,7.24,8.07' &&
+      radeon.map(row => row.cells[1].textContent).join() === '24.84,25.58,26.75' &&
+      document.querySelector('#x-slab-submission-sweep-geforce-change').textContent.includes('−0.86 s against six steps') &&
+      document.querySelector('#x-slab-submission-sweep-radeon-change').textContent.includes('−0.97 s against six steps') &&
+      document.querySelector('#x-slab-submission-sweep-validation').textContent.includes('All 1,080 final output comparisons') &&
       document.documentElement.scrollWidth === innerWidth;
   });
   return links;

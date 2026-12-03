@@ -40,6 +40,7 @@ import {
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
   summarizeXSlabStageReuse, xSlabStageReuseSchedule,
   summarizeXSlabSnapshotLimit, summarizeXSlabRenderOverlap, summarizeXSlabSubmissionSize,
+  summarizeXSlabSubmissionSweep,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -879,17 +880,32 @@ async function showXSlabRenderOverlap() {
   el(`${sectionId}-status`).hidden = true;
 }
 
-async function showXSlabSubmissionSize() {
-  const sectionId = 'x-slab-submission-size';
-  const archive = await loadReports('halite-beryl-x-slab-submission-size-data.json');
-  const devices = summarizeXSlabSubmissionSize(archive);
-  const schedules = [['24', '24 steps'], ['6', '6 steps']];
+function xSlabSubmissionChange(device, frames) {
+  const signed = (value, digits) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(digits)}`;
+  if (device.comparisons) {
+    const { '12-vs-24': baseline, '12-vs-6': shorter } = device.comparisons;
+    const improved = baseline.differences.filter(({ frameP95Ms }) => frameP95Ms < 0).length;
+    return frames
+      ? `Twelve-step submissions changed p95 by ${signed(baseline.paired.frameP95Ms, 2)} ms against 24 steps and ${signed(shorter.paired.frameP95Ms, 2)} ms against six steps. P95 fell in ${improved} of ${baseline.differences.length} sessions against 24 steps.`
+      : `Twelve-step submissions changed total calibration time by ${signed(baseline.paired.wallMs / 1000, 2)} s against 24 steps and ${signed(shorter.paired.wallMs / 1000, 2)} s against six steps.`;
+  }
+  const improved = device.differences.filter(({ frameP95Ms }) => frameP95Ms < 0).length;
+  return frames
+    ? `Six-step submissions changed p95 by ${signed(device.paired.frameP95Ms, 2)} ms and completions by ${signed(device.paired.fps, 1)} frames/s. P95 fell in ${improved} of ${device.differences.length} sessions.`
+    : `Six-step submissions changed total calibration time by ${signed(device.paired.wallMs / 1000, 2)} s.`;
+}
+
+async function showXSlabSubmissionSize(sweep = false) {
+  const sectionId = sweep ? 'x-slab-submission-sweep' : 'x-slab-submission-size';
+  const archive = await loadReports(`halite-beryl-${sectionId}-data.json`);
+  const devices = (sweep ? summarizeXSlabSubmissionSweep : summarizeXSlabSubmissionSize)(archive);
+  const schedules = sweep ? [24, 12, 6] : [24, 6];
+  const frameDigits = sweep ? 2 : 1;
   const frameMax = Math.max(...devices.flatMap(({ renderOnlyP95Ms, submissions }) =>
     [renderOnlyP95Ms, ...Object.values(submissions).map(({ frameP95Ms }) => frameP95Ms)]));
   const traceMax = Math.max(...devices.flatMap(({ submissions }) =>
     Object.values(submissions).map(({ wallMs }) => wallMs / 1000)));
   const metric = el(`${sectionId}-metric`);
-  const signed = (value, digits) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(digits)}`;
 
   function render() {
     const frames = metric.value === 'frames';
@@ -904,7 +920,7 @@ async function showXSlabSubmissionSize() {
       }
       table.tHead.replaceChildren(heading);
 
-      const entries = schedules.map(([key, label]) => [key, label, device.submissions[key]]);
+      const entries = schedules.map(steps => [String(steps), `${steps} steps`, device.submissions[steps]]);
       if (frames) entries.unshift(['render-only', 'Render only', {
         frameP95Ms: device.renderOnlyP95Ms,
         fps: device.renderOnlyFps,
@@ -915,16 +931,13 @@ async function showXSlabSubmissionSize() {
         const name = element('th', label);
         name.scope = 'row';
         const cells = frames
-          ? [haliteBerylTimeCell(timing.frameP95Ms, frameMax, 1), element('td', timing.fps.toFixed(1))]
+          ? [haliteBerylTimeCell(timing.frameP95Ms, frameMax, frameDigits), element('td', timing.fps.toFixed(1))]
           : [haliteBerylTimeCell(timing.wallMs / 1000, traceMax, 2)];
         row.append(name, ...cells);
         return row;
       }));
 
-      const improved = device.differences.filter(({ frameP95Ms }) => frameP95Ms < 0).length;
-      el(`${sectionId}-${device.id}-change`).textContent = frames
-        ? `Six-step submissions changed p95 by ${signed(device.paired.frameP95Ms, 2)} ms and completions by ${signed(device.paired.fps, 1)} frames/s. P95 fell in ${improved} of ${device.differences.length} sessions.`
-        : `Six-step submissions changed total calibration time by ${signed(device.paired.wallMs / 1000, 2)} s.`;
+      el(`${sectionId}-${device.id}-change`).textContent = xSlabSubmissionChange(device, frames);
     }
     el(`${sectionId}-metric-note`).textContent = frames
       ? 'Frame p95 is the 95th percentile of render completion time. Rates count frames completed per second in each timed window. Render-only rows give the same chamber’s baseline.'
@@ -3299,6 +3312,7 @@ loadLinkedStudy('x-slab-stage-reuse', showXSlabStageReuse, 'Could not load the s
 loadLinkedStudy('x-slab-snapshot-limit', showXSlabSnapshotLimit, 'Could not load the shared-snapshot comparison.');
 loadLinkedStudy('x-slab-render-overlap', showXSlabRenderOverlap, 'Could not load the rendering and calibration comparison.');
 loadLinkedStudy('x-slab-submission-size', showXSlabSubmissionSize, 'Could not load the GPU submission-size comparison.');
+loadLinkedStudy('x-slab-submission-sweep', () => showXSlabSubmissionSize(true), 'Could not load the three submission sizes.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

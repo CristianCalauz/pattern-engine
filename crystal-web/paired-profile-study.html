@@ -725,6 +725,47 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-submission-size-data.json" download>Download submission-size reports</a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#shortening-calibration-gpu-submissions">Read the method and validation</a>
+            <a class="study-link" href="#x-slab-submission-sweep">Compare all three submission sizes</a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-submission-sweep" aria-labelledby="x-slab-submission-sweep-title">
+          <h4 id="x-slab-submission-sweep-title">Comparing 24-, 12-, and six-step submissions</h4>
+          <p class="study-chart-note study-beryl-footnote">All three schedules advance 24 steps per sample. The 12-step schedule submits two groups and waits between them. Each GPU runs the same six alternating requests while the chamber renders.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-sweep-status" role="status">Loading validated submission timings…</p>
+          <div id="x-slab-submission-sweep-results" hidden>
+            <div class="study-chart-controls study-beryl-footnote">
+              <label for="x-slab-submission-sweep-metric">Metric
+                <select id="x-slab-submission-sweep-metric" aria-controls="x-slab-submission-sweep-tables">
+                  <option value="frames">Frame completion</option>
+                  <option value="calibration">Calibration time</option>
+                </select>
+              </label>
+            </div>
+            <div class="study-charts study-submission-size" id="x-slab-submission-sweep-tables">
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-submission-sweep-geforce">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-sweep-geforce-change"></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-submission-sweep-radeon">
+                  <caption>Integrated Radeon</caption>
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-sweep-radeon-change"></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-sweep-metric-note" role="status"></p>
+            <p class="study-chart-note study-beryl-footnote">Tables show medians across six sessions on each GPU. Paired changes are medians of the differences within each session.</p>
+            <p class="study-chart-note" id="x-slab-submission-sweep-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-submission-sweep-data.json" download>Download all twelve reports</a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#testing-two-12-step-gpu-submissions">Read the method and validation</a>
           </div>
         </article>
       </section>
