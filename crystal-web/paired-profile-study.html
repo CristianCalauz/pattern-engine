@@ -825,6 +825,54 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-slice-response-data.json" download>Download slice replay reports</a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#measuring-slice-response-during-calibration">Read the method and validation</a>
+            <a class="study-link" href="#x-slab-slice-cadence">Compare input spacing</a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-slice-cadence" aria-labelledby="x-slab-slice-cadence-title">
+          <h4 id="x-slab-slice-cadence-title">Slice input spacing during calibration</h4>
+          <p class="study-chart-note study-beryl-footnote">The same 12 slice changes start at 130 ms in each request. Spacing them 32 ms apart carries the sequence later into the request than spacing them 12 ms apart.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-cadence-status" role="status">Loading validated cadence results…</p>
+          <div id="x-slab-slice-cadence-results" hidden>
+            <div class="study-chart-controls study-cadence-controls study-beryl-footnote">
+              <label for="x-slab-slice-cadence-phase">Request type
+                <select id="x-slab-slice-cadence-phase" aria-controls="x-slab-slice-cadence-tables">
+                  <option value="cached">Cached requests</option>
+                  <option value="cold">Building fixtures</option>
+                </select>
+              </label>
+              <label for="x-slab-slice-cadence-metric">Measure
+                <select id="x-slab-slice-cadence-metric" aria-controls="x-slab-slice-cadence-tables">
+                  <option value="completed">Input completions</option>
+                  <option value="latency">Response p95 (ms)</option>
+                </select>
+              </label>
+            </div>
+            <div class="study-charts study-slice-cadence" id="x-slab-slice-cadence-tables">
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-slice-cadence-geforce">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead><tr><th scope="col">Submission</th><th scope="col">12 ms spacing</th><th scope="col">32 ms spacing</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-cadence-geforce-control"></p>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-cadence-geforce-matches" hidden></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-slice-cadence-radeon">
+                  <caption>Integrated Radeon</caption>
+                  <thead><tr><th scope="col">Submission</th><th scope="col">12 ms spacing</th><th scope="col">32 ms spacing</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-cadence-radeon-control"></p>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-cadence-radeon-matches" hidden></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-cadence-metric-note" role="status"></p>
+            <p class="study-chart-note" id="x-slab-slice-cadence-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-slice-cadence-data.json" download>Download cadence reports</a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#comparing-12-ms-and-32-ms-slice-inputs">Read the method and validation</a>
           </div>
         </article>
       </section>

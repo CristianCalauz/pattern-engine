@@ -40,7 +40,7 @@ import {
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
   summarizeXSlabStageReuse, xSlabStageReuseSchedule,
   summarizeXSlabSnapshotLimit, summarizeXSlabRenderOverlap, summarizeXSlabSubmissionSize,
-  summarizeXSlabSubmissionSweep, summarizeXSlabSliceResponse,
+  summarizeXSlabSubmissionSweep, summarizeXSlabSliceResponse, summarizeXSlabSliceCadence,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -176,8 +176,8 @@ async function loadReports(file) {
   return await response.json();
 }
 
-function haliteBerylTimeCell(time, max, digits) {
-  const cell = element('td', time.toFixed(digits));
+function haliteBerylTimeCell(time, max, digits, label = time.toFixed(digits)) {
+  const cell = element('td', label);
   const bar = element('meter');
   bar.min = 0;
   bar.max = max;
@@ -1023,6 +1023,75 @@ async function showXSlabSliceResponse() {
   const checks = requests.reduce((sum, request) => sum + request.byte_comparison.final_paths_matched, 0);
   el(`${sectionId}-validation`).textContent =
     `All ${checks.toLocaleString('en-US')} calibration output comparisons matched the 24-step reference byte for byte.`;
+  metric.addEventListener('change', render);
+  render();
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).hidden = true;
+}
+
+async function showXSlabSliceCadence() {
+  const sectionId = 'x-slab-slice-cadence';
+  const archive = await loadReports('halite-beryl-x-slab-slice-cadence-data.json');
+  const devices = summarizeXSlabSliceCadence(archive);
+  const phase = el(`${sectionId}-phase`);
+  const metric = el(`${sectionId}-metric`);
+  const steps = [24, 12, 6];
+  const intervals = [12, 32];
+  const count = ({ completed, planned }) => `${completed} / ${planned}`;
+  const formatP95 = value => value?.toFixed(1) ?? '—';
+  const signed = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  function render() {
+    const latency = metric.value === 'latency';
+    const cached = phase.value === 'cached';
+    const series = latency && cached ? 'matchedCached' : phase.value;
+    const timings = devices.flatMap(({ cadences }) => intervals.flatMap(interval =>
+      steps.map(size => cadences[interval].submissions[size][series])));
+    const scale = Math.max(1, ...timings.map(stats => latency ? stats.inputP95Ms ?? 0 : stats.planned));
+
+    for (const { id, cadences } of devices) {
+      const table = el(`${sectionId}-${id}`);
+      table.tBodies[0].replaceChildren(...steps.map(size => {
+        const row = element('tr');
+        const label = element('th', `${size} steps`);
+        label.scope = 'row';
+        row.append(label, ...intervals.map(interval => {
+          const stats = cadences[interval].submissions[size][series];
+          if (!latency) return haliteBerylTimeCell(stats.completed, scale, 0, count(stats));
+          return stats.inputP95Ms === null ? element('td', '—') : haliteBerylTimeCell(stats.inputP95Ms, scale, 1);
+        }));
+        return row;
+      }));
+      const burst = cadences[12].renderOnly;
+      const paced = cadences[32].renderOnly;
+      el(`${sectionId}-${id}-control`).textContent = latency
+        ? `Render-only p95 was ${formatP95(burst.inputP95Ms)} ms at 12 ms spacing and ${formatP95(paced.inputP95Ms)} ms at 32 ms spacing.`
+        : `Render only completed ${burst.completed} of ${burst.planned} inputs at 12 ms and ${paced.completed} of ${paced.planned} at 32 ms.`;
+      const matches = el(`${sectionId}-${id}-matches`);
+      matches.hidden = !latency || !cached;
+      if (latency && cached) {
+        const [burstMatches, pacedMatches] = intervals.map(interval =>
+          cadences[interval].submissions[24].matchedCached.completed);
+        const change = cadences[32].comparisons['6-vs-24'].paired.inputP95Ms;
+        const comparison = Number.isFinite(change)
+          ? ` At 32 ms spacing, six-step submissions changed p95 by ${signed.format(change).replace('-', '−')} ms against 24 steps.`
+          : '';
+        matches.textContent = `Matched ${burstMatches} positions at 12 ms and ${pacedMatches} at 32 ms.${comparison}`;
+      }
+    }
+    el(`${sectionId}-metric-note`).textContent = !latency
+      ? 'Counts show how many planned inputs reached a completed GPU frame by the deadline across six sessions per GPU.'
+      : cached
+        ? 'Response runs from browser delivery to GPU completion. Each p95 uses positions completed by all three schedules within its cadence and session, then takes the median across sessions.'
+        : 'Response runs from browser delivery to GPU completion. Each p95 uses all completed inputs in the fixture-building requests for its schedule and cadence, then takes the median across sessions.';
+  }
+
+  const checks = archive.adapters.flatMap(adapter => adapter.repeats)
+    .flatMap(run => run.patterns[0].traces.flatMap(trace => trace.requests))
+    .reduce((sum, request) => sum + request.byte_comparison.final_paths_matched, 0);
+  el(`${sectionId}-validation`).textContent =
+    `All ${checks.toLocaleString('en-US')} calibration output comparisons matched the 24-step reference byte for byte.`;
+  phase.addEventListener('change', render);
   metric.addEventListener('change', render);
   render();
   el(`${sectionId}-results`).hidden = false;
@@ -3388,6 +3457,7 @@ loadLinkedStudy('x-slab-render-overlap', showXSlabRenderOverlap, 'Could not load
 loadLinkedStudy('x-slab-submission-size', showXSlabSubmissionSize, 'Could not load the GPU submission-size comparison.');
 loadLinkedStudy('x-slab-submission-sweep', () => showXSlabSubmissionSize(true), 'Could not load the three submission sizes.');
 loadLinkedStudy('x-slab-slice-response', showXSlabSliceResponse, 'Could not load the calibration slice replay.');
+loadLinkedStudy('x-slab-slice-cadence', showXSlabSliceCadence, 'Could not load the slice input spacing comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

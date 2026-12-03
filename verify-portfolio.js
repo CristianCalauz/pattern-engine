@@ -41,6 +41,7 @@ const berylWidthArchive = 'halite-beryl-fixed-x-slab-widths-data.json';
 const submissionSizeArchive = 'halite-beryl-x-slab-submission-size-data.json';
 const submissionSweepArchive = 'halite-beryl-x-slab-submission-sweep-data.json';
 const calibrationSliceArchive = 'halite-beryl-x-slab-slice-response-data.json';
+const sliceCadenceArchive = 'halite-beryl-x-slab-slice-cadence-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -141,6 +142,7 @@ async function auditArchives(origin, links) {
   check(unique.has('/' + submissionSizeArchive), 'The submission-size archive link is missing');
   check(unique.has('/' + submissionSweepArchive), 'The three-schedule archive link is missing');
   check(unique.has('/' + calibrationSliceArchive), 'The calibration slice-response archive link is missing');
+  check(unique.has('/' + sliceCadenceArchive), 'The slice cadence archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -912,6 +914,46 @@ async function verifyPreview(origin, send, profile) {
     return radeon.map(row => row.cells[1].textContent).join() === '23.66,24.70,25.64' &&
       radeon[2].cells[2].textContent === '103 / 288' && notes.includes('+1.76 s') &&
       document.getElementById('x-slab-slice-response-radeon-control').hidden &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await click('#x-slab-slice-response a[href="#x-slab-slice-cadence"]');
+  await ready('slice completions at both input spacings', () => {
+    const rtx = document.querySelector('#x-slab-slice-cadence-geforce tbody').rows;
+    const radeon = document.querySelector('#x-slab-slice-cadence-radeon tbody').rows;
+    return location.hash === '#x-slab-slice-cadence' &&
+      document.getElementById('x-slab-slice-cadence-results').hidden === false &&
+      rtx?.length === 3 && radeon?.length === 3 &&
+      rtx[1].cells[1].textContent === '65 / 144' && rtx[1].cells[2].textContent === '136 / 144' &&
+      radeon[2].cells[1].textContent === '51 / 144' && radeon[2].cells[2].textContent === '124 / 144' &&
+      document.getElementById('x-slab-slice-cadence-geforce-control').textContent.includes('144 of 144 at 32 ms') &&
+      document.getElementById('x-slab-slice-cadence-validation').textContent.includes('All 1,080 calibration output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await evaluate(send, () => {
+    const metric = document.getElementById('x-slab-slice-cadence-metric');
+    metric.value = 'latency';
+    metric.dispatchEvent(new Event('change'));
+  });
+  await ready('paired cached latency for each input spacing', () => {
+    const rtx = document.querySelector('#x-slab-slice-cadence-geforce tbody').rows;
+    const radeon = document.querySelector('#x-slab-slice-cadence-radeon tbody').rows;
+    const matches = document.getElementById('x-slab-slice-cadence-radeon-matches');
+    return rtx[2].cells[1].textContent === '15.9' && rtx[2].cells[2].textContent === '44.0' &&
+      radeon[0].cells[1].textContent === '97.2' && radeon[0].cells[2].textContent === '105.8' &&
+      !matches.hidden && matches.textContent.includes('Matched 17 positions at 12 ms and 46 at 32 ms') &&
+      matches.textContent.includes('−52.8 ms') && document.documentElement.scrollWidth === innerWidth;
+  });
+  await evaluate(send, () => {
+    const phase = document.getElementById('x-slab-slice-cadence-phase');
+    phase.value = 'cold';
+    phase.dispatchEvent(new Event('change'));
+  });
+  await ready('latency for fixture-building requests', () => {
+    const rtx = document.querySelector('#x-slab-slice-cadence-geforce tbody').rows;
+    const radeon = document.querySelector('#x-slab-slice-cadence-radeon tbody').rows;
+    return rtx[2].cells[2].textContent === '113.0' && radeon[1].cells[1].textContent === '185.7' &&
+      document.getElementById('x-slab-slice-cadence-radeon-matches').hidden &&
+      document.getElementById('x-slab-slice-cadence-metric-note').textContent.includes('all completed inputs in the fixture-building requests') &&
       document.documentElement.scrollWidth === innerWidth;
   });
   return links;

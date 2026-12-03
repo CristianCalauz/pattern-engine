@@ -219,6 +219,11 @@
 .study-slice-sessions summary { color: var(--mint); cursor: pointer; }
 .study-slice-sessions .study-beryl-times th:first-child { width: 25%; }
 .study-slice-sessions .study-chart-note { margin-block: 8px 0; }
+.study-chart-controls.study-cadence-controls { justify-content: flex-start; }
+#x-slab-slice-cadence-tables .study-beryl-times th:first-child { width: 31%; }
+.study-slice-cadence .study-beryl-times meter { width: min(100%, 180px); height: 6px; }
+.study-slice-cadence td:nth-child(2) meter { --series: var(--amber); }
+.study-slice-cadence td:nth-child(3) meter { --series: var(--mint); }
 .study-reuse-comparison .study-beryl-times th:first-child { width: 31%; }
 .study-reuse-comparison .study-beryl-times meter { width: 100%; height: 6px; }
 .study-reuse-comparison td:nth-child(2) meter { --series: var(--mint); }

@@ -3598,4 +3598,10 @@ These changes are medians of within-session differences. At 32 ms spacing, six-s
 
 Fixture-building requests completed 69 of 216 inputs at 12 ms and 62 at 32 ms on RTX. Radeon completed 50 at 12 ms and 88 at 32 ms. Across both fixture groups and the controls, 1,831 of 3,168 planned inputs completed and 1,332 were superseded. At the deadline, two were undelivered, two were awaiting submission, and one was awaiting GPU completion.
 
-All 216 timed probes passed scalar and inventory checks. All 1,080 final output comparisons matched the 24-step reference byte for byte, and all 648 split fields matched full tiling. Benchmark type checking, all 168 Deno tests, and the local Chrome walkthrough of 101 archive files passed. [Raw reports and Wasm fingerprint](x-slab-calibration-slice-cadence-data.json)
+All 216 timed probes passed scalar and inventory checks. All 1,080 final output comparisons matched the 24-step reference byte for byte, and all 648 split fields matched full tiling. Benchmark type checking, all 168 Deno tests, and the local Chrome walkthrough of 101 archive files passed. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-slice-cadence-data.json)
+
+### Publishing the slice input spacing comparison
+
+The case study shows 12 ms and 32 ms spacing side by side for each submission schedule on both GPUs. Readers can switch between fixture-building and cached requests, then compare input completions or response p95. The cached latency view gives matched input counts and the paired p95 change for six-step submissions at 32 ms. [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-slice-cadence)
+
+Signed-out Chrome verified all four views at 320 and 1440 pixels with WebGPU disabled. The public download matched the benchmark archive byte for byte. All 168 Deno tests passed, and the local walkthrough verified 102 archive files.
