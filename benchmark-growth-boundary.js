@@ -93,6 +93,7 @@ import {
   scoreXSlabRenderOverlapRun, xSlabRenderOverlapSchedule, xSlabRenderOverlapWorkload,
   scoreXSlabSubmissionSizeRun, xSlabSubmissionSizeSchedule,
   scoreXSlabSliceResponseRun, xSlabSliceResponseWorkload,
+  scoreXSlabSliceCadenceRun, xSlabSliceCadenceOrder, xSlabSliceCadenceWorkload,
 } from './crystal-web/x-slab-calibration.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
@@ -111,8 +112,9 @@ const xSlabSnapshotLimit = options.includes('--halite-beryl-x-slab-snapshot-limi
 const xSlabRenderOverlap = options.includes('--halite-beryl-x-slab-render-overlap');
 const xSlabSubmissionSize = options.includes('--halite-beryl-x-slab-submission-size');
 const xSlabSliceResponse = options.includes('--halite-beryl-x-slab-slice-response');
+const xSlabSliceCadence = options.includes('--halite-beryl-x-slab-slice-cadence');
 const includeMidpoint = options.includes('--include-12-step-submissions');
-const submissionComparison = xSlabSubmissionSize || xSlabSliceResponse;
+const submissionComparison = xSlabSubmissionSize || xSlabSliceResponse || xSlabSliceCadence;
 const renderOverlap = xSlabRenderOverlap || submissionComparison;
 const xSlabSampleBudgets = options.includes('--compare-sample-budgets');
 const preparation = options.includes('--pipeline-preparation');
@@ -153,9 +155,10 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(haliteBeryl) + Number(haliteBerylPadding) + Number(haliteBerylSplit) +
   Number(haliteBerylXSlab) + Number(xSlabCalibration) + Number(xSlabReuse) + Number(xSlabSnapshot) +
   Number(xSlabFieldPreparation) + Number(xSlabGpuReuse) + Number(xSlabStageReuse) +
-  Number(xSlabSnapshotLimit) + Number(xSlabRenderOverlap) + Number(xSlabSubmissionSize) + Number(xSlabSliceResponse);
+  Number(xSlabSnapshotLimit) + Number(xSlabRenderOverlap) + Number(xSlabSubmissionSize) +
+  Number(xSlabSliceResponse) + Number(xSlabSliceCadence);
 const validRepeat =
-  sampleComparison || confirmationComparison || endToEndCalibration || includeMidpoint || xSlabSliceResponse
+  sampleComparison || confirmationComparison || endToEndCalibration || includeMidpoint || xSlabSliceResponse || xSlabSliceCadence
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
         snapshotCalibration || reuseCalibration || recipeReuse || haliteBerylXSlab ||
@@ -179,7 +182,7 @@ if (
   splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --halite-beryl-x-slab-snapshot-limit | --halite-beryl-x-slab-render-overlap | --halite-beryl-x-slab-submission-size [--include-12-step-submissions] | --halite-beryl-x-slab-slice-response | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --halite-beryl-x-slab-snapshot-limit | --halite-beryl-x-slab-render-overlap | --halite-beryl-x-slab-submission-size [--include-12-step-submissions] | --halite-beryl-x-slab-slice-response | --halite-beryl-x-slab-slice-cadence | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -714,7 +717,7 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
       return renderLab.frame(0, yaw, pitch, distance, renderWorkload.cut_mode, slicePercent / 100,
         undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, trackSubmission);
     }
-    function captureFixedFrames(started) {
+    function captureFixedFrames(started, interval) {
       const frames = [];
       let unavailable = 0;
       let stopped = false;
@@ -722,7 +725,8 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
       let wake;
       let sliceTimer;
       let latestInput;
-      const sliceInputs = renderWorkload.slice_plan?.map(planned => ({
+      const slicePlan = interval === undefined ? renderWorkload.slice_plan : renderWorkload.slice_plans[interval];
+      const sliceInputs = slicePlan?.map(planned => ({
         ...planned, input_ms: null, frame_index: null, frame_submitted_ms: null, frame_ready_ms: null,
       }));
       function scheduleSlice(index) {
@@ -776,12 +780,12 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
         return { frames, unavailable, ...(sliceInputs && { slice_inputs: sliceInputs }) };
       };
     }
-    async function renderOnlyWindow() {
+    async function renderOnlyWindow(interval) {
       const started = performance.now();
-      const endFrames = captureFixedFrames(started);
+      const endFrames = captureFixedFrames(started, interval);
       await new Promise(resolve => setTimeout(resolve, renderWorkload.render_only_window_ms));
       const wall_ms = performance.now() - started;
-      return { wall_ms, rendering: await endFrames() };
+      return { wall_ms, rendering: await endFrames(), ...(interval !== undefined && { slice_interval_ms: interval }) };
     }
     async function chamberFingerprint() {
       const state = await renderLab.chamber_calibration_state();
@@ -793,7 +797,7 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
     }
     async function measureStageReuseTrace(size, stages, {
       capacity, snapshotCapacity = capacity, checkHits = true, render, stepsPerSubmission,
-    }) {
+    }, intervals) {
       const fixtures = new Map();
       const snapshots = new Set();
       const requests = [];
@@ -801,7 +805,7 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
       let referenceBytes;
       let snapshotBytes;
       try {
-        for (const step of stages) {
+        for (const [index, step] of stages.entries()) {
           const started = performance.now();
           let fixture = fixtures.get(step);
           const hit = fixture !== undefined;
@@ -811,7 +815,8 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
           let probe;
           let wall_ms;
           let rendering;
-          const endFrames = render ? captureFixedFrames(started) : null;
+          const interval = intervals?.[index];
+          const endFrames = render ? captureFixedFrames(started, interval) : null;
           try {
             if (!hit) {
               if (capacity === 1) {
@@ -857,6 +862,7 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
             byte_comparison: proof,
             ...(!checkHits && { snapshot_hit: snapshotHit }),
             ...(render && { rendering }),
+            ...(interval !== undefined && { slice_interval_ms: interval }),
           });
         }
         return { capacity, requests, ...(!checkHits && { snapshot_capacity: snapshotCapacity }),
@@ -866,8 +872,9 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
         for (const fixture of fixtures.values()) fixture.free();
       }
     }
-    globalThis.measureXSlabStageReuse = async (size, schedule) => {
+    globalThis.measureXSlabStageReuse = async (size, schedule, intervals) => {
       await warmXSlabPreparation(size);
+      const controlIntervals = intervals ? intervals.slice(0, 2) : [undefined];
       let renderer;
       if (renderWorkload) {
         await renderLab.advance_chamber(renderWorkload.start_step);
@@ -882,15 +889,16 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
           calibration_adapter: calibrationAdapter,
           render_adapter: renderAdapter,
           start_sha256: await chamberFingerprint(),
-          render_only: [await renderOnlyWindow()],
+          render_only: [],
         };
+        for (const interval of controlIntervals) renderer.render_only.push(await renderOnlyWindow(interval));
       }
       const patterns = [];
       for (const { pattern, stages, capacities, policies = capacities.map(capacity => ({ capacity })) } of schedule) {
         const traces = [];
         for (const policy of policies) {
           try {
-            traces.push(await measureStageReuseTrace(size, stages, policy));
+            traces.push(await measureStageReuseTrace(size, stages, policy, intervals));
           } catch (error) {
             const condition = policy.stepsPerSubmission === undefined
               ? `${policy.snapshotCapacity ?? policy.capacity} snapshots`
@@ -902,7 +910,7 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
         patterns.push({ pattern, traces });
       }
       if (renderer) {
-        renderer.render_only.push(await renderOnlyWindow());
+        for (const interval of [...controlIntervals].reverse()) renderer.render_only.push(await renderOnlyWindow(interval));
         renderer.end_sha256 = await chamberFingerprint();
       }
       return { patterns, ...(renderer && { renderer }) };
@@ -1416,7 +1424,8 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     xSlabStageReuse || xSlabSnapshotLimit || renderOverlap
     ? 'halite-beryl'
     : 'chamber';
-  const renderWorkload = xSlabSliceResponse ? xSlabSliceResponseWorkload : renderOverlap ? xSlabRenderOverlapWorkload : null;
+  const renderWorkload = xSlabSliceCadence ? xSlabSliceCadenceWorkload :
+    xSlabSliceResponse ? xSlabSliceResponseWorkload : renderOverlap ? xSlabRenderOverlapWorkload : null;
   const { adapter: info, seedLevels, ...settings } = await evaluate(
     `(${setup})(${playbackOrder[0] ?? 64}, ${JSON.stringify(experiment)}, ${JSON.stringify(renderWorkload)})`,
   );
@@ -1947,15 +1956,20 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (xSlabStageReuse || xSlabSnapshotLimit || renderOverlap) {
     const edge = fixedXSlabEdge;
     const repeatNumber = Number(repeat);
-    const schedule = submissionComparison ? xSlabSubmissionSizeSchedule(repeatNumber, includeMidpoint || xSlabSliceResponse) :
+    const schedule = submissionComparison
+      ? xSlabSubmissionSizeSchedule(repeatNumber, includeMidpoint || xSlabSliceResponse || xSlabSliceCadence) :
       (xSlabRenderOverlap ? xSlabRenderOverlapSchedule :
         xSlabSnapshotLimit ? xSlabSnapshotLimitSchedule : xSlabStageReuseSchedule)(repeatNumber);
+    const intervals = xSlabSliceCadence ? xSlabSliceCadenceOrder(repeatNumber) : undefined;
     const order = schedule.map(trace => trace.pattern);
     const conditions = submissionComparison
       ? schedule[0].policies.map(({ stepsPerSubmission }) => `${stepsPerSubmission} steps per submission`)
       : order;
     console.error(`Repeat ${repeat} · ${edge}³ · step ${schedule[0].stages[0]} first · ${conditions.join(' then ')}`);
-    const { patterns, renderer } = await evaluate(`measureXSlabStageReuse(${edge}, ${JSON.stringify(schedule)})`);
+    if (intervals) console.error(`Slice input intervals (ms) · ${intervals.join(', ')}`);
+    const { patterns, renderer } = await evaluate(
+      `measureXSlabStageReuse(${edge}, ${JSON.stringify(schedule)}, ${JSON.stringify(intervals)})`,
+    );
     await evaluate('releaseBenchmarkLab()');
     const { workload, validation_limits } = splitRecipe(settings);
     const report = {
@@ -1977,7 +1991,9 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
         })),
       })),
     };
-    if (xSlabSliceResponse) {
+    if (xSlabSliceCadence) {
+      scoreXSlabSliceCadenceRun(report);
+    } else if (xSlabSliceResponse) {
       scoreXSlabSliceResponseRun(report);
     } else if (xSlabSubmissionSize) {
       scoreXSlabSubmissionSizeRun(report, includeMidpoint);

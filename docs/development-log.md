@@ -3568,4 +3568,34 @@ Signed-out Chrome verified all three views and the session tables at 320 and 144
 
 ### Updating the brief with slice-response results
 
-The two-page brief pairs the desktop chamber with a fresh 390-pixel capture of the slice-response comparison. It records the paired p95 changes, cached completion counts, and full calibration time changes for the two GPUs. The brief includes the replay command, the 1,080 exact output checks, and a follow-up that varies input spacing. Both tagged pages fit, and all seven public links passed. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
+The two-page brief pairs the desktop chamber with a fresh 390-pixel capture of the slice-response comparison. It records the paired p95 changes, cached completion counts, and full calibration time changes for the two GPUs. The brief includes the replay command, the 1,080 exact output checks, and a follow-up that varies input spacing. Both tagged pages fit, and all seven public links passed. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#comparing-12-ms-and-32-ms-slice-inputs)
+
+### Comparing 12 ms and 32 ms slice inputs
+
+Both cadences use the same 12 slice heights and start at 130 ms. The last input is scheduled at 262 ms with 12 ms spacing and at 482 ms with 32 ms spacing. Each 24-, 12-, and six-step submission schedule runs all six alternating calibration requests. Each cadence gets one fixture-building request and two cached requests, one at step 120 and one at step 240. Across six sessions per GPU, each request position uses both cadences three times. Two controls before the calibration traces replay both cadences, and two afterward replay them in reverse order.
+
+The analysis keeps all 12 planned inputs in each request, including any superseded inputs and any inputs awaiting delivery, submission, or completion at the deadline. Latency comparisons match cached input positions across all three submission schedules within each cadence and session. Fixture-building requests are summarized separately.
+
+| Adapter | Steps per submission | Completed at 12 ms | Completed at 32 ms | Matched p95 at 12 ms | Matched p95 at 32 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 24 | 72 / 144 | 114 / 144 | 35.8 ms | 80.7 ms |
+| RTX 5070 Ti | 12 | 65 / 144 | 136 / 144 | 36.3 ms | 49.3 ms |
+| RTX 5070 Ti | 6 | 70 / 144 | 134 / 144 | 15.9 ms | 44.0 ms |
+| Integrated Radeon | 24 | 59 / 144 | 85 / 144 | 97.2 ms | 105.8 ms |
+| Integrated Radeon | 12 | 50 / 144 | 99 / 144 | 56.8 ms | 73.0 ms |
+| Integrated Radeon | 6 | 51 / 144 | 124 / 144 | 50.1 ms | 56.6 ms |
+
+The table counts completed cached inputs across all six sessions per adapter. Each p95 is a median across sessions, measured from browser delivery to GPU completion using the positions that completed under all three schedules. The matched pool grew from 27 to 101 positions on RTX and from 17 to 46 on Radeon at 32 ms spacing. The 32 ms sequence covers more of each timed request, and each cadence contributes its own set of matched inputs.
+
+| Adapter | Input spacing | 12-step paired p95 change vs 24 steps | Six-step paired p95 change vs 24 steps |
+| --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 12 ms | −1.7 ms | +0.4 ms |
+| RTX 5070 Ti | 32 ms | −33.8 ms | −42.8 ms |
+| Integrated Radeon | 12 ms | −44.0 ms | −47.6 ms |
+| Integrated Radeon | 32 ms | −21.1 ms | −52.8 ms |
+
+These changes are medians of within-session differences. At 32 ms spacing, six-step submissions lowered matched p95 against 24 steps in all six RTX sessions and five of six Radeon sessions. Across the three schedules, cached completions rose from 207 to 384 of 432 on RTX and from 160 to 308 on Radeon. Both adapters completed all 144 render-only inputs at 32 ms, compared with 107 on RTX and 108 on Radeon at 12 ms.
+
+Fixture-building requests completed 69 of 216 inputs at 12 ms and 62 at 32 ms on RTX. Radeon completed 50 at 12 ms and 88 at 32 ms. Across both fixture groups and the controls, 1,831 of 3,168 planned inputs completed and 1,332 were superseded. At the deadline, two were undelivered, two were awaiting submission, and one was awaiting GPU completion.
+
+All 216 timed probes passed scalar and inventory checks. All 1,080 final output comparisons matched the 24-step reference byte for byte, and all 648 split fields matched full tiling. Benchmark type checking, all 168 Deno tests, and the local Chrome walkthrough of 101 archive files passed. [Raw reports and Wasm fingerprint](x-slab-calibration-slice-cadence-data.json)

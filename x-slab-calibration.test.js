@@ -10,6 +10,7 @@ import {
   scoreXSlabRenderOverlapRun, xSlabRenderOverlapSchedule, xSlabRenderOverlapWorkload,
   scoreXSlabSubmissionSizeRun, xSlabSubmissionSizeSchedule,
   scoreXSlabSliceResponseRun, xSlabSliceResponseWorkload,
+  scoreXSlabSliceCadenceRun, xSlabSliceCadenceOrder, xSlabSliceCadenceWorkload,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -579,4 +580,61 @@ Deno.test('calibration slice replay matches completed input positions and counts
     throw error;
   }
   throw new Error('The scorer treated an input with a matching frame as superseded.');
+});
+
+Deno.test('slice cadence pairs input positions within each interval', async () => {
+  const archive = JSON.parse(await Deno.readTextFile(
+    new URL('./crystal-web/halite-beryl-x-slab-slice-response-data.json', import.meta.url),
+  ));
+  const run = archive.adapters[0].repeats[0];
+  const orders = Array.from({ length: 6 }, (_, i) => xSlabSliceCadenceOrder(i + 1));
+  for (let index = 0; index < 6; index++) {
+    if (orders.filter(order => order[index] === 12).length !== 3) {
+      throw new Error('Each request position should run both cadences equally often.');
+    }
+  }
+
+  const intervals = orders[0];
+  const [first, second] = intervals;
+  function withCadence(window, interval, supersedeFirst = false) {
+    const frames = [];
+    const slice_inputs = xSlabSliceCadenceWorkload.slice_plans[interval].map((input, index) => {
+      const input_ms = input.scheduled_ms + 1;
+      if (supersedeFirst && index === 0) {
+        return { ...input, input_ms, frame_index: null, frame_submitted_ms: null, frame_ready_ms: null };
+      }
+      const start = input_ms + 1;
+      const frame_index = frames.length;
+      const frame_ready_ms = input_ms + (interval === 12 ? 7 : 15);
+      frames.push([start, frame_ready_ms]);
+      return { ...input, input_ms, frame_index, frame_submitted_ms: start + 1, frame_ready_ms };
+    });
+    return { ...window, slice_interval_ms: interval, rendering: { frames, unavailable: 0, slice_inputs } };
+  }
+  run.renderer.workload = xSlabSliceCadenceWorkload;
+  const [before, after] = run.renderer.render_only;
+  run.renderer.render_only = [withCadence(before, first), withCadence(before, second),
+    withCadence(after, second), withCadence(after, first)];
+  for (const trace of run.patterns[0].traces) {
+    trace.requests = trace.requests.map((window, index) => {
+      const interval = intervals[index];
+      return withCadence(window, interval, interval === 32 && trace.steps_per_submission === 6);
+    });
+  }
+  const { cadences } = scoreXSlabSliceCadenceRun(run);
+  const fast = cadences[12].slices[24];
+  const paced = cadences[32].slices[24];
+  if (fast.cold.planned !== 12 || paced.cold.planned !== 12 || fast.cached.planned !== 24 ||
+      paced.cached.planned !== 24 || fast.matchedCached.completed !== 24 || paced.matchedCached.completed !== 22 ||
+      fast.matchedCached.inputP95Ms !== 7 || paced.matchedCached.inputP95Ms !== 15) {
+    throw new Error('The scorer joined positions across cadences or fixture groups.');
+  }
+  run.patterns[0].traces[0].requests[0].slice_interval_ms = second;
+  try {
+    scoreXSlabSliceCadenceRun(run);
+  } catch (error) {
+    if (error.message.includes('balanced request and control order')) return;
+    throw error;
+  }
+  throw new Error('The scorer accepted a mislabeled cadence.');
 });

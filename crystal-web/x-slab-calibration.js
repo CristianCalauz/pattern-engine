@@ -16,6 +16,7 @@ export const xSlabRenderOverlapFormat = 'pattern-engine-halite-beryl-x-slab-rend
 export const xSlabSubmissionSizeFormat = 'pattern-engine-halite-beryl-x-slab-submission-size';
 export const xSlabSubmissionSweepFormat = 'pattern-engine-halite-beryl-x-slab-submission-sweep';
 export const xSlabSliceResponseFormat = 'pattern-engine-halite-beryl-x-slab-slice-response';
+export const xSlabSliceCadenceFormat = 'pattern-engine-halite-beryl-x-slab-slice-cadence';
 export const xSlabRenderOverlapWorkload = {
   grid_edge: 64,
   start_step: 120,
@@ -31,6 +32,16 @@ export const xSlabRenderOverlapWorkload = {
 export const xSlabSliceResponseWorkload = {
   ...xSlabRenderOverlapWorkload,
   slice_plan: burstSlicePlan(1000),
+};
+export const xSlabSliceCadenceWorkload = {
+  ...xSlabRenderOverlapWorkload,
+  slice_plans: {
+    12: xSlabSliceResponseWorkload.slice_plan,
+    32: xSlabSliceResponseWorkload.slice_plan.map(({ slice_percent }, index) => ({
+      scheduled_ms: xSlabSliceResponseWorkload.slice_plan[0].scheduled_ms + index * 32,
+      slice_percent,
+    })),
+  },
 };
 export const xSlabGpuReuseRequests = 3;
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
@@ -122,6 +133,14 @@ export function xSlabSubmissionSizeSchedule(repeat, includeMidpoint = false) {
       capacity: 2, snapshotCapacity: 1, checkHits: false, render: true, stepsPerSubmission,
     })),
   }];
+}
+
+export function xSlabSliceCadenceOrder(repeat) {
+  const order = [[12, 32], [12, 32], [32, 12], [32, 12], [12, 32], [32, 12]][repeat - 1];
+  if (!order) throw new Error('Expected a slice cadence repeat from 1 to 6.');
+  const [a, b] = order;
+  // The first two requests build the fixtures. The next four use each stage at each cadence.
+  return [a, b, a, b, b, a];
 }
 
 function calibrationRequest(report, sampleCount, reused, startingStep = 120) {
@@ -500,7 +519,7 @@ function scoreFrameWindows(windows) {
   };
 }
 
-function scoreFixedRenderer({ renderer, environment }, workload = xSlabRenderOverlapWorkload) {
+function scoreFixedRenderer({ renderer, environment }, workload = xSlabRenderOverlapWorkload, controlCount = 2) {
   const { calibration_adapter: calibrationAdapter, render_adapter: renderAdapter } = renderer ?? {};
   const adapterAttributes = ['vendor', 'architecture', 'description', 'isFallbackAdapter'];
   if (JSON.stringify(renderer?.workload) !== JSON.stringify(workload) ||
@@ -508,8 +527,8 @@ function scoreFixedRenderer({ renderer, environment }, workload = xSlabRenderOve
       !adapterAttributes.every(key => calibrationAdapter?.[key] === environment.adapter[key] &&
         renderAdapter?.[key] === environment.adapter[key]) ||
       !/^[a-f0-9]{64}$/.test(renderer.start_sha256) || renderer.start_sha256 !== renderer.end_sha256 ||
-      !Array.isArray(renderer.render_only) || renderer.render_only.length !== 2 ||
-      renderer.render_only.some(window => window?.wall_ms < xSlabRenderOverlapWorkload.render_only_window_ms)) {
+      !Array.isArray(renderer.render_only) || renderer.render_only.length !== controlCount ||
+      renderer.render_only.some(window => window?.wall_ms < workload.render_only_window_ms)) {
     throw new Error('Expected the fixed chamber on the calibration adapter with before-and-after render controls.');
   }
   return { renderOnly: scoreFrameWindows(renderer.render_only), fieldHash: renderer.start_sha256 };
@@ -553,7 +572,7 @@ export function scoreXSlabSubmissionSizeRun(run, includeMidpoint = false) {
   return scoreSubmissionRun(run, includeMidpoint, xSlabRenderOverlapWorkload);
 }
 
-function scoreSubmissionRun(run, includeMidpoint, workload) {
+function scoreSubmissionRun(run, includeMidpoint, workload, controlCount) {
   const [{ pattern, stages, policies }] = xSlabSubmissionSizeSchedule(run?.repeat, includeMidpoint);
   checkRecipe(run, () => [pattern], stages[0], 'gpu', includeMidpoint ? submissionSweepOrders.length : 4);
   if (!Array.isArray(run.patterns) || run.patterns.length !== 1 ||
@@ -561,7 +580,7 @@ function scoreSubmissionRun(run, includeMidpoint, workload) {
       run.patterns[0].traces.length !== policies.length) {
     throw new Error('Expected one alternating trace per submission size.');
   }
-  const renderer = scoreFixedRenderer(run, workload);
+  const renderer = scoreFixedRenderer(run, workload, controlCount);
   const traces = Object.fromEntries(policies.map((policy, index) => {
     const trace = run.patterns[0].traces[index];
     const steps = policy.stepsPerSubmission;
@@ -578,8 +597,7 @@ function scoreSubmissionRun(run, includeMidpoint, workload) {
   return { ...renderer, traces };
 }
 
-function validatedSliceInputs({ wall_ms: deadline, rendering: { frames, slice_inputs: inputs } }) {
-  const plan = xSlabSliceResponseWorkload.slice_plan;
+function validatedSliceInputs({ wall_ms: deadline, rendering: { frames, slice_inputs: inputs } }, plan) {
   if (!Array.isArray(inputs) || inputs.length !== plan.length) {
     throw new Error('Expected the same planned slice requests in every render window.');
   }
@@ -636,9 +654,33 @@ function sliceResponseMetrics(inputs) {
 
 export function scoreXSlabSliceResponseRun(run) {
   const result = scoreSubmissionRun(run, true, xSlabSliceResponseWorkload);
-  const controlInputs = run.renderer.render_only.flatMap(validatedSliceInputs);
+  return { ...result, ...scoreSliceWindows(run) };
+}
+
+export function scoreXSlabSliceCadenceRun(run) {
+  const intervals = xSlabSliceCadenceOrder(run?.repeat);
+  const result = scoreSubmissionRun(run, true, xSlabSliceCadenceWorkload, 4);
+  const [first, second] = intervals;
+  const controls = [first, second, second, first];
+  if (run.renderer.render_only.some((window, index) => window.slice_interval_ms !== controls[index]) ||
+      run.patterns[0].traces.some(trace => trace.requests.some((request, index) =>
+        request.slice_interval_ms !== intervals[index]))) {
+    throw new Error('Slice cadence must match the balanced request and control order.');
+  }
+  return {
+    ...result,
+    cadences: { 12: scoreSliceWindows(run, 12), 32: scoreSliceWindows(run, 32) },
+  };
+}
+
+function scoreSliceWindows(run, interval) {
+  const plan = interval === undefined ? xSlabSliceResponseWorkload.slice_plan : xSlabSliceCadenceWorkload.slice_plans[interval];
+  const withInterval = window => interval === undefined || window.slice_interval_ms === interval;
+  const controlInputs = run.renderer.render_only.filter(withInterval).flatMap(window => validatedSliceInputs(window, plan));
   const windows = Object.fromEntries(run.patterns[0].traces.map(trace => {
-    const requests = trace.requests.map(request => ({ hit: request.hit, inputs: validatedSliceInputs(request) }));
+    const requests = trace.requests.filter(withInterval).map(request => ({
+      hit: request.hit, inputs: validatedSliceInputs(request, plan),
+    }));
     return [trace.steps_per_submission, {
       cold: requests.filter(request => !request.hit).flatMap(({ inputs }) => inputs),
       cached: requests.filter(request => request.hit).flatMap(({ inputs }) => inputs),
@@ -648,7 +690,6 @@ export function scoreXSlabSliceResponseRun(run) {
   const matchedCachedPositions = windows[24].cached.flatMap((_, index) =>
     sizes.every(steps => windows[steps].cached[index].outcome === 'completed') ? [index] : []);
   return {
-    ...result,
     controlSlices: sliceResponseMetrics(controlInputs),
     slices: Object.fromEntries(sizes.map(steps => [steps, {
       cold: sliceResponseMetrics(windows[steps].cold),
@@ -968,38 +1009,57 @@ function summarizeSliceSessions(sessions) {
 export function summarizeXSlabSliceResponse(archive) {
   const campaign = checkedCampaign(archive, xSlabSliceResponseFormat, scoreXSlabSliceResponseRun,
     true, submissionSweepOrders.length);
-  const sizes = [24, 12, 6];
   return campaign.map(({ id, label, runs }) => {
-    if (new Set(runs.map(run => run.fieldHash)).size !== 1) throw new Error('The rendered chamber changed between sessions.');
-    const submissions = Object.fromEntries(sizes.map(steps => [steps, {
-      wallMs: median(runs.map(run => run.traces[steps].wallMs)),
-      frameP95Ms: median(runs.map(run => run.traces[steps].frameStats.p95Ms)),
-      fps: median(runs.map(run => run.traces[steps].frameStats.framesPerSecond)),
-      cold: summarizeSliceSessions(runs.map(run => run.slices[steps].cold)),
-      cached: summarizeSliceSessions(runs.map(run => run.slices[steps].cached)),
-      matchedCached: summarizeSliceSessions(runs.map(run => run.slices[steps].matchedCached)),
-    }]));
-    function compare(steps, reference) {
-      const differences = runs.map(({ traces, slices }) => {
-        const actual = slices[steps].matchedCached;
-        const baseline = slices[reference].matchedCached;
-        return {
-          matchedInputs: actual.completed,
-          inputP95Ms: actual.completed ? actual.inputP95Ms - baseline.inputP95Ms : null,
-          scheduledP95Ms: actual.completed ? actual.scheduledP95Ms - baseline.scheduledP95Ms : null,
-          wallMs: traces[steps].wallMs - traces[reference].wallMs,
-        };
-      });
-      const paired = Object.fromEntries(['inputP95Ms', 'scheduledP95Ms', 'wallMs'].map(key => {
-        const values = differences.map(value => value[key]).filter(Number.isFinite);
-        return [key, values.length ? median(values) : null];
-      }));
-      return { paired, differences };
-    }
-    return {
-      id, label, submissions,
-      renderOnly: summarizeSliceSessions(runs.map(run => run.controlSlices)),
-      comparisons: { '12-vs-24': compare(12, 24), '6-vs-24': compare(6, 24), '12-vs-6': compare(12, 6) },
-    };
+    checkSliceFields(runs);
+    return { id, label, ...summarizeSliceSchedules(runs) };
   });
+}
+
+export function summarizeXSlabSliceCadence(archive) {
+  const campaign = checkedCampaign(archive, xSlabSliceCadenceFormat, scoreXSlabSliceCadenceRun,
+    true, submissionSweepOrders.length);
+  return campaign.map(({ id, label, runs }) => {
+    checkSliceFields(runs);
+    const cadences = Object.fromEntries([12, 32].map(interval =>
+      [interval, summarizeSliceSchedules(runs.map(run => ({ traces: run.traces, ...run.cadences[interval] })))]));
+    return { id, label, cadences };
+  });
+}
+
+function checkSliceFields(runs) {
+  if (new Set(runs.map(run => run.fieldHash)).size !== 1) throw new Error('The rendered chamber changed between sessions.');
+}
+
+function summarizeSliceSchedules(runs) {
+  const sizes = [24, 12, 6];
+  const submissions = Object.fromEntries(sizes.map(steps => [steps, {
+    wallMs: median(runs.map(run => run.traces[steps].wallMs)),
+    frameP95Ms: median(runs.map(run => run.traces[steps].frameStats.p95Ms)),
+    fps: median(runs.map(run => run.traces[steps].frameStats.framesPerSecond)),
+    cold: summarizeSliceSessions(runs.map(run => run.slices[steps].cold)),
+    cached: summarizeSliceSessions(runs.map(run => run.slices[steps].cached)),
+    matchedCached: summarizeSliceSessions(runs.map(run => run.slices[steps].matchedCached)),
+  }]));
+  function compare(steps, reference) {
+    const differences = runs.map(({ traces, slices }) => {
+      const actual = slices[steps].matchedCached;
+      const baseline = slices[reference].matchedCached;
+      return {
+        matchedInputs: actual.completed,
+        inputP95Ms: actual.completed ? actual.inputP95Ms - baseline.inputP95Ms : null,
+        scheduledP95Ms: actual.completed ? actual.scheduledP95Ms - baseline.scheduledP95Ms : null,
+        wallMs: traces[steps].wallMs - traces[reference].wallMs,
+      };
+    });
+    const paired = Object.fromEntries(['inputP95Ms', 'scheduledP95Ms', 'wallMs'].map(key => {
+      const values = differences.map(value => value[key]).filter(Number.isFinite);
+      return [key, values.length ? median(values) : null];
+    }));
+    return { paired, differences };
+  }
+  return {
+    submissions,
+    renderOnly: summarizeSliceSessions(runs.map(run => run.controlSlices)),
+    comparisons: { '12-vs-24': compare(12, 24), '6-vs-24': compare(6, 24), '12-vs-6': compare(12, 6) },
+  };
 }

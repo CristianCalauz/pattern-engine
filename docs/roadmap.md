@@ -348,6 +348,6 @@ Compared with 24 steps, the 12-step schedule lowered matched cached slice-respon
 
 The two-page brief presents latency beside completion counts, with a mobile capture and the command to repeat the slice playback benchmark. [Project brief](pattern-engine-project-brief.pdf)
 
-## Possible follow-up
+### Comparing 12 ms and 32 ms slice inputs
 
-Compare the 12 ms slice-input burst with a 32 ms interval while keeping the same slice sequence and first scheduled timestamp. Repeat both cadences with all three calibration schedules and the render-only controls. Compare completion coverage, superseded inputs, and matched delivery-to-completion p95 within each cadence. Report cached and fixture-building requests separately.
+At 32 ms spacing, cached completions increased from 207 to 384 of 432 on RTX and from 160 to 308 on Radeon across the three schedules. At that cadence, six-step submissions reduced matched slice-response p95 against 24 steps by a paired median of 42.8 ms on RTX and 52.8 ms on Radeon. The study reports fixture-building and cached requests separately and retains all input outcomes and 1,080 exact output checks. [Cadence results](development-log.md#comparing-12-ms-and-32-ms-slice-inputs)
