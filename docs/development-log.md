@@ -3565,3 +3565,7 @@ Across the 2,880 planned inputs, 1,187 completed by the deadline and 1,693 were 
 The case study switches between latency from browser delivery, latency from scheduled input time, and full calibration time. The summary keeps cached input completion counts alongside every measure. The expandable tables show paired changes against the 24-step schedule and matched input counts for each session. [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-slice-response)
 
 Signed-out Chrome verified all three views and the session tables at 320 and 1440 pixels with WebGPU disabled. The public download matched the benchmark archive byte for byte. All 167 Deno tests passed, and the local walkthrough verified 101 archive files.
+
+### Updating the brief with slice-response results
+
+The two-page brief pairs the desktop chamber with a fresh 390-pixel capture of the slice-response comparison. It records the paired p95 changes, cached completion counts, and full calibration time changes for the two GPUs. The brief includes the replay command, the 1,080 exact output checks, and a follow-up that varies input spacing. Both tagged pages fit, and all seven public links passed. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)

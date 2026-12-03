@@ -345,3 +345,9 @@ The two-page brief presents the three schedules with a phone-width capture and i
 ### Measuring slice response during calibration
 
 Compared with 24 steps, the 12-step schedule lowered matched cached slice-response p95 by a paired median of 8.6 ms on RTX. On Radeon, six steps lowered it by 57.7 ms and added 1.76 s to the six-request trace. The 12-step schedule completed the most cached inputs on each GPU. The benchmark tracks input delivery, GPU submission, matching completion, and superseded inputs. All 1,080 exact output comparisons passed. [Slice replay results](development-log.md#measuring-slice-response-during-calibration) · [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-slice-response)
+
+The two-page brief presents latency beside completion counts, with a mobile capture and the command to repeat the slice playback benchmark. [Project brief](pattern-engine-project-brief.pdf)
+
+## Possible follow-up
+
+Compare the 12 ms slice-input burst with a 32 ms interval while keeping the same slice sequence and first scheduled timestamp. Repeat both cadences with all three calibration schedules and the render-only controls. Compare completion coverage, superseded inputs, and matched delivery-to-completion p95 within each cadence. Report cached and fixture-building requests separately.
