@@ -13,6 +13,8 @@ pub const STEPS: u32 = 24;
 pub const SAMPLES: usize = 5;
 pub const GROWN_STEPS: u32 = 96;
 pub const X_SLAB_EDGE: u32 = 104;
+#[cfg(target_arch = "wasm32")]
+pub(crate) const X_SLAB_SHORT_SUBMISSION: u32 = 6;
 pub const X_SLAB_START_STEPS: [u32; 3] = [0, GROWN_STEPS, 120];
 pub const FIELD_TOLERANCE: f32 = 2e-4;
 pub const MASS_TOLERANCE: f64 = 2e-6;
@@ -410,6 +412,7 @@ pub(crate) struct XSlabComparison {
     pub starting_step: u32,
     pub include_40: bool,
     pub sample_count: usize,
+    pub steps_per_submission: u32,
 }
 
 pub(crate) struct MixedBoundaryFixture {
@@ -547,6 +550,7 @@ pub async fn measure_mixed_x_slab(
             starting_step,
             include_40,
             sample_count: TUNING_SAMPLES,
+            steps_per_submission: STEPS,
         }),
     )
     .await
@@ -662,9 +666,13 @@ pub(crate) async fn measure_prepared_mixed_boundary(
     let starting_step = x_slab
         .as_ref()
         .map_or(GROWN_STEPS, |options| options.starting_step);
-    let sample_count = x_slab
-        .as_ref()
-        .map_or(TUNING_SAMPLES, |options| options.sample_count);
+    let sampling = x_slab.as_ref().map_or_else(
+        || Sampling::standard(TUNING_SAMPLES),
+        |options| Sampling {
+            steps_per_submission: options.steps_per_submission,
+            ..Sampling::standard(options.sample_count)
+        },
+    );
     let reserved_bands = x_slab.map_or(0, |options| 1 + u32::from(options.include_40));
     let MixedBoundaryFixture {
         model,
@@ -711,7 +719,7 @@ pub(crate) async fn measure_prepared_mixed_boundary(
         &mut field,
         |_| input,
         &dispatches,
-        Sampling::standard(sample_count),
+        sampling,
         |index, output| {
             let (error, drift) = validate_mixed(*totals, reference, output)?;
             if error > FIELD_TOLERANCE {
@@ -820,6 +828,7 @@ pub(crate) async fn verify_reused_mixed_boundary(
     cached: &MixedBoundaryFixture,
     rebuilt: &MixedBoundaryFixture,
     snapshot: Option<&wgpu::Buffer>,
+    steps_per_submission: u32,
 ) -> Result<(usize, usize, usize), String> {
     let bytes = bytemuck::cast_slice::<MixedCell, u8>;
     if bytes(&cached.initial) != bytes(&rebuilt.initial)
@@ -846,8 +855,16 @@ pub(crate) async fn verify_reused_mixed_boundary(
         }
     }
     for (index, dispatch) in dispatches.iter().enumerate() {
-        let expected = read_dispatch_output(gpu, &mut field, rebuilt_input, dispatch).await?;
-        let actual = read_dispatch_output(gpu, &mut field, cached_input, dispatch).await?;
+        let expected =
+            read_dispatch_output(gpu, &mut field, rebuilt_input, dispatch, STEPS).await?;
+        let actual = read_dispatch_output(
+            gpu,
+            &mut field,
+            cached_input,
+            dispatch,
+            steps_per_submission,
+        )
+        .await?;
         if bytes(&actual) != bytes(&expected) {
             return Err(format!(
                 "Cached X slab path {index} differs from the host-upload result."
@@ -1009,7 +1026,7 @@ pub(crate) async fn measure_boundary_field(
             gpu.finish().await?;
             Sampling {
                 warmup: warmup_rounds,
-                samples: sample_count,
+                ..Sampling::standard(sample_count)
             }
         }
         _ => Sampling::standard(sample_count),
@@ -1396,6 +1413,37 @@ impl<'a> GrowthDispatch<'a> {
             ),
         }
     }
+
+    async fn submit_sample(
+        &self,
+        gpu: &Gpu,
+        field: &mut Field,
+        mut encoder: wgpu::CommandEncoder,
+        steps_per_submission: u32,
+        timer: Option<&Timer>,
+    ) -> Result<Instant, String> {
+        self.encode(
+            field,
+            &mut encoder,
+            steps_per_submission,
+            timer.map(Timer::writes),
+        );
+        let commands = encoder.finish();
+        let started = Instant::now();
+        gpu.queue.submit([commands]);
+        for pass in 1..STEPS / steps_per_submission {
+            gpu.finish().await?;
+            let mut encoder = gpu.encoder("Continue growth sample");
+            self.encode(
+                field,
+                &mut encoder,
+                steps_per_submission,
+                timer.map(|timer| timer.pass_writes(pass)),
+            );
+            gpu.queue.submit([encoder.finish()]);
+        }
+        Ok(started)
+    }
 }
 
 struct DispatchMeasurements {
@@ -1407,11 +1455,16 @@ struct DispatchMeasurements {
 struct Sampling {
     warmup: usize,
     samples: usize,
+    steps_per_submission: u32,
 }
 
 impl Sampling {
     fn standard(samples: usize) -> Self {
-        Self { warmup: 1, samples }
+        Self {
+            warmup: 1,
+            samples,
+            steps_per_submission: STEPS,
+        }
     }
 }
 
@@ -1477,11 +1530,15 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     field: &mut Field,
     input: impl Fn(&ComputeKernel) -> SampleSource<'a, C>,
     dispatches: &[GrowthDispatch<'_>],
-    Sampling { warmup, samples }: Sampling,
+    Sampling {
+        warmup,
+        samples,
+        steps_per_submission,
+    }: Sampling,
     mut validate: impl FnMut(usize, &[C]) -> Result<(f32, f64), String>,
 ) -> Result<DispatchMeasurements, String> {
     let started = Instant::now();
-    let timer = Timer::new(gpu);
+    let timer = Timer::for_passes(gpu, STEPS / steps_per_submission);
     let count = dispatches.len();
     let mut timings = vec![Vec::with_capacity(samples); count];
     let mut gpu_timings = vec![Vec::with_capacity(samples); count];
@@ -1497,16 +1554,15 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
             let dispatch = &dispatches[i];
             input(dispatch.input_kernel()).restore(gpu, field, None);
             gpu.finish().await?;
-            let mut encoder = gpu.encoder("Measure growth");
-            dispatch.encode(
-                field,
-                &mut encoder,
-                STEPS,
-                timer.as_ref().map(Timer::writes),
-            );
-            let commands = encoder.finish();
-            let start = Instant::now();
-            gpu.queue.submit([commands]);
+            let start = dispatch
+                .submit_sample(
+                    gpu,
+                    field,
+                    gpu.encoder("Measure growth"),
+                    steps_per_submission,
+                    timer.as_ref(),
+                )
+                .await?;
             gpu.finish().await?;
             let elapsed = start.elapsed().as_secs_f64() * 1000.0;
             if sample >= warmup {
@@ -1523,8 +1579,14 @@ async fn measure_dispatches<'a, C: bytemuck::Pod>(
     // Compare every kernel on a separate run after the timed samples.
     let mut results = Vec::with_capacity(count);
     for (i, dispatch) in dispatches.iter().enumerate() {
-        let output =
-            read_dispatch_output(gpu, field, input(dispatch.input_kernel()), dispatch).await?;
+        let output = read_dispatch_output(
+            gpu,
+            field,
+            input(dispatch.input_kernel()),
+            dispatch,
+            steps_per_submission,
+        )
+        .await?;
         let (error, drift) = validate(i, &output)?;
         results.push(summarize(
             &mut timings[i],
@@ -1545,11 +1607,13 @@ async fn read_dispatch_output<C: bytemuck::Pod>(
     field: &mut Field,
     input: SampleSource<'_, C>,
     dispatch: &GrowthDispatch<'_>,
+    steps_per_submission: u32,
 ) -> Result<Vec<C>, String> {
     let mut encoder = gpu.encoder("Validate timed kernel");
     input.restore(gpu, field, Some(&mut encoder));
-    dispatch.encode(field, &mut encoder, STEPS, None);
-    gpu.queue.submit([encoder.finish()]);
+    dispatch
+        .submit_sample(gpu, field, encoder, steps_per_submission, None)
+        .await?;
     field.read_as(gpu).await
 }
 

@@ -8,6 +8,7 @@ import {
   scoreXSlabStageReuseRun, xSlabStageReuseSchedule,
   scoreXSlabSnapshotLimitRun, xSlabSnapshotLimitSchedule,
   scoreXSlabRenderOverlapRun, xSlabRenderOverlapSchedule, xSlabRenderOverlapWorkload,
+  scoreXSlabSubmissionSizeRun, xSlabSubmissionSizeSchedule,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -472,5 +473,46 @@ Deno.test('the overlap comparison measures completed frames inside timed request
       continue;
     }
     throw new Error('The overlap comparison accepted ' + flaw + '.');
+  }
+});
+
+Deno.test('submission scoring checks the actual size in both the probe and the exact comparison', async () => {
+  const archive = JSON.parse(await Deno.readTextFile(
+    new URL('./crystal-web/halite-beryl-x-slab-render-overlap-data.json', import.meta.url),
+  ));
+  const original = archive.adapters[0].repeats[0];
+  const [{ pattern, policies }] = xSlabSubmissionSizeSchedule(original.repeat);
+  const example = original.patterns[0].traces.find(trace => trace.render && trace.snapshot_capacity === 1);
+  const run = {
+    ...original,
+    order: [pattern],
+    patterns: [{
+      pattern,
+      traces: policies.map(({ stepsPerSubmission }) => ({
+        ...example,
+        steps_per_submission: stepsPerSubmission,
+        requests: example.requests.map(request => ({
+          ...request,
+          probe: { ...request.probe, steps_per_submission: stepsPerSubmission },
+          byte_comparison: { ...request.byte_comparison, steps_per_submission: stepsPerSubmission },
+        })),
+      })),
+    }],
+  };
+  const { traces } = scoreXSlabSubmissionSizeRun(run);
+  if (traces[6].requests.length !== 6 || traces[6].wallMs !== traces[24].wallMs ||
+      traces[6].frameStats.p95Ms !== traces[24].frameStats.p95Ms ||
+      xSlabSubmissionSizeSchedule(2)[0].policies[0].stepsPerSubmission !== 6) {
+    throw new Error('The paired traces mixed their request, rendering, or submission order.');
+  }
+  for (const reportField of ['probe', 'byte_comparison']) {
+    const invalid = structuredClone(run);
+    invalid.patterns[0].traces[1].requests[2][reportField].steps_per_submission = 24;
+    try {
+      scoreXSlabSubmissionSizeRun(invalid);
+    } catch {
+      continue;
+    }
+    throw new Error('The comparison accepted a claim of six-step submissions with 24-step evidence.');
   }
 });

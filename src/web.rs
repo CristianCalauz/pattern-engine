@@ -1659,6 +1659,7 @@ impl Lab {
                 starting_step: starting_step.unwrap_or(benchmark::GROWN_STEPS),
                 include_40,
                 sample_count: benchmark::TUNING_SAMPLES,
+                steps_per_submission: benchmark::STEPS,
             }),
             None,
         )
@@ -1760,6 +1761,7 @@ impl Lab {
         fixture: &WasmXSlabFixture,
         use_snapshot: Option<bool>,
         sample_count: Option<usize>,
+        steps_per_submission: Option<u32>,
     ) -> Result<WasmChamberSplitBenchmark, JsValue> {
         let sample_count = sample_count.unwrap_or(X_SLAB_PROBE.sample_count);
         if !matches!(
@@ -1775,6 +1777,7 @@ impl Lab {
             Some(benchmark::XSlabComparison {
                 starting_step: fixture.starting_step,
                 sample_count,
+                steps_per_submission: x_slab_submission_steps(steps_per_submission)?,
                 ..X_SLAB_PROBE
             }),
             Some((
@@ -1790,7 +1793,9 @@ impl Lab {
         cached: &WasmXSlabFixture,
         rebuilt: &WasmXSlabFixture,
         use_snapshot: Option<bool>,
+        steps_per_submission: Option<u32>,
     ) -> Result<WasmXSlabReuseProof, JsValue> {
+        let steps_per_submission = x_slab_submission_steps(steps_per_submission)?;
         let snapshot = cached.snapshot_for(&self.gpu.device, use_snapshot)?;
         let ([direct, tiled], _) = self
             .gpu
@@ -1811,6 +1816,7 @@ impl Lab {
                 &cached.fields,
                 &rebuilt.fields,
                 snapshot,
+                steps_per_submission,
             )
             .await
             .map_err(js)?;
@@ -1819,6 +1825,7 @@ impl Lab {
             reference_bytes,
             snapshot_bytes: snapshot.map_or(0, |buffer| buffer.size() as usize),
             paths_compared,
+            steps_per_submission,
         })
     }
 
@@ -1831,6 +1838,9 @@ impl Lab {
         let sample_count = x_slab
             .as_ref()
             .map_or(benchmark::TUNING_SAMPLES, |options| options.sample_count);
+        let steps_per_submission = x_slab
+            .as_ref()
+            .map_or(benchmark::STEPS, |options| options.steps_per_submission);
         let started = web_time::Instant::now();
         self.gpu.finish().await.map_err(js)?;
         let queue_drain_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -1860,14 +1870,17 @@ impl Lab {
             None => benchmark::measure_mixed_boundary_field(&self.gpu, kernels, size, x_slab).await,
         }
         .map_err(js)?;
-        Ok(WasmChamberSplitBenchmark::from_report(
-            report,
-            sample_count,
-            tiled_preparation.expect("pipeline timing requested"),
-            boundary_ms,
-            boundary_reused,
-            queue_drain_ms,
-        ))
+        Ok(WasmChamberSplitBenchmark {
+            steps_per_submission,
+            ..WasmChamberSplitBenchmark::from_report(
+                report,
+                sample_count,
+                tiled_preparation.expect("pipeline timing requested"),
+                boundary_ms,
+                boundary_reused,
+                queue_drain_ms,
+            )
+        })
     }
 
     pub async fn calibrate_chamber_dispatch(
@@ -2526,7 +2539,15 @@ const X_SLAB_PROBE: benchmark::XSlabComparison = benchmark::XSlabComparison {
     starting_step: 120,
     include_40: true,
     sample_count: benchmark::CALIBRATION_SAMPLES,
+    steps_per_submission: benchmark::STEPS,
 };
+
+fn x_slab_submission_steps(steps: Option<u32>) -> Result<u32, JsValue> {
+    match steps.unwrap_or(benchmark::STEPS) {
+        steps @ (benchmark::X_SLAB_SHORT_SUBMISSION | benchmark::STEPS) => Ok(steps),
+        _ => Err(js("Submit six or 24 growth steps at a time.")),
+    }
+}
 
 #[wasm_bindgen]
 pub struct WasmXSlabFixture {
@@ -2579,6 +2600,7 @@ pub struct WasmXSlabReuseProof {
     pub reference_bytes: usize,
     pub snapshot_bytes: usize,
     pub paths_compared: usize,
+    pub steps_per_submission: u32,
 }
 
 #[wasm_bindgen]
@@ -2621,6 +2643,7 @@ pub struct WasmChamberSplitBenchmark {
     pub coverage_ms: f64,
     pub sampling_ms: f64,
     pub validation_ms: f64,
+    pub steps_per_submission: u32,
     sample_count: usize,
     interior_groups: [u32; 3],
     boundary_workgroup: String,
@@ -2719,6 +2742,7 @@ impl WasmChamberSplitBenchmark {
             coverage_ms: report.timings.coverage.as_secs_f64() * 1000.0,
             sampling_ms: report.timings.sampling.as_secs_f64() * 1000.0,
             validation_ms: report.timings.validation.as_secs_f64() * 1000.0,
+            steps_per_submission: benchmark::STEPS,
             sample_count,
             interior_groups: report.interior_groups,
             boundary_workgroup: report.boundary_workgroup,

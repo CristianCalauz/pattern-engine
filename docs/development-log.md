@@ -3455,4 +3455,25 @@ Signed-out Chrome verified both metrics and both request patterns at 320 and 144
 
 ### Updating the brief with concurrent rendering
 
-The two-page brief pairs the desktop chamber with a 390-pixel capture of the frame completion comparison. It gives the render-only and shared-snapshot timings on both GPUs, the validation count, and the benchmark command. Both tagged pages fit, and all seven public links returned successfully. The roadmap proposes dividing each 24-step sample into smaller GPU submissions and measuring responsiveness under the same workload. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
+The two-page brief pairs the desktop chamber with a 390-pixel capture of the frame completion comparison. It gives the render-only and shared-snapshot timings on both GPUs, the validation count, and the benchmark command. Both tagged pages fit, and all seven public links returned successfully. The roadmap proposes dividing each 24-step sample into smaller GPU submissions and measuring responsiveness under the same workload. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#shortening-calibration-gpu-submissions)
+
+## 2026-12-03
+
+### Shortening calibration GPU submissions
+
+The six-request shared-snapshot trace alternates between steps 120 and 240. Each warmed calibration sample advances the same 24 growth steps on each of the five dispatch paths. The short schedule submits four groups of six steps, waiting for each group before queuing the next. It restores the starting field once, retains the ping-pong field between groups, and sums GPU timestamps across the four passes.
+
+Each policy starts with an empty fixture cache. The fixed 720 × 504 cutaway renders on a separate WebGPU device on the same adapter, with render-only controls before and after. The initial stage and policy order vary across four Chrome sessions per GPU. Full request time includes field preparation, uploads, probe sampling, and within-probe validation. Independent byte checks after each upload compare all five paths with a fresh 24-step preparation outside the request timer.
+
+| Adapter | Steps per submission | Six-request time | Frame completion p95 | Frame completions/s |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 24 | 6.54 s | 56.0 ms | 18.4 |
+| RTX 5070 Ti | 6 | 7.94 s | 50.1 ms | 25.3 |
+| Integrated Radeon | 24 | 25.08 s | 100.2 ms | 20.0 |
+| Integrated Radeon | 6 | 25.88 s | 50.8 ms | 29.3 |
+
+The table shows session medians. Render-only p95 was 4.9 ms on RTX and 9.4 ms on Radeon, at about 60 frame completions per second on both. Within matched sessions, the six-step schedule had a median p95 reduction of 4.1 ms on RTX and 51.05 ms on Radeon. Median paired gains in completions per second were 6.6 and 9.8, respectively. The RTX p95 improved in three sessions and rose by 2.5 ms in the fourth. Radeon p95 improved in every session, by 41.0 to 53.9 ms.
+
+Median paired six-request time increased by 1.36 s on RTX and 0.39 s on Radeon. RTX traces took 0.91 to 1.70 s longer. Three Radeon traces took 0.37 to 2.03 s longer, and one finished 0.25 s sooner.
+
+All 96 timed probes passed the scalar and mineral inventory checks. Across 96 snapshot uploads, all 480 final outputs matched the 24-step reference byte for byte, and all 288 split fields matched full tiling. Frame timing was available throughout the eight sessions. The release Wasm build, 21 Rust tests, 165 Deno tests, and the local Chrome walkthrough of 98 archive files passed. [Raw reports and Wasm fingerprint](x-slab-submission-size-data.json)

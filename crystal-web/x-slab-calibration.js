@@ -13,6 +13,7 @@ export const xSlabGpuReuseFormat = 'pattern-engine-halite-beryl-x-slab-gpu-reuse
 export const xSlabStageReuseFormat = 'pattern-engine-halite-beryl-x-slab-stage-reuse';
 export const xSlabSnapshotLimitFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-limit';
 export const xSlabRenderOverlapFormat = 'pattern-engine-halite-beryl-x-slab-render-overlap';
+export const xSlabSubmissionSizeFormat = 'pattern-engine-halite-beryl-x-slab-submission-size';
 export const xSlabRenderOverlapWorkload = {
   grid_edge: 64,
   start_step: 120,
@@ -95,6 +96,17 @@ export function xSlabRenderOverlapSchedule(repeat) {
     policies: (pattern === 'alternating' ? order : [...order].reverse())
       .map(condition => ({ ...condition, capacity: 2, checkHits: false })),
   }));
+}
+
+export function xSlabSubmissionSizeSchedule(repeat) {
+  const { stages } = xSlabStageReuseSchedule(repeat).find(({ pattern }) => pattern === 'alternating');
+  const order = repeat % 2 ? [24, 6] : [6, 24];
+  return [{
+    pattern: 'alternating', stages,
+    policies: order.map(stepsPerSubmission => ({
+      capacity: 2, snapshotCapacity: 1, checkHits: false, render: true, stepsPerSubmission,
+    })),
+  }];
 }
 
 function calibrationRequest(report, sampleCount, reused, startingStep = 120) {
@@ -473,10 +485,7 @@ function scoreFrameWindows(windows) {
   };
 }
 
-export function scoreXSlabRenderOverlapRun(run) {
-  const firstStep = xSlabStageReuseSchedule(run?.repeat)[0].stages[0];
-  checkRecipe(run, repeat => xSlabStageReuseSchedule(repeat).map(trace => trace.pattern), firstStep, 'gpu');
-  const { renderer, environment, patterns } = run;
+function scoreFixedRenderer({ renderer, environment }) {
   const { calibration_adapter: calibrationAdapter, render_adapter: renderAdapter } = renderer ?? {};
   const adapterAttributes = ['vendor', 'architecture', 'description', 'isFallbackAdapter'];
   if (JSON.stringify(renderer?.workload) !== JSON.stringify(xSlabRenderOverlapWorkload) ||
@@ -488,14 +497,19 @@ export function scoreXSlabRenderOverlapRun(run) {
       renderer.render_only.some(window => window?.wall_ms < xSlabRenderOverlapWorkload.render_only_window_ms)) {
     throw new Error('Expected the fixed chamber on the calibration adapter with before-and-after render controls.');
   }
+  return { renderOnly: scoreFrameWindows(renderer.render_only), fieldHash: renderer.start_sha256 };
+}
+
+export function scoreXSlabRenderOverlapRun(run) {
+  const firstStep = xSlabStageReuseSchedule(run?.repeat)[0].stages[0];
+  checkRecipe(run, repeat => xSlabStageReuseSchedule(repeat).map(trace => trace.pattern), firstStep, 'gpu');
+  const { patterns } = run;
   const schedule = xSlabRenderOverlapSchedule(run.repeat);
   if (!Array.isArray(patterns) || patterns.length !== schedule.length) {
     throw new Error('Expected both render overlap request patterns.');
   }
-  const renderOnly = scoreFrameWindows(renderer.render_only);
   return {
-    renderOnly,
-    fieldHash: renderer.start_sha256,
+    ...scoreFixedRenderer(run),
     patterns: Object.fromEntries(schedule.map(({ pattern, stages, policies }, i) => {
       const measured = patterns[i];
       if (measured?.pattern !== pattern || !Array.isArray(measured.traces) || measured.traces.length !== policies.length) {
@@ -518,6 +532,31 @@ export function scoreXSlabRenderOverlapRun(run) {
       return [pattern, pairs];
     })),
   };
+}
+
+export function scoreXSlabSubmissionSizeRun(run) {
+  const [{ pattern, stages, policies }] = xSlabSubmissionSizeSchedule(run?.repeat);
+  checkRecipe(run, () => [pattern], stages[0], 'gpu');
+  if (!Array.isArray(run.patterns) || run.patterns.length !== 1 ||
+      run.patterns[0]?.pattern !== pattern || !Array.isArray(run.patterns[0].traces) ||
+      run.patterns[0].traces.length !== policies.length) {
+    throw new Error('Expected one alternating trace per submission size.');
+  }
+  const renderer = scoreFixedRenderer(run);
+  const traces = Object.fromEntries(policies.map((policy, index) => {
+    const trace = run.patterns[0].traces[index];
+    const steps = policy.stepsPerSubmission;
+    if (trace?.render !== true || trace.steps_per_submission !== steps) {
+      throw new Error('Expected the scheduled submission size with concurrent rendering.');
+    }
+    const calibration = scoreStageReuseTrace(trace, stages, policy);
+    if (trace.requests.some(({ probe, byte_comparison }) => probe.steps_per_submission !== steps ||
+        byte_comparison === null || byte_comparison.steps_per_submission !== steps)) {
+      throw new Error('The probe and byte comparison must both use the measured submission size.');
+    }
+    return [steps, { ...calibration, frameStats: scoreFrameWindows(trace.requests) }];
+  }));
+  return { ...renderer, traces };
 }
 
 function median(values) {
@@ -760,6 +799,36 @@ export function summarizeXSlabRenderOverlap(archive) {
           patterns[pattern].shared.concurrent.wallMs - patterns[pattern].two.concurrent.wallMs));
         return [pattern, { policies, sharedMinusTwoMs }];
       })),
+    };
+  });
+}
+
+export function summarizeXSlabSubmissionSize(archive) {
+  return checkedCampaign(archive, xSlabSubmissionSizeFormat, scoreXSlabSubmissionSizeRun).map(({ id, label, runs }) => {
+    if (new Set(runs.map(run => run.fieldHash)).size !== 1) throw new Error('The rendered chamber changed between sessions.');
+    const traceMetrics = trace => ({
+      wallMs: trace.wallMs,
+      frameP95Ms: trace.frameStats.p95Ms,
+      fps: trace.frameStats.framesPerSecond,
+    });
+    const entries = [24, 6].map(steps => {
+      const measured = runs.map(run => traceMetrics(run.traces[steps]));
+      return [steps, Object.fromEntries(Object.keys(measured[0]).map(metric =>
+        [metric, median(measured.map(trace => trace[metric]))]))];
+    });
+    const differences = runs.map(({ traces }) => ({
+      wallMs: traces[6].wallMs - traces[24].wallMs,
+      frameP95Ms: traces[6].frameStats.p95Ms - traces[24].frameStats.p95Ms,
+      fps: traces[6].frameStats.framesPerSecond - traces[24].frameStats.framesPerSecond,
+    }));
+    return {
+      id, label,
+      renderOnlyP95Ms: median(runs.map(({ renderOnly }) => renderOnly.p95Ms)),
+      renderOnlyFps: median(runs.map(({ renderOnly }) => renderOnly.framesPerSecond)),
+      submissions: Object.fromEntries(entries),
+      paired: Object.fromEntries(Object.keys(differences[0]).map(metric =>
+        [metric, median(differences.map(change => change[metric]))])),
+      differences,
     };
   });
 }

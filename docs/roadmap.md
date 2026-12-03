@@ -330,6 +330,6 @@ Keeping both CPU fixtures and rewriting one GPU snapshot halved retained snapsho
 
 Rendering a fixed chamber alongside calibration raised median session frame p95 from 4.9 ms to 49.8–68.6 ms on RTX and from 9.7 ms to 104.1–125.9 ms on Radeon. Radeon also spent a paired median of 1.22–2.39 s longer on the six-request traces when rendering ran. Both WebGPU devices used the same hardware adapter, and the archived calibration outputs passed all 1,040 exact comparisons. [Concurrent rendering results](development-log.md#rendering-the-chamber-during-calibration)
 
-## Possible follow-up
+### Shortening calibration GPU submissions
 
-Compare the existing 24-step calibration submissions with groups of six steps while rendering the same fixed cutaway. Wait for each group to complete before submitting the next. Use the alternating shared-snapshot trace and measure frame completion p95, completions per second, and full request latency. Check all five dispatch outputs against the original 24-step samples.
+Submitting four groups of six steps reduced frame completion p95 by a paired median of 4.1 ms on RTX and 51.05 ms on Radeon during the alternating shared-snapshot trace. Median paired trace time increased by 1.36 s on RTX and 0.39 s on Radeon. All 480 final output checks matched the original 24-step submission byte for byte. [Submission-size results](development-log.md#shortening-calibration-gpu-submissions)

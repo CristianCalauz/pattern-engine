@@ -1363,7 +1363,11 @@ pub struct Timer {
 
 impl Timer {
     pub fn new(gpu: &Gpu) -> Option<Self> {
-        Self::with_queries(gpu, 2)
+        Self::for_passes(gpu, 1)
+    }
+
+    pub(crate) fn for_passes(gpu: &Gpu, passes: u32) -> Option<Self> {
+        Self::with_queries(gpu, 2 * passes)
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -1426,12 +1430,18 @@ impl Timer {
 
     pub async fn read_ms(&self, gpu: &Gpu) -> Result<Option<f64>, String> {
         let bytes = self.read_queries(gpu).await?;
-        let first = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
-        let last = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
-        Ok(last
-            .checked_sub(first)
-            .filter(|ticks| *ticks > 0)
-            .map(|ticks| ticks as f64 * f64::from(gpu.queue.get_timestamp_period()) / 1e6))
+        let mut elapsed_ticks = 0u128;
+        for pass in bytes.chunks_exact(16) {
+            let first = u64::from_le_bytes(pass[0..8].try_into().unwrap());
+            let last = u64::from_le_bytes(pass[8..16].try_into().unwrap());
+            let Some(ticks) = last.checked_sub(first).filter(|ticks| *ticks > 0) else {
+                return Ok(None);
+            };
+            elapsed_ticks += u128::from(ticks);
+        }
+        Ok(Some(
+            elapsed_ticks as f64 * f64::from(gpu.queue.get_timestamp_period()) / 1e6,
+        ))
     }
 
     #[cfg(target_arch = "wasm32")]
