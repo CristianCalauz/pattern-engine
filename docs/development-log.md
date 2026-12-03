@@ -3422,4 +3422,27 @@ Signed-out Chrome verified both patterns at 320 and 1440 pixels with WebGPU disa
 
 ### Updating the brief with the shared GPU snapshot
 
-The two-page brief pairs the desktop chamber with a fresh 390-pixel capture of the three-policy comparison. It records the retained CPU and GPU memory, paired timing results, and the command to repeat the benchmark. Both tagged pages fit their layout, and all seven public links returned successfully. The roadmap proposes replaying calibration alongside chamber rendering. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
+The two-page brief pairs the desktop chamber with a fresh 390-pixel capture of the three-policy comparison. It records the retained CPU and GPU memory, paired timing results, and the command to repeat the benchmark. Both tagged pages fit their layout, and all seven public links returned successfully. The roadmap proposes replaying calibration alongside chamber rendering. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#rendering-the-chamber-during-calibration)
+
+### Rendering the chamber during calibration
+
+The renderer draws the 64³ three-mineral chamber at step 120 into a fixed 720 × 504 cutaway. It uses a separate WebGPU device on the same physical adapter as the 104³ halite–beryl calibration. The chamber does not advance during the trace. Its field fingerprints match before and after each session.
+
+Two three-second render-only windows bracket the session. Each snapshot policy starts empty and runs its six alternating or burst requests with rendering on and off in balanced orders. The renderer has at most one frame in flight and waits for the next animation callback after each frame completes. Frame time covers drawing and waiting for the render queue to complete. The frame rate counts completions inside the timed window, and frame p95 includes a final in-flight frame that started inside the window. Rendering stops before checking each upload byte for byte against fresh preparation.
+
+| Adapter | Request pattern | Policy | Calibration alone | With rendering | Paired change | Frame p95 | Frame completions/s |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | Alternating | Shared snapshot | 7.11 s | 6.68 s | −0.42 s | 49.8 ms | 17.8 |
+| RTX 5070 Ti | Alternating | Two snapshots | 7.10 s | 6.84 s | −0.30 s | 64.6 ms | 17.1 |
+| RTX 5070 Ti | Bursts | Shared snapshot | 7.13 s | 6.84 s | −0.39 s | 68.6 ms | 17.8 |
+| RTX 5070 Ti | Bursts | Two snapshots | 6.96 s | 7.19 s | −0.15 s | 55.1 ms | 17.1 |
+| Integrated Radeon | Alternating | Shared snapshot | 25.40 s | 26.57 s | +2.12 s | 104.1 ms | 19.3 |
+| Integrated Radeon | Alternating | Two snapshots | 24.39 s | 26.94 s | +2.32 s | 116.1 ms | 18.3 |
+| Integrated Radeon | Bursts | Shared snapshot | 25.44 s | 29.14 s | +2.39 s | 125.9 ms | 18.0 |
+| Integrated Radeon | Bursts | Two snapshots | 26.14 s | 27.16 s | +1.22 s | 120.1 ms | 18.5 |
+
+Times and frame metrics are medians across four sessions per GPU. The paired change uses the difference between matched traces within each session. The render-only p95 was 4.9 ms on RTX and 9.7 ms on Radeon, with about 60 completions per second on both. With calibration running, the median frame rate fell to 17.1–17.8 on RTX and 18.0–19.3 on Radeon. RTX session-level changes in six-request time ranged from −1.31 to +0.69 s. Radeon ranged from −2.16 to +4.64 s and had a positive paired median for every policy and pattern.
+
+All 384 timed probes passed scalar and inventory checks. All 1,152 split fields matched full tiling, and all 1,040 final output comparisons across 208 uploads matched fresh preparation byte for byte. One initial Radeon session failed a dispatch byte check. A fresh session passed with the same workload and validation, and the archive contains the eight complete sessions that passed. [Raw reports and Wasm fingerprint](x-slab-render-overlap-data.json)
+
+All 164 Deno tests and the local Chrome walkthrough of 97 archive files passed.

@@ -1,6 +1,8 @@
 import { calibrationSetupTimes } from './calibration-setup.js';
 import { fixedXSlabEdge } from './growth-workgroups.js';
 import { checkedFixedXSlabRows } from './halite-beryl-study.js';
+import { liveDispatchWorkload } from './live-dispatch.js';
+import { nearestRank } from './slice-playback.js';
 
 export const xSlabCalibrationFormat = 'pattern-engine-halite-beryl-x-slab-calibration';
 export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
@@ -10,6 +12,19 @@ export const xSlabPreparationFormat = 'pattern-engine-halite-beryl-x-slab-field-
 export const xSlabGpuReuseFormat = 'pattern-engine-halite-beryl-x-slab-gpu-reuse';
 export const xSlabStageReuseFormat = 'pattern-engine-halite-beryl-x-slab-stage-reuse';
 export const xSlabSnapshotLimitFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-limit';
+export const xSlabRenderOverlapFormat = 'pattern-engine-halite-beryl-x-slab-render-overlap';
+export const xSlabRenderOverlapWorkload = {
+  grid_edge: 64,
+  start_step: 120,
+  viewport_px: liveDispatchWorkload.viewport_px,
+  camera: liveDispatchWorkload.camera,
+  cut_mode: liveDispatchWorkload.cut_mode,
+  slice_percent: liveDispatchWorkload.start_slice_percent,
+  rotation_degrees: liveDispatchWorkload.rotation_degrees,
+  dissolved_levels: liveDispatchWorkload.dissolved_levels,
+  warmup_frames: 8,
+  render_only_window_ms: 3000,
+};
 export const xSlabGpuReuseRequests = 3;
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
 export const xSlabSnapshotBudgetSteps = Object.freeze([0, 120, 240]);
@@ -63,6 +78,22 @@ export function xSlabSnapshotLimitSchedule(repeat) {
     pattern, stages,
     policies: (pattern === 'alternating' ? order : [...order].reverse())
       .map(id => ({ id, ...policies[id], checkHits: false })),
+  }));
+}
+
+export function xSlabRenderOverlapSchedule(repeat) {
+  const conditions = [
+    { id: 'shared', snapshotCapacity: 1, render: false },
+    { id: 'two', snapshotCapacity: 2, render: false },
+    { id: 'shared', snapshotCapacity: 1, render: true },
+    { id: 'two', snapshotCapacity: 2, render: true },
+  ];
+  // Four orders balance position and each ordered pair of adjacent conditions.
+  const order = [0, 1, 3, 2].map(offset => conditions[(repeat - 1 + offset) % conditions.length]);
+  return xSlabStageReuseSchedule(repeat).map(({ pattern, stages }) => ({
+    pattern, stages,
+    policies: (pattern === 'alternating' ? order : [...order].reverse())
+      .map(condition => ({ ...condition, capacity: 2, checkHits: false })),
   }));
 }
 
@@ -409,6 +440,86 @@ export function scoreXSlabSnapshotLimitRun(run) {
   }));
 }
 
+function scoreFrameWindows(windows) {
+  const times = [];
+  let elapsed = 0;
+  let completed = 0;
+  let unavailable = 0;
+  for (const { wall_ms, rendering } of windows) {
+    if (!Number.isFinite(wall_ms) || wall_ms <= 0 || !Array.isArray(rendering?.frames) ||
+        rendering.frames.length === 0 || !Number.isSafeInteger(rendering.unavailable) || rendering.unavailable < 0) {
+      throw new Error('Each timed render window must contain accepted frames.');
+    }
+    let previousReady = 0;
+    for (const frame of rendering.frames) {
+      const [start, ready] = frame;
+      if (frame.length !== 2 || !Number.isFinite(start) || !Number.isFinite(ready) ||
+          start < previousReady || start > wall_ms || ready <= start) {
+        throw new Error('Expected one frame in flight, starting inside its render window.');
+      }
+      previousReady = ready;
+      times.push(ready - start);
+      if (ready <= wall_ms) completed++;
+    }
+    elapsed += wall_ms;
+    unavailable += rendering.unavailable;
+  }
+  return {
+    p95Ms: nearestRank(times.sort((a, b) => a - b), 0.95),
+    frames: times.length,
+    completed,
+    unavailable,
+    framesPerSecond: 1000 * completed / elapsed,
+  };
+}
+
+export function scoreXSlabRenderOverlapRun(run) {
+  const firstStep = xSlabStageReuseSchedule(run?.repeat)[0].stages[0];
+  checkRecipe(run, repeat => xSlabStageReuseSchedule(repeat).map(trace => trace.pattern), firstStep, 'gpu');
+  const { renderer, environment, patterns } = run;
+  const { calibration_adapter: calibrationAdapter, render_adapter: renderAdapter } = renderer ?? {};
+  const adapterAttributes = ['vendor', 'architecture', 'description', 'isFallbackAdapter'];
+  if (JSON.stringify(renderer?.workload) !== JSON.stringify(xSlabRenderOverlapWorkload) ||
+      !environment?.adapter?.vendor || environment.adapter.isFallbackAdapter !== false ||
+      !adapterAttributes.every(key => calibrationAdapter?.[key] === environment.adapter[key] &&
+        renderAdapter?.[key] === environment.adapter[key]) ||
+      !/^[a-f0-9]{64}$/.test(renderer.start_sha256) || renderer.start_sha256 !== renderer.end_sha256 ||
+      !Array.isArray(renderer.render_only) || renderer.render_only.length !== 2 ||
+      renderer.render_only.some(window => window?.wall_ms < xSlabRenderOverlapWorkload.render_only_window_ms)) {
+    throw new Error('Expected the fixed chamber on the calibration adapter with before-and-after render controls.');
+  }
+  const schedule = xSlabRenderOverlapSchedule(run.repeat);
+  if (!Array.isArray(patterns) || patterns.length !== schedule.length) {
+    throw new Error('Expected both render overlap request patterns.');
+  }
+  const renderOnly = scoreFrameWindows(renderer.render_only);
+  return {
+    renderOnly,
+    fieldHash: renderer.start_sha256,
+    patterns: Object.fromEntries(schedule.map(({ pattern, stages, policies }, i) => {
+      const measured = patterns[i];
+      if (measured?.pattern !== pattern || !Array.isArray(measured.traces) || measured.traces.length !== policies.length) {
+        throw new Error('Unexpected render overlap pattern or policy order.');
+      }
+      const pairs = { shared: {}, two: {} };
+      for (const [index, policy] of policies.entries()) {
+        const trace = measured.traces[index];
+        if (trace?.render !== policy.render) throw new Error('The trace ran in the wrong render condition.');
+        const calibration = scoreStageReuseTrace(trace, stages, policy);
+        if (policy.render) {
+          pairs[policy.id].concurrent = { ...calibration, frameStats: scoreFrameWindows(trace.requests) };
+        } else {
+          if (trace.requests.some(request => request.rendering !== undefined)) {
+            throw new Error('A calibration-only trace must skip drawing.');
+          }
+          pairs[policy.id].control = calibration;
+        }
+      }
+      return [pattern, pairs];
+    })),
+  };
+}
+
 function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const center = (sorted.length - 1) / 2;
@@ -619,4 +730,36 @@ export function summarizeXSlabSnapshotLimit(archive) {
       }];
     })),
   }));
+}
+
+export function summarizeXSlabRenderOverlap(archive) {
+  return checkedCampaign(archive, xSlabRenderOverlapFormat, scoreXSlabRenderOverlapRun).map(({ id, label, runs }) => {
+    if (new Set(runs.map(run => run.fieldHash)).size !== 1) throw new Error('The rendered chamber changed between sessions.');
+    return {
+      id, label,
+      renderOnlyP95Ms: median(runs.map(run => run.renderOnly.p95Ms)),
+      renderOnlyFps: median(runs.map(run => run.renderOnly.framesPerSecond)),
+      patterns: Object.fromEntries(['alternating', 'bursts'].map(pattern => {
+        const requestP95 = trace =>
+          nearestRank(trace.requests.map(request => request.wallMs).sort((a, b) => a - b), 0.95);
+        const policies = Object.fromEntries(['shared', 'two'].map(id => {
+          const pairs = runs.map(run => run.patterns[pattern][id]);
+          const added = pairs.map(({ concurrent, control }) => concurrent.wallMs - control.wallMs);
+          return [id, {
+            controlMs: median(pairs.map(({ control }) => control.wallMs)),
+            concurrentMs: median(pairs.map(({ concurrent }) => concurrent.wallMs)),
+            addedMs: median(added),
+            addedRangeMs: [Math.min(...added), Math.max(...added)],
+            controlRequestP95Ms: median(pairs.map(({ control }) => requestP95(control))),
+            concurrentRequestP95Ms: median(pairs.map(({ concurrent }) => requestP95(concurrent))),
+            frameP95Ms: median(pairs.map(({ concurrent }) => concurrent.frameStats.p95Ms)),
+            fps: median(pairs.map(({ concurrent }) => concurrent.frameStats.framesPerSecond)),
+          }];
+        }));
+        const sharedMinusTwoMs = median(runs.map(({ patterns }) =>
+          patterns[pattern].shared.concurrent.wallMs - patterns[pattern].two.concurrent.wallMs));
+        return [pattern, { policies, sharedMinusTwoMs }];
+      })),
+    };
+  });
 }

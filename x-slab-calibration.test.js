@@ -7,6 +7,7 @@ import {
   scoreXSlabGpuReuseRun, xSlabReuseOrder, xSlabGpuReuseRequests,
   scoreXSlabStageReuseRun, xSlabStageReuseSchedule,
   scoreXSlabSnapshotLimitRun, xSlabSnapshotLimitSchedule,
+  scoreXSlabRenderOverlapRun, xSlabRenderOverlapSchedule, xSlabRenderOverlapWorkload,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -408,5 +409,68 @@ Deno.test('a shared snapshot uploads on a stage switch without rebuilding the re
       continue;
     }
     throw new Error('A shared snapshot accepted a missing upload or incorrect evidence.');
+  }
+});
+
+Deno.test('the overlap comparison measures completed frames inside timed requests separately from render-only frames', async () => {
+  const archive = JSON.parse(await Deno.readTextFile(
+    new URL('./crystal-web/halite-beryl-x-slab-snapshot-limit-data.json', import.meta.url),
+  ));
+  const original = archive.adapters[0].repeats[0];
+  const { adapter } = original.environment;
+  const run = {
+    ...original,
+    renderer: {
+      workload: xSlabRenderOverlapWorkload,
+      calibration_adapter: adapter,
+      render_adapter: adapter,
+      start_sha256: 'a'.repeat(64),
+      end_sha256: 'a'.repeat(64),
+      render_only: Array.from({ length: 2 }, () => ({
+        wall_ms: 3000, rendering: { frames: [[2, 10], [16, 29]], unavailable: 0 },
+      })),
+    },
+    patterns: xSlabRenderOverlapSchedule(original.repeat).map(({ pattern, policies }, index) => ({
+      pattern,
+      traces: policies.map(({ capacity, snapshotCapacity, render }) => {
+        const originalTrace = original.patterns[index].traces.find(trace =>
+          trace.capacity === capacity && trace.snapshot_capacity === snapshotCapacity);
+        return {
+          ...originalTrace, render,
+          requests: originalTrace.requests.map(request => ({
+            ...request,
+            ...(render && { rendering: { frames: [[4, 14], [20, 37]], unavailable: 0 } }),
+          })),
+        };
+      }),
+    })),
+  };
+  const { renderOnly, patterns } = scoreXSlabRenderOverlapRun(run);
+  if (renderOnly.p95Ms !== 13 || renderOnly.completed !== 4 ||
+      patterns.alternating.shared.concurrent.frameStats.p95Ms !== 17 ||
+      patterns.alternating.shared.concurrent.frameStats.completed !== 12 ||
+      patterns.bursts.two.control.wallMs !== patterns.bursts.two.concurrent.wallMs) {
+    throw new Error('The frame metrics used the wrong workload or counted an uncompleted frame.');
+  }
+  for (const [flaw, mutate] of [
+    ['adapter mismatch', run => { run.renderer.render_adapter = { ...adapter, vendor: 'amd' }; }],
+    ['changed chamber', run => { run.renderer.end_sha256 = 'b'.repeat(64); }],
+    ['missing overlap', run => { run.patterns[0].traces[2].requests[0].rendering.frames = []; }],
+    ['frame outside the request', run => {
+      const req = run.patterns[0].traces[2].requests[0];
+      req.rendering.frames.push([req.wall_ms + 1, req.wall_ms + 2]);
+    }],
+    ['frame in the control', run => {
+      run.patterns[0].traces[0].requests[0].rendering = { frames: [[1, 5]], unavailable: 0 };
+    }],
+  ]) {
+    const invalid = structuredClone(run);
+    mutate(invalid);
+    try {
+      scoreXSlabRenderOverlapRun(invalid);
+    } catch {
+      continue;
+    }
+    throw new Error('The overlap comparison accepted ' + flaw + '.');
   }
 });
