@@ -333,3 +333,9 @@ Rendering a fixed chamber alongside calibration raised median session frame p95 
 ### Shortening calibration GPU submissions
 
 Submitting four groups of six steps reduced frame completion p95 by a paired median of 4.1 ms on RTX and 51.05 ms on Radeon during the alternating shared-snapshot trace. Median paired trace time increased by 1.36 s on RTX and 0.39 s on Radeon. All 480 final output checks matched the original 24-step submission byte for byte. [Submission-size results](development-log.md#shortening-calibration-gpu-submissions) · [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-submission-size)
+
+The two-page brief presents the frame p95 and calibration time trade-off with a mobile capture and reproduction instructions. [Project brief](pattern-engine-project-brief.pdf)
+
+## Possible follow-up
+
+Add two 12-step submissions to a matched comparison with the 24- and six-step schedules. Use the same alternating shared-snapshot trace on both GPUs, wait between groups, and balance schedule order and starting stage across sessions. Measure frame completion p95, completions per second, and six-request time. Check every dispatch output against the 24-step schedule.

@@ -3483,3 +3483,7 @@ All 96 timed probes passed the scalar and mineral inventory checks. Across 96 sn
 The case study switches between frame completion and total calibration time for both GPUs. The frame view includes render-only controls, median completion rates, and the number of sessions with lower p95. The calibration view shows the median time for the six requests under each schedule and the paired change. [Live submission-size comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-submission-size)
 
 Signed-out Chrome verified both views at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 165 Deno tests passed, and the local walkthrough verified all 99 archive files.
+
+### Updating the brief with submission-size results
+
+The two-page brief pairs the desktop crystal chamber with a fresh 390-pixel capture of the submission-size comparison. It records median frame p95 on both GPUs, the paired changes in calibration time, the 480 exact output checks, and the benchmark flag. Both tagged pages fit their layout, and all seven public links passed. The roadmap proposes testing two 12-step submissions as a middle point in the same workload. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
