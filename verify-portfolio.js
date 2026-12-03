@@ -40,6 +40,7 @@ const berylWidthSweep = '#halite-beryl-x-slab-widths';
 const berylWidthArchive = 'halite-beryl-fixed-x-slab-widths-data.json';
 const submissionSizeArchive = 'halite-beryl-x-slab-submission-size-data.json';
 const submissionSweepArchive = 'halite-beryl-x-slab-submission-sweep-data.json';
+const calibrationSliceArchive = 'halite-beryl-x-slab-slice-response-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -139,6 +140,7 @@ async function auditArchives(origin, links) {
   check(unique.has('/' + berylWidthArchive), 'The X slab width sweep archive link is missing');
   check(unique.has('/' + submissionSizeArchive), 'The submission-size archive link is missing');
   check(unique.has('/' + submissionSweepArchive), 'The three-schedule archive link is missing');
+  check(unique.has('/' + calibrationSliceArchive), 'The calibration slice-response archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -868,6 +870,48 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#x-slab-submission-sweep-geforce-change').textContent.includes('−0.86 s against six steps') &&
       document.querySelector('#x-slab-submission-sweep-radeon-change').textContent.includes('−0.97 s against six steps') &&
       document.querySelector('#x-slab-submission-sweep-validation').textContent.includes('All 1,080 final output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await click('#x-slab-submission-sweep a[href="#x-slab-slice-response"]');
+  await ready('matched slice latencies and counts during calibration', () => {
+    const rtx = [...document.querySelectorAll('#x-slab-slice-response-geforce tbody tr')];
+    const radeon = [...document.querySelectorAll('#x-slab-slice-response-radeon tbody tr')];
+    return location.hash === '#x-slab-slice-response' &&
+      !document.querySelector('#x-slab-slice-response-results').hidden &&
+      rtx.map(row => row.cells[1].textContent).join() === '43.7,42.9,46.9' &&
+      radeon.map(row => row.cells[1].textContent).join() === '99.0,73.6,52.9' &&
+      rtx[1].cells[2].textContent === '145 / 288' && radeon[2].cells[2].textContent === '103 / 288' &&
+      document.querySelector('#x-slab-slice-response-radeon-change').textContent.includes('−57.7 ms') &&
+      document.querySelector('#x-slab-slice-response-validation').textContent.includes('All 1,080 calibration output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await click('#x-slab-slice-response-sessions summary');
+  await evaluate(send, () => {
+    const metric = document.querySelector('#x-slab-slice-response-metric');
+    metric.value = 'scheduledP95Ms';
+    metric.dispatchEvent(new Event('change'));
+  });
+  await ready('scheduled slice latency and the expanded session comparisons', () => {
+    const rtx = document.querySelector('#x-slab-slice-response-geforce-sessions tbody');
+    const radeon = document.querySelector('#x-slab-slice-response-radeon-sessions tbody');
+    return document.getElementById('x-slab-slice-response-sessions').open &&
+      rtx.rows.length === 6 && radeon.rows.length === 6 &&
+      [...rtx.rows[0].cells].map(cell => cell.textContent).join() === '1,7,−21.3,−16.3' &&
+      [...radeon.rows[0].cells].map(cell => cell.textContent).join() === '1,4,−31.6,−26.6' &&
+      document.querySelector('#x-slab-slice-response-radeon tbody tr:last-child td').textContent === '71.6' &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await evaluate(send, () => {
+    const metric = document.querySelector('#x-slab-slice-response-metric');
+    metric.value = 'wallMs';
+    metric.dispatchEvent(new Event('change'));
+  });
+  await ready('calibration time alongside slice completion counts', () => {
+    const radeon = [...document.querySelectorAll('#x-slab-slice-response-radeon tbody tr')];
+    const notes = document.querySelector('#x-slab-slice-response-radeon-change').textContent;
+    return radeon.map(row => row.cells[1].textContent).join() === '23.66,24.70,25.64' &&
+      radeon[2].cells[2].textContent === '103 / 288' && notes.includes('+1.76 s') &&
+      document.getElementById('x-slab-slice-response-radeon-control').hidden &&
       document.documentElement.scrollWidth === innerWidth;
   });
   return links;

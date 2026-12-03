@@ -3558,4 +3558,10 @@ The timing columns show medians across six sessions per GPU. Matched slice respo
 
 The changes are medians of differences within sessions. RTX p95 improved with 12 steps in five of six sessions against 24 steps, with changes of −26.1 to +27.5 ms. Radeon p95 improved with six steps in four of six sessions, with changes of −62.5 to +32.3 ms. The 12-step schedule completed the most cached inputs on each GPU. For fixture-building requests, the median session p95 across completed inputs ranged from 83.9 to 110.9 ms on RTX and from 150.8 to 160.2 ms on Radeon across the three schedules.
 
-Across the 2,880 planned inputs, 1,187 completed by the deadline and 1,693 were superseded before submission. All 216 timed probes passed the scalar and inventory checks. All 1,080 final output comparisons matched the 24-step reference byte for byte, and all 648 split fields matched full tiling. Benchmark type checking, all 167 Deno tests, and the local Chrome walkthrough of 100 archive files passed. [Raw reports and Wasm fingerprint](x-slab-calibration-slice-response-data.json)
+Across the 2,880 planned inputs, 1,187 completed by the deadline and 1,693 were superseded before submission. All 216 timed probes passed the scalar and inventory checks. All 1,080 final output comparisons matched the 24-step reference byte for byte, and all 648 split fields matched full tiling. Benchmark type checking, all 167 Deno tests, and the local Chrome walkthrough of 100 archive files passed. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-slice-response-data.json)
+
+### Publishing the calibration slice-response comparison
+
+The case study switches between latency from browser delivery, latency from scheduled input time, and full calibration time. The summary keeps cached input completion counts alongside every measure. The expandable tables show paired changes against the 24-step schedule and matched input counts for each session. [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-slice-response)
+
+Signed-out Chrome verified all three views and the session tables at 320 and 1440 pixels with WebGPU disabled. The public download matched the benchmark archive byte for byte. All 167 Deno tests passed, and the local walkthrough verified 101 archive files.

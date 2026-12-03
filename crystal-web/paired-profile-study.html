@@ -766,6 +766,65 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-submission-sweep-data.json" download>Download all twelve reports</a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#testing-two-12-step-gpu-submissions">Read the method and validation</a>
+            <a class="study-link" href="#x-slab-slice-response">Compare slice input response</a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-slice-response" aria-labelledby="x-slab-slice-response-title">
+          <h4 id="x-slab-slice-response-title">Slice input response during calibration</h4>
+          <p class="study-chart-note study-beryl-footnote">The chamber replays 12 rapid slice inputs during each calibration request. Completion counts cover all cached inputs. Latency compares input positions that reached a completed GPU frame under every schedule in the same session.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-response-status" role="status">Loading validated slice responses…</p>
+          <div id="x-slab-slice-response-results" hidden>
+            <div class="study-chart-controls study-beryl-footnote">
+              <label for="x-slab-slice-response-metric">Measure
+                <select id="x-slab-slice-response-metric" aria-controls="x-slab-slice-response-tables x-slab-slice-response-sessions">
+                  <option value="inputP95Ms">From browser delivery</option>
+                  <option value="scheduledP95Ms">From scheduled input</option>
+                  <option value="wallMs">Total calibration time</option>
+                </select>
+              </label>
+            </div>
+            <div class="study-charts study-submission-size study-slice-response-tables" id="x-slab-slice-response-tables">
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-slice-response-geforce">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead><tr><th scope="col">Submission</th><th scope="col">p95 (ms)</th><th scope="col">Completed</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-response-geforce-change"></p>
+                <p class="study-chart-note" id="x-slab-slice-response-geforce-control"></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-slice-response-radeon">
+                  <caption>Integrated Radeon</caption>
+                  <thead><tr><th scope="col">Submission</th><th scope="col">p95 (ms)</th><th scope="col">Completed</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-response-radeon-change"></p>
+                <p class="study-chart-note" id="x-slab-slice-response-radeon-control"></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-response-metric-note" role="status"></p>
+            <details class="study-slice-sessions study-beryl-footnote" id="x-slab-slice-response-sessions">
+              <summary>Paired changes by session</summary>
+              <p class="study-chart-note" id="x-slab-slice-response-session-note"></p>
+              <div class="study-charts">
+                <table class="study-table study-beryl-times" id="x-slab-slice-response-geforce-sessions">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead><tr><th scope="col">Session</th><th scope="col">Matched</th><th scope="col">12 steps</th><th scope="col">6 steps</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <table class="study-table study-beryl-times" id="x-slab-slice-response-radeon-sessions">
+                  <caption>Integrated Radeon</caption>
+                  <thead><tr><th scope="col">Session</th><th scope="col">Matched</th><th scope="col">12 steps</th><th scope="col">6 steps</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </details>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-slice-response-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-slice-response-data.json" download>Download slice replay reports</a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#measuring-slice-response-during-calibration">Read the method and validation</a>
           </div>
         </article>
       </section>

@@ -40,7 +40,7 @@ import {
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
   summarizeXSlabStageReuse, xSlabStageReuseSchedule,
   summarizeXSlabSnapshotLimit, summarizeXSlabRenderOverlap, summarizeXSlabSubmissionSize,
-  summarizeXSlabSubmissionSweep,
+  summarizeXSlabSubmissionSweep, summarizeXSlabSliceResponse,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -949,6 +949,80 @@ async function showXSlabSubmissionSize(sweep = false) {
   const matched = requests.reduce((sum, request) => sum + request.byte_comparison.final_paths_matched, 0);
   el(`${sectionId}-validation`).textContent =
     `All ${matched.toLocaleString('en-US')} final output comparisons matched the original 24-step schedule byte for byte.`;
+  metric.addEventListener('change', render);
+  render();
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).hidden = true;
+}
+
+async function showXSlabSliceResponse() {
+  const sectionId = 'x-slab-slice-response';
+  const archive = await loadReports('halite-beryl-x-slab-slice-response-data.json');
+  const devices = summarizeXSlabSliceResponse(archive);
+  const steps = [24, 12, 6];
+  const metric = el(`${sectionId}-metric`);
+  const descriptions = {
+    inputP95Ms: 'Latency starts when the browser delivers the input and ends at GPU completion of its first matching frame.',
+    scheduledP95Ms: 'Latency starts at the scheduled input time and includes any delay before the browser delivers it.',
+    wallMs: 'Total time covers the six calibration requests, including fixture preparation, snapshot uploads, and the probes.',
+  };
+
+  function render() {
+    const key = metric.value;
+    const latency = key !== 'wallMs';
+    const units = latency ? 'ms' : 's';
+    const digits = latency ? 1 : 2;
+    const scale = latency ? 1 : 1000;
+    const value = submission => latency ? submission.matchedCached[key] : submission.wallMs / scale;
+    const max = Math.max(1, ...devices.flatMap(({ submissions }) => steps.map(size => value(submissions[size]) ?? 0)));
+    const signed = change => {
+      const number = change[key];
+      if (number === null) return '—';
+      return `${number < 0 ? '−' : number > 0 ? '+' : ''}${(Math.abs(number) / scale).toFixed(digits)}`;
+    };
+    for (const { id, submissions, renderOnly, comparisons } of devices) {
+      const table = el(`${sectionId}-${id}`);
+      table.tHead.rows[0].cells[1].textContent = latency ? 'p95 (ms)' : 'Six requests (s)';
+      table.tBodies[0].replaceChildren(...steps.map(size => {
+        const row = element('tr');
+        row.dataset.schedule = size;
+        const label = element('th', `${size} steps`);
+        label.scope = 'row';
+        const { cached } = submissions[size];
+        const time = value(submissions[size]);
+        row.append(label, time === null ? element('td', '—') : haliteBerylTimeCell(time, max, digits),
+          element('td', `${cached.completed} / ${cached.planned}`));
+        return row;
+      }));
+      const { '12-vs-24': twelve, '6-vs-24': six } = comparisons;
+      el(`${sectionId}-${id}-change`).textContent =
+        `Paired change against 24 steps was ${signed(twelve.paired)} ${units} with 12 steps and ${signed(six.paired)} ${units} with six steps.`;
+      const control = el(`${sectionId}-${id}-control`);
+      control.hidden = !latency;
+      if (latency) {
+        const controlP95 = renderOnly[key]?.toFixed(1) ?? '—';
+        control.textContent = `Render-only p95 was ${controlP95} ms. ${renderOnly.completed} of ${renderOnly.planned} inputs completed.`;
+      }
+      el(`${sectionId}-${id}-sessions`).tBodies[0].replaceChildren(...twelve.differences.map((difference, index) => {
+        const row = element('tr');
+        const label = element('th', index + 1);
+        label.scope = 'row';
+        row.append(label, element('td', difference.matchedInputs), element('td', signed(difference)),
+          element('td', signed(six.differences[index])));
+        return row;
+      }));
+    }
+    el(`${sectionId}-metric-note`).textContent =
+      `${descriptions[key]} Times and paired changes are medians across six sessions per GPU.`;
+    el(`${sectionId}-session-note`).textContent =
+      `Changes from 24 steps are shown in ${units === 'ms' ? 'milliseconds' : 'seconds'}. Matched counts are shared input positions in the cached requests.`;
+  }
+
+  const requests = archive.adapters.flatMap(adapter => adapter.repeats).flatMap(run =>
+    run.patterns.flatMap(pattern => pattern.traces.flatMap(trace => trace.requests)));
+  const checks = requests.reduce((sum, request) => sum + request.byte_comparison.final_paths_matched, 0);
+  el(`${sectionId}-validation`).textContent =
+    `All ${checks.toLocaleString('en-US')} calibration output comparisons matched the 24-step reference byte for byte.`;
   metric.addEventListener('change', render);
   render();
   el(`${sectionId}-results`).hidden = false;
@@ -3313,6 +3387,7 @@ loadLinkedStudy('x-slab-snapshot-limit', showXSlabSnapshotLimit, 'Could not load
 loadLinkedStudy('x-slab-render-overlap', showXSlabRenderOverlap, 'Could not load the rendering and calibration comparison.');
 loadLinkedStudy('x-slab-submission-size', showXSlabSubmissionSize, 'Could not load the GPU submission-size comparison.');
 loadLinkedStudy('x-slab-submission-sweep', () => showXSlabSubmissionSize(true), 'Could not load the three submission sizes.');
+loadLinkedStudy('x-slab-slice-response', showXSlabSliceResponse, 'Could not load the calibration slice replay.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');
