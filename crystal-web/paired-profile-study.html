@@ -638,6 +638,52 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-snapshot-limit-data.json" download>Download shared-snapshot reports</a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#sharing-one-gpu-snapshot-across-growth-stages">Read the method and validation</a>
+            <a class="study-link" href="#x-slab-render-overlap">Compare calibration during rendering</a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-render-overlap" aria-labelledby="x-slab-render-overlap-title">
+          <h4 id="x-slab-render-overlap-title">Rendering the chamber during calibration</h4>
+          <p class="study-chart-note study-beryl-footnote">A fixed 720 × 504 chamber cutaway shares a GPU with the six calibration requests. Rendering and calibration use separate WebGPU devices on that adapter.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-render-overlap-status" role="status">Loading validated rendering and calibration timings…</p>
+          <div id="x-slab-render-overlap-results" hidden>
+            <div class="study-chart-controls study-beryl-footnote">
+              <label for="x-slab-render-overlap-pattern">Request pattern
+                <select id="x-slab-render-overlap-pattern" aria-controls="x-slab-render-overlap-tables">
+                  <option value="alternating">Alternating stages</option>
+                  <option value="bursts">Two-request bursts</option>
+                </select>
+              </label>
+              <label for="x-slab-render-overlap-metric">Metric
+                <select id="x-slab-render-overlap-metric" aria-controls="x-slab-render-overlap-tables">
+                  <option value="frames">Frame completion</option>
+                  <option value="calibration">Calibration time</option>
+                </select>
+              </label>
+            </div>
+            <div class="study-charts study-sample-budget study-render-overlap" id="x-slab-render-overlap-tables">
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-render-overlap-geforce">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-render-overlap-geforce-change" hidden></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-render-overlap-radeon">
+                  <caption>Integrated Radeon</caption>
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-render-overlap-radeon-change" hidden></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-render-overlap-metric-note" role="status"></p>
+            <p class="study-chart-note" id="x-slab-render-overlap-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-render-overlap-data.json" download>Download rendering and calibration reports</a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#rendering-the-chamber-during-calibration">Read the method and validation</a>
           </div>
         </article>
       </section>

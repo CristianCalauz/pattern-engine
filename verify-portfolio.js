@@ -780,6 +780,34 @@ async function verifyPreview(origin, send, profile) {
       document.querySelector('#x-slab-snapshot-limit-validation').textContent.includes('All 880 final output comparisons') &&
       document.documentElement.scrollWidth === innerWidth;
   });
+  await navigate(send, origin + study + '#x-slab-render-overlap');
+  await ready('the render-only controls and frame timings without WebGPU', () => {
+    const panel = document.querySelector('#x-slab-render-overlap-results');
+    const rtx = document.querySelector('#x-slab-render-overlap-geforce tbody')?.rows;
+    const radeon = document.querySelector('#x-slab-render-overlap-radeon tbody')?.rows;
+    return panel?.hidden === false && rtx?.length === 3 && radeon?.length === 3 &&
+      rtx[0].cells[1].textContent === '4.9' && rtx[1].cells[1].textContent === '49.8' &&
+      radeon[0].cells[1].textContent === '9.7' && radeon[1].cells[1].textContent === '104.1' &&
+      [...panel.querySelectorAll('meter')].every(bar => bar.max.toFixed(1) === '125.9') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await evaluate(send, () => {
+    for (const [id, value] of [['pattern', 'bursts'], ['metric', 'calibration']]) {
+      const select = document.querySelector('#x-slab-render-overlap-' + id);
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    }
+  });
+  await ready('the paired calibration times for burst requests', () => {
+    const panel = document.querySelector('#x-slab-render-overlap-results');
+    const radeon = document.querySelector('#x-slab-render-overlap-radeon tbody')?.rows;
+    return radeon?.length === 2 && radeon[0].cells[1].textContent === '25.44' &&
+      radeon[0].cells[2].textContent === '29.14' &&
+      [...panel.querySelectorAll('meter')].every(bar => bar.max.toFixed(2) === '29.14') &&
+      document.querySelector('#x-slab-render-overlap-radeon-change').textContent.includes('+2.39 s') &&
+      document.querySelector('#x-slab-render-overlap-validation').textContent.includes('All 1,040 final output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
   return links;
 }
 

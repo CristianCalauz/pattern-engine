@@ -39,7 +39,7 @@ import {
   summarizeXSlabGpuReuse, summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
   summarizeXSlabStageReuse, xSlabStageReuseSchedule,
-  summarizeXSlabSnapshotLimit,
+  summarizeXSlabSnapshotLimit, summarizeXSlabRenderOverlap,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -804,6 +804,79 @@ async function showXSlabSnapshotLimit() {
   el(`${sectionId}-results`).hidden = false;
   el(`${sectionId}-status`).textContent =
     'Bars show median times for six requests across four sessions per GPU. Savings and differences are calculated within each session, then summarized by the median.';
+}
+
+async function showXSlabRenderOverlap() {
+  const sectionId = 'x-slab-render-overlap';
+  const archive = await loadReports('halite-beryl-x-slab-render-overlap-data.json');
+  const devices = summarizeXSlabRenderOverlap(archive);
+  const conditions = [['shared', 'Shared snapshot'], ['two', 'Two snapshots']];
+  const seconds = ms => ms / 1000;
+  const allPolicies = devices.flatMap(({ patterns }) => Object.values(patterns).flatMap(({ policies }) => Object.values(policies)));
+  const frameMax = Math.max(...devices.map(device => device.renderOnlyP95Ms), ...allPolicies.map(policy => policy.frameP95Ms));
+  const calibrationMax = Math.max(...allPolicies.flatMap(({ controlMs, concurrentMs }) => [seconds(controlMs), seconds(concurrentMs)]));
+  const pattern = el(`${sectionId}-pattern`);
+  const metric = el(`${sectionId}-metric`);
+  const tables = el(`${sectionId}-tables`);
+
+  function render() {
+    const frames = metric.value === 'frames';
+    tables.dataset.metric = metric.value;
+    const columnNames = frames ? ['Condition', 'p95 (ms)', 'Frames/s'] : ['Policy', 'Alone (s)', 'With render (s)'];
+    for (const device of devices) {
+      const { policies } = device.patterns[pattern.value];
+      const table = el(`${sectionId}-${device.id}`);
+      const heading = element('tr');
+      for (const label of columnNames) {
+        const cell = element('th', label);
+        cell.scope = 'col';
+        heading.append(cell);
+      }
+      table.tHead.replaceChildren(heading);
+
+      const entries = frames
+        ? [['Render only', { frameP95Ms: device.renderOnlyP95Ms, fps: device.renderOnlyFps }],
+          ...conditions.map(([key, label]) => [label, policies[key]])]
+        : conditions.map(([key, label]) => [label, policies[key]]);
+      const rows = entries.map(([label, timing]) => {
+        const row = element('tr');
+        const name = element('th', label);
+        name.scope = 'row';
+        const cells = frames
+          ? [haliteBerylTimeCell(timing.frameP95Ms, frameMax, 1), element('td', timing.fps.toFixed(1))]
+          : [haliteBerylTimeCell(seconds(timing.controlMs), calibrationMax, 2),
+            haliteBerylTimeCell(seconds(timing.concurrentMs), calibrationMax, 2)];
+        row.append(name, ...cells);
+        return row;
+      });
+      table.tBodies[0].replaceChildren(...rows);
+
+      const note = el(`${sectionId}-${device.id}-change`);
+      note.hidden = frames;
+      if (!frames) {
+        const changes = conditions.map(([key, label]) => {
+          const change = policies[key].addedMs;
+          const sign = change < 0 ? '−' : '+';
+          return `${sign}${seconds(Math.abs(change)).toFixed(2)} s for ${label.toLowerCase()}`;
+        });
+        note.textContent = `Paired change with rendering was ${changes.join(' and ')}.`;
+      }
+    }
+    el(`${sectionId}-metric-note`).textContent = frames
+      ? 'Frame p95 includes drawing and waiting for the render queue. Rates count frames that completed inside the timed window. Values are medians across four sessions per GPU.'
+      : 'Median total time for six requests across four sessions per GPU. Paired changes use the difference within each session before taking the median.';
+  }
+
+  const requests = archive.adapters.flatMap(adapter => adapter.repeats).flatMap(run =>
+    run.patterns.flatMap(pattern => pattern.traces.flatMap(trace => trace.requests)));
+  const matched = requests.reduce((sum, request) => sum + (request.byte_comparison?.final_paths_matched ?? 0), 0);
+  el(`${sectionId}-validation`).textContent =
+    `All ${matched.toLocaleString('en-US')} final output comparisons matched fresh preparation byte for byte.`;
+  pattern.addEventListener('change', render);
+  metric.addEventListener('change', render);
+  render();
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).hidden = true;
 }
 
 function mountXSlabComparison({ devices, repeats }) {
@@ -3161,6 +3234,7 @@ loadLinkedStudy('x-slab-field-preparation', showXSlabFieldPreparation, 'Could no
 loadLinkedStudy('x-slab-gpu-reuse', showXSlabGpuReuse, 'Could not load the fixture-reuse comparison.');
 loadLinkedStudy('x-slab-stage-reuse', showXSlabStageReuse, 'Could not load the stage-switching comparison.');
 loadLinkedStudy('x-slab-snapshot-limit', showXSlabSnapshotLimit, 'Could not load the shared-snapshot comparison.');
+loadLinkedStudy('x-slab-render-overlap', showXSlabRenderOverlap, 'Could not load the rendering and calibration comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');

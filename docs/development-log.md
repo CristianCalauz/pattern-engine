@@ -3443,6 +3443,12 @@ Two three-second render-only windows bracket the session. Each snapshot policy s
 
 Times and frame metrics are medians across four sessions per GPU. The paired change uses the difference between matched traces within each session. The render-only p95 was 4.9 ms on RTX and 9.7 ms on Radeon, with about 60 completions per second on both. With calibration running, the median frame rate fell to 17.1–17.8 on RTX and 18.0–19.3 on Radeon. RTX session-level changes in six-request time ranged from −1.31 to +0.69 s. Radeon ranged from −2.16 to +4.64 s and had a positive paired median for every policy and pattern.
 
-All 384 timed probes passed scalar and inventory checks. All 1,152 split fields matched full tiling, and all 1,040 final output comparisons across 208 uploads matched fresh preparation byte for byte. One initial Radeon session failed a dispatch byte check. A fresh session passed with the same workload and validation, and the archive contains the eight complete sessions that passed. [Raw reports and Wasm fingerprint](x-slab-render-overlap-data.json)
+All 384 timed probes passed scalar and inventory checks. All 1,152 split fields matched full tiling, and all 1,040 final output comparisons across 208 uploads matched fresh preparation byte for byte. One initial Radeon session failed a dispatch byte check. A fresh session passed with the same workload and validation, and the archive contains the eight complete sessions that passed. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-render-overlap-data.json)
 
 All 164 Deno tests and the local Chrome walkthrough of 97 archive files passed.
+
+### Publishing the concurrent-rendering comparison
+
+The case study switches between frame completion and calibration time for alternating requests and bursts. It shows render-only p95 and completion rates alongside the two snapshot policies. The calibration view gives total times with and without rendering and their paired changes. [Live rendering comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-render-overlap)
+
+Signed-out Chrome verified both metrics and both request patterns at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 164 Deno tests passed, and the local walkthrough verified all 98 archive files.
