@@ -3528,4 +3528,34 @@ Signed-out Chrome verified both views at 320 and 1440 pixels with WebGPU disable
 
 ### Updating the brief with all three submission sizes
 
-The two-page brief pairs the desktop crystal chamber with a fresh 390-pixel capture of the three-schedule comparison. It records paired differences for frame p95, frame throughput, and calibration time, along with the 1,080 exact output comparisons and the flags to repeat the study. Both tagged pages fit, and all seven public links passed. The roadmap proposes measuring slice response alongside the same calibration workloads. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
+The two-page brief pairs the desktop crystal chamber with a fresh 390-pixel capture of the three-schedule comparison. It records paired differences for frame p95, frame throughput, and calibration time, along with the 1,080 exact output comparisons and the flags to repeat the study. Both tagged pages fit, and all seven public links passed. The roadmap proposes measuring slice response alongside the same calibration workloads. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#measuring-slice-response-during-calibration)
+
+### Measuring slice response during calibration
+
+Each timed calibration request and both render-only controls replay the first burst from the lab’s slice playback plan. The 12 inputs are scheduled 12 ms apart, from 130 to 262 ms after the window starts. The browser records when each callback delivers its slice change. The renderer draws the latest slice with at most one frame in flight and records the first matching frame’s WebGPU submission and queue completion. It uses the fixed 64³ chamber and checks its field fingerprint before and after the session.
+
+Each schedule runs the same six alternating requests. Two prepare new CPU fixtures and four reuse them. The analysis reports both groups and matches input positions completed before the deadline under all three schedules in the four cached requests. The raw reports also keep inputs superseded by a newer change, inputs still awaiting submission or completion at the deadline, and timers that missed the window. Independent exact output checks run after the timed requests.
+
+| Adapter | Steps per submission | Cached inputs completed | Matched slice-response p95 | Six-request time |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 24 | 130 / 288 | 43.7 ms | 6.66 s |
+| RTX 5070 Ti | 12 | 145 / 288 | 42.9 ms | 7.09 s |
+| RTX 5070 Ti | 6 | 137 / 288 | 46.9 ms | 7.81 s |
+| Integrated Radeon | 24 | 106 / 288 | 99.0 ms | 23.66 s |
+| Integrated Radeon | 12 | 108 / 288 | 73.6 ms | 24.70 s |
+| Integrated Radeon | 6 | 103 / 288 | 52.9 ms | 25.64 s |
+
+The timing columns show medians across six sessions per GPU. Matched slice response starts at browser delivery and ends at the matching frame’s GPU completion. The cached-request comparison uses 53 matched positions across six RTX sessions, with 7–12 per session, and 29 across six Radeon sessions, with 4–6 per session. The render-only controls completed 109 of 144 inputs per adapter, with median session p95 of 20.3 ms on RTX and 23.2 ms on Radeon.
+
+| Adapter | Comparison | Matched p95 change from delivery | Matched p95 change from scheduled time | Six-request time change |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 12 vs 24 | −8.6 ms | −14.6 ms | +0.23 s |
+| RTX 5070 Ti | 6 vs 24 | −1.0 ms | −8.2 ms | +1.11 s |
+| RTX 5070 Ti | 12 vs 6 | −4.2 ms | −9.7 ms | −0.75 s |
+| Integrated Radeon | 12 vs 24 | −19.1 ms | −24.8 ms | +0.62 s |
+| Integrated Radeon | 6 vs 24 | −57.7 ms | −40.8 ms | +1.76 s |
+| Integrated Radeon | 12 vs 6 | +22.2 ms | +18.1 ms | −0.64 s |
+
+The changes are medians of differences within sessions. RTX p95 improved with 12 steps in five of six sessions against 24 steps, with changes of −26.1 to +27.5 ms. Radeon p95 improved with six steps in four of six sessions, with changes of −62.5 to +32.3 ms. The 12-step schedule completed the most cached inputs on each GPU. For fixture-building requests, the median session p95 across completed inputs ranged from 83.9 to 110.9 ms on RTX and from 150.8 to 160.2 ms on Radeon across the three schedules.
+
+Across the 2,880 planned inputs, 1,187 completed by the deadline and 1,693 were superseded before submission. All 216 timed probes passed the scalar and inventory checks. All 1,080 final output comparisons matched the 24-step reference byte for byte, and all 648 split fields matched full tiling. Benchmark type checking, all 167 Deno tests, and the local Chrome walkthrough of 100 archive files passed. [Raw reports and Wasm fingerprint](x-slab-calibration-slice-response-data.json)

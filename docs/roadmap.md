@@ -342,6 +342,6 @@ Across six matched sessions per GPU, the 12-step schedule cut Radeon frame p95 b
 
 The two-page brief presents the three schedules with a phone-width capture and instructions to repeat the benchmark. [Project brief](pattern-engine-project-brief.pdf)
 
-## Possible follow-up
+### Measuring slice response during calibration
 
-Replay the same timed slice inputs during the alternating calibration trace with each submission schedule, and include a render-only control. Match requests by sequence position and measure scheduled input time, browser delivery, matching frame submission, and GPU completion. Report superseded inputs and requests still awaiting a frame when the window ends. Keep the chamber field fixed and retain the exact calibration output checks.
+Compared with 24 steps, the 12-step schedule lowered matched cached slice-response p95 by a paired median of 8.6 ms on RTX. On Radeon, six steps lowered it by 57.7 ms and added 1.76 s to the six-request trace. The 12-step schedule completed the most cached inputs on each GPU. The benchmark tracks input delivery, GPU submission, matching completion, and superseded inputs. All 1,080 exact output comparisons passed. [Slice replay results](development-log.md#measuring-slice-response-during-calibration)

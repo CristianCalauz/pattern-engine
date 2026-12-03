@@ -92,6 +92,7 @@ import {
   scoreXSlabSnapshotLimitRun, xSlabSnapshotLimitSchedule,
   scoreXSlabRenderOverlapRun, xSlabRenderOverlapSchedule, xSlabRenderOverlapWorkload,
   scoreXSlabSubmissionSizeRun, xSlabSubmissionSizeSchedule,
+  scoreXSlabSliceResponseRun, xSlabSliceResponseWorkload,
 } from './crystal-web/x-slab-calibration.js';
 
 const [chrome, adapter, repeat, ...options] = Deno.args;
@@ -109,8 +110,10 @@ const xSlabStageReuse = options.includes('--halite-beryl-x-slab-stage-reuse');
 const xSlabSnapshotLimit = options.includes('--halite-beryl-x-slab-snapshot-limit');
 const xSlabRenderOverlap = options.includes('--halite-beryl-x-slab-render-overlap');
 const xSlabSubmissionSize = options.includes('--halite-beryl-x-slab-submission-size');
+const xSlabSliceResponse = options.includes('--halite-beryl-x-slab-slice-response');
 const includeMidpoint = options.includes('--include-12-step-submissions');
-const renderOverlap = xSlabRenderOverlap || xSlabSubmissionSize;
+const submissionComparison = xSlabSubmissionSize || xSlabSliceResponse;
+const renderOverlap = xSlabRenderOverlap || submissionComparison;
 const xSlabSampleBudgets = options.includes('--compare-sample-budgets');
 const preparation = options.includes('--pipeline-preparation');
 const split = options.includes('--split');
@@ -150,9 +153,9 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(haliteBeryl) + Number(haliteBerylPadding) + Number(haliteBerylSplit) +
   Number(haliteBerylXSlab) + Number(xSlabCalibration) + Number(xSlabReuse) + Number(xSlabSnapshot) +
   Number(xSlabFieldPreparation) + Number(xSlabGpuReuse) + Number(xSlabStageReuse) +
-  Number(xSlabSnapshotLimit) + Number(xSlabRenderOverlap) + Number(xSlabSubmissionSize);
+  Number(xSlabSnapshotLimit) + Number(xSlabRenderOverlap) + Number(xSlabSubmissionSize) + Number(xSlabSliceResponse);
 const validRepeat =
-  sampleComparison || confirmationComparison || endToEndCalibration || includeMidpoint
+  sampleComparison || confirmationComparison || endToEndCalibration || includeMidpoint || xSlabSliceResponse
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
         snapshotCalibration || reuseCalibration || recipeReuse || haliteBerylXSlab ||
@@ -176,7 +179,7 @@ if (
   splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --halite-beryl-x-slab-snapshot-limit | --halite-beryl-x-slab-render-overlap | --halite-beryl-x-slab-submission-size [--include-12-step-submissions] | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --halite-beryl-x-slab-snapshot-limit | --halite-beryl-x-slab-render-overlap | --halite-beryl-x-slab-submission-size [--include-12-step-submissions] | --halite-beryl-x-slab-slice-response | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -706,9 +709,10 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
         cached.free();
       }
     };
-    function drawFixedChamber() {
+    function drawFixedChamber(slicePercent = renderWorkload.slice_percent, trackSubmission) {
       const { yaw, pitch, distance } = renderWorkload.camera;
-      return renderLab.frame(0, yaw, pitch, distance, renderWorkload.cut_mode, renderWorkload.slice_percent / 100);
+      return renderLab.frame(0, yaw, pitch, distance, renderWorkload.cut_mode, slicePercent / 100,
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, trackSubmission);
     }
     function captureFixedFrames(started) {
       const frames = [];
@@ -716,6 +720,26 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
       let stopped = false;
       let pending;
       let wake;
+      let sliceTimer;
+      let latestInput;
+      const sliceInputs = renderWorkload.slice_plan?.map(planned => ({
+        ...planned, input_ms: null, frame_index: null, frame_submitted_ms: null, frame_ready_ms: null,
+      }));
+      function scheduleSlice(index) {
+        const input = sliceInputs?.[index];
+        if (!input || stopped) return;
+        sliceTimer = setTimeout(() => {
+          const at = performance.now() - started;
+          if (at < input.scheduled_ms) {
+            scheduleSlice(index);
+            return;
+          }
+          input.input_ms = at;
+          latestInput = input;
+          scheduleSlice(index + 1);
+        }, Math.ceil(Math.max(0, input.scheduled_ms - (performance.now() - started))));
+      }
+      scheduleSlice(0);
       const finished = (async () => {
         while (!stopped) {
           await new Promise(resolve => {
@@ -724,12 +748,21 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
           });
           if (stopped) break;
           const at = performance.now() - started;
-          if (!drawFixedChamber()) {
+          const input = latestInput?.frame_index === null ? latestInput : undefined;
+          if (!drawFixedChamber(latestInput?.slice_percent, input ? true : undefined)) {
             unavailable++;
             continue;
           }
+          if (input) {
+            const submitted = renderLab.frame_submitted_ms();
+            if (!Number.isFinite(submitted)) throw new Error('The matching slice frame lacked a submission timestamp.');
+            input.frame_index = frames.length;
+            input.frame_submitted_ms = submitted - started;
+          }
           await renderLab.wait_for_frame();
-          frames.push([at, performance.now() - started]);
+          const ready = performance.now() - started;
+          frames.push([at, ready]);
+          if (input) input.frame_ready_ms = ready;
         }
       })();
       // The request can still be running when a render fails. Propagate at teardown.
@@ -737,9 +770,10 @@ async function setup(labSize = 64, experiment = 'chamber', renderWorkload) {
       return async () => {
         stopped = true;
         cancelAnimationFrame(pending);
+        clearTimeout(sliceTimer);
         wake();
         await finished;
-        return { frames, unavailable };
+        return { frames, unavailable, ...(sliceInputs && { slice_inputs: sliceInputs }) };
       };
     }
     async function renderOnlyWindow() {
@@ -1382,8 +1416,9 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
     xSlabStageReuse || xSlabSnapshotLimit || renderOverlap
     ? 'halite-beryl'
     : 'chamber';
+  const renderWorkload = xSlabSliceResponse ? xSlabSliceResponseWorkload : renderOverlap ? xSlabRenderOverlapWorkload : null;
   const { adapter: info, seedLevels, ...settings } = await evaluate(
-    `(${setup})(${playbackOrder[0] ?? 64}, ${JSON.stringify(experiment)}, ${JSON.stringify(renderOverlap ? xSlabRenderOverlapWorkload : null)})`,
+    `(${setup})(${playbackOrder[0] ?? 64}, ${JSON.stringify(experiment)}, ${JSON.stringify(renderWorkload)})`,
   );
   if (!info?.vendor || info.isFallbackAdapter) {
     throw new Error('A hardware WebGPU adapter is required.');
@@ -1912,11 +1947,11 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   if (xSlabStageReuse || xSlabSnapshotLimit || renderOverlap) {
     const edge = fixedXSlabEdge;
     const repeatNumber = Number(repeat);
-    const schedule = xSlabSubmissionSize ? xSlabSubmissionSizeSchedule(repeatNumber, includeMidpoint) :
+    const schedule = submissionComparison ? xSlabSubmissionSizeSchedule(repeatNumber, includeMidpoint || xSlabSliceResponse) :
       (xSlabRenderOverlap ? xSlabRenderOverlapSchedule :
         xSlabSnapshotLimit ? xSlabSnapshotLimitSchedule : xSlabStageReuseSchedule)(repeatNumber);
     const order = schedule.map(trace => trace.pattern);
-    const conditions = xSlabSubmissionSize
+    const conditions = submissionComparison
       ? schedule[0].policies.map(({ stepsPerSubmission }) => `${stepsPerSubmission} steps per submission`)
       : order;
     console.error(`Repeat ${repeat} · ${edge}³ · step ${schedule[0].stages[0]} first · ${conditions.join(' then ')}`);
@@ -1942,7 +1977,9 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
         })),
       })),
     };
-    if (xSlabSubmissionSize) {
+    if (xSlabSliceResponse) {
+      scoreXSlabSliceResponseRun(report);
+    } else if (xSlabSubmissionSize) {
       scoreXSlabSubmissionSizeRun(report, includeMidpoint);
     } else {
       (xSlabRenderOverlap ? scoreXSlabRenderOverlapRun :

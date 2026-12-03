@@ -2,7 +2,7 @@ import { calibrationSetupTimes } from './calibration-setup.js';
 import { fixedXSlabEdge } from './growth-workgroups.js';
 import { checkedFixedXSlabRows } from './halite-beryl-study.js';
 import { liveDispatchWorkload } from './live-dispatch.js';
-import { nearestRank } from './slice-playback.js';
+import { burstSlicePlan, nearestRank } from './slice-playback.js';
 
 export const xSlabCalibrationFormat = 'pattern-engine-halite-beryl-x-slab-calibration';
 export const xSlabReuseFormat = 'pattern-engine-halite-beryl-x-slab-reuse';
@@ -15,6 +15,7 @@ export const xSlabSnapshotLimitFormat = 'pattern-engine-halite-beryl-x-slab-snap
 export const xSlabRenderOverlapFormat = 'pattern-engine-halite-beryl-x-slab-render-overlap';
 export const xSlabSubmissionSizeFormat = 'pattern-engine-halite-beryl-x-slab-submission-size';
 export const xSlabSubmissionSweepFormat = 'pattern-engine-halite-beryl-x-slab-submission-sweep';
+export const xSlabSliceResponseFormat = 'pattern-engine-halite-beryl-x-slab-slice-response';
 export const xSlabRenderOverlapWorkload = {
   grid_edge: 64,
   start_step: 120,
@@ -26,6 +27,10 @@ export const xSlabRenderOverlapWorkload = {
   dissolved_levels: liveDispatchWorkload.dissolved_levels,
   warmup_frames: 8,
   render_only_window_ms: 3000,
+};
+export const xSlabSliceResponseWorkload = {
+  ...xSlabRenderOverlapWorkload,
+  slice_plan: burstSlicePlan(1000),
 };
 export const xSlabGpuReuseRequests = 3;
 export const xSlabSnapshotBudgets = Object.freeze({ host: 3, snapshot: 3, longer: 5, reference: 11 });
@@ -495,10 +500,10 @@ function scoreFrameWindows(windows) {
   };
 }
 
-function scoreFixedRenderer({ renderer, environment }) {
+function scoreFixedRenderer({ renderer, environment }, workload = xSlabRenderOverlapWorkload) {
   const { calibration_adapter: calibrationAdapter, render_adapter: renderAdapter } = renderer ?? {};
   const adapterAttributes = ['vendor', 'architecture', 'description', 'isFallbackAdapter'];
-  if (JSON.stringify(renderer?.workload) !== JSON.stringify(xSlabRenderOverlapWorkload) ||
+  if (JSON.stringify(renderer?.workload) !== JSON.stringify(workload) ||
       !environment?.adapter?.vendor || environment.adapter.isFallbackAdapter !== false ||
       !adapterAttributes.every(key => calibrationAdapter?.[key] === environment.adapter[key] &&
         renderAdapter?.[key] === environment.adapter[key]) ||
@@ -545,6 +550,10 @@ export function scoreXSlabRenderOverlapRun(run) {
 }
 
 export function scoreXSlabSubmissionSizeRun(run, includeMidpoint = false) {
+  return scoreSubmissionRun(run, includeMidpoint, xSlabRenderOverlapWorkload);
+}
+
+function scoreSubmissionRun(run, includeMidpoint, workload) {
   const [{ pattern, stages, policies }] = xSlabSubmissionSizeSchedule(run?.repeat, includeMidpoint);
   checkRecipe(run, () => [pattern], stages[0], 'gpu', includeMidpoint ? submissionSweepOrders.length : 4);
   if (!Array.isArray(run.patterns) || run.patterns.length !== 1 ||
@@ -552,7 +561,7 @@ export function scoreXSlabSubmissionSizeRun(run, includeMidpoint = false) {
       run.patterns[0].traces.length !== policies.length) {
     throw new Error('Expected one alternating trace per submission size.');
   }
-  const renderer = scoreFixedRenderer(run);
+  const renderer = scoreFixedRenderer(run, workload);
   const traces = Object.fromEntries(policies.map((policy, index) => {
     const trace = run.patterns[0].traces[index];
     const steps = policy.stepsPerSubmission;
@@ -567,6 +576,86 @@ export function scoreXSlabSubmissionSizeRun(run, includeMidpoint = false) {
     return [steps, { ...calibration, frameStats: scoreFrameWindows(trace.requests) }];
   }));
   return { ...renderer, traces };
+}
+
+function validatedSliceInputs({ wall_ms: deadline, rendering: { frames, slice_inputs: inputs } }) {
+  const plan = xSlabSliceResponseWorkload.slice_plan;
+  if (!Array.isArray(inputs) || inputs.length !== plan.length) {
+    throw new Error('Expected the same planned slice requests in every render window.');
+  }
+  let lastFrame = -1;
+  return inputs.map((input, index) => {
+    const { scheduled_ms, slice_percent, input_ms, frame_index, frame_submitted_ms, frame_ready_ms } = input;
+    const previousDelivery = inputs[index - 1]?.input_ms;
+    const nextDelivery = inputs[index + 1]?.input_ms ?? Infinity;
+    if (scheduled_ms !== plan[index].scheduled_ms || slice_percent !== plan[index].slice_percent ||
+        (input_ms !== null && (!Number.isFinite(input_ms) || input_ms < scheduled_ms || input_ms > deadline ||
+          previousDelivery === null || input_ms < (previousDelivery ?? 0)))) {
+      throw new Error('Unexpected slice input schedule or delivery.');
+    }
+
+    // Equal browser timestamps do not establish whether the callback or frame started first.
+    const firstEligible = frames.findIndex(([start]) => input_ms !== null && start > input_ms && start < nextDelivery);
+    if (frame_index === null) {
+      if (firstEligible !== -1 || frame_submitted_ms !== null || frame_ready_ms !== null) {
+        throw new Error('A slice request is missing its matching frame.');
+      }
+      const outcome = input_ms === null ? 'undelivered' : Number.isFinite(nextDelivery) ? 'superseded' : 'awaitingSubmission';
+      return { ...input, outcome };
+    }
+    const frame = frames[frame_index];
+    if (!frame || !Number.isInteger(frame_index) || frame_index <= lastFrame ||
+        input_ms === null || frame[0] < input_ms || frame[0] > nextDelivery ||
+        (firstEligible !== -1 && frame_index > firstEligible) ||
+        !Number.isFinite(frame_submitted_ms) || frame_submitted_ms < frame[0] ||
+        frame_ready_ms !== frame[1] || frame_ready_ms < frame_submitted_ms) {
+      throw new Error('Invalid submission or GPU completion for a slice request.');
+    }
+    lastFrame = frame_index;
+    return { ...input, outcome: frame_ready_ms <= deadline ? 'completed' : 'awaitingCompletion' };
+  });
+}
+
+function sliceResponseMetrics(inputs) {
+  const completed = inputs.filter(input => input.outcome === 'completed');
+  const p95 = (samples, time) => nearestRank(samples.map(time).sort((a, b) => a - b), 0.95) ?? null;
+  return {
+    planned: inputs.length,
+    completed: completed.length,
+    undelivered: inputs.filter(({ outcome }) => outcome === 'undelivered').length,
+    superseded: inputs.filter(({ outcome }) => outcome === 'superseded').length,
+    awaitingSubmission: inputs.filter(({ outcome }) => outcome === 'awaitingSubmission').length,
+    awaitingCompletion: inputs.filter(({ outcome }) => outcome === 'awaitingCompletion').length,
+    inputP95Ms: p95(completed, input => input.frame_ready_ms - input.input_ms),
+    scheduledP95Ms: p95(completed, input => input.frame_ready_ms - input.scheduled_ms),
+    deliveryP95Ms: p95(inputs.filter(input => input.input_ms !== null), input => input.input_ms - input.scheduled_ms),
+    submissionP95Ms: p95(completed, input => input.frame_submitted_ms - input.input_ms),
+    completionP95Ms: p95(completed, input => input.frame_ready_ms - input.frame_submitted_ms),
+  };
+}
+
+export function scoreXSlabSliceResponseRun(run) {
+  const result = scoreSubmissionRun(run, true, xSlabSliceResponseWorkload);
+  const controlInputs = run.renderer.render_only.flatMap(validatedSliceInputs);
+  const windows = Object.fromEntries(run.patterns[0].traces.map(trace => {
+    const requests = trace.requests.map(request => ({ hit: request.hit, inputs: validatedSliceInputs(request) }));
+    return [trace.steps_per_submission, {
+      cold: requests.filter(request => !request.hit).flatMap(({ inputs }) => inputs),
+      cached: requests.filter(request => request.hit).flatMap(({ inputs }) => inputs),
+    }];
+  }));
+  const sizes = [24, 12, 6];
+  const matchedCachedPositions = windows[24].cached.flatMap((_, index) =>
+    sizes.every(steps => windows[steps].cached[index].outcome === 'completed') ? [index] : []);
+  return {
+    ...result,
+    controlSlices: sliceResponseMetrics(controlInputs),
+    slices: Object.fromEntries(sizes.map(steps => [steps, {
+      cold: sliceResponseMetrics(windows[steps].cold),
+      cached: sliceResponseMetrics(windows[steps].cached),
+      matchedCached: sliceResponseMetrics(matchedCachedPositions.map(index => windows[steps].cached[index])),
+    }])),
+  };
 }
 
 function median(values) {
@@ -860,6 +949,57 @@ function summarizeSubmissionCampaign(archive, includeMidpoint) {
       renderOnlyFps: median(runs.map(({ renderOnly }) => renderOnly.framesPerSecond)),
       submissions: Object.fromEntries(entries),
       ...comparisons,
+    };
+  });
+}
+
+function summarizeSliceSessions(sessions) {
+  const counts = ['planned', 'completed', 'undelivered', 'superseded', 'awaitingSubmission', 'awaitingCompletion'];
+  const timings = ['inputP95Ms', 'scheduledP95Ms', 'deliveryP95Ms', 'submissionP95Ms', 'completionP95Ms'];
+  return {
+    ...Object.fromEntries(counts.map(key => [key, sessions.reduce((total, session) => total + session[key], 0)])),
+    ...Object.fromEntries(timings.map(key => {
+      const values = sessions.map(session => session[key]).filter(Number.isFinite);
+      return [key, values.length ? median(values) : null];
+    })),
+  };
+}
+
+export function summarizeXSlabSliceResponse(archive) {
+  const campaign = checkedCampaign(archive, xSlabSliceResponseFormat, scoreXSlabSliceResponseRun,
+    true, submissionSweepOrders.length);
+  const sizes = [24, 12, 6];
+  return campaign.map(({ id, label, runs }) => {
+    if (new Set(runs.map(run => run.fieldHash)).size !== 1) throw new Error('The rendered chamber changed between sessions.');
+    const submissions = Object.fromEntries(sizes.map(steps => [steps, {
+      wallMs: median(runs.map(run => run.traces[steps].wallMs)),
+      frameP95Ms: median(runs.map(run => run.traces[steps].frameStats.p95Ms)),
+      fps: median(runs.map(run => run.traces[steps].frameStats.framesPerSecond)),
+      cold: summarizeSliceSessions(runs.map(run => run.slices[steps].cold)),
+      cached: summarizeSliceSessions(runs.map(run => run.slices[steps].cached)),
+      matchedCached: summarizeSliceSessions(runs.map(run => run.slices[steps].matchedCached)),
+    }]));
+    function compare(steps, reference) {
+      const differences = runs.map(({ traces, slices }) => {
+        const actual = slices[steps].matchedCached;
+        const baseline = slices[reference].matchedCached;
+        return {
+          matchedInputs: actual.completed,
+          inputP95Ms: actual.completed ? actual.inputP95Ms - baseline.inputP95Ms : null,
+          scheduledP95Ms: actual.completed ? actual.scheduledP95Ms - baseline.scheduledP95Ms : null,
+          wallMs: traces[steps].wallMs - traces[reference].wallMs,
+        };
+      });
+      const paired = Object.fromEntries(['inputP95Ms', 'scheduledP95Ms', 'wallMs'].map(key => {
+        const values = differences.map(value => value[key]).filter(Number.isFinite);
+        return [key, values.length ? median(values) : null];
+      }));
+      return { paired, differences };
+    }
+    return {
+      id, label, submissions,
+      renderOnly: summarizeSliceSessions(runs.map(run => run.controlSlices)),
+      comparisons: { '12-vs-24': compare(12, 24), '6-vs-24': compare(6, 24), '12-vs-6': compare(12, 6) },
     };
   });
 }

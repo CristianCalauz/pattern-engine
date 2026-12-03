@@ -9,6 +9,7 @@ import {
   scoreXSlabSnapshotLimitRun, xSlabSnapshotLimitSchedule,
   scoreXSlabRenderOverlapRun, xSlabRenderOverlapSchedule, xSlabRenderOverlapWorkload,
   scoreXSlabSubmissionSizeRun, xSlabSubmissionSizeSchedule,
+  scoreXSlabSliceResponseRun, xSlabSliceResponseWorkload,
 } from './crystal-web/x-slab-calibration.js';
 
 const archive = JSON.parse(await Deno.readTextFile(
@@ -532,4 +533,50 @@ Deno.test('the three submission sizes cycle through every position at each start
       }
     }
   }
+});
+
+Deno.test('calibration slice replay matches completed input positions and counts unfinished inputs', async () => {
+  const original = JSON.parse(await Deno.readTextFile(
+    new URL('./crystal-web/halite-beryl-x-slab-submission-sweep-data.json', import.meta.url),
+  )).adapters[0].repeats[0];
+  const plan = xSlabSliceResponseWorkload.slice_plan;
+  function withReplay(window, steps) {
+    const frames = [];
+    const slice_inputs = plan.map((input, index) => {
+      const input_ms = input.scheduled_ms + 1;
+      if (steps === 6 && index === 0) {
+        return { ...input, input_ms, frame_index: null, frame_submitted_ms: null, frame_ready_ms: null };
+      }
+      const start = steps === 12 && index === plan.length - 1 ? window.wall_ms - 2 : input_ms + 2;
+      const frame_index = frames.length;
+      const frame_ready_ms = start + 5;
+      frames.push([start, frame_ready_ms]);
+      return { ...input, input_ms, frame_index, frame_submitted_ms: start + 1, frame_ready_ms };
+    });
+    return { ...window, rendering: { frames, unavailable: 0, slice_inputs } };
+  }
+  original.renderer.workload = xSlabSliceResponseWorkload;
+  original.renderer.render_only = original.renderer.render_only.map(window => withReplay(window));
+  const traces = original.patterns[0].traces;
+  for (const trace of traces) {
+    trace.requests = trace.requests.map(window => withReplay(window, trace.steps_per_submission));
+  }
+
+  const { controlSlices, slices } = scoreXSlabSliceResponseRun(original);
+  if (controlSlices.completed !== 24 || slices[24].cached.completed !== 48 ||
+      slices[12].cached.awaitingCompletion !== 4 || slices[6].cached.superseded !== 4 ||
+      [24, 12, 6].some(steps => slices[steps].matchedCached.completed !== 40 ||
+        slices[steps].matchedCached.inputP95Ms !== 7)) {
+    throw new Error('Slice outcomes or paired input positions were counted incorrectly.');
+  }
+
+  const input = traces[0].requests[0].rendering.slice_inputs[0];
+  Object.assign(input, { frame_index: null, frame_submitted_ms: null, frame_ready_ms: null });
+  try {
+    scoreXSlabSliceResponseRun(original);
+  } catch (error) {
+    if (error.message.includes('missing its matching frame')) return;
+    throw error;
+  }
+  throw new Error('The scorer treated an input with a matching frame as superseded.');
 });
