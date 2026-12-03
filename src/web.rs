@@ -2544,8 +2544,10 @@ const X_SLAB_PROBE: benchmark::XSlabComparison = benchmark::XSlabComparison {
 
 fn x_slab_submission_steps(steps: Option<u32>) -> Result<u32, JsValue> {
     match steps.unwrap_or(benchmark::STEPS) {
-        steps @ (benchmark::X_SLAB_SHORT_SUBMISSION | benchmark::STEPS) => Ok(steps),
-        _ => Err(js("Submit six or 24 growth steps at a time.")),
+        steps @ (benchmark::X_SLAB_SHORT_SUBMISSION
+        | benchmark::X_SLAB_HALF_SUBMISSION
+        | benchmark::STEPS) => Ok(steps),
+        _ => Err(js("Submit six, 12, or 24 growth steps at a time.")),
     }
 }
 

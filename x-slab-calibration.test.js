@@ -516,3 +516,20 @@ Deno.test('submission scoring checks the actual size in both the probe and the e
     throw new Error('The comparison accepted a claim of six-step submissions with 24-step evidence.');
   }
 });
+
+Deno.test('the three submission sizes cycle through every position at each starting stage', () => {
+  const sessions = Array.from({ length: 6 }, (_, index) => xSlabSubmissionSizeSchedule(index + 1, true)[0]);
+  const orders = sessions.map(({ policies }) => policies.map(({ stepsPerSubmission }) => stepsPerSubmission));
+  if (new Set(orders.map(order => order.join())).size !== 6) {
+    throw new Error('Expected all six submission orders.');
+  }
+  for (const step of [120, 240]) {
+    const atStage = orders.filter((_, index) => sessions[index].stages[0] === step);
+    for (let position = 0; position < 3; position++) {
+      const sizes = atStage.map(order => order[position]).sort((a, b) => a - b);
+      if (sizes.join() !== '6,12,24') {
+        throw new Error(`The submission order is unbalanced at step ${step}, position ${position + 1}.`);
+      }
+    }
+  }
+});

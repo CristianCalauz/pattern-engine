@@ -3486,4 +3486,36 @@ Signed-out Chrome verified both views at 320 and 1440 pixels with WebGPU disable
 
 ### Updating the brief with submission-size results
 
-The two-page brief pairs the desktop crystal chamber with a fresh 390-pixel capture of the submission-size comparison. It records median frame p95 on both GPUs, the paired changes in calibration time, the 480 exact output checks, and the benchmark flag. Both tagged pages fit their layout, and all seven public links passed. The roadmap proposes testing two 12-step submissions as a middle point in the same workload. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
+The two-page brief pairs the desktop crystal chamber with a fresh 390-pixel capture of the submission-size comparison. It records median frame p95 on both GPUs, the paired changes in calibration time, the 480 exact output checks, and the benchmark flag. Both tagged pages fit their layout, and all seven public links passed. The roadmap proposes testing two 12-step submissions as a middle point in the same workload. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#testing-two-12-step-gpu-submissions)
+
+### Testing two 12-step GPU submissions
+
+Each Chrome session measures one 24-step submission, two 12-step submissions, and four six-step submissions on the same adapter. All three schedules advance 24 steps per sample across the five dispatch paths. Each shorter group finishes before the next is queued. The six-session order places every schedule once in every position at each starting stage, step 120 or 240.
+
+Every schedule starts with empty caches and runs the same six alternating requests, keeping both CPU fixtures and one shared GPU snapshot. The separate WebGPU renderer draws the fixed 720 × 504 cutaway on the same adapter. Render-only controls bracket each session. After each upload, all five paths are compared byte for byte with a fresh 24-step submission outside the request timer.
+
+| Adapter | Steps per submission | Six-request time | Frame completion p95 | Frame completions/s |
+| --- | ---: | ---: | ---: | ---: |
+| RTX 5070 Ti | 24 | 6.55 s | 50.25 ms | 18.1 |
+| RTX 5070 Ti | 12 | 7.24 s | 52.50 ms | 21.3 |
+| RTX 5070 Ti | 6 | 8.07 s | 47.75 ms | 25.8 |
+| Integrated Radeon | 24 | 24.84 s | 98.50 ms | 20.5 |
+| Integrated Radeon | 12 | 25.58 s | 65.05 ms | 22.2 |
+| Integrated Radeon | 6 | 26.75 s | 48.85 ms | 28.5 |
+
+The table shows medians across six sessions per GPU. Render-only frame p95 was 5.15 ms on RTX and 9.35 ms on Radeon, at about 60 completions per second on both. The paired changes below are medians of differences calculated within sessions.
+
+| Adapter | Comparison | Six-request time | Frame completion p95 | Frame completions/s |
+| --- | --- | ---: | ---: | ---: |
+| RTX 5070 Ti | 12 vs 24 | +0.64 s | +1.40 ms | +3.0 |
+| RTX 5070 Ti | 6 vs 24 | +1.43 s | −1.00 ms | +7.3 |
+| RTX 5070 Ti | 12 vs 6 | −0.86 s | +5.50 ms | −3.9 |
+| Integrated Radeon | 12 vs 24 | +0.26 s | −36.75 ms | +1.7 |
+| Integrated Radeon | 6 vs 24 | +1.45 s | −48.65 ms | +8.8 |
+| Integrated Radeon | 12 vs 6 | −0.97 s | +18.80 ms | −6.2 |
+
+On RTX, 12-step submissions finished calibration sooner than six-step submissions in all six sessions. Against 24-step submissions, they lowered frame p95 in two sessions and changed it by −5.6 to +15.6 ms. On Radeon, they lowered p95 by 14.7 to 73.9 ms against 24 steps in every session. The Radeon six-request time changed by −3.55 to +4.17 s against 24 steps, with three faster sessions. Against six steps, 12 steps finished calibration sooner in four sessions and had higher p95 in all six.
+
+All 216 timed probes passed the scalar and mineral inventory checks. All 1,080 final outputs matched the original 24-step schedule byte for byte, and all 648 split fields matched full tiling. Frame timing was available throughout all twelve sessions. [Raw reports and Wasm fingerprint](x-slab-submission-sweep-data.json)
+
+The release Wasm build, 21 Rust tests, 166 Deno tests, and local Chrome walkthrough of 99 archive files passed.

@@ -14,6 +14,7 @@ export const xSlabStageReuseFormat = 'pattern-engine-halite-beryl-x-slab-stage-r
 export const xSlabSnapshotLimitFormat = 'pattern-engine-halite-beryl-x-slab-snapshot-limit';
 export const xSlabRenderOverlapFormat = 'pattern-engine-halite-beryl-x-slab-render-overlap';
 export const xSlabSubmissionSizeFormat = 'pattern-engine-halite-beryl-x-slab-submission-size';
+export const xSlabSubmissionSweepFormat = 'pattern-engine-halite-beryl-x-slab-submission-sweep';
 export const xSlabRenderOverlapWorkload = {
   grid_edge: 64,
   start_step: 120,
@@ -98,11 +99,20 @@ export function xSlabRenderOverlapSchedule(repeat) {
   }));
 }
 
-export function xSlabSubmissionSizeSchedule(repeat) {
-  const { stages } = xSlabStageReuseSchedule(repeat).find(({ pattern }) => pattern === 'alternating');
-  const order = repeat % 2 ? [24, 6] : [6, 24];
+// Each starting stage sees every submission size once in each position.
+const submissionSweepOrders = [
+  [24, 12, 6], [6, 12, 24],
+  [12, 6, 24], [24, 6, 12],
+  [6, 24, 12], [12, 24, 6],
+];
+
+export function xSlabSubmissionSizeSchedule(repeat, includeMidpoint = false) {
+  const startAt120 = includeMidpoint ? repeat % 2 === 1 : repeat <= 2;
+  const [a, b] = startAt120 ? [120, 240] : [240, 120];
+  const order = includeMidpoint ? submissionSweepOrders[repeat - 1] : repeat % 2 ? [24, 6] : [6, 24];
+  if (!order) throw new Error('Expected a submission sweep repeat from 1 to 6.');
   return [{
-    pattern: 'alternating', stages,
+    pattern: 'alternating', stages: [a, b, a, b, a, b],
     policies: order.map(stepsPerSubmission => ({
       capacity: 2, snapshotCapacity: 1, checkHits: false, render: true, stepsPerSubmission,
     })),
@@ -138,10 +148,10 @@ function scorePick(probe, reference, timing) {
   };
 }
 
-function checkRecipe(run, orderForRepeat, startingStep = 120, preparation = 'scalar') {
+function checkRecipe(run, orderForRepeat, startingStep = 120, preparation = 'scalar', repeatCount = 4) {
   const { repeat, workload, timing, order, validation_limits: limits } = run ?? {};
   const levels = workload?.initial_dissolved_levels;
-  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 4 ||
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > repeatCount ||
       !Array.isArray(order) || order.join() !== orderForRepeat(repeat).join() ||
       workload?.experiment !== 'halite-beryl' || workload.field_edge !== fixedXSlabEdge ||
       workload.starting_step !== startingStep || workload.rotation_degrees !== 18 || workload.preparation !== preparation ||
@@ -534,9 +544,9 @@ export function scoreXSlabRenderOverlapRun(run) {
   };
 }
 
-export function scoreXSlabSubmissionSizeRun(run) {
-  const [{ pattern, stages, policies }] = xSlabSubmissionSizeSchedule(run?.repeat);
-  checkRecipe(run, () => [pattern], stages[0], 'gpu');
+export function scoreXSlabSubmissionSizeRun(run, includeMidpoint = false) {
+  const [{ pattern, stages, policies }] = xSlabSubmissionSizeSchedule(run?.repeat, includeMidpoint);
+  checkRecipe(run, () => [pattern], stages[0], 'gpu', includeMidpoint ? submissionSweepOrders.length : 4);
   if (!Array.isArray(run.patterns) || run.patterns.length !== 1 ||
       run.patterns[0]?.pattern !== pattern || !Array.isArray(run.patterns[0].traces) ||
       run.patterns[0].traces.length !== policies.length) {
@@ -586,7 +596,7 @@ function summarizePicks(runs, metric) {
   };
 }
 
-function checkedCampaign(archive, format, scoreRun, requireBothAdapters = true) {
+function checkedCampaign(archive, format, scoreRun, requireBothAdapters = true, repeatCount = 4) {
   if (archive?.format !== format || archive.schema_version !== 1 ||
       !/^[a-f0-9]{64}$/.test(archive.environment?.wasm_sha256) ||
       !Array.isArray(archive.adapters) || archive.adapters.length > 2 ||
@@ -597,12 +607,12 @@ function checkedCampaign(archive, format, scoreRun, requireBothAdapters = true) 
     const device = i === 0 ? 'RTX 5070 Ti' : 'Radeon';
     const vendor = i === 0 ? 'nvidia' : 'amd';
     if (id !== (i === 0 ? 'geforce' : 'radeon') || typeof label !== 'string' ||
-        !label.includes(device) || !Array.isArray(repeats) || repeats.length !== 4 ||
+        !label.includes(device) || !Array.isArray(repeats) || repeats.length !== repeatCount ||
         repeats.some((run, i) =>
           run?.repeat !== i + 1 || run.adapter !== label || !/^Chrome\//.test(run.environment?.chrome) ||
           run.environment?.adapter?.vendor !== vendor || run.environment.adapter.isFallbackAdapter !== false ||
           !run.environment.adapter.description?.includes(device))) {
-      throw new Error('Expected four independent Chrome sessions on each measured adapter.');
+      throw new Error(`Expected ${repeatCount} independent Chrome sessions on each measured adapter.`);
     }
     return { id, label, runs: repeats.map(scoreRun) };
   });
@@ -804,31 +814,52 @@ export function summarizeXSlabRenderOverlap(archive) {
 }
 
 export function summarizeXSlabSubmissionSize(archive) {
-  return checkedCampaign(archive, xSlabSubmissionSizeFormat, scoreXSlabSubmissionSizeRun).map(({ id, label, runs }) => {
+  return summarizeSubmissionCampaign(archive, false);
+}
+
+export function summarizeXSlabSubmissionSweep(archive) {
+  return summarizeSubmissionCampaign(archive, true);
+}
+
+function summarizeSubmissionCampaign(archive, includeMidpoint) {
+  const format = includeMidpoint ? xSlabSubmissionSweepFormat : xSlabSubmissionSizeFormat;
+  const sizes = includeMidpoint ? [24, 12, 6] : [24, 6];
+  const repeatCount = includeMidpoint ? submissionSweepOrders.length : 4;
+  const campaign = checkedCampaign(archive, format,
+    run => scoreXSlabSubmissionSizeRun(run, includeMidpoint), true, repeatCount);
+  return campaign.map(({ id, label, runs }) => {
     if (new Set(runs.map(run => run.fieldHash)).size !== 1) throw new Error('The rendered chamber changed between sessions.');
     const traceMetrics = trace => ({
       wallMs: trace.wallMs,
       frameP95Ms: trace.frameStats.p95Ms,
       fps: trace.frameStats.framesPerSecond,
     });
-    const entries = [24, 6].map(steps => {
+    const entries = sizes.map(steps => {
       const measured = runs.map(run => traceMetrics(run.traces[steps]));
       return [steps, Object.fromEntries(Object.keys(measured[0]).map(metric =>
         [metric, median(measured.map(trace => trace[metric]))]))];
     });
-    const differences = runs.map(({ traces }) => ({
-      wallMs: traces[6].wallMs - traces[24].wallMs,
-      frameP95Ms: traces[6].frameStats.p95Ms - traces[24].frameStats.p95Ms,
-      fps: traces[6].frameStats.framesPerSecond - traces[24].frameStats.framesPerSecond,
-    }));
+    function compare(steps, reference) {
+      const differences = runs.map(({ traces }) => {
+        const actual = traceMetrics(traces[steps]);
+        const baseline = traceMetrics(traces[reference]);
+        return Object.fromEntries(Object.keys(actual).map(metric => [metric, actual[metric] - baseline[metric]]));
+      });
+      return {
+        paired: Object.fromEntries(Object.keys(differences[0]).map(metric =>
+          [metric, median(differences.map(change => change[metric]))])),
+        differences,
+      };
+    }
+    const comparisons = includeMidpoint
+      ? { comparisons: { '12-vs-24': compare(12, 24), '6-vs-24': compare(6, 24), '12-vs-6': compare(12, 6) } }
+      : compare(6, 24);
     return {
       id, label,
       renderOnlyP95Ms: median(runs.map(({ renderOnly }) => renderOnly.p95Ms)),
       renderOnlyFps: median(runs.map(({ renderOnly }) => renderOnly.framesPerSecond)),
       submissions: Object.fromEntries(entries),
-      paired: Object.fromEntries(Object.keys(differences[0]).map(metric =>
-        [metric, median(differences.map(change => change[metric]))])),
-      differences,
+      ...comparisons,
     };
   });
 }

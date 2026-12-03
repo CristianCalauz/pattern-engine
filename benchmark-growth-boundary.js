@@ -109,6 +109,7 @@ const xSlabStageReuse = options.includes('--halite-beryl-x-slab-stage-reuse');
 const xSlabSnapshotLimit = options.includes('--halite-beryl-x-slab-snapshot-limit');
 const xSlabRenderOverlap = options.includes('--halite-beryl-x-slab-render-overlap');
 const xSlabSubmissionSize = options.includes('--halite-beryl-x-slab-submission-size');
+const includeMidpoint = options.includes('--include-12-step-submissions');
 const renderOverlap = xSlabRenderOverlap || xSlabSubmissionSize;
 const xSlabSampleBudgets = options.includes('--compare-sample-budgets');
 const preparation = options.includes('--pipeline-preparation');
@@ -151,7 +152,7 @@ const modeCount = Number(preparation) + Number(split) + Number(splitSweep) +
   Number(xSlabFieldPreparation) + Number(xSlabGpuReuse) + Number(xSlabStageReuse) +
   Number(xSlabSnapshotLimit) + Number(xSlabRenderOverlap) + Number(xSlabSubmissionSize);
 const validRepeat =
-  sampleComparison || confirmationComparison || endToEndCalibration
+  sampleComparison || confirmationComparison || endToEndCalibration || includeMidpoint
     ? /^[1-6]$/
     : calibrationFixture || calibrationOrder || targetCalibration ||
         snapshotCalibration || reuseCalibration || recipeReuse || haliteBerylXSlab ||
@@ -164,8 +165,10 @@ if (
   !chrome || !adapter?.trim() ||
   !validRepeat.test(repeat) ||
   adapterSelections.length > 1 || modeCount > 1 ||
-  options.length !== adapterSelections.length + splitGridOptions.length + startStepOptions.length + modeCount + Number(xSlabSampleBudgets) ||
+  options.length !== adapterSelections.length + splitGridOptions.length + startStepOptions.length + modeCount +
+    Number(xSlabSampleBudgets) + Number(includeMidpoint) ||
   (xSlabSampleBudgets && !xSlabSnapshot) ||
+  (includeMidpoint && !xSlabSubmissionSize) ||
   startStepOptions.length > 1 || (startStepOptions.length > 0 && !haliteBerylXSlab && !xSlabSampleBudgets) ||
   !allowedStartSteps.includes(xSlabStartingStep) ||
   (splitGridEdges.length > 0 && !haliteBerylSplit) ||
@@ -173,7 +176,7 @@ if (
   splitGridEdges.some(edge => !Number.isInteger(edge) || edge < 12 || edge > 160)
 ) {
   throw new Error(
-    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --halite-beryl-x-slab-snapshot-limit | --halite-beryl-x-slab-render-overlap | --halite-beryl-x-slab-submission-size | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
+    'Usage: benchmark-growth-boundary.js CHROME ADAPTER_LABEL REPEAT [--adapter-luid=HIGH,LOW] [--halite-beryl | --halite-beryl-padding | --halite-beryl-split [--split-grid=EDGE ...] | --halite-beryl-x-slab [--start-step=0|96|120] | --halite-beryl-x-slab-widths [--start-step=0|96|120] | --halite-beryl-x-slab-calibration | --halite-beryl-x-slab-reuse | --halite-beryl-x-slab-snapshot [--compare-sample-budgets [--start-step=0|120|240]] | --halite-beryl-x-slab-field-preparation | --halite-beryl-x-slab-gpu-reuse | --halite-beryl-x-slab-stage-reuse | --halite-beryl-x-slab-snapshot-limit | --halite-beryl-x-slab-render-overlap | --halite-beryl-x-slab-submission-size [--include-12-step-submissions] | --pipeline-preparation | --split | --split-sweep | --dispatch-calibration | --size-calibration | --margin-calibration | --calibration-setup | --calibration-fixture | --calibration-order | --calibration-samples | --calibration-confirmation | --calibration-target | --calibration-snapshot | --calibration-playback | --calibration-end-to-end | --calibration-reuse | --calibration-recipe-reuse]',
   );
 }
 
@@ -1908,17 +1911,22 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
   }
   if (xSlabStageReuse || xSlabSnapshotLimit || renderOverlap) {
     const edge = fixedXSlabEdge;
-    const schedule = (xSlabSubmissionSize ? xSlabSubmissionSizeSchedule : xSlabRenderOverlap ? xSlabRenderOverlapSchedule :
-      xSlabSnapshotLimit ? xSlabSnapshotLimitSchedule : xSlabStageReuseSchedule)(Number(repeat));
+    const repeatNumber = Number(repeat);
+    const schedule = xSlabSubmissionSize ? xSlabSubmissionSizeSchedule(repeatNumber, includeMidpoint) :
+      (xSlabRenderOverlap ? xSlabRenderOverlapSchedule :
+        xSlabSnapshotLimit ? xSlabSnapshotLimitSchedule : xSlabStageReuseSchedule)(repeatNumber);
     const order = schedule.map(trace => trace.pattern);
-    console.error(`Repeat ${repeat} · ${edge}³ · step ${schedule[0].stages[0]} first · ${order.join(' then ')}`);
+    const conditions = xSlabSubmissionSize
+      ? schedule[0].policies.map(({ stepsPerSubmission }) => `${stepsPerSubmission} steps per submission`)
+      : order;
+    console.error(`Repeat ${repeat} · ${edge}³ · step ${schedule[0].stages[0]} first · ${conditions.join(' then ')}`);
     const { patterns, renderer } = await evaluate(`measureXSlabStageReuse(${edge}, ${JSON.stringify(schedule)})`);
     await evaluate('releaseBenchmarkLab()');
     const { workload, validation_limits } = splitRecipe(settings);
     const report = {
       environment,
       adapter,
-      repeat: Number(repeat),
+      repeat: repeatNumber,
       workload: { ...workload, field_edge: edge, starting_step: schedule[0].stages[0], preparation: 'gpu' },
       timing: { steps_per_sample: settings.protocol.steps, warmup_samples: 1 },
       validation_limits,
@@ -1934,8 +1942,12 @@ const report = await withBenchmarkChrome(chrome, flags, async (send) => {
         })),
       })),
     };
-    (xSlabSubmissionSize ? scoreXSlabSubmissionSizeRun : xSlabRenderOverlap ? scoreXSlabRenderOverlapRun :
-      xSlabSnapshotLimit ? scoreXSlabSnapshotLimitRun : scoreXSlabStageReuseRun)(report);
+    if (xSlabSubmissionSize) {
+      scoreXSlabSubmissionSizeRun(report, includeMidpoint);
+    } else {
+      (xSlabRenderOverlap ? scoreXSlabRenderOverlapRun :
+        xSlabSnapshotLimit ? scoreXSlabSnapshotLimitRun : scoreXSlabStageReuseRun)(report);
+    }
     return report;
   }
   if (xSlabGpuReuse) {
