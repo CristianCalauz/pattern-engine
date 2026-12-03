@@ -3452,3 +3452,7 @@ All 164 Deno tests and the local Chrome walkthrough of 97 archive files passed.
 The case study switches between frame completion and calibration time for alternating requests and bursts. It shows render-only p95 and completion rates alongside the two snapshot policies. The calibration view gives total times with and without rendering and their paired changes. [Live rendering comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-render-overlap)
 
 Signed-out Chrome verified both metrics and both request patterns at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 164 Deno tests passed, and the local walkthrough verified all 98 archive files.
+
+### Updating the brief with concurrent rendering
+
+The two-page brief pairs the desktop chamber with a 390-pixel capture of the frame completion comparison. It gives the render-only and shared-snapshot timings on both GPUs, the validation count, and the benchmark command. Both tagged pages fit, and all seven public links returned successfully. The roadmap proposes dividing each 24-step sample into smaller GPU submissions and measuring responsiveness under the same workload. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)
