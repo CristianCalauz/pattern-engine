@@ -3525,3 +3525,7 @@ The release Wasm build, 21 Rust tests, 166 Deno tests, and local Chrome walkthro
 The case study shows render-only controls and all three submission sizes on the same frame p95 scale. Its calibration view shows the six-request times for each schedule. Both views report the paired change from using 12 steps against the 24- and six-step schedules and link to the twelve validated runs. [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-submission-sweep)
 
 Signed-out Chrome verified both views at 320 and 1440 pixels with WebGPU disabled. The public download matched the benchmark archive byte for byte. All 166 Deno tests passed, and the local walkthrough verified 100 archive files.
+
+### Updating the brief with all three submission sizes
+
+The two-page brief pairs the desktop crystal chamber with a fresh 390-pixel capture of the three-schedule comparison. It records paired differences for frame p95, frame throughput, and calibration time, along with the 1,080 exact output comparisons and the flags to repeat the study. Both tagged pages fit, and all seven public links passed. The roadmap proposes measuring slice response alongside the same calibration workloads. [Project brief](pattern-engine-project-brief.pdf) · [Roadmap](roadmap.md#possible-follow-up)

@@ -339,3 +339,9 @@ The two-page brief presents the frame p95 and calibration time trade-off with a 
 ### Testing two 12-step GPU submissions
 
 Across six matched sessions per GPU, the 12-step schedule cut Radeon frame p95 by a paired median of 36.75 ms against 24 steps and extended the six-request trace by 0.26 s. On RTX it added 1.40 ms to frame p95 and 0.64 s to the trace. Against six steps, it finished calibration a paired median of 0.86 s sooner on RTX and 0.97 s sooner on Radeon. All 1,080 exact output comparisons matched the 24-step reference. [Three-schedule results](development-log.md#testing-two-12-step-gpu-submissions) · [Live comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-submission-sweep)
+
+The two-page brief presents the three schedules with a phone-width capture and instructions to repeat the benchmark. [Project brief](pattern-engine-project-brief.pdf)
+
+## Possible follow-up
+
+Replay the same timed slice inputs during the alternating calibration trace with each submission schedule, and include a render-only control. Match requests by sequence position and measure scheduled input time, browser delivery, matching frame submission, and GPU completion. Report superseded inputs and requests still awaiting a frame when the window ends. Keep the chamber field fixed and retain the exact calibration output checks.
