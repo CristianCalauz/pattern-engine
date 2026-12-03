@@ -38,6 +38,7 @@ const berylFixedXArchives = {
 };
 const berylWidthSweep = '#halite-beryl-x-slab-widths';
 const berylWidthArchive = 'halite-beryl-fixed-x-slab-widths-data.json';
+const submissionSizeArchive = 'halite-beryl-x-slab-submission-size-data.json';
 const profileReplay = '/?replay=halite-profiles#profile-replay';
 const chapters = ['chamber-playback-study', 'chamber-playback-sizes'];
 const gallery = 'chamber-progression';
@@ -135,6 +136,7 @@ async function auditArchives(origin, links) {
     check(unique.has('/' + archive), 'The fixed X-slab archive link is missing for ' + archive);
   }
   check(unique.has('/' + berylWidthArchive), 'The X slab width sweep archive link is missing');
+  check(unique.has('/' + submissionSizeArchive), 'The submission-size archive link is missing');
   const walkthroughArchives = [gallery, 'chamber-playback', chapters[1]];
   for (const archive of walkthroughArchives) {
     check(
@@ -806,6 +808,35 @@ async function verifyPreview(origin, send, profile) {
       [...panel.querySelectorAll('meter')].every(bar => bar.max.toFixed(2) === '29.14') &&
       document.querySelector('#x-slab-render-overlap-radeon-change').textContent.includes('+2.39 s') &&
       document.querySelector('#x-slab-render-overlap-validation').textContent.includes('All 1,040 final output comparisons') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await navigate(send, origin + study + '#x-slab-submission-size');
+  await ready('the submission-size frame comparison without WebGPU', () => {
+    const panel = document.querySelector('#x-slab-submission-size-results');
+    const rtx = document.querySelector('#x-slab-submission-size-geforce tbody')?.rows;
+    const radeon = document.querySelector('#x-slab-submission-size-radeon tbody')?.rows;
+    return panel?.hidden === false && rtx?.length === 3 && radeon?.length === 3 &&
+      rtx[0].cells[1].textContent === '4.9' && rtx[1].cells[1].textContent === '56.0' &&
+      rtx[2].cells[1].textContent === '50.1' && radeon[1].cells[1].textContent === '100.2' &&
+      radeon[2].cells[1].textContent === '50.8' && radeon[2].cells[2].textContent === '29.3' &&
+      document.querySelector('#x-slab-submission-size-geforce-change').textContent.includes('3 of 4 sessions') &&
+      document.querySelector('#x-slab-submission-size-radeon-change').textContent.includes('4 of 4 sessions') &&
+      document.documentElement.scrollWidth === innerWidth;
+  });
+  await evaluate(send, () => {
+    const metric = document.querySelector('#x-slab-submission-size-metric');
+    metric.value = 'calibration';
+    metric.dispatchEvent(new Event('change'));
+  });
+  await ready('the six-request times and exact submission-size checks', () => {
+    const rtx = document.querySelector('#x-slab-submission-size-geforce tbody')?.rows;
+    const radeon = document.querySelector('#x-slab-submission-size-radeon tbody')?.rows;
+    return rtx?.length === 2 && radeon?.length === 2 &&
+      rtx[0].cells[1].textContent === '6.54' && rtx[1].cells[1].textContent === '7.94' &&
+      radeon[0].cells[1].textContent === '25.08' && radeon[1].cells[1].textContent === '25.88' &&
+      document.querySelector('#x-slab-submission-size-geforce-change').textContent.includes('+1.36 s') &&
+      document.querySelector('#x-slab-submission-size-radeon-change').textContent.includes('+0.39 s') &&
+      document.querySelector('#x-slab-submission-size-validation').textContent.includes('All 480 final output comparisons') &&
       document.documentElement.scrollWidth === innerWidth;
   });
   return links;

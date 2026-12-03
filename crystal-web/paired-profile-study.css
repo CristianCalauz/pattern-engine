@@ -200,7 +200,7 @@
 .study-sample-budget .study-beryl-times th:first-child { width: 44%; }
 .study-sample-budget tr:first-child meter { --series: var(--amber); }
 .study-sample-budget tr:last-child meter { --series: var(--muted); }
-:is(.study-field-preparation, .study-stage-reuse, .study-snapshot-limit, .study-render-overlap) meter { width: min(100%, 180px); height: 6px; }
+:is(.study-field-preparation, .study-stage-reuse, .study-snapshot-limit, .study-render-overlap, .study-submission-size) meter { width: min(100%, 180px); height: 6px; }
 :is(.study-field-preparation, .study-stage-reuse) tr:last-child meter { --series: var(--mint); }
 .study-stage-reuse .study-beryl-times th:last-child { width: 24%; }
 .study-snapshot-limit .study-beryl-times th:last-child { width: 26%; }
@@ -211,6 +211,9 @@
 .study-render-overlap[data-metric="calibration"] td:nth-child(2) meter { --series: var(--muted); }
 .study-render-overlap[data-metric="frames"] tr:last-child meter,
 .study-render-overlap[data-metric="calibration"] td:nth-child(3) meter { --series: var(--amber); }
+.study-submission-size tr[data-schedule="render-only"] meter { --series: var(--muted); }
+.study-submission-size tr[data-schedule="24"] meter { --series: var(--amber); }
+.study-submission-size tr[data-schedule="6"] meter { --series: var(--mint); }
 .study-reuse-comparison .study-beryl-times th:first-child { width: 31%; }
 .study-reuse-comparison .study-beryl-times meter { width: 100%; height: 6px; }
 .study-reuse-comparison td:nth-child(2) meter { --series: var(--mint); }

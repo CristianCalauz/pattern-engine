@@ -684,6 +684,47 @@ cargo run --locked --release --bin crystal-bench -- --halite-beryl --dispatch-pa
           <div class="study-actions study-beryl-footnote">
             <a class="study-link" href="./halite-beryl-x-slab-render-overlap-data.json" download>Download rendering and calibration reports</a>
             <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#rendering-the-chamber-during-calibration">Read the method and validation</a>
+            <a class="study-link" href="#x-slab-submission-size">Compare shorter GPU submissions</a>
+          </div>
+        </article>
+        <article class="study-chart study-x-slab-results" id="x-slab-submission-size" aria-labelledby="x-slab-submission-size-title">
+          <h4 id="x-slab-submission-size-title">Shorter GPU submissions during calibration</h4>
+          <p class="study-chart-note study-beryl-footnote">Each sample advances 24 growth steps. The shorter schedule submits four groups of six and waits after each group. Both schedules run six alternating requests at steps 120 and 240 while the same chamber renders.</p>
+          <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-size-status" role="status">Loading validated submission timings…</p>
+          <div id="x-slab-submission-size-results" hidden>
+            <div class="study-chart-controls study-beryl-footnote">
+              <label for="x-slab-submission-size-metric">Metric
+                <select id="x-slab-submission-size-metric" aria-controls="x-slab-submission-size-tables">
+                  <option value="frames">Frame completion</option>
+                  <option value="calibration">Calibration time</option>
+                </select>
+              </label>
+            </div>
+            <div class="study-charts study-sample-budget study-submission-size" id="x-slab-submission-size-tables">
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-submission-size-geforce">
+                  <caption>GeForce RTX 5070 Ti</caption>
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-size-geforce-change"></p>
+              </div>
+              <div>
+                <table class="study-table study-beryl-times" id="x-slab-submission-size-radeon">
+                  <caption>Integrated Radeon</caption>
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-size-radeon-change"></p>
+              </div>
+            </div>
+            <p class="study-chart-note study-beryl-footnote" id="x-slab-submission-size-metric-note" role="status"></p>
+            <p class="study-chart-note study-beryl-footnote">Tables show medians across four sessions on each GPU. Paired changes are medians of the differences within each session.</p>
+            <p class="study-chart-note" id="x-slab-submission-size-validation"></p>
+          </div>
+          <div class="study-actions study-beryl-footnote">
+            <a class="study-link" href="./halite-beryl-x-slab-submission-size-data.json" download>Download submission-size reports</a>
+            <a class="study-link" href="https://github.com/CristianCalauz/pattern-engine/blob/main/docs/development-log.md#shortening-calibration-gpu-submissions">Read the method and validation</a>
           </div>
         </article>
       </section>

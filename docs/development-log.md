@@ -3476,4 +3476,10 @@ The table shows session medians. Render-only p95 was 4.9 ms on RTX and 9.4 ms on
 
 Median paired six-request time increased by 1.36 s on RTX and 0.39 s on Radeon. RTX traces took 0.91 to 1.70 s longer. Three Radeon traces took 0.37 to 2.03 s longer, and one finished 0.25 s sooner.
 
-All 96 timed probes passed the scalar and mineral inventory checks. Across 96 snapshot uploads, all 480 final outputs matched the 24-step reference byte for byte, and all 288 split fields matched full tiling. Frame timing was available throughout the eight sessions. The release Wasm build, 21 Rust tests, 165 Deno tests, and the local Chrome walkthrough of 98 archive files passed. [Raw reports and Wasm fingerprint](x-slab-submission-size-data.json)
+All 96 timed probes passed the scalar and mineral inventory checks. Across 96 snapshot uploads, all 480 final outputs matched the 24-step reference byte for byte, and all 288 split fields matched full tiling. Frame timing was available throughout the eight sessions. The release Wasm build, 21 Rust tests, 165 Deno tests, and the local Chrome walkthrough of 98 archive files passed. [Raw reports and Wasm fingerprint](../crystal-web/halite-beryl-x-slab-submission-size-data.json)
+
+### Publishing the submission-size comparison
+
+The case study switches between frame completion and total calibration time for both GPUs. The frame view includes render-only controls, median completion rates, and the number of sessions with lower p95. The calibration view shows the median time for the six requests under each schedule and the paired change. [Live submission-size comparison](https://pattern-engine.flowingnashi4.chatgpt.site/paired-profile-study.html#x-slab-submission-size)
+
+Signed-out Chrome verified both views at 320 and 1440 pixels with WebGPU disabled. The public download matched the validated archive byte for byte. All 165 Deno tests passed, and the local walkthrough verified all 99 archive files.

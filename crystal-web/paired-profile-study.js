@@ -39,7 +39,7 @@ import {
   summarizeXSlabGpuReuse, summarizeXSlabGrowthStages, summarizeXSlabReuse, summarizeXSlabSnapshot, summarizeXSlabSnapshotBudget,
   summarizeXSlabPreparation, xSlabRestoresPerProbe,
   summarizeXSlabStageReuse, xSlabStageReuseSchedule,
-  summarizeXSlabSnapshotLimit, summarizeXSlabRenderOverlap,
+  summarizeXSlabSnapshotLimit, summarizeXSlabRenderOverlap, summarizeXSlabSubmissionSize,
 } from './x-slab-calibration.js';
 
 const el = (id) => document.getElementById(id);
@@ -873,6 +873,69 @@ async function showXSlabRenderOverlap() {
   el(`${sectionId}-validation`).textContent =
     `All ${matched.toLocaleString('en-US')} final output comparisons matched fresh preparation byte for byte.`;
   pattern.addEventListener('change', render);
+  metric.addEventListener('change', render);
+  render();
+  el(`${sectionId}-results`).hidden = false;
+  el(`${sectionId}-status`).hidden = true;
+}
+
+async function showXSlabSubmissionSize() {
+  const sectionId = 'x-slab-submission-size';
+  const archive = await loadReports('halite-beryl-x-slab-submission-size-data.json');
+  const devices = summarizeXSlabSubmissionSize(archive);
+  const schedules = [['24', '24 steps'], ['6', '6 steps']];
+  const frameMax = Math.max(...devices.flatMap(({ renderOnlyP95Ms, submissions }) =>
+    [renderOnlyP95Ms, ...Object.values(submissions).map(({ frameP95Ms }) => frameP95Ms)]));
+  const traceMax = Math.max(...devices.flatMap(({ submissions }) =>
+    Object.values(submissions).map(({ wallMs }) => wallMs / 1000)));
+  const metric = el(`${sectionId}-metric`);
+  const signed = (value, digits) => `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(digits)}`;
+
+  function render() {
+    const frames = metric.value === 'frames';
+    for (const device of devices) {
+      const table = el(`${sectionId}-${device.id}`);
+      const heading = element('tr');
+      const columns = frames ? ['Submission', 'p95 (ms)', 'Frames/s'] : ['Submission', 'Six requests (s)'];
+      for (const label of columns) {
+        const cell = element('th', label);
+        cell.scope = 'col';
+        heading.append(cell);
+      }
+      table.tHead.replaceChildren(heading);
+
+      const entries = schedules.map(([key, label]) => [key, label, device.submissions[key]]);
+      if (frames) entries.unshift(['render-only', 'Render only', {
+        frameP95Ms: device.renderOnlyP95Ms,
+        fps: device.renderOnlyFps,
+      }]);
+      table.tBodies[0].replaceChildren(...entries.map(([key, label, timing]) => {
+        const row = element('tr');
+        row.dataset.schedule = key;
+        const name = element('th', label);
+        name.scope = 'row';
+        const cells = frames
+          ? [haliteBerylTimeCell(timing.frameP95Ms, frameMax, 1), element('td', timing.fps.toFixed(1))]
+          : [haliteBerylTimeCell(timing.wallMs / 1000, traceMax, 2)];
+        row.append(name, ...cells);
+        return row;
+      }));
+
+      const improved = device.differences.filter(({ frameP95Ms }) => frameP95Ms < 0).length;
+      el(`${sectionId}-${device.id}-change`).textContent = frames
+        ? `Six-step submissions changed p95 by ${signed(device.paired.frameP95Ms, 2)} ms and completions by ${signed(device.paired.fps, 1)} frames/s. P95 fell in ${improved} of ${device.differences.length} sessions.`
+        : `Six-step submissions changed total calibration time by ${signed(device.paired.wallMs / 1000, 2)} s.`;
+    }
+    el(`${sectionId}-metric-note`).textContent = frames
+      ? 'Frame p95 is the 95th percentile of render completion time. Rates count frames completed per second in each timed window. Render-only rows give the same chamber’s baseline.'
+      : 'Total time includes field preparation, snapshot uploads, sampling, and within-probe validation.';
+  }
+
+  const requests = archive.adapters.flatMap(adapter => adapter.repeats).flatMap(run =>
+    run.patterns.flatMap(pattern => pattern.traces.flatMap(trace => trace.requests)));
+  const matched = requests.reduce((sum, request) => sum + request.byte_comparison.final_paths_matched, 0);
+  el(`${sectionId}-validation`).textContent =
+    `All ${matched.toLocaleString('en-US')} final output comparisons matched the original 24-step schedule byte for byte.`;
   metric.addEventListener('change', render);
   render();
   el(`${sectionId}-results`).hidden = false;
@@ -3235,6 +3298,7 @@ loadLinkedStudy('x-slab-gpu-reuse', showXSlabGpuReuse, 'Could not load the fixtu
 loadLinkedStudy('x-slab-stage-reuse', showXSlabStageReuse, 'Could not load the stage-switching comparison.');
 loadLinkedStudy('x-slab-snapshot-limit', showXSlabSnapshotLimit, 'Could not load the shared-snapshot comparison.');
 loadLinkedStudy('x-slab-render-overlap', showXSlabRenderOverlap, 'Could not load the rendering and calibration comparison.');
+loadLinkedStudy('x-slab-submission-size', showXSlabSubmissionSize, 'Could not load the GPU submission-size comparison.');
 loadLinkedStudy('chamber-playback-study', showChamberPlayback, 'Could not load live chamber playback measurements.');
 loadLinkedStudy('chamber-playback-sizes', showChamberPlaybackSizes, 'Could not load the cutaway size comparisons.');
 loadLinkedStudy('chamber-pass-timing', showChamberPassTiming, 'Could not load the chamber pass timings.');
